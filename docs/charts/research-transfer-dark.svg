@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="186" viewBox="0 0 960 186" role="img" aria-label="Cross-project research transfer between shared polyglot lab, Living Town, and Jianghu">
+  <rect width="960" height="186" fill="none"/>
+  <g transform="translate(12,8)">
+    <rect width="214" height="134" rx="12" fill="#161b22" stroke="#30363d" stroke-width="1"/>
+    <rect x="16" y="1" width="42" height="3" rx="1.5" fill="#58a6ff"/>
+    <text x="16" y="28" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="10" font-weight="600" letter-spacing="0.6" fill="#58a6ff">PROJECT 01 · V46</text>
+    <text x="16" y="51" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="14.5" font-weight="700" fill="#e6edf3">living-town</text>
+    <line x1="16" y1="63" x2="198" y2="63" stroke="#21262d" stroke-width="1"/>
+    <text x="16" y="83" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#8b949e">88 / 88 Master Critic (95.88)</text>
+    <text x="16" y="101" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#8b949e">13/13 u32 PCG · v13 biomech</text>
+    <text x="16" y="119" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#8b949e">144K km² · 1-draw 1,100+ SKUs</text>
+  </g>
+  <g transform="translate(252,8)">
+    <rect width="214" height="134" rx="12" fill="#161b22" stroke="#30363d" stroke-width="1"/>
+    <rect x="16" y="1" width="42" height="3" rx="1.5" fill="#a371f7"/>
+    <text x="16" y="28" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="10" font-weight="600" letter-spacing="0.6" fill="#a371f7">SHARED R&amp;D LAB</text>
+    <text x="16" y="51" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="14.5" font-weight="700" fill="#e6edf3">Polyglot Kernels</text>
+    <line x1="16" y1="63" x2="198" y2="63" stroke="#21262d" stroke-width="1"/>
+    <text x="16" y="83" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#8b949e">AFTERLIGHT GI &amp; WHITEOUT 4K</text>
+    <text x="16" y="101" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#8b949e">4090/8060S UMA &amp; u32 PCG</text>
+    <text x="16" y="119" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#8b949e">v13 ZMP · v14 OGC · AEGIS CBF</text>
+  </g>
+  <g transform="translate(492,8)">
+    <rect width="214" height="134" rx="12" fill="#161b22" stroke="#30363d" stroke-width="1"/>
+    <rect x="16" y="1" width="42" height="3" rx="1.5" fill="#d29922"/>
+    <text x="16" y="28" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="10" font-weight="600" letter-spacing="0.6" fill="#d29922">DUAL-TRUTH QA</text>
+    <text x="16" y="51" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="14.5" font-weight="700" fill="#e6edf3">7 Universal Laws</text>
+    <line x1="16" y1="63" x2="198" y2="63" stroke="#21262d" stroke-width="1"/>
+    <text x="16" y="83" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#8b949e">Exact Tri-BVH + 4× Swept CCD</text>
+    <text x="16" y="101" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#8b949e">DSM FEM + SceneBvh (&lt; 1 ms)</text>
+    <text x="16" y="119" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#8b949e">Tail-risk ratchet + 1:1 audit</text>
+  </g>
+  <g transform="translate(732,8)">
+    <rect width="214" height="134" rx="12" fill="#161b22" stroke="#30363d" stroke-width="1"/>
+    <rect x="16" y="1" width="42" height="3" rx="1.5" fill="#3fb950"/>
+    <text x="16" y="28" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="10" font-weight="600" letter-spacing="0.6" fill="#3fb950">PROJECT 02 · M89</text>
+    <text x="16" y="51" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="14.5" font-weight="700" fill="#e6edf3">jianghu-showcase</text>
+    <line x1="16" y1="63" x2="198" y2="63" stroke="#21262d" stroke-width="1"/>
+    <text x="16" y="83" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#8b949e">12 / 12 Critic Grade S (94.6)</text>
+    <text x="16" y="101" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#8b949e">M87–88 AFTERLIGHT GI + IGN</text>
+    <text x="16" y="119" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#8b949e">21/21 Regions · AEGIS Squads</text>
+  </g>
+  <line x1="234" y1="75" x2="248" y2="75" stroke="#30363d" stroke-width="1.6"/>
+  <polygon points="230,75 236,71 236,79" fill="#58a6ff"/>
+  <line x1="475" y1="75" x2="483" y2="75" stroke="#30363d" stroke-width="1.6"/>
+  <polygon points="470,75 476,71 476,79" fill="#8b949e"/>
+  <polygon points="488,75 482,71 482,79" fill="#8b949e"/>
+  <line x1="710" y1="75" x2="724" y2="75" stroke="#30363d" stroke-width="1.6"/>
+  <polygon points="728,75 722,71 722,79" fill="#3fb950"/>
+  <rect x="12" y="152" width="936" height="26" rx="8" fill="#161b22" stroke="#30363d" stroke-width="1"/>
+  <text x="480" y="169" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11" fill="#8b949e">100% Cleanroom MIT Research  ·  PAID_OUTSIDE_LOCAL = 0  ·  Powering Living Town &amp; Jianghu</text>
+</svg>

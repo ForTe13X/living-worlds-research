@@ -1,0 +1,22 @@
+# Rust & native build artifacts
+**/target/
+*.exe
+*.dll
+*.so
+*.dylib
+*.pdb
+*.lib
+*.o
+*.a
+*.mod
+
+# Python & caches
+__pycache__/
+*.py[cod]
+.venv/
+
+# Local media / scratch
+*.mp4
+*.wav
+.DS_Store
+Thumbs.db

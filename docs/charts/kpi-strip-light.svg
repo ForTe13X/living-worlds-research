@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="126" viewBox="0 0 960 126" role="img" aria-label="Living Worlds Research key metrics">
+  <rect width="960" height="126" fill="none"/>
+  <g transform="translate(12,8)">
+    <rect width="222" height="110" rx="12" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+    <rect x="16" y="1" width="44" height="3" rx="1.5" fill="#1a7f37"/>
+    <text x="18" y="30" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="10.5" font-weight="600" letter-spacing="0.5" fill="#57606a">CLEANROOM POLYGLOT LAB</text>
+    <text x="18" y="68" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="27" font-weight="700" letter-spacing="-0.5" fill="#1f2328">6 Crates</text>
+    <text x="18" y="92" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12" fill="#57606a">26 papers · Rust/F90/ASM/Lisp</text>
+  </g>
+  <g transform="translate(250,8)">
+    <rect width="222" height="110" rx="12" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+    <rect x="16" y="1" width="44" height="3" rx="1.5" fill="#0969da"/>
+    <text x="18" y="30" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="10.5" font-weight="600" letter-spacing="0.5" fill="#57606a">SIMD &amp; FORTRAN KERNELS</text>
+    <text x="18" y="68" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="27" font-weight="700" letter-spacing="-0.5" fill="#1f2328">108.9 GB/s</text>
+    <text x="18" y="92" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12" fill="#57606a">1.91 ms GI · 0.021 µs ZMP</text>
+  </g>
+  <g transform="translate(488,8)">
+    <rect width="222" height="110" rx="12" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+    <rect x="16" y="1" width="44" height="3" rx="1.5" fill="#8250df"/>
+    <text x="18" y="30" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="10.5" font-weight="600" letter-spacing="0.5" fill="#57606a">DUAL-GPU UMA &amp; PCG</text>
+    <text x="18" y="68" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="27" font-weight="700" letter-spacing="-0.5" fill="#1f2328">34.6× UMA</text>
+    <text x="18" y="92" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12" fill="#57606a">82.3 GB/s · 0.023% parity</text>
+  </g>
+  <g transform="translate(726,8)">
+    <rect width="222" height="110" rx="12" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+    <rect x="16" y="1" width="44" height="3" rx="1.5" fill="#9a6700"/>
+    <text x="18" y="30" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="10.5" font-weight="600" letter-spacing="0.5" fill="#57606a">ZERO-CLIP &amp; CRITICS</text>
+    <text x="18" y="68" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="27" font-weight="700" letter-spacing="-0.5" fill="#1f2328">-99.7% Clip</text>
+    <text x="18" y="92" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12" fill="#57606a">54 µs OGC · 88 + 12/12 gates</text>
+  </g>
+</svg>
