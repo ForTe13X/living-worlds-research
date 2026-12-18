@@ -71,18 +71,18 @@
   <text x="928" y="166" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="10.5" font-weight="600" fill="#8b949e">852 vs 120 FPS</text>
   <line x1="506" y1="189" x2="928" y2="189" stroke="#21262d" stroke-width="1"/>
   <circle cx="512" cy="206" r="3.5" fill="#3fb950"/>
-  <text x="524" y="210" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#8b949e">u32 PCG Parity (4090 ↔ 8060S)</text>
-  <text x="928" y="210" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11" font-weight="600" fill="#e6edf3">43.91% → 0.023% (1,876×)</text>
+  <text x="524" y="210" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#8b949e">32-Src 3D OBVHS &amp; 8060S SLM</text>
+  <text x="928" y="210" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11" font-weight="600" fill="#e6edf3">0.0395 ms · 8/8 · 0 stalls</text>
   <line x1="506" y1="223" x2="928" y2="223" stroke="#21262d" stroke-width="1"/>
   <circle cx="512" cy="240" r="3.5" fill="#58a6ff"/>
-  <text x="524" y="244" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#8b949e">v13 LIPM/ZMP (100K Citizens ST)</text>
-  <text x="928" y="244" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11" font-weight="600" fill="#e6edf3">2.13 ms (0.021 µs/res)</text>
+  <text x="524" y="244" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#8b949e">64 B CC0 ResidentDNA v2.1</text>
+  <text x="928" y="244" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11" font-weight="600" fill="#e6edf3">1M / 239.7 ms · 0/10k clash</text>
   <line x1="506" y1="257" x2="928" y2="257" stroke="#21262d" stroke-width="1"/>
   <circle cx="512" cy="274" r="3.5" fill="#a371f7"/>
-  <text x="524" y="278" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#8b949e">v14 OGC Cloth + 4× Swept CCD</text>
-  <text x="928" y="278" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11" font-weight="600" fill="#e6edf3">54.1 µs/1k · 0.109 µs/limb</text>
+  <text x="524" y="278" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#8b949e">v14 OGC + 60 Hz Skinned BVH</text>
+  <text x="928" y="278" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11" font-weight="600" fill="#e6edf3">54 µs/1k · 260 µs / 64 actors</text>
   <line x1="506" y1="291" x2="928" y2="291" stroke="#21262d" stroke-width="1"/>
   <circle cx="512" cy="308" r="3.5" fill="#d29922"/>
-  <text x="524" y="312" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#8b949e">WHITEOUT 600f PBR (8060S DX12)</text>
-  <text x="928" y="312" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11" font-weight="600" fill="#e6edf3">12.90 s (46.5 FPS · 0% 4090)</text>
+  <text x="524" y="312" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#8b949e">u32 PCG Parity (4090 ↔ 8060S)</text>
+  <text x="928" y="312" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11" font-weight="600" fill="#e6edf3">43.91% → 0.023% (1,876×)</text>
 </svg>

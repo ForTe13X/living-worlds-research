@@ -3,42 +3,42 @@
   <g transform="translate(12,8)">
     <rect width="214" height="134" rx="12" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
     <rect x="16" y="1" width="42" height="3" rx="1.5" fill="#0969da"/>
-    <text x="16" y="28" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="10" font-weight="600" letter-spacing="0.6" fill="#0969da">PROJECT 01 · V46</text>
+    <text x="16" y="28" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="10" font-weight="600" letter-spacing="0.6" fill="#0969da">PROJECT 01 · V51</text>
     <text x="16" y="51" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="14.5" font-weight="700" fill="#1f2328">living-town</text>
     <line x1="16" y1="63" x2="198" y2="63" stroke="#e6ebf1" stroke-width="1"/>
-    <text x="16" y="83" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#57606a">88 / 88 Master Critic (95.88)</text>
-    <text x="16" y="101" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#57606a">13/13 u32 PCG · v13 biomech</text>
-    <text x="16" y="119" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#57606a">144K km² · 1-draw 1,100+ SKUs</text>
+    <text x="16" y="83" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#57606a">136 / 136 Critic (96.20)</text>
+    <text x="16" y="101" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#57606a">55.8 FPS crowd-4000 · CC0 v3.2</text>
+    <text x="16" y="119" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#57606a">102.4k soak · 8-venue DSP</text>
   </g>
   <g transform="translate(252,8)">
     <rect width="214" height="134" rx="12" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
     <rect x="16" y="1" width="42" height="3" rx="1.5" fill="#8250df"/>
     <text x="16" y="28" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="10" font-weight="600" letter-spacing="0.6" fill="#8250df">SHARED R&amp;D LAB</text>
-    <text x="16" y="51" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="14.5" font-weight="700" fill="#1f2328">Polyglot Kernels</text>
+    <text x="16" y="51" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="14.5" font-weight="700" fill="#1f2328">8 Polyglot Crates</text>
     <line x1="16" y1="63" x2="198" y2="63" stroke="#e6ebf1" stroke-width="1"/>
     <text x="16" y="83" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#57606a">AFTERLIGHT GI &amp; WHITEOUT 4K</text>
-    <text x="16" y="101" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#57606a">4090/8060S UMA &amp; u32 PCG</text>
-    <text x="16" y="119" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#57606a">v13 ZMP · v14 OGC · AEGIS CBF</text>
+    <text x="16" y="101" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#57606a">3D OBVHS Acoustics &amp; 8060S SLM</text>
+    <text x="16" y="119" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#57606a">64 B CC0 DNA · v14 OGC · CBF</text>
   </g>
   <g transform="translate(492,8)">
     <rect width="214" height="134" rx="12" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
     <rect x="16" y="1" width="42" height="3" rx="1.5" fill="#9a6700"/>
     <text x="16" y="28" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="10" font-weight="600" letter-spacing="0.6" fill="#9a6700">DUAL-TRUTH QA</text>
-    <text x="16" y="51" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="14.5" font-weight="700" fill="#1f2328">7 Universal Laws</text>
+    <text x="16" y="51" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="14.5" font-weight="700" fill="#1f2328">R70 Honest Ledger</text>
     <line x1="16" y1="63" x2="198" y2="63" stroke="#e6ebf1" stroke-width="1"/>
-    <text x="16" y="83" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#57606a">Exact Tri-BVH + 4× Swept CCD</text>
-    <text x="16" y="101" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#57606a">DSM FEM + SceneBvh (&lt; 1 ms)</text>
-    <text x="16" y="119" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#57606a">Tail-risk ratchet + 1:1 audit</text>
+    <text x="16" y="83" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#57606a">Exact Tri-BVH + FurnSDF + CCD</text>
+    <text x="16" y="101" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#57606a">Dual-GPU 8060S ↔ 4090 CI</text>
+    <text x="16" y="119" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#57606a">87.5% LT / 87.4% JH Honest</text>
   </g>
   <g transform="translate(732,8)">
     <rect width="214" height="134" rx="12" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
     <rect x="16" y="1" width="42" height="3" rx="1.5" fill="#1a7f37"/>
-    <text x="16" y="28" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="10" font-weight="600" letter-spacing="0.6" fill="#1a7f37">PROJECT 02 · M89</text>
+    <text x="16" y="28" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="10" font-weight="600" letter-spacing="0.6" fill="#1a7f37">PROJECT 02 · M110</text>
     <text x="16" y="51" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="14.5" font-weight="700" fill="#1f2328">jianghu-showcase</text>
     <line x1="16" y1="63" x2="198" y2="63" stroke="#e6ebf1" stroke-width="1"/>
-    <text x="16" y="83" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#57606a">12 / 12 Critic Grade S (94.6)</text>
-    <text x="16" y="101" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#57606a">M87–88 AFTERLIGHT GI + IGN</text>
-    <text x="16" y="119" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#57606a">21/21 Regions · AEGIS Squads</text>
+    <text x="16" y="83" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#57606a">100% Empire · 31/31 Regions</text>
+    <text x="16" y="101" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#57606a">60Hz ZeroClip (260 µs) · 11× GLB</text>
+    <text x="16" y="119" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#57606a">Guoman ↔ Photoreal · 558 tests</text>
   </g>
   <line x1="234" y1="75" x2="248" y2="75" stroke="#d0d7de" stroke-width="1.6"/>
   <polygon points="230,75 236,71 236,79" fill="#0969da"/>

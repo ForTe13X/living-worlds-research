@@ -1,0 +1,19 @@
+[package]
+name = "slm_acoustic_core"
+version = "0.1.0"
+edition = "2024"
+description = "Cleanroom pure-Rust 3D OBVHS acoustic raytraced reverb/occlusion engine and Dual-GPU 8060S async System-2 SLM social-dialogue director PoC for bevy-survival-lab."
+license = "MIT OR Apache-2.0"
+
+[lib]
+name = "slm_acoustic_core"
+path = "src/lib.rs"
+
+[[bin]]
+name = "slm_acoustic_bench"
+path = "src/main.rs"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
