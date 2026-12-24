@@ -1,21 +1,21 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="960" height="356" viewBox="0 0 960 356" role="img" aria-label="Polyglot kernel speedups and dual-GPU RTX 4090 vs Radeon 8060S empirical roofline">
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="356" viewBox="0 0 960 356" role="img" aria-label="Empirical polyglot kernel speedups and RTX 4090 vs Radeon 8060S dual-GPU crossover telemetry">
   <rect width="960" height="356" fill="none"/>
   <rect x="12" y="8" width="462" height="340" rx="12" fill="#161b22" stroke="#30363d" stroke-width="1"/>
   <text x="32" y="38" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="10.5" font-weight="600" letter-spacing="0.6" fill="#8b949e">EMPIRICAL POLYGLOT SPEEDUPS (LOG SCALE)</text>
   <rect x="378" y="23" width="76" height="22" rx="11" fill="#12261e"/>
   <text x="416" y="38" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11" font-weight="700" fill="#3fb950">VERIFIED</text>
   <line x1="32" y1="54" x2="454" y2="54" stroke="#21262d" stroke-width="1"/>
-  <text x="32" y="78" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#e6edf3">AEGIS CBF vs Python/LangGraph</text>
+  <text x="32" y="78" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#e6edf3">Safety Shield vs Python</text>
   <text x="390" y="78" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="10.5" fill="#8b949e">0.14 µs</text>
   <text x="454" y="78" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="12" font-weight="700" fill="#e6edf3">19,450×</text>
   <rect x="32" y="85" width="422" height="7" rx="3.5" fill="#21262d"/>
   <rect x="32" y="85" width="411.5" height="7" rx="3.5" fill="#3fb950"/>
-  <text x="32" y="113" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#e6edf3">Fortran GI vs 35 MB Web Bake</text>
+  <text x="32" y="113" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#e6edf3">Live Fortran GI vs Prebake</text>
   <text x="390" y="113" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="10.5" fill="#8b949e">6.40 ms</text>
   <text x="454" y="113" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="12" font-weight="700" fill="#e6edf3">3,906×</text>
   <rect x="32" y="120" width="422" height="7" rx="3.5" fill="#21262d"/>
   <rect x="32" y="120" width="344.6" height="7" rx="3.5" fill="#3fb950"/>
-  <text x="32" y="148" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#e6edf3">AVBD 1000:1 Stack vs TGS Soft</text>
+  <text x="32" y="148" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#e6edf3">AVBD 1000:1 Stack Stability</text>
   <text x="390" y="148" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="10.5" fill="#8b949e">stability</text>
   <text x="454" y="148" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="12" font-weight="700" fill="#e6edf3">590×</text>
   <rect x="32" y="155" width="422" height="7" rx="3.5" fill="#21262d"/>
@@ -30,20 +30,20 @@
   <text x="454" y="218" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="12" font-weight="700" fill="#e6edf3">95.6×</text>
   <rect x="32" y="225" width="422" height="7" rx="3.5" fill="#21262d"/>
   <rect x="32" y="225" width="190.0" height="7" rx="3.5" fill="#a371f7"/>
-  <text x="32" y="253" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#e6edf3">8060S UMA Readback vs 4090 PCIe</text>
+  <text x="32" y="253" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#e6edf3">8060S UMA Readback vs PCIe</text>
   <text x="390" y="253" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="10.5" fill="#8b949e">82.3 GB/s</text>
   <text x="454" y="253" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="12" font-weight="700" fill="#e6edf3">34.6×</text>
   <rect x="32" y="260" width="422" height="7" rx="3.5" fill="#21262d"/>
   <rect x="32" y="260" width="147.7" height="7" rx="3.5" fill="#d29922"/>
-  <text x="32" y="288" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#e6edf3">AVX2 RGB24 Pack vs Scalar Rust</text>
+  <text x="32" y="288" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#e6edf3">AVX2 RGB24 Pack vs Scalar</text>
   <text x="390" y="288" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="10.5" fill="#8b949e">108.9 GB/s</text>
   <text x="454" y="288" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="12" font-weight="700" fill="#e6edf3">6.85×</text>
   <rect x="32" y="295" width="422" height="7" rx="3.5" fill="#21262d"/>
   <rect x="32" y="295" width="80.2" height="7" rx="3.5" fill="#d29922"/>
   <line x1="32" y1="313" x2="454" y2="313" stroke="#21262d" stroke-width="1"/>
-  <text x="32" y="334" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11" fill="#8b949e">Zero External Assets · <tspan font-weight="700" fill="#e6edf3">0 Warnings</tspan> (-D warnings / -Werror)</text>
+  <text x="32" y="334" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11" fill="#8b949e">100% Cleanroom Code · <tspan font-weight="700" fill="#e6edf3">0 Warnings</tspan> (-D warnings / -Werror)</text>
   <rect x="486" y="8" width="462" height="340" rx="12" fill="#161b22" stroke="#30363d" stroke-width="1"/>
-  <text x="506" y="38" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="10.5" font-weight="600" letter-spacing="0.6" fill="#8b949e">DUAL-GPU CROSSOVER &amp; KERNEL TELEMETRY</text>
+  <text x="506" y="38" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="10.5" font-weight="600" letter-spacing="0.6" fill="#8b949e">DUAL-GPU CROSSOVER &amp; KERNEL BENCHMARKS</text>
   <rect x="842" y="23" width="86" height="22" rx="11" fill="#112036"/>
   <text x="885" y="38" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="10.5" font-weight="700" fill="#58a6ff">4090 + 8060S</text>
   <line x1="506" y1="54" x2="928" y2="54" stroke="#21262d" stroke-width="1"/>
@@ -71,18 +71,18 @@
   <text x="928" y="166" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="10.5" font-weight="600" fill="#8b949e">852 vs 120 FPS</text>
   <line x1="506" y1="189" x2="928" y2="189" stroke="#21262d" stroke-width="1"/>
   <circle cx="512" cy="206" r="3.5" fill="#3fb950"/>
-  <text x="524" y="210" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#8b949e">32-Src 3D OBVHS &amp; 8060S SLM</text>
+  <text x="524" y="210" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#8b949e">32-Src 3D OBVHS &amp; Async SLM</text>
   <text x="928" y="210" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11" font-weight="600" fill="#e6edf3">0.0395 ms · 8/8 · 0 stalls</text>
   <line x1="506" y1="223" x2="928" y2="223" stroke="#21262d" stroke-width="1"/>
   <circle cx="512" cy="240" r="3.5" fill="#58a6ff"/>
-  <text x="524" y="244" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#8b949e">64 B CC0 ResidentDNA v2.1</text>
+  <text x="524" y="244" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#8b949e">64 B CC0 Character DNA</text>
   <text x="928" y="244" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11" font-weight="600" fill="#e6edf3">1M / 239.7 ms · 0/10k clash</text>
   <line x1="506" y1="257" x2="928" y2="257" stroke="#21262d" stroke-width="1"/>
   <circle cx="512" cy="274" r="3.5" fill="#a371f7"/>
-  <text x="524" y="278" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#8b949e">v14 OGC + 60 Hz Skinned BVH</text>
+  <text x="524" y="278" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#8b949e">OGC Cloth + 60 Hz Skinned BVH</text>
   <text x="928" y="278" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11" font-weight="600" fill="#e6edf3">54 µs/1k · 260 µs / 64 actors</text>
   <line x1="506" y1="291" x2="928" y2="291" stroke="#21262d" stroke-width="1"/>
   <circle cx="512" cy="308" r="3.5" fill="#d29922"/>
-  <text x="524" y="312" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#8b949e">u32 PCG Parity (4090 ↔ 8060S)</text>
-  <text x="928" y="312" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11" font-weight="600" fill="#e6edf3">43.91% → 0.023% (1,876×)</text>
+  <text x="524" y="312" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#8b949e">Content-Addressed Synth Cache</text>
+  <text x="928" y="312" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11" font-weight="600" fill="#e6edf3">-68% to -83% · O(1) BLAKE3</text>
 </svg>

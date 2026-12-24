@@ -1,52 +1,54 @@
 # Research Reports Index
 
-Curated, path-sanitized technical papers and empirical audits powering **[Living Town](https://github.com/ForTe13X/living-town)** and **[Jianghu](https://github.com/ForTe13X/jianghu-showcase)**.
+Curated, path-sanitized technical papers and empirical engineering studies powering **[Living Town](https://github.com/ForTe13X/living-town)** and **[Jianghu](https://github.com/ForTe13X/jianghu-showcase)** (`36` reports total).
 
-## Cross-Project Frontier R&D (Shared Kernels, GI, Acoustics/SLM, CC0 DNA & Zero-Clip)
-
-| Report | Focus |
-| --- | --- |
-| [`01-stage-distillation-and-seven-universal-laws.md`](cross-project/01-stage-distillation-and-seven-universal-laws.md) | Report 70 — Stage Distillation, Cross-Campaign Synthesis & High-Leverage Engineering Playbook for `survival-lab` |
-| [`02-afterlight-live-gi-and-polyglot-raytracing.md`](cross-project/02-afterlight-live-gi-and-polyglot-raytracing.md) | Report 58: SOTA-Frontier Forensic Dissection of `AFTERLIGHT` (*Piscine des Ormes*), 4-Language Polyglot Cleanroom Reimplementation (`Rust + x86-64 AVX-512F/AVX2 ASM + AFTERLIGHT-LISP + Fortran 2018`), Performance Showdown & 5-Round Recursive Multi-Critic Audit |
-| [`03-dual-gpu-4090-8060s-roofline-and-u32-pcg.md`](cross-project/03-dual-gpu-4090-8060s-roofline-and-u32-pcg.md) | Report 59: Safe Heterogeneous Dual-GPU Exploration Research — `NVIDIA GeForce RTX 4090` (`PCIe 4.0 x4` OCuLink) vs `AMD Radeon 8060S` (Strix Halo `72.35 GiB` UMA) + `Zen 5 AVX-512F` |
-| [`04-aegis-embodied-v3-cinema-and-biomechanics.md`](cross-project/04-aegis-embodied-v3-cinema-and-biomechanics.md) | Report 60 — SOTA-Frontier Overhaul: `AEGIS-EMBODIED v3.2 — CINEMA-FRONTIER` (`4K UHD` Polyglot PBR/GI, 17-Bone Zero-Clip Biomechanics, `50 Hz` Robotics Control & `24 s` Unbroken Long-Durée Plan-Séquence on AMD Radeon 8060S) |
-| [`05-whiteout-hyperion-polyglot-motion-guide.md`](cross-project/05-whiteout-hyperion-polyglot-motion-guide.md) | Report 61 — SOTA-Frontier Forensic Dissection & Polyglot 4K Reimplementation of `cpp-motion-guide` / `WHITEOUT` (`WHITEOUT-HYPERION v1.2`) |
-| [`06-physics-solver-four-tier-stratified-poc.md`](cross-project/06-physics-solver-four-tier-stratified-poc.md) | Report 54 — Physics Solver Gain & Leverage POC: Empirical Rust Benchmarks, Architecture Stratification & Buy-vs-Build Verdict for `bevy-survival-lab` |
-| [`07-embodied-v13-biomechanics-and-evolving-critic.md`](cross-project/07-embodied-v13-biomechanics-and-evolving-critic.md) | Report 68 — Phase 33 (`v13`): Gen-4 Embodied Humanoid Biomechanics, Auto-Ratcheting Evolving Critic (`Gen 1 → Gen 5`), Compiled Rust Engine & Two Uncut 20-Second Long-Take Scenarios |
-| [`08-zeroclip-v14-ogc-swivel-sdf-ik-and-five-laws.md`](cross-project/08-zeroclip-v14-ogc-swivel-sdf-ik-and-five-laws.md) | Report 69 — Phase 34 (`v14`): Deep Dive into Clipping Avoidance Techniques, SOTA 2025–2026 Architectures, Five Production Laws & Exact Triangle-BVH Before/After Showcase Proofs |
-| [`09-zeroclip-v15-whole-scene-sdf-and-chargen-ecs.md`](cross-project/09-zeroclip-v15-whole-scene-sdf-and-chargen-ecs.md) | Report 70 — Phase 35 (`v15`): Whole-Scene Chair+Leg+Table Zero-Clip, 35mm Cinematic Elegance Upgrade & World Character Complete Overhaul Master Plan (`CharGen-ECS v2.0`) |
-| [`10-dual-gpu-8060s-slm-and-3d-obvhs-acoustics.md`](cross-project/10-dual-gpu-8060s-slm-and-3d-obvhs-acoustics.md) | Report 74 — Frontier R&D PoC: Dual-GPU `8060S` Asynchronous System-2 SLM Social-Dialogue Runtime & Real-Time 3D OBVHS Acoustic Raytraced Reverb / Occlusion (`slm_acoustic_core`) |
-| [`11-cc0-apose-chargen-v21-and-resident-dna.md`](cross-project/11-cc0-apose-chargen-v21-and-resident-dna.md) | Report 75 — Phase 37 Swarm Delivery: `v17` Art Blakey 1958 Blue Note Cinema Master & Zero-Sliver OGC + `CharGen-ECS v2.1` 100% CC0 `45°` A-Pose Compiler & Native `SynthesisOptions` Rust `ResidentDNA` |
-
-## Living Town (Urbanism, Supply Chains, Axioms & 136-Gate Critics)
+## Cross-Project Frontier R&D (`11` papers — Shared Kernels, Live GI, Dual-GPU, Acoustics/SLM, CC0 DNA & Zero-Clip)
 
 | Report | Focus |
 | --- | --- |
-| [`01-commonsense-abstract-machine.md`](living-town/01-commonsense-abstract-machine.md) | Report 12 — Commonsense "Abstract Machine" Architecture for Regional-Scale Life Simulation |
-| [`02-20m-residents-hardware-ceilings.md`](living-town/02-20m-residents-hardware-ceilings.md) | Report 23 — Feasibility of 20 Million Residents in `bevy-survival-lab` & Sustainable Hardware Ceilings (Zen 5 Workstation, Snapdragon 8 Elite+, Latest Mac Studio M5 Ultra) |
-| [`03-functional-constraint-procedural-interiors.md`](living-town/03-functional-constraint-procedural-interiors.md) | Report 31 — Functional-Utilitarian & Constraint-Driven Procedural Interior Synthesis (Converging Occupants, Norms, Self-Sufficiency & Eccentric Diversity into Real-Time Interiors) |
-| [`04-million-sku-taxonomy-and-supply-chain.md`](living-town/04-million-sku-taxonomy-and-supply-chain.md) | Report 35 — Million-SKU UN ISIC/HS Item Taxonomy & Hybrid Domestic / Import-Export Supply Chain (`v26`) |
-| [`05-desiring-function-autonomous-characters.md`](living-town/05-desiring-function-autonomous-characters.md) | Report 39 — The "Desiring-Function" Quasi-Realistic Autonomous Character Engine (`v27d` / `v28` Foundation) |
-| [`06-million-tiered-buildings-and-genomes.md`](living-town/06-million-tiered-buildings-and-genomes.md) | Report 43 — Million-Building Tiered Architecture, Mega-Infrastructure & Diegetic ArchViz Interior Assemblage POC |
-| [`07-domain-expertise-audit-8-disciplines.md`](living-town/07-domain-expertise-audit-8-disciplines.md) | Report 45 — 8-Discipline Domain Expertise Audit: Real-World Engineering Codes, Hidden Failure Modes & Hardened Specifications |
-| [`08-v46-88gate-critic-and-worldview-coverage.md`](living-town/08-v46-88gate-critic-and-worldview-coverage.md) | Report 66 — `v46` (`2-1-3`): `v13` Embodied Kinematics, Physical `v12` Footwear PBR & All-3 Third-Place `2K` Patios, Live `v9c` HUD, `88 / 88` Critic & Worldview Map Coverage Tracker |
-| [`09-v48-gameplay-zeroclip-atlas100-and-48khz-audio.md`](living-town/09-v48-gameplay-zeroclip-atlas100-and-48khz-audio.md) | Report 76 — Production `v48` Unified Delivery: Two-Mode `ISO (PZ)`/`ARCHVIZ (DEV)` Gameplay Loop, Dual-GPU Parity, `100%` `[M]` Worldview Atlas & `124/124` Master Critic |
-| [`10-v51-136gate-critic-crowd4000-and-102k-sharded-soak.md`](living-town/10-v51-136gate-critic-crowd4000-and-102k-sharded-soak.md) | Report 79 — Production `v51`: Sculpted CC0 `v3.2` & Plaza Slab Grounding, `55.8 FPS` RTX 4090 `4,000`-Crowd, Civic-Crisis & Regional Freight + E2E, Continuous `8`-Venue Doorway DSP & `48 kHz` FACS Voice, Dual-GPU Parity CI, `Q-011` `24`-Town Rural Interiors, `Q-014` `102,400`-Resident `16`-Shard `SLSAVE01` Soak, `Q-018` `reports/INDEX.md` & `136/136` Master Critic |
+| [`01-stage-distillation-and-seven-universal-laws.md`](cross-project/01-stage-distillation-and-seven-universal-laws.md) | Stage Distillation, Cross-Campaign Synthesis & High-Leverage Polyglot Engineering Playbook |
+| [`02-afterlight-live-gi-and-polyglot-raytracing.md`](cross-project/02-afterlight-live-gi-and-polyglot-raytracing.md) | `AFTERLIGHT-HYPERION`: Cleanroom 4-Language Polyglot Raytracing (`Rust + AVX-512F/AVX2 ASM + Fortran 2018 + Lisp`) & Live 5-Bounce GI |
+| [`03-dual-gpu-4090-8060s-roofline-and-u32-pcg.md`](cross-project/03-dual-gpu-4090-8060s-roofline-and-u32-pcg.md) | Heterogeneous Dual-GPU Roofline Study: `NVIDIA RTX 4090` (`PCIe 4.0 x4`) vs `AMD Radeon 8060S` (`72.35 GiB` UMA) & Cross-Vendor `u32` PCG Parity |
+| [`04-aegis-embodied-v3-cinema-and-biomechanics.md`](cross-project/04-aegis-embodied-v3-cinema-and-biomechanics.md) | `AEGIS-EMBODIED`: `50 Hz` Compile-Time Safety Shield (`CBF/SSM`), 17-Bone Zero-Clip Biomechanics & `24 s` Unbroken 4K Plan-Séquence |
+| [`05-whiteout-hyperion-polyglot-motion-guide.md`](cross-project/05-whiteout-hyperion-polyglot-motion-guide.md) | `WHITEOUT-HYPERION`: 4-Language Polyglot 4K Raytracing (`46.5 FPS` on `8060S` DX12), `108.9 GB/s` AVX2 RGB24 & 4-Channel Motion-Guide Output |
+| [`06-physics-solver-four-tier-stratified-poc.md`](cross-project/06-physics-solver-four-tier-stratified-poc.md) | Four-Tier Stratified Physics Solver POC: Empirical Rust Benchmarks & Buy-vs-Build Architecture Analysis |
+| [`07-embodied-v13-biomechanics-and-evolving-critic.md`](cross-project/07-embodied-v13-biomechanics-and-evolving-critic.md) | Embodied Humanoid Biomechanics (`LIPM/ZMP`), Auto-Ratcheting Evolving Critic & Uncut 20-Second Long-Take Benchmarks |
+| [`08-zeroclip-v14-ogc-swivel-sdf-ik-and-five-laws.md`](cross-project/08-zeroclip-v14-ogc-swivel-sdf-ik-and-five-laws.md) | Zero-Clip Humanoid Physics: SIGGRAPH-2025 OGC Layered Cloth, Swivel-SDF-IK, `4×` Swept-Capsule CCD & Exact Triangle-BVH Proofs |
+| [`09-zeroclip-v15-whole-scene-sdf-and-chargen-ecs.md`](cross-project/09-zeroclip-v15-whole-scene-sdf-and-chargen-ecs.md) | Whole-Scene Chair/Table Zero-Clip Affordance SDFs, 35mm Framing & Procedural Character ECS Architecture |
+| [`10-dual-gpu-8060s-slm-and-3d-obvhs-acoustics.md`](cross-project/10-dual-gpu-8060s-slm-and-3d-obvhs-acoustics.md) | Real-Time Pure-Rust 3D OBVHS Acoustic Raytracing (`0.0395 ms` / 32 sources) & Async Dual-GPU SLM Director with `8/8` Firewall |
+| [`11-cc0-apose-chargen-v21-and-resident-dna.md`](cross-project/11-cc0-apose-chargen-v21-and-resident-dna.md) | `100%` CC0 `45°` A-Pose Procedural Rig Compiler (`72` joints / `42` morphs) & Cache-Line `64 B` Rust `ResidentDNA` (`1M` in `240 ms`) |
 
-## Jianghu (Northern Song Empiricism, Dual-Critics, ZeroClip & Wave-5 KTX2)
+## Living Town (`11` papers — Procedural Urbanism, Supply Chains, Continuum Physics, Cloth & Asset Synthesis)
 
 | Report | Focus |
 | --- | --- |
-| [`01-sota-visual-critic-and-domain-reality.md`](jianghu/01-sota-visual-critic-and-domain-reality.md) | SOTA-Frontier Visual Critic, Domain-Expertise Reality Check & Sacred Mountain Ordeal Design Study (M53–M55) |
-| [`02-anthro-ethic-historical-living-critic.md`](jianghu/02-anthro-ethic-historical-living-critic.md) | M67 — Anthropological, Ethical & Historical Living-Character Daily-Life Critic Design (`人伦百态 · 实证评审`) |
-| [`03-city-planner-architectural-fem-bvh-critic.md`](jianghu/03-city-planner-architectural-fem-bvh-critic.md) | City Planner & Architectural Critic Design — 《平江图》城规与《营造法式》建筑双层评审器 (M68) |
-| [`04-physics-solver-cross-project-study.md`](jianghu/04-physics-solver-cross-project-study.md) | Survival-Lab Physics Solver Study & Stratified 4-Tier Adoption Plan for 行者江湖 (Jianghu) |
-| [`05-autonomous-playtester-architecture.md`](jianghu/05-autonomous-playtester-architecture.md) | M50 Autonomous Long-Horizon Gameplay Testing & Defect-Hunter Architecture |
-| [`06-song-historical-character-study.md`](jianghu/06-song-historical-character-study.md) | 北宋人物历史考据与美术规范 — Northern Song Dynasty (960–1127 CE) Historical Character, Anthropology, Costume & Textile Study |
-| [`07-cinematic-v2-upgrade-study.md`](jianghu/07-cinematic-v2-upgrade-study.md) | 行者江湖 (Jianghu) — Cinematic Version 2.0 Upgrade Study & Architecture Blueprint (M62–M64) |
-| [`08-causal-world-lab-feasibility.md`](jianghu/08-causal-world-lab-feasibility.md) | 可行性分析 |
-| [`09-m89-dual-critic-and-12discipline-audit.md`](jianghu/09-m89-dual-critic-and-12discipline-audit.md) | 行者江湖 (Jianghu) — 12-Discipline Production & Combat Critic Report (M89 Expanded Wuxia Menpai & Companion Squad Co-op AI + AEGIS Formation + 3 Signature Combos + AR7 70/70) |
-| [`10-m97-m110-report70-honest-completion-ledger.md`](jianghu/10-m97-m110-report70-honest-completion-ledger.md) | Xingzhe Jianghu — M97–M110 Report-70 Gap-Aware Completion & Progress Ledger (缺口感知进度总账) |
-| [`11-m99-zeroclip-v15-bvh-ccd-ogc-furn-sdf.md`](jianghu/11-m99-zeroclip-v15-bvh-ccd-ogc-furn-sdf.md) | Xingzhe Jianghu — M99 ZeroClip v14/v15 Exact Triangle-BVH, 4x CCD, OGC Cloth, Whole-Scene FurnAffordanceSDF & 6-DoF Slope Settling Audit (`精确零穿模与全场景刚柔物理审计报告`) |
-| [`12-m105-living-campaign-23circuit-crises-and-acoustics-slm.md`](jianghu/12-m105-living-campaign-23circuit-crises-and-acoustics-slm.md) | Xingzhe Jianghu — M105 Living Society, 31-Region Biopic Campaign, 23-Circuit Crisis Engine & Report-74 Acoustic/SLM Firewall Audit (`大宋列传主线、二十三路灾异与声学社交防火墙审计报告`) |
-| [`13-m107-asset-pbr-wave5-ktx2-and-11x-glb-upgrade.md`](jianghu/13-m107-asset-pbr-wave5-ktx2-and-11x-glb-upgrade.md) | M107 Asset PBR Fidelity Upgrade Audit |
+| [`01-commonsense-abstract-machine.md`](living-town/01-commonsense-abstract-machine.md) | Commonsense "Abstract Machine" Architecture for Regional-Scale Life Simulation |
+| [`02-20m-residents-hardware-ceilings.md`](living-town/02-20m-residents-hardware-ceilings.md) | Feasibility of 20 Million Residents & Sustainable Hardware Ceilings (Desktop & Mobile Silicon) |
+| [`03-functional-constraint-procedural-interiors.md`](living-town/03-functional-constraint-procedural-interiors.md) | Functional-Utilitarian & Constraint-Driven Real-Time Procedural Interior Synthesis |
+| [`04-million-sku-taxonomy-and-supply-chain.md`](living-town/04-million-sku-taxonomy-and-supply-chain.md) | Million-SKU Commodity Taxonomy & Hybrid Domestic / Import-Export Supply Chain |
+| [`05-desiring-function-autonomous-characters.md`](living-town/05-desiring-function-autonomous-characters.md) | The "Desiring-Function" Quasi-Realistic Autonomous Character Engine |
+| [`06-million-tiered-buildings-and-genomes.md`](living-town/06-million-tiered-buildings-and-genomes.md) | Million-Building Tiered Architecture, Mega-Infrastructure & Diegetic Interior Assemblage |
+| [`07-domain-expertise-audit-8-disciplines.md`](living-town/07-domain-expertise-audit-8-disciplines.md) | 8-Discipline Engineering Domain Audit: Real-World Building Codes, Failure Modes & Hardened Specs |
+| [`08-v46-88gate-critic-and-worldview-coverage.md`](living-town/08-v46-88gate-critic-and-worldview-coverage.md) | Embodied Kinematics, Physical Footwear PBR, Third-Place Patios & Worldview Map Coverage |
+| [`09-v48-gameplay-zeroclip-atlas100-and-48khz-audio.md`](living-town/09-v48-gameplay-zeroclip-atlas100-and-48khz-audio.md) | Dual-Mode Isometric / Street-Level Loop, Dual-GPU Parity, Regional Worldview Atlas & `48 kHz` Audio |
+| [`10-v51-136gate-critic-crowd4000-and-102k-sharded-soak.md`](living-town/10-v51-136gate-critic-crowd4000-and-102k-sharded-soak.md) | Sculpted CC0 Characters, `4,000`-Citizen Crowd Optimization, `8`-Venue Doorway DSP, FACS Voice & `102.4k` Sharded Save Soak |
+| [`11-continuum-physics-pattern-cloth-and-asset-synthesis.md`](living-town/11-continuum-physics-pattern-cloth-and-asset-synthesis.md) | **New (Dec 2026):** Ring-1 Toroidal Granular Tracks & Shallow-Water Wakes, Inertia-Bounded Melee, 36-Garment 2D-Pattern OGC Cloth, `StageDag` Datum Signing & `SLSYNTH1` Asset Cache |
+
+## Jianghu (`14` papers — Northern Song Empiricism, Architecture, Zero-Clip, Living Routines & Unified Kernel)
+
+| Report | Focus |
+| --- | --- |
+| [`01-sota-visual-critic-and-domain-reality.md`](jianghu/01-sota-visual-critic-and-domain-reality.md) | Visual Quality Verification, Domain-Expertise Reality Checks & Mountain Environment Study |
+| [`02-anthro-ethic-historical-living-critic.md`](jianghu/02-anthro-ethic-historical-living-critic.md) | Anthropological, Ethical & Historical Living-Character Daily-Life Verification (`人伦百态 · 实证评审`) |
+| [`03-city-planner-architectural-fem-bvh-critic.md`](jianghu/03-city-planner-architectural-fem-bvh-critic.md) | Urban Planning & Structural Timber Verification (*Pingjiang Tu* & *Yingzao Fashi* FEM + Scene BVH) |
+| [`04-physics-solver-cross-project-study.md`](jianghu/04-physics-solver-cross-project-study.md) | Cross-Project Stratified 4-Tier Physics Solver Adoption Study |
+| [`05-autonomous-playtester-architecture.md`](jianghu/05-autonomous-playtester-architecture.md) | Autonomous Long-Horizon Gameplay Testing & Defect-Discovery Architecture |
+| [`06-song-historical-character-study.md`](jianghu/06-song-historical-character-study.md) | Northern Song Dynasty (960–1127 CE) Historical Anthropology, Costume & Textile Reference Study |
+| [`07-cinematic-v2-upgrade-study.md`](jianghu/07-cinematic-v2-upgrade-study.md) | Real-Time Cinematic Camera, Lighting & Atmosphere Architecture Blueprint |
+| [`08-causal-world-lab-feasibility.md`](jianghu/08-causal-world-lab-feasibility.md) | Causal World Simulation Feasibility Study |
+| [`09-m89-dual-critic-and-12discipline-audit.md`](jianghu/09-m89-dual-critic-and-12discipline-audit.md) | Multi-Discipline Production, Martial Arts & Companion Squad Co-op AI Study |
+| [`10-m97-m110-report70-honest-completion-ledger.md`](jianghu/10-m97-m110-report70-honest-completion-ledger.md) | Gap-Aware Engineering Progress & Anti-Greenwashing Ledger Methodology |
+| [`11-m99-zeroclip-v15-bvh-ccd-ogc-furn-sdf.md`](jianghu/11-m99-zeroclip-v15-bvh-ccd-ogc-furn-sdf.md) | Live `60 Hz` Exact Triangle-BVH, `4×` CCD, OGC Cloth, Whole-Scene Furniture SDF & 6-DoF Slope Settling |
+| [`12-m105-living-campaign-23circuit-crises-and-acoustics-slm.md`](jianghu/12-m105-living-campaign-23circuit-crises-and-acoustics-slm.md) | 31-Region Living Campaign, 23-Province Crisis Simulation & Integer Acoustic / SLM Firewall Integration |
+| [`13-m107-asset-pbr-wave5-ktx2-and-11x-glb-upgrade.md`](jianghu/13-m107-asset-pbr-wave5-ktx2-and-11x-glb-upgrade.md) | Khronos Zstd-18 `BC7`/`BC5` KTX2 PBR Pipeline & `11×` *Yingzao Fashi* Landmark Geometry Upgrade |
+| [`14-horizon-chase-living-routines-and-unified-character-kernel.md`](jianghu/14-horizon-chase-living-routines-and-unified-character-kernel.md) | **New (Dec 2026):** Live Ink-Wash ↔ Photoreal Rendering, Over-Shoulder Horizon Chase Camera (`9 km` Sky), Real 3D Door-to-Door NPC Routines & Unified Protagonist = NPC Kernel |
