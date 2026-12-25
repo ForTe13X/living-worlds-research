@@ -1,6 +1,6 @@
 # Research Reports Index
 
-Curated, path-sanitized technical papers and empirical engineering studies powering **[Living Town](https://github.com/ForTe13X/living-town)** and **[Jianghu](https://github.com/ForTe13X/jianghu-showcase)** (`36` reports total).
+Curated, path-sanitized technical papers and empirical engineering studies powering **[Living Town](https://github.com/ForTe13X/living-town)** and **[Jianghu](https://github.com/ForTe13X/jianghu-showcase)** (`38` reports total).
 
 ## Cross-Project Frontier R&D (`11` papers — Shared Kernels, Live GI, Dual-GPU, Acoustics/SLM, CC0 DNA & Zero-Clip)
 
@@ -18,7 +18,7 @@ Curated, path-sanitized technical papers and empirical engineering studies power
 | [`10-dual-gpu-8060s-slm-and-3d-obvhs-acoustics.md`](cross-project/10-dual-gpu-8060s-slm-and-3d-obvhs-acoustics.md) | Real-Time Pure-Rust 3D OBVHS Acoustic Raytracing (`0.0395 ms` / 32 sources) & Async Dual-GPU SLM Director with `8/8` Firewall |
 | [`11-cc0-apose-chargen-v21-and-resident-dna.md`](cross-project/11-cc0-apose-chargen-v21-and-resident-dna.md) | `100%` CC0 `45°` A-Pose Procedural Rig Compiler (`72` joints / `42` morphs) & Cache-Line `64 B` Rust `ResidentDNA` (`1M` in `240 ms`) |
 
-## Living Town (`11` papers — Procedural Urbanism, Supply Chains, Continuum Physics, Cloth & Asset Synthesis)
+## Living Town (`12` papers — Procedural Urbanism, Supply Chains, Continuum Physics, Spectral Water & GPU Horizons)
 
 | Report | Focus |
 | --- | --- |
@@ -32,9 +32,10 @@ Curated, path-sanitized technical papers and empirical engineering studies power
 | [`08-v46-88gate-critic-and-worldview-coverage.md`](living-town/08-v46-88gate-critic-and-worldview-coverage.md) | Embodied Kinematics, Physical Footwear PBR, Third-Place Patios & Worldview Map Coverage |
 | [`09-v48-gameplay-zeroclip-atlas100-and-48khz-audio.md`](living-town/09-v48-gameplay-zeroclip-atlas100-and-48khz-audio.md) | Dual-Mode Isometric / Street-Level Loop, Dual-GPU Parity, Regional Worldview Atlas & `48 kHz` Audio |
 | [`10-v51-136gate-critic-crowd4000-and-102k-sharded-soak.md`](living-town/10-v51-136gate-critic-crowd4000-and-102k-sharded-soak.md) | Sculpted CC0 Characters, `4,000`-Citizen Crowd Optimization, `8`-Venue Doorway DSP, FACS Voice & `102.4k` Sharded Save Soak |
-| [`11-continuum-physics-pattern-cloth-and-asset-synthesis.md`](living-town/11-continuum-physics-pattern-cloth-and-asset-synthesis.md) | **New (Dec 2026):** Ring-1 Toroidal Granular Tracks & Shallow-Water Wakes, Inertia-Bounded Melee, 36-Garment 2D-Pattern OGC Cloth, `StageDag` Datum Signing & `SLSYNTH1` Asset Cache |
+| [`11-continuum-physics-pattern-cloth-and-asset-synthesis.md`](living-town/11-continuum-physics-pattern-cloth-and-asset-synthesis.md) | Ring-1 Toroidal Granular Tracks & Shallow-Water Wakes, Inertia-Bounded Melee, 36-Garment 2D-Pattern OGC Cloth, `StageDag` Datum Signing & `SLSYNTH1` Asset Cache |
+| [`12-vrcs-continuum-spectral-water-packed-horizon-and-light-tree.md`](living-town/12-vrcs-continuum-spectral-water-packed-horizon-and-light-tree.md) | **New (Dec 24):** `512²` GPU VRCS Continuum, OpenPBR Wet-Porosity & Beer–Lambert Spectral Water, Merkle Shards, `6`-Room Acoustics, `16 km` Packed Horizon & `32 B` Adaptive Light Tree |
 
-## Jianghu (`14` papers — Northern Song Empiricism, Architecture, Zero-Clip, Living Routines & Unified Kernel)
+## Jianghu (`15` papers — Northern Song Empiricism, Zero-Clip, Living Routines, Per-SKU FX & Dielectric PBR)
 
 | Report | Focus |
 | --- | --- |
@@ -51,4 +52,5 @@ Curated, path-sanitized technical papers and empirical engineering studies power
 | [`11-m99-zeroclip-v15-bvh-ccd-ogc-furn-sdf.md`](jianghu/11-m99-zeroclip-v15-bvh-ccd-ogc-furn-sdf.md) | Live `60 Hz` Exact Triangle-BVH, `4×` CCD, OGC Cloth, Whole-Scene Furniture SDF & 6-DoF Slope Settling |
 | [`12-m105-living-campaign-23circuit-crises-and-acoustics-slm.md`](jianghu/12-m105-living-campaign-23circuit-crises-and-acoustics-slm.md) | 31-Region Living Campaign, 23-Province Crisis Simulation & Integer Acoustic / SLM Firewall Integration |
 | [`13-m107-asset-pbr-wave5-ktx2-and-11x-glb-upgrade.md`](jianghu/13-m107-asset-pbr-wave5-ktx2-and-11x-glb-upgrade.md) | Khronos Zstd-18 `BC7`/`BC5` KTX2 PBR Pipeline & `11×` *Yingzao Fashi* Landmark Geometry Upgrade |
-| [`14-horizon-chase-living-routines-and-unified-character-kernel.md`](jianghu/14-horizon-chase-living-routines-and-unified-character-kernel.md) | **New (Dec 2026):** Live Ink-Wash ↔ Photoreal Rendering, Over-Shoulder Horizon Chase Camera (`9 km` Sky), Real 3D Door-to-Door NPC Routines & Unified Protagonist = NPC Kernel |
+| [`14-horizon-chase-living-routines-and-unified-character-kernel.md`](jianghu/14-horizon-chase-living-routines-and-unified-character-kernel.md) | Live Ink-Wash ↔ Photoreal Rendering, Over-Shoulder Horizon Chase Camera (`9 km` Sky), Real 3D Door-to-Door NPC Routines & Unified Protagonist = NPC Kernel |
+| [`15-per-sku-interaction-fx-analytic-nav-and-dielectric-pbr-overhaul.md`](jianghu/15-per-sku-interaction-fx-analytic-nav-and-dielectric-pbr-overhaul.md) | **New (Dec 24):** `66`-SKU Interaction FX Ring, Single-Pass Analytic SAT Navigation, Multi-Core TaskPool & Dielectric PBR Calibration |

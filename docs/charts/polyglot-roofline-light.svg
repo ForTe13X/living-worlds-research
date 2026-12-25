@@ -79,8 +79,8 @@
   <text x="928" y="244" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11" font-weight="600" fill="#1f2328">1M / 239.7 ms · 0/10k clash</text>
   <line x1="506" y1="257" x2="928" y2="257" stroke="#d8dee4" stroke-width="1"/>
   <circle cx="512" cy="274" r="3.5" fill="#8250df"/>
-  <text x="524" y="278" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#57606a">OGC Cloth + 60 Hz Skinned BVH</text>
-  <text x="928" y="278" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11" font-weight="600" fill="#1f2328">54 µs/1k · 260 µs / 64 actors</text>
+  <text x="524" y="278" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#57606a">512² VRCS + 60 Hz Skinned BVH</text>
+  <text x="928" y="278" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11" font-weight="600" fill="#1f2328">>=75% retire · 260 µs / 64</text>
   <line x1="506" y1="291" x2="928" y2="291" stroke="#d8dee4" stroke-width="1"/>
   <circle cx="512" cy="308" r="3.5" fill="#9a6700"/>
   <text x="524" y="312" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#57606a">Content-Addressed Synth Cache</text>

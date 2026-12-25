@@ -17,7 +17,7 @@
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/charts/kpi-strip-dark.svg">
     <source media="(prefers-color-scheme: light)" srcset="docs/charts/kpi-strip-light.svg">
-    <img src="docs/charts/kpi-strip-light.svg" alt="Living Worlds Research overview: 8 standalone polyglot crates and 36 technical reports, 0.039 ms 32-source 3D acoustic raytracing and 108.9 GB/s SIMD, 34.6x UMA readback with 8/8 prompt firewall and zero frame stalls, and 1 million 64-byte CC0 characters in 240 ms" width="100%" />
+    <img src="docs/charts/kpi-strip-light.svg" alt="Living Worlds Research overview: 8 standalone polyglot crates and 38 technical reports, 0.039 ms 32-source 3D acoustic raytracing and 108.9 GB/s SIMD, 34.6x UMA readback with 8/8 prompt firewall and zero frame stalls, and 1 million 64-byte CC0 characters in 240 ms" width="100%" />
   </picture>
 </p>
 
@@ -25,7 +25,7 @@
   <img src="docs/media/showcase-hero.gif" alt="Cleanroom procedural raytracing and robotics showcase reel: arctic jet flyby and armor visor reflection, unbroken 24-second robotic grasp and safety laser halt, volumetric barrage, and real-time Rust wgpu rain pier" width="880" />
 </p>
 
-> **Cleanroom MIT R&amp;D:** Every crate, shader, kernel, GIF, and figure here is synthesized from scratch with zero external paid assets. Full `4K` plates, `48 kHz` raytraced spatial WAV demos &amp; `1080p` reels live on [**Release `research-2026-12-23`**](https://github.com/ForTe13X/living-worlds-research/releases/tag/research-2026-12-23).
+> **Cleanroom MIT R&amp;D:** Every crate, shader, kernel, GIF, and figure here is synthesized from scratch with zero external paid assets. Full `4K` plates, `48 kHz` raytraced spatial WAV demos &amp; `1080p` reels live on [**Release `research-2026-12-24`**](https://github.com/ForTe13X/living-worlds-research/releases/tag/research-2026-12-24).
 
 ---
 
@@ -90,10 +90,10 @@ All visuals below are synthesized directly in RAM by our standalone cleanroom pr
   </picture>
 </p>
 
-- **3D Raytraced Acoustics &amp; Async Local AI (`slm_acoustic_core`):** Pure-Rust (`0` dependencies, `#![forbid(unsafe_code)]`) `64`-ray Fibonacci OBVHS traces `32` moving sources in **`0.0395 ms/frame`** (`0 → 36 dB` wall occlusion, `48 kHz` FDN reverb), while the async System-2 director validates `1,000` NPCs in **`0.604 ms`** with **`8/8`** hostile-input firewall blocking and **`0 / 600`** frame stalls across `20–900 ms` latency spikes.
-- **64-Byte CC0 Character DNA (`rust_resident_dna`):** Generates **`1,000,000` citizens in `239.7 ms`** (`61.0 MiB`), evaluates `100k × 42` facial/body morphs in **`0.893 ms`**, and guarantees **`0 / 10,000`** sex/wardrobe mismatches with smoothstep `45°` A-pose shoulder deformation.
-- **Zero-Clip Physics, Continuum Surfaces &amp; Pattern Cloth (`rust_v13_embodied` + `rust_v14_zeroclip`):** Bilateral LIPM/ZMP balance (`0.021 µs/citizen`), SIGGRAPH-2025 OGC layered cloth (`54.1 µs / 1k verts`), Swivel-SDF-IK, and `4×` swept-capsule CCD cut exact triangle-BVH overlaps by **`97.2%–100%`** — now extended downstream into Ring-1 toroidal granular tracks, shallow-water wakes, `0.852 µs` inertia-bounded melee, and `2,187`-frame 36-garment cloth verification.
-- **Content-Addressed Asset Synthesis &amp; Heterogeneous Silicon (`gpu_dual_probe`):** On an `RTX 4090` (`PCIe 4.0 x4`) + `Radeon 8060S` (`72.4 GiB` UMA) host, `4090` dominates on-GPU `4K` (`7.1×`, `1.17 ms`) while `8060S` wins CPU readback (`2.8–3.7×`), small live GI (`3.3×`), and large local models (`3.07×` VRAM); downstream `SLSYNTH1` BLAKE3 asset bundles cut procedural mesh+KTX2 size by **`68%–83%`** with `O(1)` lookup.
+- **3D Raytraced Acoustics &amp; Async Local AI (`slm_acoustic_core`):** Pure-Rust (`0` dependencies, `#![forbid(unsafe_code)]`) `64`-ray Fibonacci OBVHS traces `32` moving sources in **`0.0395 ms/frame`** (`0 → 36 dB` wall occlusion, `48 kHz` FDN reverb), while the async System-2 director validates `1,000` NPCs in **`0.604 ms`** with **`8/8`** hostile-input firewall blocking and **`0 / 600`** frame stalls — extended downstream to `6`-room BFS coupled reverb &amp; zero-alloc SPSC queues.
+- **64-Byte CC0 Character DNA (`rust_resident_dna`):** Generates **`1,000,000` citizens in `239.7 ms`** (`61.0 MiB`), evaluates `100k × 42` morphs in **`0.893 ms`**, and guarantees **`0 / 10,000`** sex/wardrobe mismatches with smoothstep `45°` A-pose shoulder deformation.
+- **Zero-Clip Physics, `512²` VRCS Continuum &amp; Pattern Cloth (`rust_v13_embodied` + `rust_v14_zeroclip`):** Bilateral LIPM/ZMP (`0.021 µs/citizen`), OGC layered cloth (`54.1 µs / 1k verts`), Swivel-SDF-IK, and `4×` swept-capsule CCD cut exact triangle-BVH overlaps by **`97.2%–100%`** — now scaling downstream to `512²` GPU VRCS (`>= 75%` tile retirement), Beer–Lambert spectral water, `0.852 µs` melee, `36`-garment cloth, and single-pass analytic SAT navigation.
+- **Content-Addressed Asset Synthesis &amp; Heterogeneous Silicon (`gpu_dual_probe`):** On `RTX 4090` (`PCIe 4.0 x4`) + `Radeon 8060S` (`72.4 GiB` UMA), `4090` dominates on-GPU `4K` (`7.1×`) while `8060S` wins CPU readback (`2.8–3.7×`), live small GI (`3.3×`), and large local models (`3.07×` VRAM); downstream `SLSYNTH1` BLAKE3 bundles cut procedural asset size by **`68%–83%`** with `O(1)` lookup.
 
 ---
 
@@ -109,11 +109,11 @@ All visuals below are synthesized directly in RAM by our standalone cleanroom pr
 
 | Research Track | Verified Result | [**Living Town**](https://github.com/ForTe13X/living-town) Harvest | [**Jianghu**](https://github.com/ForTe13X/jianghu-showcase) Harvest |
 | :--- | :--- | :--- | :--- |
-| **3D Acoustics &amp; Async SLM** | `0.0395 ms` `32`-src · `8/8` firewall | `24`-voice HRTF, coupled reverb &amp; moving Doppler | Pure-integer `32`-src acoustics (`< 0.02 ms`) + `8/8` firewall |
-| **CC0 DNA &amp; Pattern Cloth** | `64 B` · `1M / 240 ms` · `0` inversions | `36` 2D-pattern garments, `48` hairstyles &amp; `56.8 FPS` 4K-crowd | Unified protagonist/NPC kernel &amp; `72`-joint rigs |
-| **Zero-Clip &amp; Continuum** | `54 µs` OGC · `4×` CCD · Tri-BVH | Granular tracks, shallow-water wakes &amp; `0.852 µs` melee | Live `60 Hz` skinned BVH (`64` actors in `260 µs`, `0` clip) |
-| **Worldgen &amp; Asset Cache** | `-68%` to `-83%` · `0 cm` datum drift | `StageDag` parallel gen (`8.57 s`), `BLAKE3` datums &amp; `622` CC0 PBR | Clean-clone PBR fallbacks, `BC7`/`BC5` KTX2 &amp; `18`-city cutaways |
-| **Dual-GPU &amp; Rendering** | `1,876×` noise parity · `1.91 ms` GI | `3,840` indirect facades, Vulkan ↔ DX12 CI &amp; `1,826` Rust tests | Live Ink-Wash ↔ Photoreal toggle, `9 km` Horizon Chase &amp; `831` tests |
+| **3D Acoustics &amp; Async SLM** | `0.0395 ms` `32`-src · `8/8` firewall | `6`-room BFS reverb, `24`-voice HRTF &amp; moving Doppler | Pure-integer `32`-src acoustics (`< 0.02 ms`) + `8/8` firewall |
+| **CC0 DNA &amp; Pattern Cloth** | `64 B` · `1M / 240 ms` · `0` inversions | `36` 2D-pattern garments, `48` hairstyles &amp; `56.8 FPS` 4K-crowd | Unified Hero = NPC kernel, `66` SKU FX &amp; `72`-joint rigs |
+| **Zero-Clip &amp; Continuum** | `54 µs` OGC · `>=75%` VRCS retire | `512²` VRCS tracks, Beer–Lambert water &amp; `0.852 µs` melee | Live `60 Hz` skinned BVH (`260 µs`) &amp; analytic SAT LOS nav |
+| **Worldgen &amp; Asset Cache** | `-68%` to `-83%` · `0 cm` datum drift | `StageDag` (`8.57 s`), `16 km` arena, `BLAKE3` datums &amp; `613` CC0 PBR | Clean-clone dielectric PBR, `BC7`/`BC5` KTX2 &amp; `18`-city cutaways |
+| **Dual-GPU &amp; Rendering** | `1,876×` noise parity · `1.91 ms` GI | `32 B` light tree, enclosed ArchViz rooms &amp; **`2,124`** Rust tests | Live Ink-Wash ↔ Photoreal, `9 km` Horizon Chase &amp; **`902`** tests |
 
 ---
 
@@ -157,7 +157,7 @@ cargo run --release --manifest-path research/gpu_dual_probe/Cargo.toml
 ## Archive
 
 <details>
-<summary><strong>36 Technical Reports, 8 Standalone Crates &amp; Release Downloads</strong></summary>
+<summary><strong>38 Technical Reports, 8 Standalone Crates &amp; Release Downloads</strong></summary>
 
 <br />
 
@@ -175,7 +175,7 @@ Full annotated catalog: [**`reports/INDEX.md`**](reports/INDEX.md)
   [Whole-Scene SDF &amp; CharGen](reports/cross-project/09-zeroclip-v15-whole-scene-sdf-and-chargen-ecs.md) ·
   [3D OBVHS Acoustics &amp; Async SLM](reports/cross-project/10-dual-gpu-8060s-slm-and-3d-obvhs-acoustics.md) ·
   [CC0 `45°` A-Pose &amp; 64 B DNA](reports/cross-project/11-cc0-apose-chargen-v21-and-resident-dna.md)
-- **Living Town (`11`):**
+- **Living Town (`12`):**
   [Abstract Machine](reports/living-town/01-commonsense-abstract-machine.md) ·
   [20M Hardware Ceilings](reports/living-town/02-20m-residents-hardware-ceilings.md) ·
   [Procedural Interiors](reports/living-town/03-functional-constraint-procedural-interiors.md) ·
@@ -186,8 +186,9 @@ Full annotated catalog: [**`reports/INDEX.md`**](reports/INDEX.md)
   [Kinematics &amp; Patios](reports/living-town/08-v46-88gate-critic-and-worldview-coverage.md) ·
   [Dual-Mode Loop &amp; Audio](reports/living-town/09-v48-gameplay-zeroclip-atlas100-and-48khz-audio.md) ·
   [4K-Crowd &amp; 102k Soak](reports/living-town/10-v51-136gate-critic-crowd4000-and-102k-sharded-soak.md) ·
-  **[Continuum Physics, Cloth &amp; Synth Cache](reports/living-town/11-continuum-physics-pattern-cloth-and-asset-synthesis.md)**
-- **Jianghu (`14`):**
+  [Continuum Physics &amp; Synth Cache](reports/living-town/11-continuum-physics-pattern-cloth-and-asset-synthesis.md) ·
+  **[VRCS `512²`, Spectral Water &amp; Light Tree](reports/living-town/12-vrcs-continuum-spectral-water-packed-horizon-and-light-tree.md)**
+- **Jianghu (`15`):**
   [Visual &amp; Domain Reality](reports/jianghu/01-sota-visual-critic-and-domain-reality.md) ·
   [Historical Living Study](reports/jianghu/02-anthro-ethic-historical-living-critic.md) ·
   [City &amp; Timber FEM/BVH](reports/jianghu/03-city-planner-architectural-fem-bvh-critic.md) ·
@@ -201,7 +202,8 @@ Full annotated catalog: [**`reports/INDEX.md`**](reports/INDEX.md)
   [60 Hz Skinned Zero-Clip](reports/jianghu/11-m99-zeroclip-v15-bvh-ccd-ogc-furn-sdf.md) ·
   [31-Region Crises &amp; SLM](reports/jianghu/12-m105-living-campaign-23circuit-crises-and-acoustics-slm.md) ·
   [KTX2 &amp; Landmark GLBs](reports/jianghu/13-m107-asset-pbr-wave5-ktx2-and-11x-glb-upgrade.md) ·
-  **[Horizon Chase, Living Routines &amp; Unified Kernel](reports/jianghu/14-horizon-chase-living-routines-and-unified-character-kernel.md)**
+  [Horizon Chase &amp; Living Routines](reports/jianghu/14-horizon-chase-living-routines-and-unified-character-kernel.md) ·
+  **[Per-SKU FX, SAT Nav &amp; Dielectric PBR](reports/jianghu/15-per-sku-interaction-fx-analytic-nav-and-dielectric-pbr-overhaul.md)**
 - **Cleanroom Crates (`8`):**
   [`slm_acoustic_core`](research/slm_acoustic_core) ·
   [`rust_resident_dna`](research/rust_resident_dna) ·
@@ -212,8 +214,9 @@ Full annotated catalog: [**`reports/INDEX.md`**](reports/INDEX.md)
   [`rust_v13_embodied`](research/rust_v13_embodied) ·
   [`rust_v14_zeroclip`](research/rust_v14_zeroclip)
 - **Releases:**
-  [**`research-2026-12-23`**](https://github.com/ForTe13X/living-worlds-research/releases/tag/research-2026-12-23) (latest plates, charts &amp; synthesis notes) ·
-  [`research-2026-12-18`](https://github.com/ForTe13X/living-worlds-research/releases/tag/research-2026-12-18) (`48 kHz` OBVHS WAV demos &amp; `4K` sheets) ·
+  [**`research-2026-12-24`**](https://github.com/ForTe13X/living-worlds-research/releases/tag/research-2026-12-24) (latest Dec 24 reports &amp; plates) ·
+  [`research-2026-12-23`](https://github.com/ForTe13X/living-worlds-research/releases/tag/research-2026-12-23) ·
+  [`research-2026-12-18`](https://github.com/ForTe13X/living-worlds-research/releases/tag/research-2026-12-18) (`48 kHz` OBVHS WAVs &amp; `4K` sheets) ·
   [`research-2026-12-14`](https://github.com/ForTe13X/living-worlds-research/releases/tag/research-2026-12-14) (`1080p` polyglot reels &amp; `4K` sheets)
 
 </details>
