@@ -119,6 +119,7 @@ pub struct WhiteoutSimOutput {
     pub sound_events: Vec<SoundEvent>,
 }
 
+#[allow(clippy::too_many_arguments)]
 fn push_cone(out: &mut Vec<CapsuleGpu>, a: V3, ra: f32, b: V3, rb: f32, mat_kind: u32, group_id: u32, rgb: [f32; 3], rough: f32) {
     out.push(CapsuleGpu {
         a_ra: [a.x, a.y, a.z, ra],

@@ -819,7 +819,7 @@ impl PiscineScene {
                             if in_rect {
                                 let gz = ((dz + 1.36) / 0.544).fract();
                                 let gy = ((wy - 1.18) / 0.585).fract();
-                                if gz < 0.075 || gz > 0.925 || gy < 0.075 || gy > 0.925 {
+                                if !(0.075..=0.925).contains(&gz) || !(0.075..=0.925).contains(&gy) {
                                     mul = 0.06;
                                 }
                             } else {
@@ -827,7 +827,7 @@ impl PiscineScene {
                                 let r = (dz * dz + dy * dy).sqrt();
                                 let ang = dy.atan2(dz); // 0..PI
                                 let spoke = (ang / (std::f32::consts::PI / 7.0)).fract();
-                                if (r - 0.68).abs() < 0.045 || spoke < 0.08 || spoke > 0.92 {
+                                if (r - 0.68).abs() < 0.045 || !(0.08..=0.92).contains(&spoke) {
                                     mul = 0.06;
                                 }
                             }
@@ -892,7 +892,9 @@ impl PiscineScene {
             [lr as f64, lg as f64, lb as f64]
         };
 
-        let mut add_grid = |nx_g: usize, nz_g: usize, f: &dyn Fn(usize, usize) -> ([f32; 3], [f32; 3], f64, [f32; 3])| {
+        type PatchSpec = ([f32; 3], [f32; 3], f64, [f32; 3]);
+        type PatchGridFn<'a> = &'a dyn Fn(usize, usize) -> PatchSpec;
+        let mut add_grid = |nx_g: usize, nz_g: usize, f: PatchGridFn<'_>| {
             for ix in 0..nx_g {
                 for iz in 0..nz_g {
                     let (pos, nrm, ar, alb) = f(ix, iz);

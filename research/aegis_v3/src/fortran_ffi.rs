@@ -45,14 +45,13 @@ fn load_sym(h: *mut c_void, name: &str) -> Option<*mut c_void> {
 fn try_load() -> Option<FortranApi> {
     let lib = "aegis_pcg_gi.dll";
     let mut cands = Vec::new();
-    if let Ok(exe) = std::env::current_exe() {
-        if let Some(d) = exe.parent() {
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(d) = exe.parent() {
             cands.push(d.join(lib));
             if let Some(d2) = d.parent().and_then(|x| x.parent()) {
                 cands.push(d2.join(lib));
             }
         }
-    }
     cands.push(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(lib));
     cands.push(PathBuf::from(lib));
     for p in cands {
@@ -108,7 +107,7 @@ pub fn bake_dual_zone_gi_f90() -> GiBakeOutput {
             let gz = (i / 64) % 8;
             let px = 0.9 + gx as f64 * 1.72;
             let pz = 1.1 + gz as f64 * 2.22;
-            let py = if px >= 11.5 && px <= 16.5 && pz >= 5.5 && pz <= 12.5 {
+            let py = if (11.5..=16.5).contains(&px) && (5.5..=12.5).contains(&pz) {
                 ((px - 11.5) / 5.0) * 1.06
             } else if px > 16.5 {
                 1.06
@@ -281,7 +280,7 @@ pub fn synth_pbr_atlas_f90() -> PbrAtlasGpuPack {
     let synth_ms = t0.elapsed().as_secs_f64() * 1000.0;
     let mut albedo_rough = Vec::with_capacity(kinds * sz * sz);
     let mut normal_ao = Vec::with_capacity(kinds * sz * sz);
-    for (ar, na) in ar_parts.into_iter().zip(na_parts.into_iter()) {
+    for (ar, na) in ar_parts.into_iter().zip(na_parts) {
         for c in ar.chunks_exact(4) { albedo_rough.push([c[0], c[1], c[2], c[3]]); }
         for c in na.chunks_exact(4) { normal_ao.push([c[0], c[1], c[2], c[3]]); }
     }

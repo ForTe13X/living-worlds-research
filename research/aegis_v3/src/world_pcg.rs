@@ -168,8 +168,8 @@ pub fn load_cinema_spec(src: &str) -> Result<CinemaSpec, String> {
             }
             "defduration" => {
                 for sub in items.iter().skip(1) {
-                    if let SExpr::List(kv) = sub {
-                        if let Some(SExpr::Sym(k)) = kv.first() {
+                    if let SExpr::List(kv) = sub
+                        && let Some(SExpr::Sym(k)) = kv.first() {
                             match k.as_str() {
                                 "seconds" => spec.seconds = as_num(&kv[1])?.clamp(4.0, 120.0),
                                 "fps" => spec.fps = (as_num(&kv[1])? as u32).clamp(12, 60),
@@ -177,13 +177,12 @@ pub fn load_cinema_spec(src: &str) -> Result<CinemaSpec, String> {
                                 _ => {}
                             }
                         }
-                    }
                 }
             }
             "deflighting" => {
                 for sub in items.iter().skip(1) {
-                    if let SExpr::List(kv) = sub {
-                        if let Some(SExpr::Sym(k)) = kv.first() {
+                    if let SExpr::List(kv) = sub
+                        && let Some(SExpr::Sym(k)) = kv.first() {
                             match k.as_str() {
                                 "sun-azimuth" => spec.sun_azimuth_deg = as_num(&kv[1])?,
                                 "sun-elevation" => spec.sun_elevation_deg = as_num(&kv[1])?.clamp(5.0, 85.0),
@@ -196,13 +195,12 @@ pub fn load_cinema_spec(src: &str) -> Result<CinemaSpec, String> {
                                 _ => {}
                             }
                         }
-                    }
                 }
             }
             "defcamera-rail" => {
                 for sub in items.iter().skip(1) {
-                    if let SExpr::List(kv) = sub {
-                        if matches!(kv.first(), Some(SExpr::Sym(s)) if s == "kf") && kv.len() == 10 {
+                    if let SExpr::List(kv) = sub
+                        && matches!(kv.first(), Some(SExpr::Sym(s)) if s == "kf") && kv.len() == 10 {
                             spec.camera_rail.push(CameraKey {
                                 time_s: as_num(&kv[1])?,
                                 pos: [as_num(&kv[2])?, as_num(&kv[3])?, as_num(&kv[4])?],
@@ -211,7 +209,6 @@ pub fn load_cinema_spec(src: &str) -> Result<CinemaSpec, String> {
                                 aperture: as_num(&kv[9])?.clamp(0.0, 0.08),
                             });
                         }
-                    }
                 }
             }
             other => return Err(format!("Sandbox rejected unknown top-level form: {}", other)),
@@ -325,6 +322,7 @@ pub struct StaticWorld {
     pub obb_overlaps: u32,
 }
 
+#[allow(clippy::too_many_arguments)]
 fn push_box(
     out: &mut Vec<BoxPrimGpu>,
     mn: [f32; 3],
@@ -498,6 +496,7 @@ pub fn build_dual_zone_world() -> StaticWorld {
     // SPILL PALLET OBSTACLE (x: 5.55..6.85, z: 7.70..8.95) forcing AEGIS-01 CBF Detour!
     // Wooden Euro-pallet slats + stacked cardboard delivery crates + 2 hi-vis safety cones!
     push_box(&mut boxes, [5.55, 0.0, 7.70], [6.85, 0.14, 8.95], 1.0, 1.0, [0.64, 0.48, 0.28], 0.72, 0.0, 0.0);
+    #[allow(clippy::approx_constant)] // 6.28 is a spatial box coordinate in meters, not TAU
     push_box(&mut boxes, [5.68, 0.14, 7.82], [6.28, 0.68, 8.38], 1.0, 1.2, [0.76, 0.62, 0.42], 0.80, 0.0, 0.0);
     push_box(&mut boxes, [6.32, 0.14, 7.86], [6.76, 0.56, 8.34], 6.0, 1.0, [0.22, 0.46, 0.64], 0.45, 0.0, 0.0);
     push_box(&mut boxes, [5.80, 0.14, 8.42], [6.62, 0.50, 8.88], 1.0, 1.2, [0.72, 0.56, 0.36], 0.78, 0.0, 0.0);
@@ -629,7 +628,7 @@ pub fn build_dual_zone_world() -> StaticWorld {
                 color_rough: [0.32, 0.25, 0.16, 0.78],
             });
             for f in 0..6 {
-                let ang = (f as f32 * 1.0472) + si as f32 * 0.45;
+                let ang = (f as f32 * std::f32::consts::FRAC_PI_3) + si as f32 * 0.45;
                 let fx = ang.cos();
                 let fz = ang.sin();
                 let mid_x = tx + fx * 0.38;

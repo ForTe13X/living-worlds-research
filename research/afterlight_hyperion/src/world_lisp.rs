@@ -114,8 +114,8 @@ fn subst_expr(expr: &SExpr, env: &HashMap<String, SExpr>) -> SExpr {
         SExpr::Sym(s) => env.get(s).cloned().unwrap_or_else(|| expr.clone()),
         SExpr::List(xs) => {
             // Evaluate simple arithmetic (+ a b), (* a b) inside macros!
-            if xs.len() == 3 {
-                if let Some(op) = xs[0].as_sym() {
+            if xs.len() == 3
+                && let Some(op) = xs[0].as_sym() {
                     let a = subst_expr(&xs[1], env);
                     let b = subst_expr(&xs[2], env);
                     if let (Some(na), Some(nb)) = (a.as_num(), b.as_num()) {
@@ -126,13 +126,11 @@ fn subst_expr(expr: &SExpr, env: &HashMap<String, SExpr>) -> SExpr {
                             "/" if nb.abs() > 1e-9 => Some(na / nb),
                             _ => None,
                         };
-                        if let Some(v) = res {
-                            if v.is_finite() { return SExpr::Num(v); }
-                        }
+                        if let Some(v) = res
+                            && v.is_finite() { return SExpr::Num(v); }
                     }
                     return SExpr::List(vec![xs[0].clone(), a, b]);
                 }
-            }
             SExpr::List(xs.iter().map(|x| subst_expr(x, env)).collect())
         }
         _ => expr.clone(),
@@ -145,8 +143,8 @@ fn expand_macros(expr: &SExpr, macros: &HashMap<String, LispMacro>, depth: usize
     }
     match expr {
         SExpr::List(xs) if !xs.is_empty() => {
-            if let Some(head) = xs[0].as_sym() {
-                if let Some(m) = macros.get(head) {
+            if let Some(head) = xs[0].as_sym()
+                && let Some(m) = macros.get(head) {
                     if xs.len() - 1 != m.params.len() {
                         return Err(format!("macro '{head}' arity mismatch"));
                     }
@@ -157,7 +155,6 @@ fn expand_macros(expr: &SExpr, macros: &HashMap<String, LispMacro>, depth: usize
                     let expanded = subst_expr(&m.body, &env);
                     return expand_macros(&expanded, macros, depth + 1);
                 }
-            }
             let mut out = Vec::with_capacity(xs.len());
             for x in xs {
                 out.push(expand_macros(x, macros, depth + 1)?);

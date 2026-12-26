@@ -329,8 +329,10 @@ pub fn run_afterlight_benchmark_and_qa(version_tag: &str) -> (PiscineScene, Afte
     // 7. Real-Time Pure-CPU Render Timings, GI Ablation Verification & Bit-Exact Replay
     let p0 = CAMERA_PRESETS[0];
     let cam = CameraState { pos: p0.pos, yaw_deg: p0.yaw_deg, pitch_deg: p0.pitch_deg, fov_deg: p0.fov_deg, bob_phase: 0.0, crouch: false };
-    let mut cfg_perf = CameraLightSettings::default();
-    cfg_perf.quality = QualityPreset::Performance;
+    let cfg_perf = CameraLightSettings {
+        quality: QualityPreset::Performance,
+        ..Default::default()
+    };
     let _warm = render_frame(&scene_f90, &cam, &cfg_perf, 480, 270, true, Some(tier));
     let r_rt1 = render_frame(&scene_f90, &cam, &cfg_perf, 480, 270, true, Some(tier));
     let r_rt2 = render_frame(&scene_f90, &cam, &cfg_perf, 480, 270, true, Some(tier));
@@ -348,13 +350,17 @@ pub fn run_afterlight_benchmark_and_qa(version_tag: &str) -> (PiscineScene, Afte
     let r_off = render_frame(&scene_f90, &cam, &cfg_off, 480, 270, true, Some(tier));
     let gi_lift = r_rt1.mean_shadow_lum / r_off.mean_shadow_lum.max(1e-4);
 
-    let mut cfg_hd = CameraLightSettings::default();
-    cfg_hd.quality = QualityPreset::Balanced;
+    let cfg_hd = CameraLightSettings {
+        quality: QualityPreset::Balanced,
+        ..Default::default()
+    };
     let r_hd = render_frame(&scene_f90, &cam, &cfg_hd, 960, 540, true, Some(tier));
     let hd_ms = r_hd.render_ms + r_hd.postfx_ms;
 
-    let mut cfg_cin = CameraLightSettings::default();
-    cfg_cin.quality = QualityPreset::Native;
+    let cfg_cin = CameraLightSettings {
+        quality: QualityPreset::Native,
+        ..Default::default()
+    };
     let r_cin = render_frame(&scene_f90, &cam, &cfg_cin, 1280, 720, true, Some(tier));
     let cin_ms = r_cin.render_ms + r_cin.postfx_ms;
 

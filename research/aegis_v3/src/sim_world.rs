@@ -66,6 +66,7 @@ impl Default for SafetyKernel {
 
 impl SafetyKernel {
     /// 4-Pass Joint Active-Set CBF + ISO/TS 15066 Moving-Pedestrian SSM + Swept-Capsule AVSEC Guard!
+    #[allow(clippy::too_many_arguments)]
     pub fn filter(
         &self,
         rx: f32,
@@ -261,7 +262,8 @@ pub struct TracePoint {
 
 fn spawn_12_humanoids() -> Vec<Pedestrian> {
     // 12 purposeful living humanoids across Zone A Konbini, 12° Canopy Ramp, and Zone B Changi Gate A3!
-    let routes: &[(&[(f32, f32)], f32, f32)] = &[
+    type RouteSpec = (&'static [(f32, f32)], f32, f32);
+    let routes: &[RouteSpec] = &[
         // 0: Hero Konbini shopper crossing cleanly around spill pallet (triggers real SSM yield with ZERO delay deadlock!)
         (&[(7.9, 4.4), (7.9, 8.6), (4.2, 12.6), (4.2, 4.8)], 1.05, 0.2),
         // 1: Konbini customer browsing south oak gondola

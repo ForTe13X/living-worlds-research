@@ -958,10 +958,12 @@ impl AegisGpuRenderer {
             is_radeon_8060s: is_8060s,
         };
 
-        let mut limits = wgpu::Limits::default();
-        limits.max_storage_buffer_binding_size = 256 * 1024 * 1024;
-        limits.max_buffer_size = 256 * 1024 * 1024;
-        limits.max_storage_buffers_per_shader_stage = 8;
+        let limits = wgpu::Limits {
+            max_storage_buffer_binding_size: 256 * 1024 * 1024,
+            max_buffer_size: 256 * 1024 * 1024,
+            max_storage_buffers_per_shader_stage: 8,
+            ..Default::default()
+        };
 
         let (device, queue) = pollster::block_on(chosen.request_device(
             &wgpu::DeviceDescriptor {
@@ -1077,6 +1079,7 @@ impl AegisGpuRenderer {
     }
 
     /// Renders a single frame cleanly in WDDM TDR-safe horizontal tile bands on AMD Radeon 8060S!
+    #[allow(clippy::too_many_arguments)]
     pub fn render_frame(
         &self,
         width: u32,
@@ -1169,7 +1172,7 @@ impl AegisGpuRenderer {
                 let mut cp_pass = enc.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some("tile_pass"), timestamp_writes: None });
                 cp_pass.set_pipeline(&self.pipeline);
                 cp_pass.set_bind_group(0, &bg, &[]);
-                cp_pass.dispatch_workgroups((width + 7) / 8, (rows + 7) / 8, 1);
+                cp_pass.dispatch_workgroups(width.div_ceil(8), rows.div_ceil(8), 1);
             }
             if y_off + rows >= height {
                 enc.copy_buffer_to_buffer(&out_buf, 0, &read_buf, 0, byte_len);

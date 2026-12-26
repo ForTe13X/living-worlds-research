@@ -979,7 +979,7 @@ impl AcousticObvh {
         let mut material_hit_counts = [0u16; 4];
 
         const MAX_RAY_DIST_M: f32 = 34.0;
-        for ray_idx in 0..FIB_RAY_COUNT {
+        for (ray_idx, hit_slot) in hits.iter_mut().enumerate() {
             let dir = self.fib_dirs[ray_idx];
             let inv_dir = self.fib_inv_dirs[ray_idx];
             if dir.y > 0.0 {
@@ -992,7 +992,7 @@ impl AcousticObvh {
                 sum_free_path += hit.t;
                 sum_absorption += props.absorption_mid;
                 sum_refl_lpf += props.reflection_lpf_hz;
-                hits[ray_idx] = ListenerProbeHit {
+                *hit_slot = ListenerProbeHit {
                     hit: true,
                     t: hit.t,
                     point: hit.point,
@@ -1527,11 +1527,11 @@ impl StereoFdnReverb {
 
         let rt60 = rt60_s.clamp(0.14, 2.80);
         let mut y = [0.0f32; 4];
-        for i in 0..4 {
+        for (i, y_slot) in y.iter_mut().enumerate() {
             let d_s = self.line_delays[i] as f32 / SAMPLE_RATE_HZ;
             let g = 10.0_f32.powf(-3.0 * d_s / rt60).clamp(0.10, 0.94);
             let raw = self.lines[i].read_linear(self.line_delays[i] as f32);
-            y[i] = self.damp[i].process(raw, damp_hz) * g;
+            *y_slot = self.damp[i].process(raw, damp_hz) * g;
         }
 
         // Unitary 4x4 Hadamard matrix (0.5 * H4) preserves energy while maximizing modal density.

@@ -1,5 +1,6 @@
 //! Homoiconic WHITEOUT-LISP Film & Shot-List Compiler + 8-Vector Adversarial Sandbox
 //! + Exact Zero-Frame-Drift Cut Budget Validator (`sum(shots) == 600` frames @ `24 fps`).
+//!
 //! Enables sub-millisecond hot edits to lenses, camera moves, roll, and cut timing with ZERO C++ recompiles!
 
 #[derive(Clone, Debug)]
@@ -148,8 +149,8 @@ pub fn load_film_spec(src: &str) -> Result<FilmSpec, String> {
             }
             "defrender" => {
                 for sub in items.iter().skip(1) {
-                    if let SExpr::List(kv) = sub {
-                        if let Some(SExpr::Sym(k)) = kv.first() {
+                    if let SExpr::List(kv) = sub
+                        && let Some(SExpr::Sym(k)) = kv.first() {
                             match k.as_str() {
                                 "fps" => spec.fps = (num(&kv[1])? as u32).clamp(12, 60),
                                 "total-frames" => spec.total_frames = (num(&kv[1])? as u32).clamp(24, 3600),
@@ -161,13 +162,12 @@ pub fn load_film_spec(src: &str) -> Result<FilmSpec, String> {
                                 _ => {}
                             }
                         }
-                    }
                 }
             }
             "defshots" => {
                 for sub in items.iter().skip(1) {
-                    if let SExpr::List(kv) = sub {
-                        if matches!(kv.first(), Some(SExpr::Sym(s)) if s == "shot") && kv.len() == 23 {
+                    if let SExpr::List(kv) = sub
+                        && matches!(kv.first(), Some(SExpr::Sym(s)) if s == "shot") && kv.len() == 23 {
                             let name = match &kv[2] { SExpr::Str(s) => s.clone(), _ => "Shot".into() };
                             spec.shots.push(ShotSpec {
                                 id: num(&kv[1])? as u32,
@@ -186,7 +186,6 @@ pub fn load_film_spec(src: &str) -> Result<FilmSpec, String> {
                                 aperture: num(&kv[22])?.clamp(0.0, 0.08),
                             });
                         }
-                    }
                 }
             }
             other => return Err(format!("Sandbox rejected unknown top-level form: {other}")),

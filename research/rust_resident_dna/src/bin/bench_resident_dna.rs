@@ -21,8 +21,20 @@ fn fmt_f32_3(a: [f32; 3]) -> String {
 }
 
 fn main() {
-    let out_dir = PathBuf::from(r"./local_out");
-    fs::create_dir_all(&out_dir).expect("create output dir");
+    let args: Vec<String> = std::env::args().collect();
+    let mut out_dir: Option<PathBuf> = None;
+    let mut i = 1usize;
+    while i < args.len() {
+        if args[i] == "--out-dir" && i + 1 < args.len() {
+            out_dir = Some(PathBuf::from(&args[i + 1]));
+            i += 2;
+        } else {
+            i += 1;
+        }
+    }
+    if let Some(dir) = &out_dir {
+        fs::create_dir_all(dir).expect("create output dir");
+    }
 
     // 1. Benchmark 1,000,000 ResidentDNA synthesis (64.00 MB exact footprint!)
     let n_syn: usize = 1_000_000;
@@ -50,8 +62,8 @@ fn main() {
     let n_eval: usize = 100_000;
     let t1 = Instant::now();
     let mut morph_acc = 0.0_f64;
-    for i in 0..n_eval {
-        let m = pop[i].decode_morphs_42(0.25, 0.30, 0.05, 0.15);
+    for dna in pop.iter().take(n_eval) {
+        let m = dna.decode_morphs_42(0.25, 0.30, 0.05, 0.15);
         morph_acc += m[0] as f64 + m[6] as f64 + m[33] as f64;
     }
     let eval_ms = t1.elapsed().as_secs_f64() * 1000.0;
@@ -73,7 +85,10 @@ fn main() {
         stand_delta_deg,
         stand_deltoid_corr
     );
-    fs::write(out_dir.join("rust_resident_dna_benchmark.json"), &bench_json).expect("write bench json");
+    if let Some(dir) = &out_dir {
+        fs::write(dir.join("rust_resident_dna_benchmark.json"), &bench_json)
+            .expect("write bench json");
+    }
     println!("RUST_DNA_BENCH_OK\n{bench_json}");
 
     // 3. Export 8 maximally diverse living-world citizens driven purely from 64-byte ResidentDNA!
@@ -167,6 +182,14 @@ fn main() {
     }
 
     let citizens_json = format!("[\n{}\n]\n", entries.join(",\n"));
-    fs::write(out_dir.join("dna_8_diverse_citizens.json"), &citizens_json).expect("write 8 citizens json");
-    println!("EXPORTED_8_CITIZENS_OK -> dna_8_diverse_citizens.json");
+    if let Some(dir) = &out_dir {
+        let path = dir.join("dna_8_diverse_citizens.json");
+        fs::write(&path, &citizens_json).expect("write 8 citizens json");
+        println!("EXPORTED_8_CITIZENS_OK -> {}", path.display());
+    } else {
+        println!(
+            "SYNTHESIZED_8_CITIZENS_OK ({} bytes JSON; pass --out-dir <path> to write files)",
+            citizens_json.len()
+        );
+    }
 }

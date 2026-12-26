@@ -139,17 +139,27 @@ fn json_escape(s: &str) -> String {
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().collect();
-    let mut out_dir = PathBuf::from("..");
+    let mut bench_only = false;
+    let mut explicit_out_dir: Option<PathBuf> = None;
     let mut i = 1usize;
     while i < args.len() {
-        if args[i] == "--out-dir" && i + 1 < args.len() {
-            out_dir = PathBuf::from(&args[i + 1]);
+        if args[i] == "--bench" {
+            bench_only = true;
+            i += 1;
+        } else if args[i] == "--out-dir" && i + 1 < args.len() {
+            explicit_out_dir = Some(PathBuf::from(&args[i + 1]));
             i += 2;
         } else {
             i += 1;
         }
     }
-    std::fs::create_dir_all(&out_dir)?;
+    let export_dir: Option<PathBuf> = if let Some(dir) = explicit_out_dir {
+        Some(dir)
+    } else if bench_only {
+        None
+    } else {
+        Some(std::env::temp_dir().join("slm_acoustic_core"))
+    };
 
     let scene = build_plaza_to_tavern_scene();
 
@@ -191,16 +201,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         1.6,
     );
 
-    // 3. Export two real audible 48 kHz 16-bit stereo WAV A/B demos (`-6..-3 dBFS`, 0 clipping).
-    let wav1_path = out_dir.join("acoustics_open_plaza_vs_occluded_interior.wav");
-    let wav2_path = out_dir.join("acoustics_ab_dry_vs_raytraced_spatial.wav");
-    let (wav1_metrics, walk_telemetry) = render_plaza_to_occluded_interior_demo(&scene, &wav1_path)?;
-    let wav2_metrics = render_ab_dry_vs_raytraced_demo(&scene, &wav2_path)?;
-
-    assert_eq!(wav1_metrics.clipped_samples, 0);
-    assert_eq!(wav2_metrics.clipped_samples, 0);
-
-    // 4. Subsystem B: 1,000 concurrent NPC dialogue evaluation benchmark (3/3 determinism).
+    // 3. Subsystem B: 1,000 concurrent NPC dialogue evaluation benchmark (3/3 determinism).
     let mut npc_eval_ms = Vec::with_capacity(5);
     let mut npc_hashes = Vec::with_capacity(5);
     let mut approved_1000 = 0usize;
@@ -220,33 +221,68 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let npc_us_per_npc = (npc_mean_ms * 1000.0) / 1000.0;
     let npc_throughput_per_sec = 1000.0 / (npc_mean_ms / 1000.0).max(1e-9);
 
-    // 5. Subsystem B: 8/8 Adversarial Firewall audit + Latency-Cliff ablation.
+    // 4. Subsystem B: 8/8 Adversarial Firewall audit + Latency-Cliff ablation.
     let firewall_audit = run_adversarial_firewall_audit();
     let latency_rows = run_latency_cliff_ablation();
 
-    // 6. Export structured JSON telemetry (`eval_slm_acoustics_poc.json`).
-    let json_path = out_dir.join("eval_slm_acoustics_poc.json");
-    write_eval_json(
-        &json_path,
-        &scene,
-        &scaling,
-        acoustic_bit_exact,
-        (&ir_plaza, &ir_doorway, &ir_interior, &ir_glass_alcove),
-        &walk_telemetry,
-        &wav1_metrics,
-        &wav2_metrics,
-        (
-            npc_mean_ms,
-            npc_us_per_npc,
-            npc_throughput_per_sec,
-            approved_1000,
-            fallback_1000,
-            npc_hashes[0],
-            npc_bit_exact,
-        ),
-        &firewall_audit,
-        &latency_rows,
-    )?;
+    // 5. Optional WAV A/B demo & structured JSON telemetry export (skipped under `--bench` unless `--out-dir` is given).
+    let export_lines = if let Some(out_dir) = &export_dir {
+        std::fs::create_dir_all(out_dir)?;
+
+        let wav1_path = out_dir.join("acoustics_open_plaza_vs_occluded_interior.wav");
+        let wav2_path = out_dir.join("acoustics_ab_dry_vs_raytraced_spatial.wav");
+        let (wav1_metrics, walk_telemetry) =
+            render_plaza_to_occluded_interior_demo(&scene, &wav1_path)?;
+        let wav2_metrics = render_ab_dry_vs_raytraced_demo(&scene, &wav2_path)?;
+
+        assert_eq!(wav1_metrics.clipped_samples, 0);
+        assert_eq!(wav2_metrics.clipped_samples, 0);
+
+        let json_path = out_dir.join("eval_slm_acoustics_poc.json");
+        write_eval_json(
+            &json_path,
+            &scene,
+            &scaling,
+            acoustic_bit_exact,
+            (&ir_plaza, &ir_doorway, &ir_interior, &ir_glass_alcove),
+            &walk_telemetry,
+            &wav1_metrics,
+            &wav2_metrics,
+            (
+                npc_mean_ms,
+                npc_us_per_npc,
+                npc_throughput_per_sec,
+                approved_1000,
+                fallback_1000,
+                npc_hashes[0],
+                npc_bit_exact,
+            ),
+            &firewall_audit,
+            &latency_rows,
+        )?;
+
+        Some((
+            format!(
+                "[WAV 1] {} | Peak {:.2} dBFS | RMS {:.2} dBFS | Corr {:+.3} | Clipped {}",
+                wav1_path.display(),
+                wav1_metrics.peak_dbfs,
+                wav1_metrics.rms_dbfs,
+                wav1_metrics.stereo_correlation,
+                wav1_metrics.clipped_samples
+            ),
+            format!(
+                "[WAV 2] {} | Peak {:.2} dBFS | RMS {:.2} dBFS | Corr {:+.3} | Clipped {}",
+                wav2_path.display(),
+                wav2_metrics.peak_dbfs,
+                wav2_metrics.rms_dbfs,
+                wav2_metrics.stereo_correlation,
+                wav2_metrics.clipped_samples
+            ),
+            format!("[JSON] Exported -> {}", json_path.display()),
+        ))
+    } else {
+        None
+    };
 
     println!("=== slm_acoustic_core Frontier R&D Benchmark Summary ===");
     println!(
@@ -277,22 +313,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ir_plaza.state.sky_escape_fraction,
         ir_interior.state.sky_escape_fraction
     );
-    println!(
-        "[WAV 1] {} | Peak {:.2} dBFS | RMS {:.2} dBFS | Corr {:+.3} | Clipped {}",
-        wav1_path.display(),
-        wav1_metrics.peak_dbfs,
-        wav1_metrics.rms_dbfs,
-        wav1_metrics.stereo_correlation,
-        wav1_metrics.clipped_samples
-    );
-    println!(
-        "[WAV 2] {} | Peak {:.2} dBFS | RMS {:.2} dBFS | Corr {:+.3} | Clipped {}",
-        wav2_path.display(),
-        wav2_metrics.peak_dbfs,
-        wav2_metrics.rms_dbfs,
-        wav2_metrics.stereo_correlation,
-        wav2_metrics.clipped_samples
-    );
+    if let Some((wav1_line, wav2_line, _)) = &export_lines {
+        println!("{wav1_line}");
+        println!("{wav2_line}");
+    }
     println!(
         "[Subsystem B] 1,000 Concurrent NPCs (ResidentDNA {} B): {:.3} ms total ({:.2} us/NPC, {:.0} NPCs/s, 3/3 bit-exact {:016x})",
         std::mem::size_of::<ResidentDNA>(),
@@ -323,7 +347,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             row.naive_sync_p95_frame_ms
         );
     }
-    println!("[JSON] Exported -> {}", json_path.display());
+    if let Some((_, _, json_line)) = &export_lines {
+        println!("{json_line}");
+    } else {
+        println!("[Export] Skipped WAV/JSON disk export in --bench mode (pass --out-dir <path> to write files)");
+    }
     Ok(())
 }
 

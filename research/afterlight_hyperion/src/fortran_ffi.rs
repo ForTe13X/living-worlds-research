@@ -65,14 +65,13 @@ fn try_load() -> Option<FortranGiApi> {
         "libafterlight_gi.so"
     };
     let mut cands = Vec::new();
-    if let Ok(exe) = std::env::current_exe() {
-        if let Some(d) = exe.parent() {
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(d) = exe.parent() {
             cands.push(d.join(lib_name));
             if let Some(d2) = d.parent().and_then(|x| x.parent()) {
                 cands.push(d2.join(lib_name));
             }
         }
-    }
     cands.push(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(lib_name));
     cands.push(PathBuf::from(lib_name));
 
@@ -137,8 +136,8 @@ pub fn bake_radiosity_5b(
     let mut out_grad = vec![0.0_f64; 3 * n];
     let mut out_energy = vec![0.0_f64; n_bounces];
 
-    if prefer_fortran {
-        if let Some(api) = fortran_gi_api() {
+    if prefer_fortran
+        && let Some(api) = fortran_gi_api() {
             unsafe {
                 (api.bake_radiosity)(
                     n as c_int,
@@ -160,7 +159,6 @@ pub fn bake_radiosity_5b(
                 used_fortran: true,
             };
         }
-    }
 
     // Pure-Rust bit-equivalent fallback
     let pi = std::f64::consts::PI;
@@ -195,7 +193,7 @@ pub fn bake_radiosity_5b(
 
     let mut rad = direct.to_vec();
     let mut nxt = vec![0.0_f64; 3 * n];
-    for b in 0..n_bounces {
+    for energy_slot in out_energy.iter_mut().take(n_bounces) {
         let mut eb = 0.0;
         for i in 0..n {
             let col = i * n;
@@ -214,7 +212,7 @@ pub fn bake_radiosity_5b(
             out_bounce[2 * n + i] += nxt[2 * n + i];
             eb += (nxt[i] + nxt[n + i] + nxt[2 * n + i]) * area[i] / 3.0;
         }
-        out_energy[b] = eb;
+        *energy_slot = eb;
         rad.copy_from_slice(&nxt);
     }
 
@@ -264,8 +262,8 @@ pub fn bake_ambient_cubes(
     prefer_fortran: bool,
 ) -> (Vec<f64>, bool) {
     let mut out = vec![0.0_f64; n_probes * 18];
-    if prefer_fortran {
-        if let Some(api) = fortran_gi_api() {
+    if prefer_fortran
+        && let Some(api) = fortran_gi_api() {
             unsafe {
                 (api.bake_cubes)(
                     n_probes as c_int,
@@ -280,7 +278,6 @@ pub fn bake_ambient_cubes(
             }
             return (out, true);
         }
-    }
 
     let pi = std::f64::consts::PI;
     for p in 0..n_probes {
@@ -323,8 +320,8 @@ pub fn bloom_and_meter_f90(
     hdr_b: &mut [f32],
     prefer_fortran: bool,
 ) -> (f32, bool) {
-    if prefer_fortran {
-        if let Some(api) = fortran_gi_api() {
+    if prefer_fortran
+        && let Some(api) = fortran_gi_api() {
             let mut meter = 0.2_f32;
             unsafe {
                 (api.bloom_meter)(
@@ -340,7 +337,6 @@ pub fn bloom_and_meter_f90(
             }
             return (meter, true);
         }
-    }
     // Simple pure-Rust fallback meter
     let mut sum = 0.0_f32;
     let mut cnt = 0.0_f32;
@@ -361,14 +357,13 @@ pub fn bloom_and_meter_f90(
 /// Returns packed `[albedo_r, albedo_g, albedo_b, rough, nx, ny, nz, ao]` per texel (length `8 * sz * sz`).
 pub fn synth_pbr_tex_f90(sz: usize, kind: i32, prefer_fortran: bool) -> (Vec<f32>, bool) {
     let mut out = vec![0.0_f32; 8 * sz * sz];
-    if prefer_fortran {
-        if let Some(api) = fortran_gi_api() {
+    if prefer_fortran
+        && let Some(api) = fortran_gi_api() {
             unsafe {
                 (api.synth_pbr_tex)(sz as c_int, kind as c_int, out.as_mut_ptr());
             }
             return (out, true);
         }
-    }
     // Portable fallback: neutral mid-albedo + flat normal (only reached if DLL absent)
     for i in 0..(sz * sz) {
         let o = i * 8;

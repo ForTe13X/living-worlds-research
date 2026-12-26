@@ -38,8 +38,10 @@ pub fn render_all_afterlight_shots(
     };
 
     // 1. Hero Hall (matches live Afterlight final_step_59.png — GI ON, Shafts ON, Bodycam ON, Reflections ON)
-    let mut cfg = CameraLightSettings::default();
-    cfg.quality = QualityPreset::Native;
+    let cfg = CameraLightSettings {
+        quality: QualityPreset::Native,
+        ..Default::default()
+    };
     let out1 = render_frame(&app.scene, &make_cam(0), &cfg, w, h, true, None);
     let p1 = out_dir.join("shot_01_pool_hall_hero.png");
     save_rgba_png(&p1, w, h, &out1.rgba)?;
@@ -77,8 +79,8 @@ pub fn render_all_afterlight_shots(
     saved.push(p5.to_string_lossy().to_string());
 
     // 6. Zero-Code 2nd Homoiconic Lisp World Spec (`piscine_sunset_storm.lisp`) with live re-baked Fortran 5B-GI!
-    if app.lisp_specs.len() > 1 {
-        if let Ok(storm_spec) = compile_world_lisp(&app.lisp_specs[1].1) {
+    if app.lisp_specs.len() > 1
+        && let Ok(storm_spec) = compile_world_lisp(&app.lisp_specs[1].1) {
             let storm_scene = PiscineScene::build(storm_spec, true);
             let mut cfg_st = cfg.clone();
             cfg_st.exposure_ev = 0.15;
@@ -87,7 +89,6 @@ pub fn render_all_afterlight_shots(
             save_rgba_png(&p6, w, h, &out6.rgba)?;
             saved.push(p6.to_string_lossy().to_string());
         }
-    }
 
     // 7. Ultra-Detail 1920x1080 Full-HD Hero Hall (6-ray Contact AO + 4x Adaptive Edge AA + 72-step shafts!)
     let mut cfg_ultra = cfg.clone();

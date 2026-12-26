@@ -109,6 +109,16 @@ pub struct RenderOutput {
     pub fnv1a_hash: u64,
 }
 
+type PrimaryStrip<'a> = (
+    usize,
+    &'a mut [f32],
+    &'a mut [f32],
+    &'a mut [f32],
+    &'a mut [f32],
+    &'a mut [(f64, usize)],
+);
+type RgbStrip<'a> = (usize, &'a mut [f32], &'a mut [f32], &'a mut [f32]);
+
 #[inline]
 fn hash2(x: i32, y: i32) -> f32 {
     let mut n = (x.wrapping_mul(374761393)) ^ (y.wrapping_mul(668265263));
@@ -119,7 +129,7 @@ fn hash2(x: i32, y: i32) -> f32 {
 #[inline]
 fn ign(x: usize, y: usize) -> f32 {
     // Interleaved Gradient Noise (Jorge Jimenez) — zero checkerboard banding in volumetric god rays!
-    (52.9829189_f32 * ((0.06711056_f32 * x as f32 + 0.00583715_f32 * y as f32).fract())).fract()
+    (52.982_918_f32 * ((0.06711056_f32 * x as f32 + 0.00583715_f32 * y as f32).fract())).fract()
 }
 
 #[inline]
@@ -313,7 +323,7 @@ fn trace_barrel_vault(ro: Vec3, rd: Vec3, best_t: f32) -> Option<Hit> {
     }
     let n = Vec3::new(cx - hp.x, cy - hp.y, 0.0).norm();
     let truss_mod = ((hp.z + 15.0) / 3.8).fract();
-    let is_truss = truss_mod < 0.085 || truss_mod > 0.915 || ((hp.x + 12.0) / 2.8).fract() < 0.055;
+    let is_truss = !(0.085..=0.915).contains(&truss_mod) || ((hp.x + 12.0) / 2.8).fract() < 0.055;
     Some(Hit {
         t,
         n,
@@ -515,12 +525,11 @@ fn trace_scene(scene: &PiscineScene, ro: Vec3, rd: Vec3, max_t: f32) -> Option<H
     }
 
     // 3. Sealed curved barrel-vault ceiling & steel arch trusses (skip downward rays below vault!)
-    if ro.y >= 6.8 || rd.y > 0.0 {
-        if let Some(vh) = trace_barrel_vault(ro, rd, bt) {
+    if (ro.y >= 6.8 || rd.y > 0.0)
+        && let Some(vh) = trace_barrel_vault(ro, rd, bt) {
             bt = vh.t;
             best = Some(vh);
         }
-    }
 
     // 4. Crisp arched window mullion bars & semicircular fanlight spokes on x = -11.35!
     if rd.x < -1e-4 {
@@ -537,11 +546,11 @@ fn trace_scene(scene: &PiscineScene, ro: Vec3, rd: Vec3, max_t: f32) -> Option<H
                     let hit_bar = if in_rect {
                         let gz = ((dz + 1.38) / 0.552).fract();
                         let gy = ((wy - 1.15) / 0.592).fract();
-                        gz < 0.075 || gz > 0.925 || gy < 0.075 || gy > 0.925
+                        !(0.075..=0.925).contains(&gz) || !(0.075..=0.925).contains(&gy)
                     } else if r <= 1.38 {
                         let ang = dy.atan2(dz);
                         let spoke = (ang / (std::f32::consts::PI / 7.0)).fract();
-                        (r - 1.34).abs() < 0.055 || (r - 0.68).abs() < 0.045 || spoke < 0.08 || spoke > 0.92
+                        (r - 1.34).abs() < 0.055 || (r - 0.68).abs() < 0.045 || !(0.08..=0.92).contains(&spoke)
                     } else {
                         true
                     };
@@ -740,7 +749,7 @@ fn eval_material(scene: &PiscineScene, p: Vec3, n: Vec3, mat: MatId, tag: u16, p
             // Crisp segmented 0.55m French stone coping blocks with dark expansion mortar joints!
             let along = if (p.z + 11.65).abs() < 0.25 || (p.z - 13.65).abs() < 0.25 { p.x } else { p.z };
             let blk = (along * 1.80).fract().abs();
-            let joint = (blk < 0.032 || blk > 0.968) as u8 as f32;
+            let joint = !(0.032..=0.968).contains(&blk) as u8 as f32;
             let bevel = ((blk - 0.032).min(0.968 - blk) / 0.05).clamp(0.0, 1.0);
             let c = tx.albedo.mul(1.08 * (0.78 + 0.38 * macro_w) * (1.0 - 0.65 * joint) * (0.86 + 0.14 * bevel));
             let wn = apply_tangent_normal(n, tx.tangent_n, 1.20);
@@ -850,7 +859,7 @@ fn eval_material(scene: &PiscineScene, p: Vec3, n: Vec3, mat: MatId, tag: u16, p
             let tx = scene.pbr.sample(PBR_KIND_RUST_STEEL, u * 1.2, v * 1.2);
             let sx = if mat == MatId::VestiairesSign { ((p.z + 10.9) / 2.1).clamp(0.0, 1.0) } else { ((p.x - 10.0) / 2.4).clamp(0.0, 1.0) };
             let sy = if mat == MatId::VestiairesSign { ((p.y - 2.85) / 0.50).clamp(0.0, 1.0) } else { ((p.y - 1.55) / 0.90).clamp(0.0, 1.0) };
-            let border = sx < 0.035 || sx > 0.965 || sy < 0.06 || sy > 0.94;
+            let border = !(0.035..=0.965).contains(&sx) || !(0.06..=0.94).contains(&sy);
             let v_td = 1.0 - sy;
             let lit_glyph = if mat == MatId::VestiairesSign {
                 sample_text_row("VESTIAIRES", (sx - 0.08) / 0.84, (v_td - 0.24) / 0.52)
@@ -1089,8 +1098,8 @@ pub fn render_frame(
     let strip_rows = 8usize;
     let mut row_shadow = vec![(0.0_f64, 0usize); h];
     {
-        let work_queue: Mutex<Vec<(usize, &mut [f32], &mut [f32], &mut [f32], &mut [f32], &mut [(f64, usize)])>> = {
-            let mut strips = Vec::with_capacity((h + strip_rows - 1) / strip_rows);
+        let work_queue: Mutex<Vec<PrimaryStrip<'_>>> = {
+            let mut strips = Vec::with_capacity(h.div_ceil(strip_rows));
             let mut r_it = hdr_r.chunks_mut(strip_rows * w);
             let mut g_it = hdr_g.chunks_mut(strip_rows * w);
             let mut b_it = hdr_b.chunks_mut(strip_rows * w);
@@ -1113,8 +1122,7 @@ pub fn render_frame(
                     loop {
                         let job = { q.lock().ok().and_then(|mut v| v.pop()) };
                         let Some((y0, rc, gc, bc, dc, sc)) = job else { break };
-                        let chunk_h = sc.len();
-                        for ly in 0..chunk_h {
+                        for (ly, shadow_slot) in sc.iter_mut().enumerate() {
                             let py = y0 + ly;
                             let ny = 1.0 - 2.0 * ((py as f32 + 0.5) / h as f32);
                             let mut sh_acc = 0.0_f64;
@@ -1138,7 +1146,7 @@ pub fn render_frame(
                                 bc[idx] = col.z;
                                 dc[idx] = dist;
                             }
-                            sc[ly] = (sh_acc, sh_cnt);
+                            *shadow_slot = (sh_acc, sh_cnt);
                         }
                     }
                 });
@@ -1175,8 +1183,8 @@ pub fn render_frame(
         }
         const RGSS_OFF: [(f32, f32); 3] = [(-0.375, -0.125), (0.125, -0.375), (0.375, 0.25)];
         let edge_ref = &edge_mask;
-        let aa_strips: Mutex<Vec<(usize, &mut [f32], &mut [f32], &mut [f32])>> = {
-            let mut v = Vec::with_capacity((h + strip_rows - 1) / strip_rows);
+        let aa_strips: Mutex<Vec<RgbStrip<'_>>> = {
+            let mut v = Vec::with_capacity(h.div_ceil(strip_rows));
             let mut r_it = hdr_r.chunks_mut(strip_rows * w);
             let mut g_it = hdr_g.chunks_mut(strip_rows * w);
             let mut b_it = hdr_b.chunks_mut(strip_rows * w);
@@ -1250,8 +1258,8 @@ pub fn render_frame(
         let vol_threads = if vw * vh >= 40_000 { n_threads } else { n_threads.min(6) };
         let v_strip = 12usize;
         {
-            let vq: Mutex<Vec<(usize, &mut [f32], &mut [f32], &mut [f32])>> = {
-                let mut strips = Vec::with_capacity((vh + v_strip - 1) / v_strip);
+            let vq: Mutex<Vec<RgbStrip<'_>>> = {
+                let mut strips = Vec::with_capacity(vh.div_ceil(v_strip));
                 let mut rc = vr.chunks_mut(v_strip * vw);
                 let mut gc = vg.chunks_mut(v_strip * vw);
                 let mut bc = vb.chunks_mut(v_strip * vw);
@@ -1453,11 +1461,11 @@ pub fn render_frame(
     if n_px < 250_000 {
         process_strip(0, h, &mut rgba);
     } else {
-        let p_rows = (h + n_threads.min(8) - 1) / n_threads.min(8);
+        let p_rows = h.div_ceil(n_threads.min(8));
         std::thread::scope(|s| {
-            let mut out_chunks = rgba.chunks_mut(p_rows * w * 4);
+            let out_chunks = rgba.chunks_mut(p_rows * w * 4);
             let mut py_start = 0usize;
-            while let Some(chunk) = out_chunks.next() {
+            for chunk in out_chunks {
                 let y0 = py_start;
                 let ch_h = chunk.len() / (w * 4);
                 py_start += ch_h;

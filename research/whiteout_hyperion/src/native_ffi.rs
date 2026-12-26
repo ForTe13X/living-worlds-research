@@ -32,14 +32,13 @@ unsafe extern "system" {
 
 fn load_dll(lib: &str) -> Option<*mut c_void> {
     let mut cands = Vec::new();
-    if let Ok(exe) = std::env::current_exe() {
-        if let Some(d) = exe.parent() {
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(d) = exe.parent() {
             cands.push(d.join(lib));
             if let Some(d2) = d.parent().and_then(|x| x.parent()) {
                 cands.push(d2.join(lib));
             }
         }
-    }
     cands.push(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(lib));
     cands.push(PathBuf::from(lib));
     for p in cands {
@@ -118,7 +117,7 @@ pub fn build_arctic_pcg_f90() -> ArcticPcgAssets {
 
     let mut albedo_rough = Vec::with_capacity(kinds * sz * sz);
     let mut normal_ao = Vec::with_capacity(kinds * sz * sz);
-    for (ar, na) in ar_parts.into_iter().zip(na_parts.into_iter()) {
+    for (ar, na) in ar_parts.into_iter().zip(na_parts) {
         for c in ar.chunks_exact(4) { albedo_rough.push([c[0], c[1], c[2], c[3]]); }
         for c in na.chunks_exact(4) { normal_ao.push([c[0], c[1], c[2], c[3]]); }
     }

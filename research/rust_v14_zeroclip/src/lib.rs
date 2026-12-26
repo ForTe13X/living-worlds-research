@@ -5,6 +5,8 @@
 //!   2. `ogc_resolve_layer`: SIGGRAPH-2025 Offset Geometric Contact (OGC) vertex safety-bubble layered cloth untangler.
 //!   3. `swept_capsule_ccd`: Continuous sub-frame swept-capsule collision & tunneling detector.
 
+use std::ops::{Add, Sub};
+
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Vec3 {
     pub x: f32,
@@ -16,14 +18,6 @@ impl Vec3 {
     #[inline]
     pub const fn new(x: f32, y: f32, z: f32) -> Self {
         Self { x, y, z }
-    }
-    #[inline]
-    pub fn add(self, o: Self) -> Self {
-        Self::new(self.x + o.x, self.y + o.y, self.z + o.z)
-    }
-    #[inline]
-    pub fn sub(self, o: Self) -> Self {
-        Self::new(self.x - o.x, self.y - o.y, self.z - o.z)
     }
     #[inline]
     pub fn scale(self, s: f32) -> Self {
@@ -61,6 +55,22 @@ impl Vec3 {
     #[inline]
     pub fn lerp(self, o: Self, t: f32) -> Self {
         self.scale(1.0 - t).add(o.scale(t))
+    }
+}
+
+impl Add for Vec3 {
+    type Output = Self;
+    #[inline]
+    fn add(self, o: Self) -> Self {
+        Self::new(self.x + o.x, self.y + o.y, self.z + o.z)
+    }
+}
+
+impl Sub for Vec3 {
+    type Output = Self;
+    #[inline]
+    fn sub(self, o: Self) -> Self {
+        Self::new(self.x - o.x, self.y - o.y, self.z - o.z)
     }
 }
 
@@ -121,6 +131,7 @@ pub struct SwivelIkResult {
 }
 
 /// Layer 1: Null-Space Swivel-Angle 2-Bone SDF-IK minimizing IPC barrier + gravity drape + temporal damping.
+#[allow(clippy::too_many_arguments)]
 pub fn solve_swivel_sdf_ik(
     shoulder: Vec3,
     wrist_target: Vec3,
@@ -198,7 +209,7 @@ pub fn solve_swivel_sdf_ik(
     }
     let mut lo = best_phi - 0.28;
     let mut hi = best_phi + 0.28;
-    let gr = 0.618_033_99_f32;
+    let gr = 0.618_034_f32;
     for _ in 0..6 {
         let m1 = hi - gr * (hi - lo);
         let m2 = lo + gr * (hi - lo);
@@ -220,6 +231,7 @@ pub fn solve_swivel_sdf_ik(
 
 /// Two-stage Zero-Clip Arm IK: runs Null-Space Swivel-Angle SDF-IK first, then if an obstacle
 /// physically bisects the entire elbow orbit cone, applies minimal Stage-2 SDF escape slide to wrist!
+#[allow(clippy::too_many_arguments)]
 pub fn solve_twostage_zeroclip_arm_ik(
     shoulder: Vec3,
     wrist_target: Vec3,

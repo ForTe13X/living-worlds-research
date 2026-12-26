@@ -62,6 +62,10 @@ fn main() {
         n, dt1, dt1 * 1000.0 / n as f64, dt8, dt8 * 1000.0 / n as f64, dt8 * 0.1, z8, s8, k8, z1, s1, k1
     );
     print!("{json}");
-    let out_p = r"./local_out";
-    let _ = std::fs::write(out_p, json);
+    let args: Vec<String> = std::env::args().collect();
+    if let Some(pos) = args.iter().position(|a| a == "--out") {
+        if let Some(out_p) = args.get(pos + 1) {
+            let _ = std::fs::write(out_p, json);
+        }
+    }
 }

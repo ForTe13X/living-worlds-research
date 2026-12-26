@@ -843,7 +843,7 @@ impl AabbSoa {
 
 pub fn ray_aabb_batch_scalar(ro: [f32; 3], invd: [f32; 3], boxes: &AabbSoa, out_thit: &mut [f32]) {
     let n = boxes.len().min(out_thit.len());
-    for i in 0..n {
+    for (i, slot) in out_thit.iter_mut().enumerate().take(n) {
         let tx1 = (boxes.minx[i] - ro[0]) * invd[0];
         let tx2 = (boxes.maxx[i] - ro[0]) * invd[0];
         let ty1 = (boxes.miny[i] - ro[1]) * invd[1];
@@ -853,7 +853,7 @@ pub fn ray_aabb_batch_scalar(ro: [f32; 3], invd: [f32; 3], boxes: &AabbSoa, out_
         let tmin = tx1.min(tx2).max(ty1.min(ty2)).max(tz1.min(tz2));
         let tmax = tx1.max(tx2).min(ty1.max(ty2)).min(tz1.max(tz2));
         let te = tmin.max(0.0);
-        out_thit[i] = if tmax >= te { te } else { -1.0 };
+        *slot = if tmax >= te { te } else { -1.0 };
     }
 }
 
@@ -881,7 +881,7 @@ pub fn ray_aabb_batch_asm_tier(
             unsafe {
                 al_ray_aabb_avx512(ray7.as_ptr(), ptrs.as_ptr(), out_thit.as_mut_ptr(), vec_n);
             }
-            for i in vec_n..n {
+            for (i, slot) in out_thit.iter_mut().enumerate().take(n).skip(vec_n) {
                 let tx1 = (boxes.minx[i] - ro[0]) * invd[0];
                 let tx2 = (boxes.maxx[i] - ro[0]) * invd[0];
                 let ty1 = (boxes.miny[i] - ro[1]) * invd[1];
@@ -891,7 +891,7 @@ pub fn ray_aabb_batch_asm_tier(
                 let tmin = tx1.min(tx2).max(ty1.min(ty2)).max(tz1.min(tz2));
                 let tmax = tx1.max(tx2).min(ty1.max(ty2)).min(tz1.max(tz2));
                 let te = tmin.max(0.0);
-                out_thit[i] = if tmax >= te { te } else { -1.0 };
+                *slot = if tmax >= te { te } else { -1.0 };
             }
             return;
         }

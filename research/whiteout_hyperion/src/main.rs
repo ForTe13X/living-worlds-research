@@ -122,13 +122,12 @@ fn main() {
             "--tag" => { if i + 1 < args.len() { i += 1; tag = args[i].clone(); } }
             "--out" => { if i + 1 < args.len() { i += 1; out_path = PathBuf::from(&args[i]); } }
             "--spp" => { if i + 1 < args.len() { i += 1; spp = args[i].parse().unwrap_or(2); } }
-            "--res" => {
-                if i + 1 < args.len() {
+            "--res"
+                if i + 1 < args.len() => {
                     i += 1;
                     let p: Vec<&str> = args[i].split('x').collect();
                     if p.len() == 2 { res = (p[0].parse().unwrap_or(1920), p[1].parse().unwrap_or(1080)); }
                 }
-            }
             _ => {}
         }
         i += 1;
@@ -192,7 +191,7 @@ fn main() {
                     c6_film_audio_ready: sim.frames.len() == 600,
                 },
             };
-            if let Some(p) = out_path.parent() { if !p.as_os_str().is_empty() { let _ = fs::create_dir_all(p); } }
+            if let Some(p) = out_path.parent() && !p.as_os_str().is_empty() { let _ = fs::create_dir_all(p); }
             fs::write(&out_path, serde_json::to_string_pretty(&rep).unwrap()).unwrap();
             println!("[EVAL] Wrote {}", out_path.display());
         }

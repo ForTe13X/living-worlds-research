@@ -608,9 +608,11 @@ fn make_afterlight_patches(n: usize) -> (Vec<PatchGpu>, Vec<[f32; 4]>, Vec<[f32;
 }
 
 fn create_device(adapter: &wgpu::Adapter) -> (wgpu::Device, wgpu::Queue) {
-    let mut limits = wgpu::Limits::default();
-    limits.max_storage_buffer_binding_size = 256 * 1024 * 1024;
-    limits.max_buffer_size = 256 * 1024 * 1024;
+    let limits = wgpu::Limits {
+        max_storage_buffer_binding_size: 256 * 1024 * 1024,
+        max_buffer_size: 256 * 1024 * 1024,
+        ..Default::default()
+    };
     pollster::block_on(adapter.request_device(
         &wgpu::DeviceDescriptor {
             label: Some("safe-dual-probe"),
@@ -1163,8 +1165,8 @@ fn bench_adapter(
                 wgpu::BindGroupEntry { binding: 1, resource: fb.as_entire_binding() },
             ],
         });
-        let gx = (w + 15) / 16;
-        let gy = (h + 15) / 16;
+        let gx = w.div_ceil(16);
+        let gy = h.div_ceil(16);
         // Warmup
         {
             let mut enc = device.create_command_encoder(&Default::default());
@@ -1349,9 +1351,9 @@ fn run_dual_gpu_experiments(
         q_n.write_buffer(&u_n, 0, bytemuck::bytes_of(&uni_n));
         q_a.write_buffer(&u_a, 0, bytemuck::bytes_of(&uni_a));
 
-        let gx = (w + 15) / 16;
-        let gy_n = (rows_n + 15) / 16;
-        let gy_a = (rows_a + 15) / 16;
+        let gx = w.div_ceil(16);
+        let gy_n = rows_n.div_ceil(16);
+        let gy_a = rows_a.div_ceil(16);
 
         let mut best_wall = f64::INFINITY;
         let mut best_n = 0.0;
@@ -1458,7 +1460,7 @@ fn run_dual_gpu_experiments(
                         let mut cp = enc.begin_compute_pass(&Default::default());
                         cp.set_pipeline(&pipe_n);
                         cp.set_bind_group(0, &bg_n, &[]);
-                        cp.dispatch_workgroups(w / 16, (rows_n + 15) / 16, 1);
+                        cp.dispatch_workgroups(w / 16, rows_n.div_ceil(16), 1);
                     }
                     q_n.submit([enc.finish()]);
                     dev_n.poll(wgpu::Maintain::Wait);
@@ -1469,7 +1471,7 @@ fn run_dual_gpu_experiments(
                         let mut cp = enc.begin_compute_pass(&Default::default());
                         cp.set_pipeline(&pipe_a);
                         cp.set_bind_group(0, &bg_a, &[]);
-                        cp.dispatch_workgroups(w / 16, (rows_a + 15) / 16, 1);
+                        cp.dispatch_workgroups(w / 16, rows_a.div_ceil(16), 1);
                     }
                     q_a.submit([enc.finish()]);
                     dev_a.poll(wgpu::Maintain::Wait);

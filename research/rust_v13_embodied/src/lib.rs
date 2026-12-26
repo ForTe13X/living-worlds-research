@@ -9,6 +9,7 @@
 //!   6. Proximal-to-Distal Kinetic Wave (`Hips -> Chest -> Arm`, `+75..95 ms`) + `162 BPM` Swing Groove Clock
 
 use std::f32::consts::{PI, TAU};
+use std::ops::{Add, Mul, Sub};
 
 pub const GRAVITY: f32 = 9.81;
 
@@ -25,14 +26,6 @@ impl Vec3 {
         Self { x, y, z }
     }
     #[inline]
-    pub fn add(self, o: Self) -> Self {
-        Self::new(self.x + o.x, self.y + o.y, self.z + o.z)
-    }
-    #[inline]
-    pub fn sub(self, o: Self) -> Self {
-        Self::new(self.x - o.x, self.y - o.y, self.z - o.z)
-    }
-    #[inline]
     pub fn scale(self, s: f32) -> Self {
         Self::new(self.x * s, self.y * s, self.z * s)
     }
@@ -43,6 +36,22 @@ impl Vec3 {
     #[inline]
     pub fn dot(self, o: Self) -> f32 {
         self.x * o.x + self.y * o.y + self.z * o.z
+    }
+}
+
+impl Add for Vec3 {
+    type Output = Self;
+    #[inline]
+    fn add(self, o: Self) -> Self {
+        Self::new(self.x + o.x, self.y + o.y, self.z + o.z)
+    }
+}
+
+impl Sub for Vec3 {
+    type Output = Self;
+    #[inline]
+    fn sub(self, o: Self) -> Self {
+        Self::new(self.x - o.x, self.y - o.y, self.z - o.z)
     }
 }
 
@@ -66,19 +75,22 @@ impl Quat {
     }
 
     #[inline]
-    pub fn mul(self, o: Self) -> Self {
+    pub fn normalized(self) -> Self {
+        let n = (self.w * self.w + self.x * self.x + self.y * self.y + self.z * self.z).sqrt().max(1e-8);
+        Self { w: self.w / n, x: self.x / n, y: self.y / n, z: self.z / n }
+    }
+}
+
+impl Mul for Quat {
+    type Output = Self;
+    #[inline]
+    fn mul(self, o: Self) -> Self {
         Self {
             w: self.w * o.w - self.x * o.x - self.y * o.y - self.z * o.z,
             x: self.w * o.x + self.x * o.w + self.y * o.z - self.z * o.y,
             y: self.w * o.y - self.x * o.z + self.y * o.w + self.z * o.x,
             z: self.w * o.z + self.x * o.y - self.y * o.x + self.z * o.w,
         }
-    }
-
-    #[inline]
-    pub fn normalized(self) -> Self {
-        let n = (self.w * self.w + self.x * self.x + self.y * self.y + self.z * self.z).sqrt().max(1e-8);
-        Self { w: self.w / n, x: self.x / n, y: self.y / n, z: self.z / n }
     }
 }
 

@@ -85,7 +85,7 @@ fn save_ppm_fast(path: &Path, width: u32, height: u32, rgba: &[u8]) {
     w.write_all(&rgb).unwrap();
 }
 
-fn find_frame_at<'a>(frames: &'a [SimFrameSnapshot], t_s: f32) -> &'a SimFrameSnapshot {
+fn find_frame_at(frames: &[SimFrameSnapshot], t_s: f32) -> &SimFrameSnapshot {
     let idx = ((t_s * 24.0).round() as usize).min(frames.len().saturating_sub(1));
     &frames[idx]
 }
@@ -145,11 +145,10 @@ fn hero_stills() -> Vec<(&'static str, f32, CameraKey)> {
 
 fn parse_res(s: &str) -> (u32, u32) {
     let parts: Vec<&str> = s.split('x').collect();
-    if parts.len() == 2 {
-        if let (Ok(w), Ok(h)) = (parts[0].parse(), parts[1].parse()) {
+    if parts.len() == 2
+        && let (Ok(w), Ok(h)) = (parts[0].parse(), parts[1].parse()) {
             return (w, h);
         }
-    }
     (3840, 2160)
 }
 
@@ -210,7 +209,7 @@ fn main() {
             "--tag" => { if i + 1 < args.len() { i += 1; tag = args[i].clone(); } }
             "--out" => { if i + 1 < args.len() { i += 1; out_path = PathBuf::from(&args[i]); } }
             "--res" => { if i + 1 < args.len() { i += 1; res_override = Some(parse_res(&args[i])); } }
-            "--spp" => { if i + 1 < args.len() { i += 1; spp_override = args[i].parse().ok(); } }
+            "--spp" if i + 1 < args.len() => { i += 1; spp_override = args[i].parse().ok(); }
             _ => {}
         }
         i += 1;
@@ -267,9 +266,8 @@ fn main() {
                     c6_long_duree_continuity_ready: sim.frames_24fps.len() == 576,
                 },
             };
-            if let Some(p) = out_path.parent() {
-                if !p.as_os_str().is_empty() { let _ = fs::create_dir_all(p); }
-            }
+            if let Some(p) = out_path.parent()
+                && !p.as_os_str().is_empty() { let _ = fs::create_dir_all(p); }
             fs::write(&out_path, serde_json::to_string_pretty(&rep).unwrap()).expect("write eval json");
             println!("[EVAL] Wrote {}", out_path.display());
         }

@@ -9,7 +9,7 @@
 //!   ([`compute_shoulder_correctives_v21`]) for Bevy `v49` shoulder rigging.
 //! - Decodes directly into `42` named glTF morph weights (`6` Somatotype + `12` Craniofacial PCA
 //!   + `24` core ARKit FACS), linear PBR skin/hair/eye/wardrobe palettes, and `FootwearSpecV12`
-//!   archetype IDs (`0..=15`) aligned 1:1 with `bevy-survival-lab/crates/sandbox_world/src/biomech_v12.rs`.
+//!     archetype IDs (`0..=15`) aligned 1:1 with `bevy-survival-lab/crates/sandbox_world/src/biomech_v12.rs`.
 #![forbid(unsafe_code)]
 
 use std::mem::{align_of, size_of};
@@ -884,7 +884,7 @@ mod tests {
                 "male citizen {id} got unexpected bottom {bottom_name}"
             );
             assert_ne!(dna.top_archetype, 3, "male citizen {id} should not receive linen_blouse");
-            if matches!(dna.footwear_id, 6 | 7 | 8 | 9 | 10 | 11) {
+            if matches!(dna.footwear_id, 6..=11) {
                 heel_mismatches += 1;
             }
         }
