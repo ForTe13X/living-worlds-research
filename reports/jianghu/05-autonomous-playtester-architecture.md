@@ -1,7 +1,7 @@
 # M50 Autonomous Long-Horizon Gameplay Testing & Defect-Hunter Architecture
 
 - **Milestone**: M50 (Stride 1 of M50–M52 Campaign)
-- **Implementation**: [playtester.rs](../../rust/crates/jianghu_sim/src/playtester.rs) · CLI `.\tools\bevy_dev.ps1 -Action PlaytestM50` (`jianghu_bench --m50-playtest`) · Live Bevy Client Visual Patrol (`M51`: `--m51-visual-patrol`)
+- **Implementation**: `jianghu_sim/src/playtester.rs` · CLI `.\tools\bevy_dev.ps1 -Action PlaytestM50` (`jianghu_bench --m50-playtest`) · Live Bevy Client Visual Patrol (`M51`: `--m51-visual-patrol`)
 
 ---
 

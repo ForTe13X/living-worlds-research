@@ -48,5 +48,5 @@
   <line x1="710" y1="75" x2="724" y2="75" stroke="#d0d7de" stroke-width="1.6"/>
   <polygon points="728,75 722,71 722,79" fill="#1a7f37"/>
   <rect x="12" y="152" width="936" height="26" rx="8" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
-  <text x="480" y="169" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11" fill="#57606a">100% Cleanroom MIT Research  ·  Zero External Paid Assets  ·  Powering Living Town &amp; Jianghu</text>
+  <text x="480" y="169" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11" fill="#57606a">Cleanroom MIT Codebase (8 Crates)  ·  42 Reports  ·  Powering Living Town &amp; Jianghu</text>
 </svg>

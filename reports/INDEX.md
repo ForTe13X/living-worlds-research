@@ -1,8 +1,16 @@
 # Research Reports Index
 
+<p>
+  <a href="../README.md">← README</a> ·
+  <a href="../docs/SHOWCASE.md">Illustrated Screening Room</a> ·
+  <a href="#cross-project-frontier-rd-11-papers--shared-kernels-live-gi-dual-gpu-acousticsslm-cc0-dna--zero-clip">Cross-Project (11)</a> ·
+  <a href="#living-town-14-papers--urbanism-continuum-physics-tensor-network-giecology-in-crate-simd--embodied-ik">Living Town (14)</a> ·
+  <a href="#jianghu-17-papers--northern-song-empiricism-zero-clip-living-routines-song-flora--64k-gpu-pbd-combat">Jianghu (17)</a>
+</p>
+
 Curated, path-sanitized technical papers and empirical engineering studies powering **[Living Town](https://github.com/ForTe13X/living-town)** and **[Jianghu](https://github.com/ForTe13X/jianghu-showcase)** (`42` reports total).
 
-Browse the [performance and cinema studies](../docs/SHOWCASE.md) by subject, including Diane Keaton, Art Blakey, Dugu Jiujian (独孤九剑) and Éric Rohmer. The [screening release](https://github.com/ForTe13X/living-worlds-research/releases/tag/screenings-2026-12-26) includes 44 full videos and two still comparisons.
+Browse the [Illustrated Screening Room](../docs/SHOWCASE.md) by subject — Diane Keaton (*Annie Hall*), Art Blakey, Dugu Jiujian (独孤九剑), Qinghe Four Acts, Cannes Real-Time vs Cycles, Éric Rohmer's zero-clip café, cloth comparisons, and Jianghu VFX. The [screening release](https://github.com/ForTe13X/living-worlds-research/releases/tag/screenings-2026-12-26) includes 44 full videos and two comparison sheets.
 
 ## Cross-Project Frontier R&D (`11` papers — Shared Kernels, Live GI, Dual-GPU, Acoustics/SLM, CC0 DNA & Zero-Clip)
 
