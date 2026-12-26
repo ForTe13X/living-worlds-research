@@ -25,13 +25,72 @@
   <img src="docs/media/showcase-hero.gif" alt="Cleanroom procedural raytracing and robotics showcase reel: arctic jet flyby and armor visor reflection, unbroken 24-second robotic grasp and safety laser halt, volumetric barrage, and real-time Rust wgpu rain pier" width="880" />
 </p>
 
-> **Cleanroom MIT R&amp;D:** Every crate, shader, kernel, GIF, and figure here is synthesized from scratch with zero external paid assets. Full `4K` plates, `48 kHz` raytraced spatial WAV demos &amp; `1080p` reels live on [**Release `research-2026-12-26`**](https://github.com/ForTe13X/living-worlds-research/releases/tag/research-2026-12-26).
+> **[Research screenings](https://github.com/ForTe13X/living-worlds-research/releases/tag/screenings-2026-12-26)** · 44 full videos and two comparison sheets from Survival Lab and Jianghu. [Browse by subject](docs/SHOWCASE.md) or [download the technical reports and plates](https://github.com/ForTe13X/living-worlds-research/releases/tag/research-2026-12-26).
 
 ---
 
 ## Showcase
 
-All visuals below are synthesized directly in RAM by our standalone cleanroom prototypes (`Rust` + `x86-64 AVX-512F/AVX2 ASM` + `Fortran 2018` + sandboxed `Lisp` + `wgpu` DX12/Vulkan).
+### Performance and cinema
+
+Select a preview to download the full film. These computer-rendered studies use the named performers and films as artistic references. [Media credits and licensing](#license)
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="https://github.com/ForTe13X/living-worlds-research/releases/download/screenings-2026-12-26/annie-hall-performance-v7.mp4"><img src="docs/media/screenings/annie.gif" alt="A woman in a waistcoat approaches the camera on a park path and touches the brim of her hat" width="100%" /></a>
+      <br />
+      <strong>Diane Keaton · Annie Hall</strong><br />
+      The eyes turn ten frames before the head. Watch the hand reach the hat at five seconds.<br />
+      <a href="https://github.com/ForTe13X/living-worlds-research/releases/download/screenings-2026-12-26/annie-hall-performance-v7.mp4">MP4 · 0:16 · 1080p · 23.5 MB</a> · <a href="https://github.com/ForTe13X/living-worlds-research/releases/download/screenings-2026-12-26/annie-hall-facial-close-up.mp4">6 s close-up</a>
+    </td>
+    <td width="50%" valign="top">
+      <a href="https://github.com/ForTe13X/living-worlds-research/releases/download/screenings-2026-12-26/art-blakey-jazz-messengers-v13.mp4"><img src="docs/media/screenings/blakey.gif" alt="The trumpeter steps back as the saxophonist moves forward with the drummer between them" width="100%" /></a>
+      <br />
+      <strong>Art Blakey &amp; the Jazz Messengers</strong><br />
+      Five players share a 162 BPM clock. Follow the shift from trumpet to tenor sax around ten seconds.<br />
+      <a href="https://github.com/ForTe13X/living-worlds-research/releases/download/screenings-2026-12-26/art-blakey-jazz-messengers-v13.mp4">MP4 · 0:20 · 1080p · 17.2 MB</a> · <a href="https://github.com/ForTe13X/living-worlds-research/releases/download/screenings-2026-12-26/art-blakey-blue-note-v17.mp4">4 s camera study</a>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="https://github.com/ForTe13X/living-worlds-research/releases/download/screenings-2026-12-26/dugu-jiujian-sword-saint-gen6.mp4"><img src="docs/media/screenings/dugu.gif" alt="Two swordsmen trade rapid deflections on wet stone in Jianghu" width="100%" /></a>
+      <br />
+      <strong>Dugu Jiujian · 独孤九剑</strong><br />
+      The Sword Saint duel logs 47 deflections and 19 perfect dodges across three combat phases.<br />
+      <a href="https://github.com/ForTe13X/living-worlds-research/releases/download/screenings-2026-12-26/dugu-jiujian-sword-saint-gen6.mp4">MP4 · 3:25 · 1080p · 504.2 MB</a> · <a href="https://github.com/ForTe13X/living-worlds-research/releases/download/screenings-2026-12-26/dugu-jiujian-synthesis-v16.mp4">Second take</a>
+    </td>
+    <td width="50%" valign="top">
+      <a href="https://github.com/ForTe13X/living-worlds-research/releases/download/screenings-2026-12-26/qinghe-four-acts-4k.mp4"><img src="docs/media/screenings/qinghe.gif" alt="The Qinghe market breaks into a fight beside a wooden stall as pedestrians move away" width="100%" /></a>
+      <br />
+      <strong>Qinghe · 清河四幕</strong><br />
+      A fight disrupts the market. Watch the Six Doors arrive at 0:40 and the street settle at 1:02.<br />
+      <a href="https://github.com/ForTe13X/living-worlds-research/releases/download/screenings-2026-12-26/qinghe-four-acts-4k.mp4">MP4 · 1:15 · 4K · 1.54 GB</a> · <a href="https://github.com/ForTe13X/living-worlds-research/releases/download/screenings-2026-12-26/qinghe-four-acts-1080p.mp4">1080p version</a>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="https://github.com/ForTe13X/living-worlds-research/releases/download/screenings-2026-12-26/flying-snow-portrait-4k.mp4"><img src="docs/media/screenings/snow.gif" alt="A swordswoman in a red robe holds her stance among falling yellow leaves" width="100%" /></a>
+      <br />
+      <strong>Maggie Cheung · Flying Snow 飞雪</strong><br />
+      A moving portrait inspired by Hero. Watch the sleeves and sword hand as the camera moves in.<br />
+      <a href="https://github.com/ForTe13X/living-worlds-research/releases/download/screenings-2026-12-26/flying-snow-portrait-4k.mp4">MP4 · 0:10 · 4K · 35.3 MB</a>
+    </td>
+    <td width="50%" valign="top">
+      <a href="https://github.com/ForTe13X/living-worlds-research/releases/download/screenings-2026-12-26/cannes-camera-study-4k.mp4"><img src="docs/media/screenings/cannes.gif" alt="Two fighters cross blades against the lanterns of a dark courtyard" width="100%" /></a>
+      <br />
+      <strong>Cannes · Wong Kar-wai camera study</strong><br />
+      Compare the crossing blades at 1:02 in two renders of the same camera move.<br />
+      <a href="https://github.com/ForTe13X/living-worlds-research/releases/download/screenings-2026-12-26/cannes-camera-study-4k.mp4">MP4 · 2:00 · 4K · 299.2 MB</a> · <a href="https://github.com/ForTe13X/living-worlds-research/releases/download/screenings-2026-12-26/cannes-camera-study-cycles.mp4">Cycles version</a>
+    </td>
+  </tr>
+</table>
+
+[All films and comparisons](docs/SHOWCASE.md) · [Release files](https://github.com/ForTe13X/living-worlds-research/releases/tag/screenings-2026-12-26) · [SHA-256 checksums](https://github.com/ForTe13X/living-worlds-research/releases/download/screenings-2026-12-26/SHA256SUMS.txt)
+
+### Cleanroom prototypes
+
+The standalone prototypes below generate their imagery in memory using Rust, x86-64 assembly, Fortran 2018, sandboxed Lisp and wgpu. [Download the three prototype reels](https://github.com/ForTe13X/living-worlds-research/releases/tag/research-2026-12-14).
 
 <table>
   <tr>
@@ -156,7 +215,7 @@ cargo run --release --manifest-path research/gpu_dual_probe/Cargo.toml
 
 ## Archive
 
-[Find a study by subject](docs/SHOWCASE.md) · Diane Keaton and *Annie Hall*, Art Blakey, Dugu Jiujian (独孤九剑), the Rohmer café and other performance tests. The guide distinguishes published reports from locally archived footage.
+[Find a study by subject](docs/SHOWCASE.md) · Diane Keaton and *Annie Hall*, Art Blakey, Dugu Jiujian (独孤九剑), the Rohmer café and other performance tests. The guide links each film to its measurements and companion studies.
 
 <details>
 <summary><strong>42 Technical Reports, 8 Standalone Crates &amp; Release Downloads</strong></summary>
@@ -220,6 +279,7 @@ Full annotated catalog: [**`reports/INDEX.md`**](reports/INDEX.md)
   [`rust_v13_embodied`](research/rust_v13_embodied) ·
   [`rust_v14_zeroclip`](research/rust_v14_zeroclip)
 - **Releases:**
+  [**Performance and cinema screenings**](https://github.com/ForTe13X/living-worlds-research/releases/tag/screenings-2026-12-26) (44 MP4s and two rendered comparisons) ·
   [**`research-2026-12-26`**](https://github.com/ForTe13X/living-worlds-research/releases/tag/research-2026-12-26) (latest Dec 26 reports, TN benchmark chart &amp; plates) ·
   [`research-2026-12-25`](https://github.com/ForTe13X/living-worlds-research/releases/tag/research-2026-12-25) ·
   [`research-2026-12-24`](https://github.com/ForTe13X/living-worlds-research/releases/tag/research-2026-12-24) ·
@@ -232,4 +292,4 @@ Full annotated catalog: [**`reports/INDEX.md`**](reports/INDEX.md)
 
 ## License
 
-Released under the [MIT License](LICENSE).
+The [MIT license](LICENSE) covers the research code and reports. The GIFs in `docs/media/screenings/` and the [screening release](https://github.com/ForTe13X/living-worlds-research/releases/tag/screenings-2026-12-26) are finished renders outside that license. Some studies use licensed character, costume and motion libraries. The source assets remain private.

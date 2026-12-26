@@ -2,7 +2,7 @@
 
 Curated, path-sanitized technical papers and empirical engineering studies powering **[Living Town](https://github.com/ForTe13X/living-town)** and **[Jianghu](https://github.com/ForTe13X/jianghu-showcase)** (`42` reports total).
 
-Browse the [performance and cinema studies](../docs/SHOWCASE.md) by subject, including Diane Keaton, Art Blakey, Dugu Jiujian (独孤九剑) and Éric Rohmer. The guide identifies which evidence is available here and which remains local.
+Browse the [performance and cinema studies](../docs/SHOWCASE.md) by subject, including Diane Keaton, Art Blakey, Dugu Jiujian (独孤九剑) and Éric Rohmer. The [screening release](https://github.com/ForTe13X/living-worlds-research/releases/tag/screenings-2026-12-26) includes 44 full videos and two still comparisons.
 
 ## Cross-Project Frontier R&D (`11` papers — Shared Kernels, Live GI, Dual-GPU, Acoustics/SLM, CC0 DNA & Zero-Clip)
 
