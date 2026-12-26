@@ -6,9 +6,9 @@
     <text x="16" y="28" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="10" font-weight="600" letter-spacing="0.6" fill="#0969da">ENGINE 01</text>
     <text x="16" y="51" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="14.5" font-weight="700" fill="#1f2328">living-town</text>
     <line x1="16" y1="63" x2="198" y2="63" stroke="#d8dee4" stroke-width="1"/>
-    <text x="16" y="83" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#57606a">144,000 km² · Plan/3D/ArchViz</text>
-    <text x="16" y="101" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#57606a">Deferred SSR · 613 CC0 full PBR</text>
-    <text x="16" y="119" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#57606a">420-town fit · 2,154 Rust tests</text>
+    <text x="16" y="83" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#57606a">SLGI01 4D GI &amp; 34 µs TTN eco</text>
+    <text x="16" y="101" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#57606a">In-crate AVX-512 · 613 CC0 PBR</text>
+    <text x="16" y="119" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#57606a">Stair/curb IK · 2,226 Rust tests</text>
   </g>
   <g transform="translate(252,8)">
     <rect width="214" height="134" rx="12" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
@@ -28,7 +28,7 @@
     <line x1="16" y1="63" x2="198" y2="63" stroke="#d8dee4" stroke-width="1"/>
     <text x="16" y="83" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#57606a">Exact Tri-BVH, CCD &amp; prepass CI</text>
     <text x="16" y="101" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#57606a">Dual-GPU Vulkan ↔ DX12 parity</text>
-    <text x="16" y="119" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#57606a">40 reproducible technical papers</text>
+    <text x="16" y="119" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#57606a">42 reproducible technical papers</text>
   </g>
   <g transform="translate(732,8)">
     <rect width="214" height="134" rx="12" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
@@ -36,9 +36,9 @@
     <text x="16" y="28" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="10" font-weight="600" letter-spacing="0.6" fill="#1a7f37">ENGINE 02</text>
     <text x="16" y="51" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="14.5" font-weight="700" fill="#1f2328">jianghu-showcase</text>
     <line x1="16" y1="63" x2="198" y2="63" stroke="#d8dee4" stroke-width="1"/>
-    <text x="16" y="83" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#57606a">31 Song regions · Botaniq flora</text>
-    <text x="16" y="101" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#57606a">0.073 ms 100K sim · RBD-VAT/POM</text>
-    <text x="16" y="119" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#57606a">Ink-wash ↔ Photoreal · 933 tests</text>
+    <text x="16" y="83" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#57606a">64k GPU PBD (0.26 ms) · AVBD</text>
+    <text x="16" y="101" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#57606a">6 Song weapons · 304+ FPS 1080p</text>
+    <text x="16" y="119" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#57606a">Ink-wash ↔ Photoreal · 976 tests</text>
   </g>
   <line x1="234" y1="75" x2="248" y2="75" stroke="#d0d7de" stroke-width="1.6"/>
   <polygon points="230,75 236,71 236,79" fill="#0969da"/>
