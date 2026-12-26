@@ -156,6 +156,8 @@ cargo run --release --manifest-path research/gpu_dual_probe/Cargo.toml
 
 ## Archive
 
+[Find a study by subject](docs/SHOWCASE.md) · Diane Keaton and *Annie Hall*, Art Blakey, Dugu Jiujian (独孤九剑), the Rohmer café and other performance tests. The guide distinguishes published reports from locally archived footage.
+
 <details>
 <summary><strong>42 Technical Reports, 8 Standalone Crates &amp; Release Downloads</strong></summary>
 
