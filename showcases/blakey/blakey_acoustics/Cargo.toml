@@ -1,0 +1,16 @@
+[package]
+name = "blakey_acoustics"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "100% CC0/MIT 48 kHz 3D OBVHS raytraced Blue Note club acoustics and 162 BPM hard-bop quintet synthesizer for Art Blakey v18."
+
+[dependencies]
+slm_acoustic_core = { path = "../../../research/slm_acoustic_core" }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+
+[workspace]

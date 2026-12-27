@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="960" height="186" viewBox="0 0 960 186" role="img" aria-label="Research transfer from 8 open polyglot prototypes and empirical QA into Living Town and Jianghu">
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="186" viewBox="0 0 960 186" role="img" aria-label="Research transfer from 9 research crates, 2 frontier labs, and empirical QA into Living Town and Jianghu">
   <rect width="960" height="186" fill="none"/>
   <g transform="translate(12,8)">
     <rect width="214" height="134" rx="12" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
@@ -14,7 +14,7 @@
     <rect width="214" height="134" rx="12" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
     <rect x="16" y="1" width="42" height="3" rx="1.5" fill="#8250df"/>
     <text x="16" y="28" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="10" font-weight="600" letter-spacing="0.6" fill="#8250df">OPEN R&amp;D LAB</text>
-    <text x="16" y="51" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="14.5" font-weight="700" fill="#1f2328">8 Polyglot Crates</text>
+    <text x="16" y="51" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="14.5" font-weight="700" fill="#1f2328">9 Research Crates</text>
     <line x1="16" y1="63" x2="198" y2="63" stroke="#d8dee4" stroke-width="1"/>
     <text x="16" y="83" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#57606a">Live Fortran GI &amp; 4K raytracing</text>
     <text x="16" y="101" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11.5" fill="#57606a">3D OBVHS acoustics &amp; async SLM</text>
@@ -48,5 +48,5 @@
   <line x1="710" y1="75" x2="724" y2="75" stroke="#d0d7de" stroke-width="1.6"/>
   <polygon points="728,75 722,71 722,79" fill="#1a7f37"/>
   <rect x="12" y="152" width="936" height="26" rx="8" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
-  <text x="480" y="169" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11" fill="#57606a">Cleanroom MIT Codebase (8 Crates)  ·  42 Reports  ·  Powering Living Town &amp; Jianghu</text>
+  <text x="480" y="169" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11" fill="#57606a">9 Research Crates · 2 Frontier Labs · 3 CC0 Pipelines · 42 Reports · Powering Living Town &amp; Jianghu</text>
 </svg>

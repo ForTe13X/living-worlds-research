@@ -3,34 +3,132 @@
 <p align="center">
   <a href="../README.md#showcase">← Back to README</a> ·
   <a href="../reports/INDEX.md">42 Technical Reports</a> ·
-  <a href="https://github.com/ForTe13X/living-worlds-research/releases/tag/screenings-2026-12-26">Screenings Release (44 MP4 + 2 PNG)</a> ·
+  <a href="../showcases/README.md">CC0 Pipelines</a> ·
+  <a href="https://github.com/ForTe13X/living-worlds-research/releases/tag/screenings-2026-12-26">Screenings Release</a> ·
   <a href="https://github.com/ForTe13X/living-worlds-research/releases/download/screenings-2026-12-26/SHA256SUMS.txt">SHA-256</a>
 </p>
 
 <p align="center">
+  <a href="#dec-27-next-gen-sota-wave">Dec 27 SOTA</a> ·
   <a href="#diane-keaton-and-annie-hall">Annie Hall</a> ·
   <a href="#art-blakey-and-the-jazz-messengers">Art Blakey</a> ·
   <a href="#dugu-jiujian--独孤九剑">Dugu Jiujian</a> ·
   <a href="#qinghe--four-acts">Qinghe</a> ·
-  <a href="#cinematography-architecture-and-lighting">Cinema &amp; Changi</a> ·
+  <a href="#cinematography-architecture-and-lighting">Cinema</a> ·
   <a href="#éric-rohmer-and-the-café">Rohmer</a> ·
-  <a href="#character-and-cloth-comparisons">Anatomy &amp; Cloth</a> ·
-  <a href="#jianghu-effects">Jianghu VFX</a> ·
+  <a href="#character-and-cloth-comparisons">Cloth</a> ·
+  <a href="#jianghu-effects">VFX</a> ·
   <a href="#cleanroom-prototype-reels">Cleanroom</a>
 </p>
 
-> **44 full MP4s, two high-resolution comparison sheets, and three cleanroom prototype reels** across performance acting, ensemble music, martial choreography, cinematography, zero-clip cloth/furniture physics, and real-time VFX. Click any preview to open the complete file; alternate takes and exact measurement caveats live in each chapter below.
+> **Dec 27 Next-Gen SOTA Wave (`4` animated flagships + `6` `1600×900` progression &amp; frontier lab proof plates)** plus all **44 archived Dec 26 full MP4s**, **two high-resolution comparison sheets**, and **three cleanroom prototype reels**. Click any preview to inspect full plates or downloads; alternate takes and exact measurement caveats live in each chapter below.
 
 ### Where to start
 
 | Focus | Recommended screening | Moment to watch |
 | --- | --- | --- |
-| **Acting &amp; facial timing** | [Annie Hall · v7 (16 s)](https://github.com/ForTe13X/living-worlds-research/releases/download/screenings-2026-12-26/annie-hall-performance-v7.mp4) + [Face close-up (6 s)](https://github.com/ForTe13X/living-worlds-research/releases/download/screenings-2026-12-26/annie-hall-facial-close-up.mp4) | Eye-lead gaze shift (`f84 → f94`), hat-brim touch at `0:05`, laugh at `0:09`. |
-| **Ensemble sync &amp; music** | [Art Blakey · v13 (20 s)](https://github.com/ForTe13X/living-worlds-research/releases/download/screenings-2026-12-26/art-blakey-jazz-messengers-v13.mp4) | Five musicians sharing a `162 BPM` clock; trumpet-to-tenor-sax handoff at `0:10`. |
-| **Combat &amp; living crowd** | [Dugu Jiujian · Gen 6 (3:25)](https://github.com/ForTe13X/living-worlds-research/releases/download/screenings-2026-12-26/dugu-jiujian-sword-saint-gen6.mp4) · [Qinghe · 1080p (1:15)](https://github.com/ForTe13X/living-worlds-research/releases/download/screenings-2026-12-26/qinghe-four-acts-1080p.mp4) | Rapid deflections at `0:34`, 64-sword Phase 3 at `2:11`, Six Doors entry at `0:40`. |
-| **Zero-clip physics proof** | [Rohmer · v14 split screen (4 s)](https://github.com/ForTe13X/living-worlds-research/releases/download/screenings-2026-12-26/rohmer-sit-down-v14.mp4) → [v16 Steadicam (4 s)](https://github.com/ForTe13X/living-worlds-research/releases/download/screenings-2026-12-26/rohmer-steadicam-v16.mp4) | Exact BVH overlap drop (`18,903 → 1,093`) and zero table/chair tunnelling in v16. |
+| **Dec 27 Next-Gen SOTA** | [Dec 27 SOTA Wave](#dec-27-next-gen-sota-wave) (`Keaton v13 8K`, `Blakey v19 8K`, `Cinema v3 8K`, `Dugu Gen 7`) | `0/288` exact Triangle-BVH overlaps, `46f` sustained brim pinch (`0.743 mm`), `50/50` exact clash sparks &amp; dual-style `64`-Sword Mandala. |
+| **Permissive Frontier Labs** | [OSS Humanoid v4](../research/humanoid_v4_lab/README.md) · [Houdini 22 Indie Bridge](../research/houdini_22_bridge/README.md) | `19.73 ms/fr` Newton GPU cloth (`50.7 FPS`), `284.8 ms/fr` multi-layer Vellum (`0` Rust OGC clips), `6.55 s/panel` Karma XPU. |
+| **Acting &amp; facial timing (Dec 26)** | [Annie Hall · v7 (16 s)](https://github.com/ForTe13X/living-worlds-research/releases/download/screenings-2026-12-26/annie-hall-performance-v7.mp4) + [Face close-up (6 s)](https://github.com/ForTe13X/living-worlds-research/releases/download/screenings-2026-12-26/annie-hall-facial-close-up.mp4) | Eye-lead gaze shift (`f84 → f94`), hat-brim touch at `0:05`, laugh at `0:09`. |
+| **Ensemble sync &amp; music (Dec 26)** | [Art Blakey · v13 (20 s)](https://github.com/ForTe13X/living-worlds-research/releases/download/screenings-2026-12-26/art-blakey-jazz-messengers-v13.mp4) | Five musicians sharing a `162 BPM` clock; trumpet-to-tenor-sax handoff at `0:10`. |
+| **Zero-clip physics proof (Dec 26)** | [Rohmer · v14 split screen (4 s)](https://github.com/ForTe13X/living-worlds-research/releases/download/screenings-2026-12-26/rohmer-sit-down-v14.mp4) → [v16 Steadicam (4 s)](https://github.com/ForTe13X/living-worlds-research/releases/download/screenings-2026-12-26/rohmer-steadicam-v16.mp4) | Exact BVH overlap drop (`18,903 → 1,093`) and zero table/chair tunnelling in v16. |
 
-*Notice: These films are computer-rendered research studies; names identify artistic references for performance, costume, and cinematography. The [media notice](../README.md#license) separates finished renders from the MIT-licensed research software. Licensed character, costume, and motion libraries remain private.*
+*Notice: These films are computer-rendered research studies; names identify artistic references for performance, costume, and cinematography. The [media notice](../README.md#license) separates display-only finished renders from the MIT/Apache-2.0/CC0 research software. Licensed character, costume, and motion libraries remain private (zero `.hgpack`, `.blend`, or proprietary assets in Git).*
+
+---
+
+## Dec 27 Next-Gen SOTA Wave
+
+Nine graduated engineering tracks landing together on **December 27, 2026**: three **100% CC0/MIT Blender 5.2 pipelines** ([`showcases/`](../showcases/README.md)), three **HumGen3D V4 `8K` Photoreal Grade `S+` masters** (display-only previews &amp; progression plates), **Dugu Jiujian Gen 7 Dual-Style** (`1080p60` real-time Bevy `0.20`), the **Permissive OSS Humanoid v4 Foundation** ([`research/humanoid_v4_lab/`](../research/humanoid_v4_lab)), and the **Houdini 22.0.508 Indie SOTA Bridge** ([`research/houdini_22_bridge/`](../research/houdini_22_bridge)).
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="media/screenings/keaton-v13-progression.jpg"><img src="media/screenings/keaton-v13-hg.webp" alt="Diane Keaton Annie Hall v13 8K animated preview" width="100%" /></a>
+      <br />
+      <strong>Diane Keaton · <em>Annie Hall</em> v13 (<code>8K</code> · <code>S+</code> <code>~99/100</code>)</strong><br />
+      <code>46f</code> sustained brim pinch (<code>max 0.743 mm</code>, <code>0</code> clip) · <code>0/288</code> BVH · <code>0</code> CCD tunnels · <code>10f</code> (<code>125 ms</code>) VOR · walk <code>SI = 0.036%</code>. <a href="../showcases/keaton">CC0 v12 Pipeline</a>
+    </td>
+    <td width="50%" valign="top">
+      <a href="media/screenings/blakey-v19-progression.jpg"><img src="media/screenings/blakey-v19-hg.webp" alt="Art Blakey and the Jazz Messengers v19 8K animated preview" width="100%" /></a>
+      <br />
+      <strong>Art Blakey &amp; Jazz Messengers v19 (<code>8K</code> · <code>S+</code> <code>~98.5</code>)</strong><br />
+      <code>5</code> distinct <code>8K</code> musicians (<code>42,593</code> hair strands) · <code>0/288</code> BVH (<code>+5.03 mm</code> bass) · <code>162 BPM</code> (<code>p90 = 3.89 ms</code>) · <code>48 kHz</code> Rust OBVHS (<code>RT60 = 1.51 s</code>). <a href="../showcases/blakey">CC0 v18 Pipeline</a>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="media/screenings/cinema-v3-progression.jpg"><img src="media/screenings/cinema-v3-hg.webp" alt="Wuxia and Arthouse Cinema SOTA v3 8K CinemaScope animated preview" width="100%" /></a>
+      <br />
+      <strong>Wuxia &amp; Arthouse Cinema v3 (<code>8K</code> · <code>S+</code> <code>~97.5/100</code>)</strong><br />
+      <code>2560×1080</code> (<code>2.37:1</code>) · <code>6× 8K</code> skin &amp; <code>31,209</code> hair strands · <code>10/10</code> PASS · <code>0.001 mm</code> clash &amp; <code>0.000 mm</code> spark anchor (<code>50/50</code>) · <code>23.56×</code> doorway LP. <a href="../showcases/cinema">CC0 v2 Pipeline</a>
+    </td>
+    <td width="50%" valign="top">
+      <a href="media/screenings/dugu-gen7-dual-style.jpg"><img src="media/screenings/dugu-gen7.webp" alt="Dugu Jiujian Gen 7 dual-style real-time Bevy 0.20 animated preview" width="100%" /></a>
+      <br />
+      <strong>Dugu Jiujian · 独孤九剑 Gen 7 (Dual · <code>94.4/94.7 S</code>)</strong><br />
+      <code>song_photoreal</code> (<code>94.4 S</code>) &amp; <code>guoman_huijuan</code> (<code>94.7 S</code>) · <code>84/84</code> R4 PASS · <code>192</code>-body AVBD shatter · <code>64</code>-Sword Bagua Mandala &amp; <code>65,536</code>-grain GPU PBD (<code>0.26 ms</code>).
+    </td>
+  </tr>
+</table>
+
+### Progression &amp; Frontier Lab Proof Plates (`1600×900`)
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="media/screenings/keaton-v13-progression.jpg"><img src="media/screenings/keaton-v13-progression.jpg" alt="1600x900 progression plate comparing Diane Keaton Annie Hall v12 100 percent CC0 Grade S against v13 HumGen V4 8K Photoreal Grade S+" width="100%" /></a>
+      <br />
+      <strong>Annie Hall · <code>v12 CC0 (S)</code> → <code>v13 8K HG (S+)</code></strong><br />
+      2K Ruth Morley PBR + draped tweed blazer, <code>3× 8K</code> skin (<code>IOR 1.41</code>), refractive corneas &amp; <code>46f</code> brim contact (<code>0.743 mm</code>, <code>0/288</code> BVH).
+    </td>
+    <td width="50%" valign="top">
+      <a href="media/screenings/blakey-v19-progression.jpg"><img src="media/screenings/blakey-v19-progression.jpg" alt="1600x900 progression plate comparing Art Blakey v18 100 percent CC0 Grade S against v19 HumGen V4 8K Photoreal Grade S+ with macro clearance cards" width="100%" /></a>
+      <br />
+      <strong>Art Blakey · <code>v18 CC0 (S)</code> → <code>v19 8K HG (S+)</code></strong><br />
+      <code>42,593</code> Blender <code>CURVES</code> hair strands, <code>5</code> silk ties, optical glasses, <code>0/288</code> BVH (<code>+5.03 mm</code> bass / <code>+135 mm</code> trumpet) &amp; <code>22.63</code>-sample OBVHS ITD.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="media/screenings/cinema-v3-progression.jpg"><img src="media/screenings/cinema-v3-progression.jpg" alt="1600x900 progression plate for Wuxia and Arthouse Cinema SOTA v3 HumGen V4 8K CinemaScope showing Flying Snow, Cannes tea dolly, rain standoff, and Autumn Rain sword clash" width="100%" /></a>
+      <br />
+      <strong>Wuxia &amp; Arthouse Cinema · <code>v2 CC0 (S)</code> → <code>v3 8K HG (S+)</code></strong><br />
+      <code>2.37:1</code> CinemaScope · <code>6× 8K</code> skin · <code>31,209</code> hair strands · <code>63</code> FACS · <code>0.001 mm</code> Damascus crossing &amp; <code>≥ 1,637</code> rain filaments (<code>10/10</code> PASS).
+    </td>
+    <td width="50%" valign="top">
+      <a href="media/screenings/dugu-gen7-dual-style.jpg"><img src="media/screenings/dugu-gen7-dual-style.jpg" alt="1600x900 dual-style plate comparing Dugu Jiujian Gen 7 song_photoreal 94.4 S against guoman_huijuan 94.7 S plus Phase 1, Phase 2, and Phase 3 story strip" width="100%" /></a>
+      <br />
+      <strong>Dugu Jiujian Gen 7 · <code>song_photoreal</code> vs <code>guoman_huijuan</code></strong><br />
+      <code>94.4 S</code> vs <code>94.7 S</code> (<code>poc_14: 96.1 / 96.3 S</code>) · <code>84/84</code> R4 PASS · pure-int AVBD <code>26.2 µs</code>, OGC <code>283 µs</code>, <code>65,536</code> GPU PBD (<code>0.26 ms</code> / 1 draw).
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="media/screenings/humanoid-v4-proof.jpg"><img src="media/screenings/humanoid-v4-proof.jpg" alt="1600x900 proof plate for Permissive OSS Humanoid v4 Lab showing NAVER Anny-104J in Newton SolverStyle3D Northern Song robe, Meta MHR-127J rig comparison, and ARKit-52 close-up" width="100%" /></a>
+      <br />
+      <strong>OSS Humanoid v4 Lab (<code>Apache-2.0 / MIT / CC0</code> · Grade <code>S</code>)</strong><br />
+      Meta MHR <code>v1.2.2</code> (<code>127J</code>) + NAVER Anny <code>v0.6.2</code> (<code>104J/52</code> ARKit) + Newton <code>SolverStyle3D</code> (<code>19.73 ms/fr</code> = <code>50.7 FPS</code>, <code>0</code> BVH clips) + Pure-Rust <code>humanoid_v4_dna</code>. <a href="../research/humanoid_v4_lab">Lab</a>
+    </td>
+    <td width="50%" valign="top">
+      <a href="media/screenings/houdini22-gains-proof.jpg"><img src="media/screenings/houdini22-gains-proof.jpg" alt="1600x900 proof plate for Houdini 22.0.508 Indie SOTA Foundry showing watermark-free Karma XPU Vellum wind-swept silk, 62-shard RBD fracture, Copernicus 2K OpenPBR, and RTX 4090 telemetry" width="100%" /></a>
+      <br />
+      <strong>Houdini 22.0.508 Indie Bridge (<code>MIT</code> · Grade <code>S</code>)</strong><br />
+      Solaris OpenUSD + Karma XPU (<code>6.55 s/panel</code> @ <code>64 spp</code>), Vellum OpenCL multi-layer silk (<code>284.8 ms/fr</code>, <code>0</code> Rust OGC clips), Copernicus <code>2K</code> PBR (<code>2.31 ms</code>) &amp; <code>62</code>-shard RBD. <a href="../research/houdini_22_bridge">Bridge</a>
+    </td>
+  </tr>
+</table>
+
+### Track Comparison: CC0 Pipelines vs `8K` HumGen V4 vs OSS Humanoid v4 vs Houdini 22 Indie
+
+| Track / Stack | License Boundary | Resolution / Engine | Headline Verified Metrics | Repo Entry |
+| --- | --- | --- | --- | --- |
+| **Keaton `v12` CC0 → `v13` 8K HG** | `100% CC0/MIT` (`v12`) · display-only (`v13`) | `1080p24` Cycles OptiX AgX (`13.66 → 14.25 Mbps`) | Grade `S (94.5) → S+ (99.0)` · `46f` brim pinch (`0.759 → 0.743 mm`, `0` clip) · `0/288` BVH · `0` CCD · `125 ms` VOR · walk `SI 0.256% → 0.036%` | [`showcases/keaton`](../showcases/keaton) |
+| **Blakey `v18` CC0 → `v19` 8K HG** | `100% CC0/MIT` (`v18`) · display-only (`v19`) | `1080p24` Cycles OptiX + Rust OBVHS (`16.91 → 16.69 Mbps`) | Grade `S (95.0) → S+ (98.5)` · `0/288` BVH (`+10.31 / +5.03 mm` bass) · `162 BPM` (`p90 = 3.89 ms`) · `42,593` hair strands · `RT60 = 1.46 / 1.51 s` | [`showcases/blakey`](../showcases/blakey) |
+| **Cinema `v2` CC0 → `v3` 8K HG** | `100% CC0/MIT` (`v2`) · display-only (`v3`) | `2560×1080` (`2.37:1`) Cycles OptiX (`23.17 Mbps`) | Grade `S (95.5) → S+ (97.5)` · `9/9 → 10/10` gates PASS · `31,209` hair strands · `0.001 mm` crossing / `0.000 mm` spark (`50/50`) · `23.56×` doorway LP | [`showcases/cinema`](../showcases/cinema) |
+| **Dugu Jiujian Gen 7 (Dual-Style)** | Real-time engine study (`display-only` preview) | `1080p60` Bevy `0.20` RTX 4090 (`51.3 / 51.8 Mbps`) | Grade `S` (`94.4 S` photoreal / `94.7 S` guoman, `84/84` R4 PASS) · `192`-body AVBD (`26.2 µs`) · `65,536` GPU PBD (`0.26 ms` / 1 draw) · `64` swords | [Paper 17](../reports/jianghu/17-core3d-64k-gpu-pbd-avbd-destructibles-and-six-weapon-combat.md) |
+| **OSS Humanoid v4 Foundation** | **`100%` Permissive** (`Apache-2.0 / MIT / CC0-1.0`) | MHR-`127J` + Anny-`104J/52` + Newton CUDA + Rust | Grade `S (~95)` · Newton `SolverStyle3D` `19.73 ms/fr` (`50.7 FPS`, `0` BVH clips, `+3.63 mm`) · Rust `humanoid_v4_dna`: `35.0 ns` VOR, `919 ns` retarget, `83.8 µs/1k` OGC | [`research/humanoid_v4_lab`](../research/humanoid_v4_lab) |
+| **Houdini 22.0.508 Indie Bridge** | **`100% MIT` Bridge** over `Apache-2.0 / CC0` meshes | Solaris OpenUSD `0.26.5` + Karma XPU + Vellum OpenCL | Grade `S (~96)` · Vellum multi-layer silk `284.8 ms/fr` (`964 mm` gust, `0` Rust OGC clips at `+5.98..+6.20 mm`) · Copernicus `2K` `2.31 ms` · `62`-shard RBD · Karma XPU `6.55 s/panel` | [`research/houdini_22_bridge`](../research/houdini_22_bridge) |
 
 ---
 

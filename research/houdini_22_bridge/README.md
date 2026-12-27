@@ -1,0 +1,47 @@
+# Houdini 22.0.508 Indie SOTA Bridge (`houdini_22_bridge`)
+
+Cleanroom, 100% MIT-licensed headless `hython` / `husk` bridge adapting **Houdini 22.0.508 Indie** (`Solaris USD`, `Karma XPU`, GPU `Vellum` multi-layer cloth, GPU `Copernicus` 2K OpenPBR synthesis, and `RBD` Material Fracture) into our permissive Apache-2.0 / MIT / CC0 Living Worlds character & world pipeline.
+
+## Hard Architectural Guarantees
+
+- **100% Permissive License Firewall**: Consumes strictly `Apache-2.0 / MIT / CC0-1.0` geometry (exported NAVER Anny-104J body & sewn Northern Song `交领右衽` garment OBJs, plus 100% procedural SOP/COP geometry). Zero HumGen V4, SMPL, or GPL assets.
+- **Zero Binary Bloat in Git**: Only pure Python scripts and Markdown documentation live under `research/houdini_22_bridge/`. All `.hiplc`, `.usd`, `.abc`, `.glb`, `.bgeo.sc`, 2K PNG maps, renders, and caches isolate strictly under `--temp-root` (configurable via `$HOUDINI_BRIDGE_TEMP`).
+- **Strict Off-`C:` Cache Isolation**: Automatically redirects `HOUDINI_TEMP_DIR`, `HOUDINI_USER_PREF_DIR` (using Houdini 22's required `__HVER__` token), `HOME`, `TEMP`, `TMP`, `OCL_CACHE_DIR`, `HOUDINI_OCL_CACHE_DIR`, `OPTIX_CACHE_PATH`, `CUDA_CACHE_PATH`, and `XDG_CACHE_HOME` under `--temp-root`.
+- **Portable HFS Discovery**: Zero hardcoded drive letters; discovers Houdini via `--hfs`, `$HFS`, `PATH`, or standard Side Effects Software install roots.
+- **Atomic RTX 4090 GPU Lock**: Acquires and releases `$RTX4090_GPU_LOCK` (default `<temp>/rtx4090_gpu.lock`, `mkdir` / `rmdir`, 1 s poll, 60 s mtime heartbeat, 600 s stale break) around every GPU OpenCL Vellum/Copernicus cook and `husk --engine xpu` render.
+
+## Scripts
+
+| Script | Role | Key Outputs (under `--temp-root`) |
+|---|---|---|
+| `env_and_lock.py` | Portable HFS discovery, strict off-`C:` env, atomic `rtx4090_gpu.lock` | — |
+| `probe_houdini22.py` | Houdini 22.0.508 Indie + RTX 4090 OpenCL + `husk --engine xpu` + node inventory probe | `benchmarks/probe_houdini22.json` |
+| `vellum_song_silk.py` | 48-frame @ 24 fps GPU OpenCL Vellum multi-layer Song silk wind sweep + Pure-Rust zero-clip cross-audit | `exports/song_silk_vellum.{usd,abc}`, `exports/song_silk_vellum_f{28,42}_zup.obj`, `benchmarks/vellum_song_silk_bench.json`, `hip/vellum_song_silk.hiplc` |
+| `copernicus_and_rbd.py` | Copernicus (`copnet`) GPU 2K tileable OpenPBR texture synthesis (Celadon Brocade + Basalt Flagstones) + `rbdmaterialfracture::4.0` Song stoneware amphora & basalt slab shatter pack | `textures/song_{celadon_brocade,basalt_flagstone}_{albedo,normal,roughness,height,ao}_2k.png`, `exports/song_rbd_fracture.{glb,usd}`, `exports/song_rbd_shard_inertia.json`, `benchmarks/copernicus_and_rbd_bench.json`, `hip/copernicus_and_rbd.hiplc` |
+| `render_karma_xpu_plate.py` | Solaris LOP / OpenUSD assembly (MaterialX OpenPBR, groomed Song hair curves, jade hairpin, 4-point golden-hour cinema rig) + watermark-free `husk --engine xpu` OptiX renders + `1920x1080` proof plate | `renders/panel_{a_karma_xpu_front,b_karma_xpu_wind,c_karma_xpu_rbd}.png`, `houdini22_gains_plate.png`, `benchmarks/karma_xpu_bench.json`, `hip/solaris_karma_xpu_hero.hiplc` |
+| `run_all_gains.py` | Single-command headless runner orchestrating all 4 scripts end-to-end | All artifacts above |
+
+## Quickstart (Headless Reproduction)
+
+Set `$env:HFS` to your Houdini 22 install directory (or pass `--hfs`), keep temp/cache off `C:`, and invoke `run_all_gains.py`:
+
+```powershell
+$env:HFS = "<path-to-Houdini-22.0.508>"
+$tmp = "<path-to-scratch-dir>/houdini_22_bridge"
+$env:HOUDINI_TEMP_DIR = "$tmp\tmp"
+$env:HOUDINI_USER_PREF_DIR = "$tmp\prefs\houdini__HVER__"
+$env:HOME = "$tmp\home"
+$env:TEMP = "$tmp\tmp"
+$env:TMP = "$tmp\tmp"
+$env:OCL_CACHE_DIR = "$tmp\ocl_cache"
+$env:OPTIX_CACHE_PATH = "$tmp\optix_cache"
+$env:CUDA_CACHE_PATH = "$tmp\cuda_cache"
+
+& "$env:HFS\bin\hython.exe" research\houdini_22_bridge\run_all_gains.py --samples 64
+```
+
+See [BENCHMARKS.md](BENCHMARKS.md) for all verified RTX 4090 hardware telemetry, Pure-Rust zero-clip audit metrics, and workload division against NVIDIA Warp/Newton `SolverStyle3D` and Blender 5.2.2 LTS Cycles OptiX.
+
+## License
+
+MIT (all bridge scripts and documentation). Consumed assets follow their upstream permissive licenses (`Apache-2.0` / `MIT` / `CC0-1.0`).

@@ -19,25 +19,85 @@
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/charts/kpi-strip-dark.svg">
     <source media="(prefers-color-scheme: light)" srcset="docs/charts/kpi-strip-light.svg">
-    <img src="docs/charts/kpi-strip-light.svg" alt="Living Worlds Research overview: 8 standalone polyglot crates and 42 technical reports, 0.0395 ms 32-source 3D acoustic raytracing and 108.9 GB/s SIMD, 34.6x UMA readback with 8/8 prompt firewall and zero frame stalls, and 1 million 64-byte CC0 characters in 240 ms" width="100%" />
+    <img src="docs/charts/kpi-strip-light.svg" alt="Living Worlds Research overview: 9 research crates, 2 frontier labs, 3 CC0 pipelines, and 42 technical reports; 0.0395 ms 32-source 3D acoustic raytracing and 108.9 GB/s SIMD; 34.6x UMA readback with 8/8 prompt firewall and zero frame stalls; and 1 million 64-byte CC0 characters in 240 ms" width="100%" />
   </picture>
 </p>
 
 <p align="center">
-  <a href="docs/SHOWCASE.md">
-    <img src="docs/media/showcase-hero.webp" alt="Living Worlds Research highlight reel: Flying Snow 4K crimson robes in falling autumn leaves, Annie Hall eye-lead hat gesture, Art Blakey five-piece jazz ensemble, Blade in Autumn Rain sword clash, Dugu Jiujian deflection sparks, Jewel Changi Rain Vortex, AEGIS robotic grasp, and real-time Rust wgpu rain pier" width="100%" />
+  <a href="docs/SHOWCASE.md#dec-27-next-gen-sota-wave">
+    <img src="docs/media/showcase-hero.webp" alt="Living Worlds Research Next-Gen SOTA highlight reel: Diane Keaton Annie Hall v13 8K autumn park stroll and hat-brim close-up, Art Blakey v19 8K five-piece Blue Note trumpet and tenor sax solo handoff, Wuxia Cinema v3 8K Flying Snow portrait and fiery Autumn Rain sword clash, and Dugu Jiujian Gen 7 Dual-Style AVBD shatter and 64-sword Bagua Mandala" width="100%" />
   </a>
 </p>
 
-> **[Illustrated Screening Room](docs/SHOWCASE.md)** · All **44 full films**, **two comparison sheets**, and **three cleanroom prototype reels** indexed by subject with timing cues, side-by-side plates, and links to the underlying measurements. Download the [screening release (`screenings-2026-12-26`)](https://github.com/ForTe13X/living-worlds-research/releases/tag/screenings-2026-12-26) or the [latest reports and proof plates (`research-2026-12-26`)](https://github.com/ForTe13X/living-worlds-research/releases/tag/research-2026-12-26).
+> **[Illustrated Screening Room](docs/SHOWCASE.md)** · Featuring the **[Dec 27 Next-Gen SOTA Frontier Wave](docs/SHOWCASE.md#dec-27-next-gen-sota-wave)** (`4` animated flagship previews + `6` `1600×900` progression &amp; frontier lab proof plates), alongside all **44 archived Dec 26 films**, **two comparison sheets**, and **three cleanroom prototype reels**. Download the [screening release (`screenings-2026-12-26`)](https://github.com/ForTe13X/living-worlds-research/releases/tag/screenings-2026-12-26) or the [latest reports and proof plates (`research-2026-12-26`)](https://github.com/ForTe13X/living-worlds-research/releases/tag/research-2026-12-26).
 
 ---
 
 ## Showcase
 
-### Performance, cinema &amp; zero-clip studies
+### Next-Gen SOTA Frontier Wave (Dec 27, 2026)
 
-Select any preview to download the full film, or open the [Illustrated Screening Room](docs/SHOWCASE.md) for alternate takes, frame-matched comparisons, and measurement caveats. These computer-rendered studies use the named performers and films as artistic references. [Media credits and licensing](#license)
+Four graduated flagship screenings (three `8K` Grade `S+` cinema masters paired with `100%` CC0/MIT Blender 5.2 pipelines in [`showcases/`](showcases/README.md), plus real-time `1080p60` Dual-Style Bevy `0.20` martial combat) and two `100%` permissive frontier R&amp;D foundations (`Apache-2.0 / MIT / CC0`). Finished `.webp` / `.jpg` previews are display-only screenings ([Media credits and licensing](#license)).
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="docs/SHOWCASE.md#dec-27-next-gen-sota-wave"><img src="docs/media/screenings/keaton-v13-hg.webp" alt="Diane Keaton Annie Hall v13 8K photoreal master: golden Central Park autumn stroll transitioning to 8K close-up sustained fedora brim pinch and laugh" width="100%" /></a>
+      <br />
+      <strong>Diane Keaton · <em>Annie Hall</em> v13 (<code>8K</code> · <code>S+</code> <code>~99/100</code>)</strong><br />
+      <code>3× 8K</code> skin (<code>IOR 1.41</code>), <code>10,094</code> hair strands, <code>46</code> consecutive brim-contact frames (<code>max 0.743 mm</code>, <code>0</code> clip), <code>0/288</code> BVH overlaps, <code>0</code> CCD tunnels, <code>125 ms</code> VOR gaze &amp; walk <code>SI = 0.036%</code>.<br />
+      <a href="docs/media/screenings/keaton-v13-progression.jpg">1600×900 Plate</a> · <a href="docs/SHOWCASE.md#dec-27-next-gen-sota-wave">Notes</a> · <a href="showcases/keaton">CC0 v12 Pipeline</a>
+    </td>
+    <td width="50%" valign="top">
+      <a href="docs/SHOWCASE.md#dec-27-next-gen-sota-wave"><img src="docs/media/screenings/blakey-v19-hg.webp" alt="Art Blakey and the Jazz Messengers v19 8K photoreal master: five jazz musicians under Blue Note cobalt volumetric smoke with trumpet-to-tenor-sax Steadicam handoff" width="100%" /></a>
+      <br />
+      <strong>Art Blakey &amp; Jazz Messengers v19 (<code>8K</code> · <code>S+</code> <code>~98.5</code>)</strong><br />
+      <code>5</code> distinct <code>8K</code> musicians (<code>42,593</code> hair strands, <code>5</code> silk ties), <code>0/288</code> exact BVH overlaps (<code>+5.03 mm</code> bass / <code>+135 mm</code> trumpet), <code>162 BPM</code> (<code>p90 = 3.89 ms</code>) &amp; <code>48 kHz</code> Rust OBVHS (<code>RT60 = 1.51 s</code>, <code>22.63</code>-sample ITD).<br />
+      <a href="docs/media/screenings/blakey-v19-progression.jpg">1600×900 Plate</a> · <a href="docs/SHOWCASE.md#dec-27-next-gen-sota-wave">Notes</a> · <a href="showcases/blakey">CC0 v18 Pipeline</a>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="docs/SHOWCASE.md#dec-27-next-gen-sota-wave"><img src="docs/media/screenings/cinema-v3-hg.webp" alt="Wuxia and Arthouse Cinema SOTA v3 8K CinemaScope master: Flying Snow crimson portrait in golden autumn leaves, Cannes celadon tea rack-focus and rain standoff, and Autumn Rain Damascus sword clash" width="100%" /></a>
+      <br />
+      <strong>Wuxia &amp; Arthouse Cinema v3 (<code>8K</code> · <code>S+</code> <code>~97.5/100</code>)</strong><br />
+      <code>2560×1080</code> (<code>2.37:1</code>), <code>6× 8K</code> skin, <code>31,209</code> hair strands, <code>63</code> FACS, <code>10/10</code> gates PASS: <code>0.001 mm</code> crossing &amp; <code>0.000 mm</code> spark anchor (<code>50/50</code> clashes), <code>0/288</code> occluders &amp; <code>23.56×</code> doorway LP HF ratio.<br />
+      <a href="docs/media/screenings/cinema-v3-progression.jpg">1600×900 Plate</a> · <a href="docs/SHOWCASE.md#dec-27-next-gen-sota-wave">Notes</a> · <a href="showcases/cinema">CC0 v2 Pipeline</a>
+    </td>
+    <td width="50%" valign="top">
+      <a href="docs/SHOWCASE.md#dec-27-next-gen-sota-wave"><img src="docs/media/screenings/dugu-gen7.webp" alt="Dugu Jiujian Gen 7 real-time 1080p60 dual-style Bevy 0.20 showcase: courtyard Jian parry-bind, 192-body AVBD shatter, and 64-sword Bagua Mandala with 65,536-grain GPU PBD vortex" width="100%" /></a>
+      <br />
+      <strong>Dugu Jiujian · 独孤九剑 Gen 7 (Dual · <code>94.4/94.7 S</code>)</strong><br />
+      Real-time Bevy <code>0.20</code> RTX 4090 (<code>song_photoreal</code> <code>94.4 S</code> &amp; <code>guoman_huijuan</code> <code>94.7 S</code>, <code>84/84</code> R4 PASS, <code>0</code> issues), <code>192</code>-body pure-int AVBD shatter, <code>64</code>-Sword Mandala &amp; <code>65,536</code>-grain GPU PBD (<code>0.26 ms</code>).<br />
+      <a href="docs/media/screenings/dugu-gen7-dual-style.jpg">1600×900 Plate</a> · <a href="docs/SHOWCASE.md#dec-27-next-gen-sota-wave">Notes</a> · <a href="reports/jianghu/17-core3d-64k-gpu-pbd-avbd-destructibles-and-six-weapon-combat.md">Paper 17</a>
+    </td>
+  </tr>
+</table>
+
+#### Frontier Lab Proof Row (100% Permissive `Apache-2.0 / MIT / CC0`)
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="research/humanoid_v4_lab/README.md"><img src="docs/media/screenings/humanoid-v4-proof.jpg" alt="Permissive OSS Humanoid v4 Foundation 2x2 Cycles OptiX proof plate showing NAVER Anny-104J hero draped in Newton SolverStyle3D Northern Song robe, Meta MHR-127J dual rig comparison, and ARKit-52 close-up" width="100%" /></a>
+      <br />
+      <strong>OSS Humanoid v4 Lab (<code>Apache-2.0/MIT/CC0</code> · <code>S</code> <code>~95</code>)</strong><br />
+      Meta MHR <code>v1.2.2</code> (<code>127J</code>) + NAVER Anny <code>v0.6.2</code> (<code>104J</code> / <code>52</code> ARKit) + GarmentCode + Newton <code>SolverStyle3D</code> (<code>19.73 ms/fr</code> = <code>50.7 FPS</code>, <code>0</code> BVH clips) + Pure-Rust <code>humanoid_v4_dna</code> (<code>35.0 ns</code> VOR, <code>919 ns</code> 4-rig retarget, <code>83.8 µs/1k</code> OGC).<br />
+      <a href="research/humanoid_v4_lab">Lab &amp; Rust Crate</a> · <a href="research/humanoid_v4_lab/SPDX_MANIFEST.md">SPDX Manifest</a> · <a href="docs/SHOWCASE.md#dec-27-next-gen-sota-wave">Notes</a>
+    </td>
+    <td width="50%" valign="top">
+      <a href="research/houdini_22_bridge/README.md"><img src="docs/media/screenings/houdini22-gains-proof.jpg" alt="Houdini 22.0.508 Indie SOTA Foundry proof plate showing watermark-free Karma XPU renders of GPU Vellum wind-swept Northern Song silk, 62-shard RBD amphora fracture, Copernicus 2K OpenPBR swatches, and RTX 4090 telemetry" width="100%" /></a>
+      <br />
+      <strong>Houdini 22.0.508 Indie Bridge (<code>MIT</code> · <code>S</code> <code>~96/100</code>)</strong><br />
+      Watermark-free Solaris OpenUSD + Karma XPU (<code>6.55 s/panel</code> @ <code>64 spp</code>), GPU OpenCL Vellum multi-layer Song silk (<code>284.8 ms/fr</code>, <code>964 mm</code> gust, <code>0</code> Rust OGC clips), Copernicus <code>2K</code> OpenPBR (<code>2.31 ms</code> GPU) &amp; <code>62</code>-shard RBD fracture.<br />
+      <a href="research/houdini_22_bridge">Bridge Scripts</a> · <a href="research/houdini_22_bridge/BENCHMARKS.md">RTX 4090 Benchmarks</a> · <a href="docs/SHOWCASE.md#dec-27-next-gen-sota-wave">Notes</a>
+    </td>
+  </tr>
+</table>
+
+### Archived Dec 26 screenings (performance, cinema &amp; zero-clip studies)
+
+Select any archived Dec 26 preview below to download the full film from [`screenings-2026-12-26`](https://github.com/ForTe13X/living-worlds-research/releases/tag/screenings-2026-12-26), or open the [Illustrated Screening Room](docs/SHOWCASE.md) for alternate takes, frame-matched comparisons, and measurement caveats. These computer-rendered studies use the named performers and films as artistic references. [Media credits and licensing](#license)
 
 <table>
   <tr>
@@ -205,7 +265,7 @@ The standalone MIT crates below generate their geometry, lighting, audio, and te
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/charts/research-transfer-dark.svg">
     <source media="(prefers-color-scheme: light)" srcset="docs/charts/research-transfer-light.svg">
-    <img src="docs/charts/research-transfer-light.svg" alt="Research transfer from 8 polyglot prototypes and empirical QA into Living Town and Jianghu" width="100%" />
+    <img src="docs/charts/research-transfer-light.svg" alt="Research transfer from 9 research crates, 2 frontier labs, and empirical QA into Living Town and Jianghu" width="100%" />
   </picture>
 </p>
 
@@ -235,7 +295,16 @@ Empirical silicon &amp; language assignment distilled from [`01-stage-distillati
 
 ## Quick Start
 
-Requires [Rust `1.97+`](https://rustup.rs/). Optional Fortran/ASM targets use `gfortran`/`gcc` when on `PATH` and fall back cleanly to pure Rust.
+Requires [Rust `1.97+`](https://rustup.rs/). Optional Fortran/ASM targets use `gfortran`/`gcc` when on `PATH` and fall back cleanly to pure Rust. Optional Python/Blender/Houdini pipelines use isolated off-Git temp directories (`$HUMANOID_V4_TEMP`, `$HOUDINI_BRIDGE_TEMP`, `$BLAKEY_OUT_DIR`).
+
+### Repository Map
+
+| Area | Contents | License |
+| :--- | :--- | :--- |
+| **`research/` (`9` Research Crates)** | [`slm_acoustic_core`](research/slm_acoustic_core), [`rust_resident_dna`](research/rust_resident_dna), [`humanoid_v4_dna`](research/humanoid_v4_lab/crates/humanoid_v4_dna), [`afterlight_hyperion`](research/afterlight_hyperion), [`whiteout_hyperion`](research/whiteout_hyperion), [`aegis_v3`](research/aegis_v3), [`gpu_dual_probe`](research/gpu_dual_probe), [`rust_v13_embodied`](research/rust_v13_embodied), [`rust_v14_zeroclip`](research/rust_v14_zeroclip) (`6` pure-Rust + `3` polyglot) | `MIT` (`0` warnings) |
+| **Frontier Bridges (`2` Labs)** | [`research/humanoid_v4_lab/`](research/humanoid_v4_lab) (`MHR-127J` + `Anny-104J` + `GarmentCode` + `Newton` + `humanoid_v4_dna`) · [`research/houdini_22_bridge/`](research/houdini_22_bridge) (`Solaris USD` + `Karma XPU` + `Vellum` + `Copernicus` + `RBD`) | `MIT` over `Apache-2.0 / MIT / CC0-1.0` |
+| **CC0 Cinema Pipelines (`3` Showcases)** | [`showcases/`](showcases/README.md) — [`keaton/`](showcases/keaton) (`v12` Grade `S`), [`blakey/`](showcases/blakey) (`v18` Grade `S` + Rust `blakey_acoustics`), [`cinema/`](showcases/cinema) (`v2` Grade `S`) | `100% CC0-1.0 / MIT` |
+| **Reports &amp; Screening Room** | [`reports/INDEX.md`](reports/INDEX.md) (`42` technical reports) · [`docs/SHOWCASE.md`](docs/SHOWCASE.md) (illustrated screening room &amp; `docs/media/`) | `MIT` (docs/reports); display-only renders (`docs/media/`) |
 
 ```powershell
 # 3D OBVHS acoustic raytracing (32 sources in 0.0395 ms) & async SLM 8/8 firewall
@@ -246,22 +315,29 @@ cargo run --release --manifest-path research/slm_acoustic_core/Cargo.toml -- --b
 cargo test --release --manifest-path research/rust_resident_dna/Cargo.toml
 cargo run --release --manifest-path research/rust_resident_dna/Cargo.toml --bin bench_resident_dna
 
+# Permissive OSS Humanoid v4 Pure-Rust crate (ARKit-52 + 125ms VOR + 4-rig retarget + OGC)
+cargo test --release --manifest-path research/humanoid_v4_lab/crates/humanoid_v4_dna/Cargo.toml
+cargo run --release --manifest-path research/humanoid_v4_lab/crates/humanoid_v4_dna/Cargo.toml --bin bench_humanoid_v4
+
 # OGC layered cloth, Swivel-SDF-IK & 4x swept-capsule CCD zero-clip benchmark
 cargo test --release --manifest-path research/rust_v14_zeroclip/Cargo.toml
 cargo run --release --manifest-path research/rust_v14_zeroclip/Cargo.toml --bin bench_v14_zeroclip
 
 # Safe bounded Vulkan dual-GPU / single-GPU roofline & u32 PCG parity probe
 cargo run --release --manifest-path research/gpu_dual_probe/Cargo.toml
+
+# Houdini 22.0.508 Indie bridge & 100% CC0 Blender 5.2 showcase pipelines
+# See research/houdini_22_bridge/README.md and showcases/README.md
 ```
 
 ---
 
 ## Archive
 
-[Browse the Illustrated Screening Room](docs/SHOWCASE.md) · Diane Keaton and *Annie Hall*, Art Blakey, Dugu Jiujian (独孤九剑), Qinghe Four Acts, Cannes Real-Time vs Cycles, *Blade in Autumn Rain*, *Three Colours Red*, *Le Fil Rouge*, Éric Rohmer's zero-clip café, cloth comparisons, and Jianghu VFX.
+[Browse the Illustrated Screening Room](docs/SHOWCASE.md) · Dec 27 Next-Gen SOTA Frontier Wave (`Keaton v13 8K`, `Blakey v19 8K`, `Cinema v3 8K`, `Dugu Gen 7`, `Humanoid v4`, `Houdini 22`), plus archived Dec 26 screenings (Diane Keaton and *Annie Hall*, Art Blakey, Dugu Jiujian (独孤九剑), Qinghe Four Acts, Cannes Real-Time vs Cycles, *Blade in Autumn Rain*, *Three Colours Red*, *Le Fil Rouge*, Éric Rohmer's zero-clip café, cloth comparisons, and Jianghu VFX).
 
 <details>
-<summary><strong>42 Technical Reports, 8 Standalone Crates &amp; Release Downloads</strong></summary>
+<summary><strong>42 Technical Reports, 9 Research Crates, 2 Frontier Labs, 3 CC0 Pipelines &amp; Release Downloads</strong></summary>
 
 <br />
 
@@ -312,15 +388,22 @@ Full annotated catalog: [**`reports/INDEX.md`**](reports/INDEX.md)
   [Per-SKU FX, SAT Nav &amp; Dielectric PBR](reports/jianghu/15-per-sku-interaction-fx-analytic-nav-and-dielectric-pbr-overhaul.md) ·
   [Song Flora, GPU Grass &amp; RBD-VAT/POM VFX](reports/jianghu/16-botaniq-song-flora-gpu-grass-and-rbd-vat-vfx-shaders.md) ·
   **[Core3d `64k` GPU PBD, AVBD &amp; `6` Song Weapons](reports/jianghu/17-core3d-64k-gpu-pbd-avbd-destructibles-and-six-weapon-combat.md)**
-- **Cleanroom Crates (`8`):**
+- **Cleanroom Research Crates (`9` — `6` Pure-Rust + `3` Polyglot):**
   [`slm_acoustic_core`](research/slm_acoustic_core) ·
   [`rust_resident_dna`](research/rust_resident_dna) ·
+  [`humanoid_v4_dna`](research/humanoid_v4_lab/crates/humanoid_v4_dna) ·
   [`afterlight_hyperion`](research/afterlight_hyperion) ·
   [`whiteout_hyperion`](research/whiteout_hyperion) ·
   [`aegis_v3`](research/aegis_v3) ·
   [`gpu_dual_probe`](research/gpu_dual_probe) ·
   [`rust_v13_embodied`](research/rust_v13_embodied) ·
   [`rust_v14_zeroclip`](research/rust_v14_zeroclip)
+- **Frontier Labs &amp; CC0 Showcase Pipelines (`5`):**
+  [`humanoid_v4_lab`](research/humanoid_v4_lab) (`Apache-2.0 / MIT / CC0`) ·
+  [`houdini_22_bridge`](research/houdini_22_bridge) (`MIT`) ·
+  [`showcases/keaton`](showcases/keaton) (`v12` CC0) ·
+  [`showcases/blakey`](showcases/blakey) (`v18` CC0 + Rust OBVHS) ·
+  [`showcases/cinema`](showcases/cinema) (`v2` CC0)
 - **Releases:**
   [**Performance and cinema screenings**](https://github.com/ForTe13X/living-worlds-research/releases/tag/screenings-2026-12-26) (44 MP4s and two rendered comparisons) ·
   [**`research-2026-12-26`**](https://github.com/ForTe13X/living-worlds-research/releases/tag/research-2026-12-26) (latest Dec 26 reports, TN benchmark chart &amp; plates) ·
@@ -335,4 +418,6 @@ Full annotated catalog: [**`reports/INDEX.md`**](reports/INDEX.md)
 
 ## License
 
-The [MIT license](LICENSE) covers the cleanroom research crates (`research/`) and technical reports (`reports/`). The highlight reel (`docs/media/showcase-hero.webp`), the animated previews and derived comparison plates in `docs/media/screenings/`, the downstream engine proof plates (`docs/media/showcase-core3d-gpu-pbd.jpg`, `docs/media/showcase-tensor-network-gi.jpg`), and the [screening release (`screenings-2026-12-26`)](https://github.com/ForTe13X/living-worlds-research/releases/tag/screenings-2026-12-26) are finished renders outside that license. Some studies use licensed character, costume, and motion libraries; those source assets remain private.
+The [MIT license](LICENSE) (alongside upstream permissive `Apache-2.0` / `MIT` / `BSD-3-Clause` / `CC0-1.0` dependencies documented in [`research/humanoid_v4_lab/SPDX_MANIFEST.md`](research/humanoid_v4_lab/SPDX_MANIFEST.md)) covers all first-party code, cleanroom research crates (`research/`), frontier lab bridges (`research/humanoid_v4_lab/`, `research/houdini_22_bridge/`), `100%` CC0/MIT Blender showcase pipelines (`showcases/`), and technical reports (`reports/`).
+
+Finished visual screening previews and progression/comparison plates in `docs/media/` (including `docs/media/showcase-hero.webp`, `docs/media/screenings/`, and downstream engine proof plates) as well as the [screening release (`screenings-2026-12-26`)](https://github.com/ForTe13X/living-worlds-research/releases/tag/screenings-2026-12-26) are **display-only finished renders** outside that software license. Studies rendered offline with licensed HumGen3D V4, Houdini Indie, or studio character/costume/motion libraries keep **zero extractable third-party 3D assets, textures, `.blend`, or `.hgpack` files** in this repository — all source assets remain strictly private.

@@ -1,0 +1,13 @@
+# Keep all build targets, venvs, checkpoints, and heavy exports strictly outside Git (via $HUMANOID_V4_TEMP)
+target/
+__pycache__/
+*.pyc
+*.glb
+*.fbx
+*.obj
+*.npz
+*.pt
+*.pth
+*.safetensors
+*.png
+*.jpg
