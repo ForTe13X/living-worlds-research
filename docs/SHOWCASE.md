@@ -21,14 +21,15 @@
   <a href="#cleanroom-prototype-reels">Cleanroom</a>
 </p>
 
-> **Dec 27 Next-Gen SOTA Wave (`4` animated flagships + `6` `1600×900` progression &amp; frontier lab proof plates)** plus all **44 archived Dec 26 full MP4s**, **two high-resolution comparison sheets**, and **three cleanroom prototype reels**. Click any preview to inspect full plates or downloads; alternate takes and exact measurement caveats live in each chapter below.
+> **Dec 27 Next-Gen SOTA Wave &amp; Locomotion v5 (`6` animated flagships + `10` `1600×900` progression &amp; frontier lab proof plates)** plus all **44 archived Dec 26 full MP4s**, **two high-resolution comparison sheets**, and **three cleanroom prototype reels**. Click any preview to inspect full plates or downloads; alternate takes and exact measurement caveats live in each chapter below.
 
 ### Where to start
 
 | Focus | Recommended screening | Moment to watch |
 | --- | --- | --- |
-| **Dec 27 Next-Gen SOTA** | [Dec 27 SOTA Wave](#dec-27-next-gen-sota-wave) (`Keaton v13 8K`, `Blakey v19 8K`, `Cinema v3 8K`, `Dugu Gen 7`) | `0/288` exact Triangle-BVH overlaps, `46f` sustained brim pinch (`0.743 mm`), `50/50` exact clash sparks &amp; dual-style `64`-Sword Mandala. |
-| **Permissive Frontier Labs** | [OSS Humanoid v4](../research/humanoid_v4_lab/README.md) · [Houdini 22 Indie Bridge](../research/houdini_22_bridge/README.md) | `19.73 ms/fr` Newton GPU cloth (`50.7 FPS`), `284.8 ms/fr` multi-layer Vellum (`0` Rust OGC clips), `6.55 s/panel` Karma XPU. |
+| **Dec 27 Next-Gen SOTA** | [Dec 27 SOTA Wave](#dec-27-next-gen-sota-wave) (`Keaton v14 8K + Gait v5`, `Blakey v19 8K`, `Cinema v3 8K`, `Dugu Gen 7`) | `0/288` exact Triangle-BVH overlaps, `46f` sustained brim pinch (`0.744 mm`), `50/50` exact clash sparks &amp; dual-style `64`-Sword Mandala. |
+| **Locomotion v5 Living Gait** | [Locomotion v5 Gallery](#locomotion-v5-living-gait) (`Pure-Rust Core + Newton 1.9.0`, `Keaton v14`, `Houdini 22 KineFX`, `Bevy 0.20`) | `14.9°–18.2°` LR knee shock absorption, `r = -0.91..-0.96` thorax-pelvis, `0.000–0.166 mm/fr` skate &amp; Newton double-peak GRF (`1.246→0.887→1.003 BW`). |
+| **Permissive Frontier Labs** | [Locomotion v5](../research/locomotion_v5_lab/README.md) · [OSS Humanoid v4](../research/humanoid_v4_lab/README.md) · [Houdini 22 Bridge](../research/houdini_22_bridge/README.md) | `1.333 ms/1k` Holden 27-D motion matching, `19.73 ms/fr` Newton GPU cloth (`50.7 FPS`), `284.8 ms/fr` Vellum silk (`0` OGC clips), Karma XPU. |
 | **Acting &amp; facial timing (Dec 26)** | [Annie Hall · v7 (16 s)](https://github.com/ForTe13X/living-worlds-research/releases/download/screenings-2026-12-26/annie-hall-performance-v7.mp4) + [Face close-up (6 s)](https://github.com/ForTe13X/living-worlds-research/releases/download/screenings-2026-12-26/annie-hall-facial-close-up.mp4) | Eye-lead gaze shift (`f84 → f94`), hat-brim touch at `0:05`, laugh at `0:09`. |
 | **Ensemble sync &amp; music (Dec 26)** | [Art Blakey · v13 (20 s)](https://github.com/ForTe13X/living-worlds-research/releases/download/screenings-2026-12-26/art-blakey-jazz-messengers-v13.mp4) | Five musicians sharing a `162 BPM` clock; trumpet-to-tenor-sax handoff at `0:10`. |
 | **Zero-clip physics proof (Dec 26)** | [Rohmer · v14 split screen (4 s)](https://github.com/ForTe13X/living-worlds-research/releases/download/screenings-2026-12-26/rohmer-sit-down-v14.mp4) → [v16 Steadicam (4 s)](https://github.com/ForTe13X/living-worlds-research/releases/download/screenings-2026-12-26/rohmer-steadicam-v16.mp4) | Exact BVH overlap drop (`18,903 → 1,093`) and zero table/chair tunnelling in v16. |
@@ -39,15 +40,15 @@
 
 ## Dec 27 Next-Gen SOTA Wave
 
-Nine graduated engineering tracks landing together on **December 27, 2026**: three **100% CC0/MIT Blender 5.2 pipelines** ([`showcases/`](../showcases/README.md)), three **HumGen3D V4 `8K` Photoreal Grade `S+` masters** (display-only previews &amp; progression plates), **Dugu Jiujian Gen 7 Dual-Style** (`1080p60` real-time Bevy `0.20`), the **Permissive OSS Humanoid v4 Foundation** ([`research/humanoid_v4_lab/`](../research/humanoid_v4_lab)), and the **Houdini 22.0.508 Indie SOTA Bridge** ([`research/houdini_22_bridge/`](../research/houdini_22_bridge)).
+Thirteen graduated engineering tracks landing together on **December 27, 2026**: three **100% CC0/MIT Blender 5.2 pipelines** ([`showcases/`](../showcases/README.md)), three **HumGen3D V4 `8K` Photoreal Grade `S+` masters** (display-only previews &amp; progression plates, upgraded to **`Keaton v14` Living Gait**), **Dugu Jiujian Gen 7 Dual-Style** (`1080p60` real-time Bevy `0.20`), all **4 Locomotion v5 tracks** ([`#locomotion-v5-living-gait`](#locomotion-v5-living-gait) &amp; [`research/locomotion_v5_lab/`](../research/locomotion_v5_lab)), the **Permissive OSS Humanoid v4 Foundation** ([`research/humanoid_v4_lab/`](../research/humanoid_v4_lab)), and the **Houdini 22.0.508 Indie SOTA Bridge** ([`research/houdini_22_bridge/`](../research/houdini_22_bridge)).
 
 <table>
   <tr>
     <td width="50%" valign="top">
-      <a href="media/screenings/keaton-v13-progression.jpg"><img src="media/screenings/keaton-v13-hg.webp" alt="Diane Keaton Annie Hall v13 8K animated preview" width="100%" /></a>
+      <a href="media/screenings/keaton-v14-gait-comparison.jpg"><img src="media/screenings/keaton-v14-hg.webp" alt="Diane Keaton Annie Hall v14 8K Living Gait animated preview" width="100%" /></a>
       <br />
-      <strong>Diane Keaton · <em>Annie Hall</em> v13 (<code>8K</code> · <code>S+</code> <code>~99/100</code>)</strong><br />
-      <code>46f</code> sustained brim pinch (<code>max 0.743 mm</code>, <code>0</code> clip) · <code>0/288</code> BVH · <code>0</code> CCD tunnels · <code>10f</code> (<code>125 ms</code>) VOR · walk <code>SI = 0.036%</code>. <a href="../showcases/keaton">CC0 v12 Pipeline</a>
+      <strong>Diane Keaton · <em>Annie Hall</em> v14 (<code>8K</code> + Gait v5 · <code>S+</code> <code>99+</code>)</strong><br />
+      <code>0.0965 mm/fr</code> skate · <code>17.18°</code> LR knee · <code>r=-0.932</code> thorax-pelvis · <code>r=+0.970 @ 84.7 ms</code> · <code>46f</code> brim pinch (<code>0.744 mm</code>, <code>0</code> clip) · <code>0/288</code> BVH. <a href="../showcases/keaton">CC0 v12+v5</a>
     </td>
     <td width="50%" valign="top">
       <a href="media/screenings/blakey-v19-progression.jpg"><img src="media/screenings/blakey-v19-hg.webp" alt="Art Blakey and the Jazz Messengers v19 8K animated preview" width="100%" /></a>
@@ -71,6 +72,65 @@ Nine graduated engineering tracks landing together on **December 27, 2026**: thr
     </td>
   </tr>
 </table>
+
+### Locomotion v5 Living Gait
+
+Four independently verified **Locomotion v5** tracks uniting clinical Perry-Winter biomechanics (double-flexion loading-response knee shock absorption, 3-rocker foot + MTP toe-break, 3D pelvic Lissajous figure-8 + Trendelenburg obliquity, out-of-phase thoracic counter-rotation, passive distal-lag arm pendulum, and zero-skate ground lock), Holden 27-D 8-way motion matching with C1 inertialization, RTX 4090 **Newton `1.9.0`** physical GRF verification, **Houdini 22 KineFX** full-body IK over uneven `±12 mm` basalt flagstones, **Keaton v14 `8K`** living park gait, and **Bevy `0.20.1`** real-time `1080p60` locomotion.
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="media/screenings/kinefx-loco-v5-plate.jpg"><img src="media/screenings/kinefx-loco-v5.webp" alt="Houdini 22 KineFX Full-Body IK and SecondaryMotion living gait animated preview on Apache-2.0 NAVER Anny-104J over uneven basalt flagstones" width="100%" /></a>
+      <br />
+      <strong>Houdini 22 KineFX FBIK · Anny-104J (<code>MIT</code> · Grade <code>S</code>)</strong><br />
+      Uneven <code>±12 mm</code> basalt flagstones · <code>18.24°</code> LR knee → <code>6.06°</code> MS → <code>65.26°</code> swing · <code>5.11°</code> Trendelenburg · <code>r=-0.910</code> thorax-pelvis · <code>73.2 ms</code> wrist lag · <code>0.166 mm/fr</code> skate · <code>0.000 mm</code> sink (<code>11/11</code> PASS). <a href="../research/locomotion_v5_lab/houdini_kinefx">KineFX</a>
+    </td>
+    <td width="50%" valign="top">
+      <a href="media/screenings/bevy-loco-v5-plate.jpg"><img src="media/screenings/bevy-loco-v5.webp" alt="Real-time Bevy 0.20.1 Jianghu Locomotion v5 animated preview showing 8-way Holden motion matching and C1 inertialization at 1080p60" width="100%" /></a>
+      <br />
+      <strong>Bevy 0.20.1 Jianghu · Locomotion v5 (<code>1080p60</code> · <code>94.1 S</code>)</strong><br />
+      <code>15</code>-clip / <code>876f</code> Holden <code>27-D</code> AABB (<code>5.31 µs</code>, <code>19</code> C1 blends, <code>0</code> pops) · <code>14.88°</code> LR knee · <code>5.15°</code> Trendelenburg · <code>r=-0.961</code> thorax-pelvis · <code>r=+0.944 @ 67.5 ms</code> · <code>0.000 mm/fr</code> skate · <code>500.7 fps</code> GPU (<code>14/14</code> PASS).
+    </td>
+  </tr>
+</table>
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="media/screenings/keaton-v14-gait-comparison.jpg"><img src="media/screenings/keaton-v14-gait-comparison.jpg" alt="1600x900 gait comparison plate upgrading Diane Keaton Annie Hall v13 to v14 with Locomotion v5 living human gait while preserving 99/100 Shot 2 brim pinch" width="100%" /></a>
+      <br />
+      <strong>Annie Hall · <code>v13</code> → <code>v14</code> Living Gait v5 (<code>S+</code> <code>99+</code>)</strong><br />
+      <code>17.18°</code> LR knee → <code>7.45°</code> MS → <code>58.35°</code> swing · <code>5.04°</code> Trendelenburg · <code>r=-0.932</code> thorax-pelvis · <code>r=+0.970 @ 84.7 ms</code> · <code>28.76°</code> MTP · <code>0.0965 mm/fr</code> skate · <code>46f</code> <code>0.744 mm</code> brim · <code>0/288</code> BVH (<code>10/10</code> PASS).
+    </td>
+    <td width="50%" valign="top">
+      <a href="media/screenings/loco-v5-biomech-proof.jpg"><img src="media/screenings/loco-v5-biomech-proof.jpg" alt="1600x900 Locomotion v5 clinical Perry-Winter gait biomechanics and RTX 4090 Newton 1.9.0 physical ground-reaction-force double-peak M-curve proof plate" width="100%" /></a>
+      <br />
+      <strong>Core Engine &amp; Newton <code>1.9.0</code> GRF Proof (<code>MIT</code> · Grade <code>S</code>)</strong><br />
+      Pure-Rust <code>locomotion_v5_core</code> (<code>0</code> deps, <code>1.333 ms / 1k</code> residents) &amp; RTX 4090 Newton <code>1.9.0</code> gravity-free GRF: <code>P1=1.246 BW → 0.887 → P2=1.003 BW</code> (<code>M=1.131</code>), <code>100%</code> ZMP, <code>53.6%</code> L<sub>y</sub> cancel. <a href="../research/locomotion_v5_lab">Lab</a>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="media/screenings/kinefx-loco-v5-plate.jpg"><img src="media/screenings/kinefx-loco-v5-plate.jpg" alt="1600x900 Houdini 22 KineFX Full-Body IK Karma XPU proof plate showing 9-panel walk-turn-stop gait phases and uneven basalt flagstone contact" width="100%" /></a>
+      <br />
+      <strong>Houdini 22 KineFX · 9-Panel Karma XPU Proof Plate</strong><br />
+      <code>solvephysfbik</code> (<code>11.3 ms/fr</code>) + 2-pass <code>secondarymotion</code> + OpenCL <code>bonedeform</code> on <code>±12 mm</code> Copernicus <code>2K</code> basalt flagstones (<code>0.248 mm</code> mean contact err, <code>0.0000 mm</code> bone stretch, <code>25.95 s</code> @ <code>48 spp</code>).
+    </td>
+    <td width="50%" valign="top">
+      <a href="media/screenings/bevy-loco-v5-plate.jpg"><img src="media/screenings/bevy-loco-v5-plate.jpg" alt="1600x900 Bevy 0.20.1 Jianghu Locomotion v5 4-act proof plate showing 8-way motion matching, uneven footing, C1 inertialization, and clinical gait telemetry" width="100%" /></a>
+      <br />
+      <strong>Bevy 0.20.1 Jianghu · 4-Act Real-Time Proof Plate</strong><br />
+      Visual Critic <code>94.1/100</code> (Grade <code>S</code>, <code>0</code> issues, <code>P95=4.71 ms</code>, <code>0.00%</code> hitch, <code>0.37%</code> flk) · <code>14/14</code> gait gates PASS · <code>0.047 mm</code> BVH err · <code>0.000 mm</code> sink · <code>0.998</code> reach · <code>62/62</code> bit-exact tests.
+    </td>
+  </tr>
+</table>
+
+| Locomotion v5 Track | Grade &amp; Gates | LR → MS → Swing Knee | Thorax-Pelvis `r` | Arm-Leg `r` &amp; Lag | Trendelenburg &amp; Head Roll | Max Stance Skate / Sink | Headline Proof |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| **Pure-Rust Core + Newton `1.9.0`** ([`locomotion_v5_lab`](../research/locomotion_v5_lab)) | **`S`** · `10/10` + GRF | `17.94° → 8.66° → 61.56°` | `-0.932` | `+0.965` @ `84.1 ms` | `5.06°` · `0.06°` | `0.0036 mm/fr` · `0.000 mm` | `1.333 ms/fr` for `1,000` residents (`27-D` Holden); Newton GRF `1.246→0.887→1.003 BW`, `53.6%` L<sub>y</sub> cancel |
+| **Keaton · *Annie Hall* v14 (`8K`)** ([`showcases/keaton`](../showcases/keaton)) | **`S+` (`99+`)** · `10/10` | `17.18° → 7.45° → 58.35°` | `-0.932` | `+0.970` @ `84.7 ms` | `5.04°` · `0.06°` | `0.0965 mm/fr` · `0.000 mm` | `46f` `0.744 mm` brim pinch preserved · `0/288` BVH · `0` CCD · `28.76°` MTP · `250 ms` Shot 3 anticipation |
+| **Houdini 22 KineFX FBIK** ([`houdini_kinefx`](../research/locomotion_v5_lab/houdini_kinefx)) | **`S`** · `11/11` | `18.24° → 6.06° → 65.26°` | `-0.910` | `+0.941` @ `73.2 ms` | `5.11°` · `0.41°` | `0.166 mm/fr` · `0.000 mm` | Uneven `±12 mm` basalt flagstones (`0.248 mm` contact err) · `11.3 ms/fr` `solvephysfbik` · Karma XPU |
+| **Bevy `0.20.1` Real-Time (`1080p60`)** (`jianghu_poc`) | **`S` (`94.1`)** · `14/14` | `14.88° → 8.06° → 58.53°` | `-0.961` | `+0.944` @ `67.5 ms` | `5.15°` · `0.26°` | `0.000 mm/fr` · `0.000 mm` | `5.31 µs` Holden `27-D` (`19` C1 blends, `0` pops) · `500.7 fps` GPU (`P95=4.71 ms`, `0` issues) · `0.047 mm` BVH |
 
 ### Progression &amp; Frontier Lab Proof Plates (`1600×900`)
 
@@ -123,7 +183,8 @@ Nine graduated engineering tracks landing together on **December 27, 2026**: thr
 
 | Track / Stack | License Boundary | Resolution / Engine | Headline Verified Metrics | Repo Entry |
 | --- | --- | --- | --- | --- |
-| **Keaton `v12` CC0 → `v13` 8K HG** | `100% CC0/MIT` (`v12`) · display-only (`v13`) | `1080p24` Cycles OptiX AgX (`13.66 → 14.25 Mbps`) | Grade `S (94.5) → S+ (99.0)` · `46f` brim pinch (`0.759 → 0.743 mm`, `0` clip) · `0/288` BVH · `0` CCD · `125 ms` VOR · walk `SI 0.256% → 0.036%` | [`showcases/keaton`](../showcases/keaton) |
+| **Keaton `v12` CC0 → `v13` → `v14` 8K HG** | `100% CC0/MIT` (`v12`+`v5`) · display-only (`v13/v14`) | `1080p24` Cycles OptiX AgX (`13.66 → 14.38 Mbps`) | Grade `S (94.5) → S+ (99+)` · Living Gait v5 (`0.0965 mm/fr` skate, `17.18°` LR knee, `r=-0.932`) · `46f` brim (`0.744 mm`, `0` clip) · `0/288` BVH · `125 ms` VOR | [`showcases/keaton`](../showcases/keaton) |
+| **Locomotion v5 Lab (Core + KineFX + Bevy)** | **`100%` Permissive** (`MIT / Apache-2.0 / CC0-1.0`) | Pure-Rust + Newton `1.9.0` CUDA + Houdini 22 KineFX + Bevy `0.20` | Grade `S` (`10/10` + `11/11` + `14/14` PASS) · `1.333 ms/1k` Holden 27-D · Newton GRF `1.246→0.887→1.003 BW` · `0.000–0.166 mm/fr` skate · `500.7 fps` GPU | [`research/locomotion_v5_lab`](../research/locomotion_v5_lab) |
 | **Blakey `v18` CC0 → `v19` 8K HG** | `100% CC0/MIT` (`v18`) · display-only (`v19`) | `1080p24` Cycles OptiX + Rust OBVHS (`16.91 → 16.69 Mbps`) | Grade `S (95.0) → S+ (98.5)` · `0/288` BVH (`+10.31 / +5.03 mm` bass) · `162 BPM` (`p90 = 3.89 ms`) · `42,593` hair strands · `RT60 = 1.46 / 1.51 s` | [`showcases/blakey`](../showcases/blakey) |
 | **Cinema `v2` CC0 → `v3` 8K HG** | `100% CC0/MIT` (`v2`) · display-only (`v3`) | `2560×1080` (`2.37:1`) Cycles OptiX (`23.17 Mbps`) | Grade `S (95.5) → S+ (97.5)` · `9/9 → 10/10` gates PASS · `31,209` hair strands · `0.001 mm` crossing / `0.000 mm` spark (`50/50`) · `23.56×` doorway LP | [`showcases/cinema`](../showcases/cinema) |
 | **Dugu Jiujian Gen 7 (Dual-Style)** | Real-time engine study (`display-only` preview) | `1080p60` Bevy `0.20` RTX 4090 (`51.3 / 51.8 Mbps`) | Grade `S` (`94.4 S` photoreal / `94.7 S` guoman, `84/84` R4 PASS) · `192`-body AVBD (`26.2 µs`) · `65,536` GPU PBD (`0.26 ms` / 1 draw) · `64` swords | [Paper 17](../reports/jianghu/17-core3d-64k-gpu-pbd-avbd-destructibles-and-six-weapon-combat.md) |

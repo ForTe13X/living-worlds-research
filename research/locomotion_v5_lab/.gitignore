@@ -1,0 +1,15 @@
+# Keep all build targets, trajectories, benchmarks, plots, and caches strictly outside Git
+target/
+__pycache__/
+*.pyc
+*.json
+*.png
+*.jpg
+*.webp
+*.mp4
+*.usd
+*.abc
+*.hiplc
+*.glb
+*.fbx
+*.obj

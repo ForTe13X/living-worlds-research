@@ -9,7 +9,7 @@
   <a href="#jianghu-17-papers--northern-song-empiricism-zero-clip-living-routines-song-flora--64k-gpu-pbd-combat">Jianghu (17)</a>
 </p>
 
-Curated, path-sanitized technical papers and empirical engineering studies powering **[Living Town](https://github.com/ForTe13X/living-town)** and **[Jianghu](https://github.com/ForTe13X/jianghu-showcase)** (`42` reports total), complemented by **`9` cleanroom research crates**, **`2` permissive frontier labs** ([`humanoid_v4_lab`](../research/humanoid_v4_lab), [`houdini_22_bridge`](../research/houdini_22_bridge)), and **`3` `100%` CC0/MIT Blender 5.2 cinema pipelines** ([`showcases/`](../showcases/README.md)).
+Curated, path-sanitized technical papers and empirical engineering studies powering **[Living Town](https://github.com/ForTe13X/living-town)** and **[Jianghu](https://github.com/ForTe13X/jianghu-showcase)** (`42` reports total), complemented by **`10` cleanroom research crates**, **`3` permissive frontier labs** ([`locomotion_v5_lab`](../research/locomotion_v5_lab), [`humanoid_v4_lab`](../research/humanoid_v4_lab), [`houdini_22_bridge`](../research/houdini_22_bridge)), and **`3` `100%` CC0/MIT Blender 5.2 cinema pipelines** ([`showcases/`](../showcases/README.md)).
 
 Browse the [Illustrated Screening Room](../docs/SHOWCASE.md) — featuring the [Dec 27 Next-Gen SOTA Wave](../docs/SHOWCASE.md#dec-27-next-gen-sota-wave) alongside the archived Dec 26 studies (Diane Keaton *Annie Hall*, Art Blakey, Dugu Jiujian 独孤九剑, Qinghe Four Acts, Cannes Real-Time vs Cycles, Éric Rohmer's zero-clip café, cloth comparisons, and Jianghu VFX). The [screening release](https://github.com/ForTe13X/living-worlds-research/releases/tag/screenings-2026-12-26) includes 44 full videos and two comparison sheets.
 
