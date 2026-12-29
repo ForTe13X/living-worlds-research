@@ -21,6 +21,18 @@ The gold controls affect the live scene. `/obj/Screen/Cut/Film`, the audio, the 
 
 ## Make a retake
 
-Use **Copy retake settings** for static controls. Add the copied options to a *new* shot command in `render_atelier.py` with its cast, sound and output size. The options include shutter and geometry level. Use `--layout` to rehearse before rendering. Keyframed controls and hand edits inside nodes stay in the HIP.
+Use **Copy retake settings** for static controls. The copied options include shutter and geometry level. Keyframed controls and hand edits inside nodes stay in the HIP.
+
+From the repository root, point `$first` at the finished shot folder containing `manifest.json`. Here is a version where the reflection lets go at once. Use a new directory for `$next`.
+
+```powershell
+$run = "research/houdini_22_bridge/render_atelier.py"
+$first = "../Le-Miroir/Houdini"
+$next = "../Mirror-Together"
+python -B $run --out-dir $next miroir --reuse $first --direct lag=0 --frames 60,63,76
+python -B $run --out-dir $next miroir --resume
+```
+
+The first command keeps the original cast, mix, shutter, size and sample count. It rebuilds the scene with the current tools. `Reuse.json` lists which exposures could be copied safely. Replace `--direct lag=0` with your copied controls to try another change. A new shutter, size or sample count needs a fresh shoot using the original asset inputs. To rehearse first, replace the frame selection with `--layout <node_modules>` for the offline viewer.
 
 Preserve the published files. Save working copies beside `Conform.hiplc` so their relative references still resolve. `Cuts.json` identifies every source and its position on the reel.

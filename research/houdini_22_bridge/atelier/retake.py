@@ -77,37 +77,74 @@ def compare(source, destination, count):
     return keep, changes
 
 
-def reuse(source, destination, info):
-    """Import verified plates into a fresh take. Never execute the previous HIP."""
-    source, destination = source.resolve(), destination.resolve()
-    output = destination / "plates.json"
-    if destination.is_relative_to(source) or output.exists() or (destination / "light").exists():
-        raise ValueError("Select a fresh take outside the original film")
-    original, index, plates = take.original_roll(source, destination, info["houdini"])
-    if info["study"] not in ("poste", *take.BOOKSHOP):
-        raise ValueError("Expected a Muse shot")
-    for key in ("study", "stem", "count", "width", "height", "camera", "shutter", "samples", "fields"):
-        if original[key] != info[key]:
-            raise ValueError(f"Cannot reuse a take with different {key}")
-    name = "Theatre.usdc"
-    for folder, shot in ((source, original), (destination, info)):
-        if not take.match(folder, {name: shot["inputs"][name]}):
-            raise ValueError(f"Modified USD in {folder}")
-    keep, changes = compare(source, destination, info["count"])
-    wanted = [f"light/shot.{frame:04d}.exr" for frame in sorted(keep)]
-    selected = {k: plates[k] for k in wanted}
-    take.copy_verified(source, destination, selected)
-    take.write(
-        destination / "Reuse.json",
-        {
-            "source_manifest_sha256": take.digest(source / "manifest.json"),
-            "source_shoot_sha256": index["shoot.json"],
-            "source_plates_sha256": index["plates.json"],
-            "source_scene_sha256": original["inputs"][name],
-            "scene_sha256": info["inputs"][name],
-            "changes": changes,
-            "copied": sorted(keep),
-        },
-    )
-    take.write(output, selected)
-    print(f"Kept {len(keep)} of {info['count']} exposures. See {destination / 'Reuse.json'}", flush=True)
+class Original:
+    """Read the inputs needed for a new take without opening the old HIP."""
+
+    def __init__(self, source, destination, study, version):
+        self.source, self.destination = source.resolve(), destination.resolve()
+        if self.destination.is_relative_to(self.source) or any(self.destination.iterdir()):
+            raise ValueError("Select a fresh take outside the original film")
+        self.fingerprint = take.digest(self.source / "manifest.json")
+        self.shot, self.index, self.plates = take.original_roll(self.source, self.destination, version)
+        if self.shot["study"] != study or study not in ("poste", *take.BOOKSHOP):
+            raise ValueError("Expected the same Muse shot")
+
+    def direct(self, changes):
+        """Start from the previous performance. Revalidate the native control limits."""
+        dials = [
+            f"{k}={int(v) if isinstance(v, bool) else v}" for k, v in self.shot.get("direction", {}).items()
+        ]
+        return take.direct(self.shot["study"], dials) | (changes or {})
+
+    def copy(self, names):
+        files = {name: self.shot["inputs"][name] for name in names}
+        take.copy_verified(self.source, self.destination, files)
+
+    def actors(self):
+        name = "Cast.json"
+        if not take.match(self.source, {name: self.shot["inputs"][name]}):
+            raise ValueError("Garden cast receipt changed")
+        return self.source
+
+    def track(self):
+        names = ["Foley.wav"]
+        if "Sound.json" in self.shot["inputs"]:
+            names.append("Sound.json")
+        self.copy(names)
+        return self.shot["sound"]
+
+    def reuse(self, info):
+        """Import verified plates into the new shoot before exposure."""
+        source, destination, original = self.source, self.destination, self.shot
+        output = destination / "plates.json"
+        if output.exists() or (destination / "light").exists():
+            raise ValueError("Select a fresh take outside the original film")
+        if take.digest(source / "manifest.json") != self.fingerprint:
+            raise ValueError("Source changed during the retake")
+        for key in ("study", "stem", "count", "width", "height", "camera", "shutter", "samples", "fields"):
+            if original[key] != info[key]:
+                raise ValueError(f"Cannot reuse a take with different {key}")
+        name = "Theatre.usdc"
+        for folder, shot in ((source, original), (destination, info)):
+            if not take.match(folder, {name: shot["inputs"][name]}):
+                raise ValueError(f"Modified USD in {folder}")
+        keep, changes = compare(source, destination, info["count"])
+        wanted = [f"light/shot.{frame:04d}.exr" for frame in sorted(keep)]
+        selected = {k: self.plates[k] for k in wanted}
+        take.copy_verified(source, destination, selected)
+        take.write(
+            destination / "Reuse.json",
+            {
+                "source_manifest_sha256": self.fingerprint,
+                "source_shoot_sha256": self.index["shoot.json"],
+                "source_plates_sha256": self.index["plates.json"],
+                "source_scene_sha256": original["inputs"][name],
+                "scene_sha256": info["inputs"][name],
+                "changes": changes,
+                "copied": sorted(keep),
+            },
+        )
+        take.write(output, selected)
+        print(
+            f"Kept {len(keep)} of {info['count']} exposures. See {destination / 'Reuse.json'}", flush=True
+        )

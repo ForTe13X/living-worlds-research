@@ -145,7 +145,7 @@ def arguments(argv=None):
         "--garden", type=Path, help="Reuse Garden.usdc from a Basalt Steps take and recalculate its shadows"
     )
     poste = studies.add_parser("poste", help="Poste restante. A card trick in a summer garden.")
-    origin = poste.add_mutually_exclusive_group(required=True)
+    origin = poste.add_mutually_exclusive_group()
     origin.add_argument("--foley", type=Path, help="Garden recording Parc.wav and optional effects")
     origin.add_argument("--resume", action="store_true", help="Continue the sealed take at --out-dir")
     poste.add_argument("--actors", type=Path, help="Reuse verified character layers from another take")
@@ -170,7 +170,7 @@ def arguments(argv=None):
             "--reuse",
             type=Path,
             metavar="TAKE",
-            help="Start a fresh take at this film's width, samples and shutter. Keep unchanged exposures.",
+            help="Retake a finished shot with its cast, direction, soundtrack and unchanged exposures.",
         )
         command.add_argument(
             "--layout",
@@ -180,11 +180,13 @@ def arguments(argv=None):
             help="Build a playable camera and sound preview instead of exposing plates. Use --resume later.",
         )
     for shot in (walk, insert, mirror):
-        cast = shot.add_mutually_exclusive_group(required=True)
+        cast = shot.add_mutually_exclusive_group()
         cast.add_argument("--avatar", type=Path, help="A published Rebel Muse folder with its receipt")
         cast.add_argument("--resume", action="store_true", help="Continue the sealed take at --out-dir")
-        shot.add_argument(
-            "--stage", action="store_true", help="Cast the lighter stage geometry for blocking"
+        detail = shot.add_mutually_exclusive_group()
+        detail.add_argument("--stage", action="store_true", default=None, help="Cast lighter geometry")
+        detail.add_argument(
+            "--hero", dest="stage", action="store_false", default=None, help="Cast Hero geometry"
         )
         shot.add_argument("--foley", type=Path, help="Optional ambience folder containing Parc.wav")
     for command, format, width, count, angle in [
@@ -271,7 +273,11 @@ def arguments(argv=None):
         if not (args.take / "manifest.json").is_file():
             root.error("Supply a finished shoot directory with a manifest")
         return args
-    if args.study == "fittings" or (args.study in take.BOOKSHOP and not args.resume):
+    if args.study in take.BOOKSHOP and not (args.resume or args.avatar or args.reuse):
+        root.error("Supply --avatar or --reuse to start a shot, or --resume to finish one")
+    if args.study == "poste" and not (args.resume or args.foley or args.reuse):
+        root.error("Supply --foley or --reuse to start a shot, or --resume to finish one")
+    if args.study == "fittings" or (args.study in take.BOOKSHOP and args.avatar is not None):
         args.avatar = args.avatar.resolve()
         if not (args.avatar / "manifest.json").is_file():
             root.error("Supply the avatar directory containing manifest.json")
@@ -326,7 +332,7 @@ def arguments(argv=None):
             except ValueError as e:
                 root.error(str(e))
         if args.resume:
-            if getattr(args, "stage", False) or any(
+            if getattr(args, "stage", None) is not None or any(
                 getattr(args, k, None) is not None for k in ("garden", "foley", "actors")
             ):
                 root.error("A resumed take keeps its original set, performers and foley")
@@ -347,9 +353,10 @@ def arguments(argv=None):
             if not 0.0 <= args.shutter <= 180.0:
                 root.error("Keep the bookshop exposure between 0 and 180 degrees")
         elif args.study == "poste":
-            args.foley = args.foley.resolve()
-            if not (args.foley / "Parc.wav").is_file():
-                root.error("Supply the source directory containing Parc.wav")
+            if args.foley is not None:
+                args.foley = args.foley.resolve()
+                if not (args.foley / "Parc.wav").is_file():
+                    root.error("Supply the source directory containing Parc.wav")
             if args.actors is not None:
                 args.actors = args.actors.resolve()
                 if not (args.actors / "Cast.json").is_file():
@@ -628,6 +635,17 @@ def shoot(args):
         take.requirements()
     folder = args.out_dir if args.resume else unique_folder(args.out_dir)
     print(f"Preparing {folder}" if layout else f"Shooting in {folder}", flush=True)
+    previous = None
+    if getattr(args, "reuse", None) is not None:
+        import hou
+        from atelier.retake import Original
+
+        previous = Original(args.reuse, folder, args.study, hou.applicationVersionString())
+        args.direct = previous.direct(args.direct)
+        if args.study == "poste" and args.actors is None:
+            args.actors = previous.actors()
+        if args.study in take.BOOKSHOP and args.stage is None:
+            args.stage = previous.shot["detail"] == "Stage"
     if args.resume:
         if not layout:
             info = take.resume(folder, args.study)
@@ -644,12 +662,20 @@ def shoot(args):
             not args.stage,
             study=args.study,
             adjustments=args.direct,
+            previous=previous,
         )
     elif args.study == "poste":
         from atelier import poste
 
         info = poste.prepare(
-            folder, args.actors, args.foley, args.width, args.samples, args.shutter, adjustments=args.direct
+            folder,
+            args.actors,
+            args.foley,
+            args.width,
+            args.samples,
+            args.shutter,
+            adjustments=args.direct,
+            previous=previous,
         )
     elif args.study == "crosswind":
         from atelier import crosswind
@@ -661,10 +687,8 @@ def shoot(args):
         from atelier import basalt
 
         info = basalt.prepare(folder, args.motion, args.width, args.samples, args.shutter)
-    if getattr(args, "reuse", None) is not None:
-        from atelier import retake
-
-        retake.reuse(args.reuse, folder, info)
+    if previous:
+        previous.reuse(info)
     if layout:
         from atelier import continuity
 

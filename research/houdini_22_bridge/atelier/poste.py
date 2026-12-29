@@ -129,11 +129,11 @@ def graph(folder, width, samples, shutter, *, adjustments=None):
     return render
 
 
-def prepare(folder, actors, sounds, width, samples, shutter, *, adjustments=None):
+def prepare(folder, actors, sounds, width, samples, shutter, *, adjustments=None, previous=None):
     from . import park_sound, solaris
 
     note = casting(folder, actors)
-    sound = park_sound.surround(sounds, folder)
+    sound = previous.track() if sounds is None else park_sound.surround(sounds, folder)
     print("Building courtyard and directing performance", flush=True)
     stage = graph(folder, width, samples, shutter, adjustments=adjustments)
     solaris.save_stage(stage, folder / "Theatre.usdc")

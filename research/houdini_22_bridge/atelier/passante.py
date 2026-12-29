@@ -354,7 +354,8 @@ def using(folder, source):
 def build(folder, source, width, samples, shutter, hero, *, study="passante", adjustments=None):
     from . import live, solaris
 
-    using(folder, source)
+    if source is not None:
+        using(folder, source)
     shot = staging(study)
     duration = take.FILMS[study][1]
     live.package_sources(
@@ -379,21 +380,41 @@ def build(folder, source, width, samples, shutter, hero, *, study="passante", ad
     return shot
 
 
-def prepare(folder, source, sounds, width, samples, shutter, hero, *, study="passante", adjustments=None):
+def prepare(
+    folder,
+    source,
+    sounds,
+    width,
+    samples,
+    shutter,
+    hero,
+    *,
+    study="passante",
+    adjustments=None,
+    previous=None,
+):
     from pxr import Usd, UsdGeom
 
     from . import stepsound
 
     adjustments = adjustments or {}
+    if source is None:
+        previous.copy(["Cast/" + name for name in sorted(cast_files() | {"Source.json"})])
     shot = build(folder, source, width, samples, shutter, hero, study=study, adjustments=adjustments)
     wardrobe = "Fedora" if adjustments.get("fedora", True) else "Loose"
     stem, count = take.FILMS[study]
-    if study != "passante":
+    if previous and sounds is None:
+        audio = previous.track()
+    elif study != "passante":
         audio = stepsound.lead_in(folder, count, sounds, interior=study == "miroir")
     else:
         stage = Usd.Stage.Open((folder / "Theatre.usdc").as_posix())
         audio = stepsound.write(
-            folder, UsdGeom.Camera.Get(stage, CAMERA), performance(stage, source), ambience=sounds
+            folder,
+            UsdGeom.Camera.Get(stage, CAMERA),
+            performance(stage, source) if source else None,
+            ambience=sounds,
+            cues=None if source else previous.shot["sound"],
         )
     shutil.copyfile(folder / "Cast/LICENSE", folder / "LICENSE")
     shutil.copyfile(Path(__file__).with_name(study.capitalize() + ".md"), folder / "Notes.md")

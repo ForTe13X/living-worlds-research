@@ -61,6 +61,11 @@ class Sound(unittest.TestCase):
             self.assertEqual([e["pan"] for e in record["landings"]], [-0.4, 1.0])
             self.assertEqual(record["clipped_samples"], 0)
             self.assertEqual(park_sound.recording(folder / "Foley.wav").shape, (24000, 2))
+            view.ComputeProjectionMatrix = lambda: np.eye(4)
+            remix = stepsound.write(folder, camera, None, cues=record)
+            self.assertEqual([e["frame"] for e in remix["landings"]], [6, 10])
+            self.assertEqual([e["pan"] for e in remix["landings"]], [-0.2, 0.63])
+            self.assertEqual([e["pan"] for e in record["landings"]], [-0.4, 1.0])
 
     def test_a_sound_outside_the_cut_cannot_normalise_silence(self):
         track = np.zeros((4800, 2))

@@ -42,6 +42,8 @@ class Retake(unittest.TestCase):
                 "samples": 44,
                 "fields": [],
                 "camera": "/Cam",
+                "direction": {"delay": 1.5, "iris": 1.1},
+                "sound": {"pairs": 144000},
                 "inputs": take.sealed(source),
             }
             take.write(source / "shoot.json", old)
@@ -53,7 +55,10 @@ class Retake(unittest.TestCase):
             take.write(source / "plates.json", plates)
             take.write(source / "manifest.json", old | {"files": take.sealed(source) | plates})
             cli = ["--out-dir", str(dest), "signet", "--avatar", str(source), "--reuse", str(source)]
-            args = render_atelier.arguments(cli)
+            args = render_atelier.arguments(cli[:3] + cli[-2:])
+            self.assertIsNone(args.avatar)
+            self.assertIsNone(args.stage)
+            self.assertIs(render_atelier.arguments(cli + ["--hero"]).stage, False)
             self.assertEqual((args.width, args.samples, args.shutter), (888, 44, 135))
             for bad in (["--samples", "45"], ["--shutter", "160"], ["--width", "740"]):
                 with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
@@ -61,6 +66,10 @@ class Retake(unittest.TestCase):
             with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
                 render_atelier.arguments(cli[:3] + ["--resume"] + cli[-2:])
 
+            previous = retake.Original(source, dest, "signet", "test")
+            self.assertEqual(previous.direct({"iris": 0.9}), {"delay": 1.5, "iris": 0.9})
+            self.assertEqual(previous.track(), old["sound"])
+            self.assertEqual((dest / "Foley.wav").read_bytes(), b"Foley.wav")
             (dest / "Theatre.usdc").write_bytes(b"revised")
             new = old | {"inputs": take.sealed(dest)}
             with (
@@ -68,15 +77,15 @@ class Retake(unittest.TestCase):
                 patch("atelier.retake.print"),
             ):
                 with self.assertRaisesRegex(ValueError, "camera"):
-                    retake.reuse(source, dest, new | {"camera": "/Other"})
+                    previous.reuse(new | {"camera": "/Other"})
                 (source / "Theatre.usdc").write_bytes(b"changed")
                 with self.assertRaisesRegex(ValueError, "Modified USD"):
-                    retake.reuse(source, dest, new)
+                    previous.reuse(new)
                 (source / "Theatre.usdc").write_bytes(b"Theatre.usdc")
-                retake.reuse(source, dest, new)
+                previous.reuse(new)
                 diff.assert_called_once_with(source.resolve(), dest.resolve(), 72)
                 with self.assertRaisesRegex(ValueError, "fresh take"):
-                    retake.reuse(source, dest, new)
+                    previous.reuse(new)
             self.assertEqual(json.loads((dest / "plates.json").read_text()), {key: plates[key]})
             self.assertFalse((source / key).samefile(dest / key))
             self.assertFalse((dest / "Stage.hiplc").exists())

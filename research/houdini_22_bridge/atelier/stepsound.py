@@ -24,7 +24,7 @@ def camera_pan(camera, position):
     return float(np.clip(pt[0] / pt[3], -1.0, 1.0))
 
 
-def write(folder, camera, performance, *, ambience=None):
+def write(folder, camera, performance, *, ambience=None, cues=None):
     """One cue sheet and a 48 kHz mix, for either native or USD-skinned feet."""
     kinefx = Path(__file__).resolve().parents[2] / "locomotion_v5_lab" / "houdini_kinefx"
     sys.path.insert(0, str(kinefx))
@@ -32,8 +32,13 @@ def write(folder, camera, performance, *, ambience=None):
         from footsteps import landings, synthesize_stereo_footstep_wav
     finally:
         sys.path.pop(0)
-    events = landings(performance)
-    duration = len(performance["stance"]) / float(performance["fps"])
+    if cues is None:
+        events = landings(performance)
+        duration = len(performance["stance"]) / float(performance["fps"])
+    else:
+        # A packaged walk retains world-space foot contacts, even without the rig source.
+        events = [event.copy() for event in cues["landings"]]
+        duration = cues["duration_s"]
     for event in events:
         event["pan"] = camera_pan(camera.GetCamera(event["frame"]), event["position_m"])
     path = folder / "Foley.wav"

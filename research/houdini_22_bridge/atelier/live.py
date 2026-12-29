@@ -99,8 +99,7 @@ for name in {sorted(values)!r}:
         raise hou.Error("Only static direction can be copied: " + name)
     value = parm.eval()
     if name == "hero":
-        if not value:
-            flags.append("--stage")
+        flags.append("--hero" if value else "--stage")
     elif name == "shutter":
         flags.extend(["--shutter", str(value)])
     else:
