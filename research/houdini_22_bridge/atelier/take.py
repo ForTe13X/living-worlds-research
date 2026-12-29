@@ -22,6 +22,39 @@ FILMS = {
 BOOKSHOP = ("passante", "signet", "miroir")
 
 
+def direct(study, assignments):
+    """Read the same scalar limits as the native Direction LOP."""
+    if not assignments:
+        return {}
+    if study == "poste":
+        from . import poste
+
+        values, groups = vars(poste.mise.direction()), poste.CONTROLS
+    else:
+        from . import passante
+
+        shot = passante.staging(study)
+        values, groups = shot.values, shot.dials
+    bounds = {k: (lo, hi) for _, rows in groups for k, _, lo, hi in rows if k not in {"hero", "shutter"}}
+    changes = {}
+    for item in assignments:
+        key, sep, value = item.partition("=")
+        if not sep or key not in bounds:
+            raise ValueError(
+                f"Use --direct name=value for {study}. Available controls: {', '.join(bounds)}"
+            )
+        if key in changes:
+            raise ValueError(f"Duplicate control: {key}")
+        lo, hi = bounds[key]
+        number = float(value)
+        if not lo <= number <= hi:
+            raise ValueError(f"Keep {key} between {lo} and {hi}")
+        if isinstance(values[key], int) and not number.is_integer():
+            raise ValueError(f"{key} needs a whole number")
+        changes[key] = type(values[key])(number)
+    return changes
+
+
 def light_inputs(study):
     if study in BOOKSHOP:
         return {"Theatre.usdc"}

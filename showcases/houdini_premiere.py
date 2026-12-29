@@ -433,6 +433,8 @@ class Programme:
             or data.get("clip") != clip
         ):
             raise ValueError(f"Unexpected cast or camera in {path}")
+        if data.get("direction"):
+            entry["direction"] = data["direction"]
         cast = self.cast(archive, data, actor)
         files = entry["files"]
         files.append(["Cast manifest", self.url(cast)])
@@ -640,8 +642,15 @@ def build(
     studio = fittings or Path("Fittings")
     if fittings is not None or (root / studio / "manifest.json").is_file():
         programme.fittings(studio, actor, entries["muse"])
+    lag = entries.get("miroir", {}).get("direction", {}).get("lag", 23)
+    answer = "One hand stays" if lag >= 14 else "Withdrawal"
     for key, work in entries.items():
         work.update(NOTES[key])
+        if key == "miroir" and lag != 23:
+            work["synopsis"] = "A woman meets her double in the bookshop mirror."
+            work["cues"] = [(f, answer if f == 76 else text) for f, text in work["cues"]]
+        if key == "passante" and work.get("direction", {}).get("fedora") is False:
+            work["cues"] = [(f, "A glance" if f == 120 else text) for f, text in work["cues"]]
         if "miroir" in work.get("reels", ()):
             work["synopsis"] = (
                 "A playing card predicts her hat. In the bookshop mirror, a stranger knows her next move."
@@ -653,7 +662,7 @@ def build(
                 (217, "The bookmark"),
                 (289, "Past the bookshop"),
                 (433, "A familiar face"),
-                (508, "One hand stays"),
+                (508, answer),
                 (545, "A knowing smile"),
             ]
     template = Path(__file__).with_suffix(".html.in").read_text(encoding="utf8")

@@ -89,7 +89,7 @@ def casting(folder, reuse):
     return note
 
 
-def graph(folder, width, samples, shutter):
+def graph(folder, width, samples, shutter, *, adjustments=None):
     from . import live, solaris, troupe
 
     live.package_portrait(folder, "troupe", "mise", "matinee", "parterre", "setpieces", "cartomancy")
@@ -103,7 +103,7 @@ def graph(folder, width, samples, shutter):
             actor.setInput(0, node)
         actor.parm("filepath1").set("$HIP/" + role + ".usdc")
         node = actor
-    direction = live.controls(stage, "Direction", values, CONTROLS)
+    direction = live.direction(stage, values, CONTROLS, adjustments)
     direction.setInput(0, node)
     node = direction
     for name, source, method, dials in [
@@ -122,13 +122,13 @@ def graph(folder, width, samples, shutter):
     return render
 
 
-def prepare(folder, actors, sounds, width, samples, shutter):
+def prepare(folder, actors, sounds, width, samples, shutter, *, adjustments=None):
     from . import park_sound, solaris
 
     note = casting(folder, actors)
     sound = park_sound.surround(sounds, folder)
     print("Building courtyard and directing performance", flush=True)
-    stage = graph(folder, width, samples, shutter)
+    stage = graph(folder, width, samples, shutter, adjustments=adjustments)
     solaris.save_stage(stage, folder / "Theatre.usdc")
     shutil.copyfile(Path(__file__).resolve().parents[3] / "LICENSE", folder / "LICENSE")
     shutil.copyfile(Path(__file__).with_name("Poste.md"), folder / "Notes.md")
@@ -148,6 +148,7 @@ def prepare(folder, actors, sounds, width, samples, shutter):
             "detail": note["detail"],
             "turn": mise.CUT,
             "wipe": mise.WIPE,
+            "direction": adjustments or {},
         },
     )
 

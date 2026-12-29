@@ -155,6 +155,13 @@ def arguments(argv=None):
     )
     for command in (walk, insert, mirror, poste):
         command.add_argument(
+            "--direct",
+            action="extend",
+            nargs="+",
+            metavar="DIAL=VALUE",
+            help="Apply static /stage/Direction settings to a new take, e.g. --direct iris=1.1",
+        )
+        command.add_argument(
             "--layout",
             dest="modules",
             type=Path,
@@ -284,6 +291,13 @@ def arguments(argv=None):
             root.error(str(e))
         if args.batch is not None and args.batch < 1:
             root.error("Batch size must be positive")
+        if getattr(args, "direct", None):
+            if args.resume:
+                root.error("A resumed take keeps its original direction")
+            try:
+                args.direct = take.direct(args.study, args.direct)
+            except ValueError as e:
+                root.error(str(e))
         if args.resume:
             if getattr(args, "stage", False) or any(
                 getattr(args, k, None) is not None for k in ("garden", "foley", "actors")
@@ -602,11 +616,14 @@ def shoot(args):
             args.shutter,
             not args.stage,
             study=args.study,
+            adjustments=args.direct,
         )
     elif args.study == "poste":
         from atelier import poste
 
-        info = poste.prepare(folder, args.actors, args.foley, args.width, args.samples, args.shutter)
+        info = poste.prepare(
+            folder, args.actors, args.foley, args.width, args.samples, args.shutter, adjustments=args.direct
+        )
     elif args.study == "crosswind":
         from atelier import crosswind
 

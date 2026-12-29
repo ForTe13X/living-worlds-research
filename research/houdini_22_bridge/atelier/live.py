@@ -83,6 +83,40 @@ def controls(stage, name, values, groups):
     return node
 
 
+def direction(stage, values, groups, adjustments):
+    """Leave Reset at the authored direction, even in an alternate take."""
+    node = controls(stage, "Direction", values, groups)
+    node.setParms(adjustments or {})
+    button = hou.ButtonParmTemplate("copy_direction", "Copy retake settings")
+    button.setHelp("Copy the current scalar direction for a fresh render_atelier.py take.")
+    # Store the complete callback in the HIP. It needs no studio checkout.
+    callback = f"""import hou
+node = kwargs["node"]
+flags, edits = [], []
+for name in {sorted(values)!r}:
+    parm = node.parm(name)
+    if parm.isTimeDependent():
+        raise hou.Error("Only static direction can be copied: " + name)
+    value = parm.eval()
+    if name == "hero":
+        if not value:
+            flags.append("--stage")
+    elif name == "shutter":
+        flags.extend(["--shutter", str(value)])
+    else:
+        edits.append(name + "=" + str(value))
+settings = " ".join(flags + ["--direct", *edits])
+if hou.isUIAvailable():
+    hou.ui.copyTextToClipboard(settings)
+    hou.ui.setStatusMessage("Copied retake settings for render_atelier.py")
+else:
+    print(settings)"""
+    button.setScriptCallback(callback)
+    button.setScriptCallbackLanguage(hou.scriptLanguage.Python)
+    node.addSpareParmTuple(button)
+    return node
+
+
 def local_imports():
     """Import the HIP's own procedural sources in a Python SOP or LOP."""
     return """from importlib import import_module, util

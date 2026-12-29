@@ -10,7 +10,18 @@ from . import muse_gltf, reflet, tabletop
 
 ROLES = ("Visitor", "Answer")
 PROPS = ("/World/Room/Books", "/World/Room/Frame")
-CUES = ((9, "Look"), (33, "Reach"), (48, "Touch"), (76, "Hold"), (86, "Turn"), (113, "Smile"))
+
+
+def cues(controls):
+    held = glass.CONTACT[1] + controls.get("lag", glass.DELAY) >= 76
+    return (
+        (9, "Look"),
+        (33, "Reach"),
+        (48, "Touch"),
+        (76, "Hold" if held else "Retreat"),
+        (86, "Turn"),
+        (113, "Smile"),
+    )
 
 
 def reflected(scene, mesh, name):

@@ -104,6 +104,24 @@ class Passage(unittest.TestCase):
             mark = glass_plane if 46 <= t <= 62.25 else eyes
             self.assertAlmostEqual(focus, (mark - camera) @ forward, places=9)
 
+    def test_retake_uses_native_limits_and_keeps_switches_typed(self):
+        from atelier import duet
+
+        walk = take.direct("passante", ["fedora=0", "bloom=0", "lead=1.18"])
+        self.assertIs(walk["fedora"], False)
+        self.assertIs(type(walk["bloom"]), float)
+        self.assertEqual(walk["lead"], 1.18)
+        self.assertEqual(take.direct("signet", ["delay=2.5"]), {"delay": 2.5})
+        self.assertEqual(take.direct("poste", ["truck=.83"]), {"truck": 0.83})
+        sync = take.direct("miroir", ["lag=0", "address=.55"])
+        self.assertEqual(dict(duet.cues(sync))[76], "Retreat")
+        self.assertEqual(dict(duet.cues({}))[76], "Hold")
+        for invalid in ("lag=1", "fedora=.5", "iris", "iris=inf", "iris=nan", "hero=1", "lead=1.3"):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                take.direct("passante", [invalid])
+        with self.assertRaisesRegex(ValueError, "Duplicate"):
+            take.direct("miroir", ["lag=0", "lag=23"])
+
     def test_avatar_and_sealed_take_are_distinct_entry_points(self):
         with tempfile.TemporaryDirectory() as d, redirect_stderr(io.StringIO()):
             folder = Path(d)
@@ -120,11 +138,14 @@ class Passage(unittest.TestCase):
             self.assertEqual(insert.frames, list(range(1, 73)))
             mirror = render_atelier.arguments(["--out-dir", d, "miroir", "--avatar", d])
             self.assertEqual(mirror.frames, list(range(1, 121)))
+            take2 = render_atelier.arguments(cli + ["--avatar", d, "--direct", "fedora=0", "iris=1.1"])
+            self.assertEqual(take2.direct, {"fedora": False, "iris": 1.1})
             for flags in (
                 ["--avatar", d, "--shutter", "181"],
                 ["--avatar", d, "--width", "999"],
                 ["--resume", "--avatar", d],
                 ["--resume", "--stage"],
+                ["--resume", "--direct", "iris=1.1"],
                 ["--resume", "--frames", "145"],
             ):
                 with self.assertRaises(SystemExit):

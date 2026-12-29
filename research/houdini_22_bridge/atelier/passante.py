@@ -291,7 +291,7 @@ def staging(study):
     return Shot(VALUES, DIALS, layers, "Promenade")
 
 
-def graph(folder, width, samples, shutter, hero, shot, count):
+def graph(folder, width, samples, shutter, hero, shot, count, *, adjustments=None):
     from . import live, solaris
 
     net = live.begin(folder / "Stage.hiplc", count)
@@ -303,8 +303,8 @@ def graph(folder, width, samples, shutter, hero, shot, count):
         if node is not None:
             ref.setInput(0, node)
         node = ref
-    direction = live.controls(
-        net, "Direction", dict(shot.values, hero=hero, shutter=float(shutter)), shot.dials
+    direction = live.direction(
+        net, dict(shot.values, hero=hero, shutter=float(shutter)), shot.dials, adjustments
     )
     direction.setInput(0, node)
     node = direction
@@ -344,7 +344,7 @@ def using(folder, source):
     )
 
 
-def build(folder, source, width, samples, shutter, hero, *, study="passante"):
+def build(folder, source, width, samples, shutter, hero, *, study="passante", adjustments=None):
     from . import live, solaris
 
     using(folder, source)
@@ -366,18 +366,20 @@ def build(folder, source, width, samples, shutter, hero, *, study="passante"):
         ],
     )
     print("Opening the bookshop", flush=True)
-    node = graph(folder, width, samples, shutter, hero, shot, duration)
+    node = graph(folder, width, samples, shutter, hero, shot, duration, adjustments=adjustments)
     solaris.save_stage(node, folder / "Theatre.usdc", end_frame=duration)
     print("Camera and cast ready", flush=True)
     return shot
 
 
-def prepare(folder, source, sounds, width, samples, shutter, hero, *, study="passante"):
+def prepare(folder, source, sounds, width, samples, shutter, hero, *, study="passante", adjustments=None):
     from pxr import Usd, UsdGeom
 
     from . import stepsound
 
-    shot = build(folder, source, width, samples, shutter, hero, study=study)
+    adjustments = adjustments or {}
+    shot = build(folder, source, width, samples, shutter, hero, study=study, adjustments=adjustments)
+    wardrobe = "Fedora" if adjustments.get("fedora", True) else "Loose"
     stem, count = take.FILMS[study]
     if study != "passante":
         audio = stepsound.lead_in(folder, count, sounds, interior=study == "miroir")
@@ -404,6 +406,7 @@ def prepare(folder, source, sounds, width, samples, shutter, hero, *, study="pas
             "component": "Cast/Rebel-Muse.usda",
             "clip": shot.clip,
             "detail": "Hero" if hero else "Stage",
-            "styling": "Fedora" if len(shot.cast) == 1 else ["Fedora", "Loose"],
+            "direction": adjustments,
+            "styling": wardrobe if len(shot.cast) == 1 else ["Fedora", "Loose"],
         },
     )

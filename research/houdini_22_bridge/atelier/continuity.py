@@ -204,7 +204,7 @@ def publish(folder, source, modules, *, layout=None):
         shot = duet.measurements(stage, size)
         shot["centreOffset"] = duet.export(stage, source / info["component"], model)
         models = {"model": model}
-        cues = duet.CUES
+        cues = duet.cues(info.get("direction", {}))
     else:
         shot = measurements(stage, size, insert=insert)
     if insert:
