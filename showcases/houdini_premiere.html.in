@@ -253,9 +253,23 @@ main {
 #viewer:is(:fullscreen,.theatre) #proof [role="group"]:last-child { border-right: none; }
 .notes { min-width: 0; }
 #kind, #format { color: var(--gold); }
+.takeLine { display: flex; gap: 6px 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+#edition {
+  font: 14px/1.4 "Segoe UI", system-ui, sans-serif;
+  border: 0;
+  border-bottom: 1px solid var(--rule);
+  background: var(--stock);
+  color: var(--cream);
+  min-height: 34px;
+  max-width: 100%;
+  cursor: pointer;
+}
+#edition:hover { color: var(--gold); border-color: var(--gold); }
+@media (pointer: coarse) { #edition { min-height: 44px; font-size: 16px; } }
 h1 {
   font: normal clamp(47px, 4.3vw, 76px)/1.07 var(--serif);
   letter-spacing: -.045em;
+  text-wrap: balance;
   margin: 11px 0 18px;
 }
 #synopsis {
@@ -274,7 +288,7 @@ h1 {
   min-height: 44px;
   font-size: 15px;
 }
-#onSet span span { color: var(--gold); font-family: var(--mono); }
+#onSet #pose { color: var(--gold); font-family: var(--mono); }
 #onSet:hover { color: var(--gold); }
 #onSet svg { width: 16px; height: 16px; }
 #chapters, #studies { margin: clamp(28px, 4vh, 55px) 0; }
@@ -631,11 +645,14 @@ dialog p { color: var(--stone); font-size: 15px; margin: 18px 0 24px; }
     </div>
   </section>
   <section class="notes" aria-labelledby="title">
-    <div id="kind" class="label"></div>
+    <div class="takeLine">
+      <div id="kind" class="label"></div>
+      <select id="edition" aria-label="Full film or individual shot" hidden></select>
+    </div>
     <h1 id="title" aria-live="polite"></h1>
     <p id="synopsis"></p>
     <p id="format"></p>
-    <a id="onSet" target="_blank" rel="noopener" hidden><span>Inspect frame <span id="pose"></span> in 3D</span><svg aria-hidden="true"><use href="#external"/></svg></a>
+    <a id="onSet" target="_blank" rel="noopener" hidden><span><span id="inspect">Inspect frame </span><span id="pose"></span> in 3D</span><svg aria-hidden="true"><use href="#external"/></svg></a>
     <div id="chapters">
       <h2 id="cueTitle" class="label"></h2>
       <div id="cues"></div>
@@ -680,7 +697,19 @@ dialog p { color: var(--stone); font-size: 15px; margin: 18px 0 24px; }
 "use strict";
 const byId = id => document.getElementById(id);
 const programme = JSON.parse(byId("programme").textContent);
-const order = Object.keys(programme), nav = document.querySelector("nav");
+const edition = byId("edition"), nav = document.querySelector("nav");
+const reels = programme.dame || programme.signet
+  ? ["dame", "poste", "signet", "passante"].filter(key => key in programme) : [];
+const order = Object.keys(programme).filter(key => !reels.slice(1).includes(key));
+const offsets = {};
+let lengthFrames = 0;
+for (const key of reels) {
+  const item = programme[key];
+  offsets[key] = lengthFrames;
+  const title = key === "dame" ? "Full cut" : item.title;
+  edition.add(new Option(title + " · " + item.frames.length / item.fps + " s", key));
+  if (key !== "dame") lengthFrames += item.frames.length;
+}
 const viewer = byId("viewer"), movie = byId("movie"), still = byId("still");
 const seek = byId("seek"), pair = byId("pair"), proof = byId("proof");
 const archive = byId("archive");
@@ -696,6 +725,8 @@ for (const [i, key] of order.entries()) {
   link.setAttribute("aria-label", work.title);
   link.append(number, work.title);
   nav.append(link);
+}
+for (const [key, work] of Object.entries(programme)) {
   if (work.movie) positions[key] = work.poster || 1;
   if (work.poster > 1) posters.add(key);
 }
@@ -725,9 +756,15 @@ function count(n) {
   const progress = posters.has(id) ? 0 : (frame - 1) / (entry.frames.length - 1);
   seek.style.setProperty("--position", progress * 100 + "%");
   byId("number").textContent = pad(frame);
-  if (entry.rehearsal) {
-    byId("pose").textContent = pad(frame);
-    byId("onSet").href = entry.rehearsal + "#frame=" + frame;
+  if (!byId("onSet").hidden) {
+    const segment = entry.stages?.find(s => frame >= s.first && frame <= s.last);
+    const key = segment?.key || entry.stages?.[0]?.key || id;
+    const local = segment ? frame - segment.first + 1 : entry.stages ? 0 : frame;
+    const subject = key === "signet" ? "hand" : "walk";
+    byId("inspect").textContent = !local ? "Inspect the " + subject
+      : entry.stages ? "Inspect " + subject + " frame " : "Inspect frame ";
+    byId("pose").textContent = local ? pad(local) : "";
+    byId("onSet").href = programme[key].rehearsal + (local ? "#frame=" + local : "");
   }
   byId("back").disabled = frame === 1;
   byId("step").disabled = frame === entry.frames.length;
@@ -971,14 +1008,18 @@ function select() {
   const [width, height] = entry.size;
   document.title = entry.title + " · Houdini Showcase · Living Worlds Research";
   document.body.classList.toggle("shots", !!entry.shots);
-  for (const link of nav.children) current(link, link.hash === "#" + id);
+  const grouped = reels.includes(id);
+  edition.hidden = !grouped || reels.length < 2;
+  if (grouped) edition.value = id;
+  const section = grouped ? reels[0] : id;
+  for (const link of nav.children) current(link, link.hash === "#" + section);
   for (const label of ["title", "synopsis", "tech"]) byId(label).textContent = entry[label];
   const number = nav.querySelector("[aria-current] span").textContent;
-  byId("kind").textContent = number + " / " + (film ? "Short film" : "Portrait diptych");
+  byId("kind").textContent = number + " / " + (grouped ? (id === "dame" ? "Film" : "Shot") : film ? "Short film" : "Portrait diptych");
   byId("format").textContent = width + " × " + height + (film
     ? "  ·  " + entry.frames.length / entry.fps + " s  ·  " + entry.fps + " fps"
     : "  ·  per print");
-  byId("onSet").hidden = !entry.rehearsal;
+  byId("onSet").hidden = !entry.rehearsal && !entry.stages?.length;
   byId("fitting").hidden = !entry.avatar;
   if (entry.avatar) byId("fitting").href = entry.avatar;
   byId("open").href = film ? entry.movie : entry.anchor;
@@ -1005,6 +1046,17 @@ function select() {
 for (const image of viewer.querySelectorAll("img")) image.onerror = () => {
   if ((image === still) === !!entry.movie) report("Image unavailable. Keep the review folders together.");
 };
+edition.addEventListener("change", () => {
+  const next = edition.value;
+  if (running) hold();
+  // Match a selected exposure across the wide cut and its original frame.
+  const local = positions[id] + offsets[id] - offsets[next];
+  if (!posters.has(id) && local >= 1 && local <= programme[next].frames.length) {
+    positions[next] = local;
+    posters.delete(next);
+  }
+  location.hash = next;
+});
 window.addEventListener("hashchange", select);
 select();
 
@@ -1039,7 +1091,7 @@ byId("files").onclick = () => {
   list.replaceChildren();
   const files = [...entry.files];
   if (entry.avatar) files.unshift(["Fitting room · 3D", entry.avatar]);
-  if (entry.rehearsal) files.unshift(["Inspect this frame in 3D", byId("onSet").getAttribute("href")]);
+  if (!byId("onSet").hidden) files.unshift([byId("onSet").textContent.trim(), byId("onSet").getAttribute("href")]);
   if (entry.movie) files.unshift(["Frame " + pad(positions[id]) + " · PNG", entry.frames[positions[id] - 1]]);
   for (const [label, path] of files) {
     const link = document.createElement("a");
@@ -1059,7 +1111,7 @@ archive.onclick = event => {
       event.clientY < box.top || event.clientY > box.bottom) archive.close();
 };
 document.addEventListener("keydown", event => {
-  if (archive.open || event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey) return;
+  if (event.target === edition || archive.open || event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey) return;
   const key = event.key.toLowerCase();
   if (key === "escape" && viewer.classList.contains("theatre")) return theatre(false);
   if (key === "f" && !event.repeat) return full();

@@ -87,6 +87,54 @@ class PremiereTests(unittest.TestCase):
         self.probe = media.start()
         self.addCleanup(media.stop)
 
+    def test_cut_tracks_the_same_sibling_takes_after_relocation(self):
+        sources = {key: Path(key) / "Houdini" for key in ("poste", "signet", "passante")}
+        entries = {}
+        shots = []
+        frame = 1
+        folder = self.root / "Screen" / "Houdini"
+        for key, n in zip(sources, (216, 72, 144), strict=True):
+            entries[key] = {"frames": [None] * n}
+            receipt = record(self.root / sources[key], {"Theatre.usdc": key.encode()})
+            shots.append(
+                {
+                    "first": frame,
+                    "last": frame + n - 1,
+                    "study": key,
+                    "directory": "../../" + sources[key].as_posix(),
+                    "manifest_sha256": receipt,
+                }
+            )
+            frame += n
+        entries["passante"].update(rehearsal="On-Set.html", avatar="Fitting-Room.html")
+
+        def assemble():
+            roll = {"size": [720, 400], "fps": 24, "shots": shots}
+            record(folder, {"Cuts.json": json.dumps(roll).encode()})
+            work = {"size": (720, 400), "files": []}
+            with patch.object(self.programme, "film", return_value=work):
+                return self.programme.edit(Path("Screen"), sources, entries)
+
+        item = assemble()
+        self.assertEqual(item["stages"], [{"key": "passante", "first": 289, "last": 432}])
+        self.assertEqual(item["avatar"], "Fitting-Room.html")
+        self.assertEqual(item["files"], [["Cut list", "Screen/Houdini/Cuts.json"]])
+        for change in (
+            {"first": 218},
+            {"directory": str(self.root / sources["signet"])},
+            {"directory": "../../poste/Houdini"},
+            {"manifest_sha256": "stale"},
+        ):
+            with (
+                self.subTest(change=change),
+                patch.dict(shots[1], change),
+                self.assertRaisesRegex(ValueError, "signet"),
+            ):
+                assemble()
+        record(self.root / sources["passante"], {"Theatre.usdc": b"later"})
+        with self.assertRaisesRegex(ValueError, "passante"):
+            assemble()
+
     @review
     def test_editing_master_must_come_from_the_selected_plates(self):
         folder = self.root / "Basalt-Steps"

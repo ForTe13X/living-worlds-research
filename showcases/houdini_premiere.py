@@ -3,9 +3,9 @@
 
     python -B showcases/houdini_premiere.py E:/Review
 
-Poste restante leads the programme when its take has a manifest. Use
---poste DIR to require a particular take, or --without-poste to omit it.
-La passante and the fitting room join it when their manifests are present.
+La dame de cœur leads the programme when its three sources and cut are present.
+Select an individual take to inspect the original framing. Use --without-poste
+to omit the opening and the combined cut.
 The film directories each contain a Houdini take. The portrait directory
 contains two sittings, their Survey and the two browser studies. After a
 move, keep the HTML and these directories together. No server is needed.
@@ -32,6 +32,37 @@ PAGE = "Houdini-Premiere.html"
 # Keep the shot list beside the poster selection. Every frame number is one-based,
 # just like the source sequence, including the first frame after a cut.
 NOTES = {
+    "dame": {
+        "title": "La dame de cœur",
+        "synopsis": "A card on a bench, a hat out of thin air. She slips the trick between the pages of a book.",
+        "tech": "Houdini  ·  9:5  ·  Stereo foley",
+        "poster": 179,
+        "shots": True,
+        "cues": [
+            (1, "The calling card"),
+            (49, "The reader"),
+            (131, "A gust of red"),
+            (179, "She laughs"),
+            (217, "The bookmark"),
+            (289, "Past the bookshop"),
+            (379, "Over her shoulder"),
+        ],
+    },
+    "signet": {
+        "title": "Le signet",
+        "synopsis": "A ring catches the light. For a moment her hand hides the answer.",
+        "tech": "Houdini  ·  KineFX  ·  Stereo foley",
+        "poster": 38,
+        "shots": True,
+        "cues": [
+            (1, "The ring"),
+            (17, "Over the table"),
+            (28, "Between the pages"),
+            (43, "Release"),
+            (52, "The little hat"),
+            (69, "A wider view"),
+        ],
+    },
     "poste": {
         "title": "Poste restante",
         "synopsis": "A playing card on a garden bench predicts a stranger’s hat.",
@@ -205,6 +236,42 @@ class Programme:
                 files.append([label, self.url(self.asset(archive, data, item))])
         return {"size": size, "movie": self.url(movie), "frames": frames, "fps": FPS, "files": files}
 
+    def edit(self, package: Path, sources: dict, entries: dict) -> dict:
+        """The timeline references these exact sister stages, even after relocation."""
+        entry = self.film(package, "dame", "La-Dame-de-Coeur", (9, 5), frame_count=432)
+        archive = take_folder(self.root / package)
+        data = manifest(archive / "manifest.json")
+        path = self.asset(archive, data, "Cuts.json")
+        cuts = json.loads(path.read_text(encoding="utf8"))
+        if tuple(cuts["size"]) != entry["size"] or cuts["fps"] != FPS or len(cuts["shots"]) != len(sources):
+            raise ValueError("Unexpected gate, cadence or number of shots")
+        start = 1
+        for shot, (study, folder) in zip(cuts["shots"], sources.items(), strict=True):
+            source = take_folder(self.root / folder).resolve()
+            if study not in entries:
+                raise ValueError(f"Missing source for the edit: {study}")
+            length = len(entries[study]["frames"])
+            if (
+                shot["study"] != study
+                or shot["first"] != start
+                or shot["last"] != start + length - 1
+                or Path(shot["directory"]).is_absolute()
+                or (archive / shot["directory"]).resolve() != source
+                or shot["manifest_sha256"] != file_digest(source / "manifest.json")
+            ):
+                raise ValueError(f"Different take or cut point in the edit: {study}")
+            start += length
+        entry["files"].append(["Cut list", self.url(path)])
+        walk = entries["passante"]
+        entry["stages"] = [
+            {"key": s["study"], "first": s["first"], "last": s["last"]}
+            for s in cuts["shots"]
+            if "rehearsal" in entries[s["study"]]
+        ]
+        if "avatar" in walk:
+            entry["avatar"] = walk["avatar"]
+        return entry
+
     def actor(self, folder: Path) -> dict:
         folder = self.root / folder
         receipt = folder / "manifest.json"
@@ -318,7 +385,7 @@ class Programme:
         ):
             entry["files"].append([title, self.url(path)])
 
-    def performance(self, package: Path, entry: dict, actor: dict | None) -> None:
+    def performance(self, package: Path, entry: dict, actor: dict | None, *, clip="Promenade") -> None:
         """Check the cast and its optional links against the take that will actually play."""
         package = self.root / package
         archive = take_folder(package)
@@ -329,7 +396,7 @@ class Programme:
             style not in ("Fedora", "Loose")
             or data.get("component") != "Cast/Rebel-Muse.usda"
             or data.get("camera") != "/Cameras/Passage"
-            or data.get("clip") != "Promenade"
+            or data.get("clip") != clip
         ):
             raise ValueError(f"Unexpected cast or camera in {path}")
         cast = self.cast(archive, data, actor)
@@ -339,6 +406,7 @@ class Programme:
             entry["avatar"] = actor["viewer"]
             files.extend(actor["files"])
 
+        insert = clip == "Bookmark"
         rehearsal = package / "Rehearsal"
         if not rehearsal.exists():
             return
@@ -351,8 +419,8 @@ class Programme:
             or record.get("page") != "On-Set.html"
             or record.get("count") != len(entry["frames"])
             or record.get("styling") != style
-            or record.get("joints") != 104
-            or (actor and record.get("glb_sha256") != actor["data"]["files"][style + ".glb"])
+            or record.get("joints") != (20 if insert else 104)
+            or (not insert and actor and record.get("glb_sha256") != actor["data"]["files"][style + ".glb"])
         ):
             raise ValueError("Rehearsal differs from the film or character")
         camera = self.asset(rehearsal, record, "Camera.json")
@@ -366,6 +434,15 @@ class Programme:
             or len(shot["frames"]) != record["count"]
         ):
             raise ValueError("Rehearsal camera or frame range differs from the film")
+        if insert:
+            name = "Le-Signet.glb"
+            if (
+                not shot.get("card")
+                or record.get("glb_sha256") != record["files"].get(name)
+                or not all(len(f["marks"]) == 63 for f in shot["frames"])
+            ):
+                raise ValueError("Gesture differs from the insert")
+            files.append(["Gesture and café table · GLB", self.url(self.asset(rehearsal, record, name))])
         entry["rehearsal"] = self.url(self.asset(rehearsal, record, record["page"]))
         files.extend(
             [["Camera and joint marks", self.url(camera)], ["Rehearsal manifest", self.url(receipt)]]
@@ -425,6 +502,8 @@ def build(
     poste: Path | None = None,
     without_poste=False,
     passante: Path | None = None,
+    signet: Path | None = None,
+    dame: Path | None = None,
     avatar: Path | None = None,
     fittings: Path | None = None,
     basalt=Path("Basalt-Steps"),
@@ -441,10 +520,18 @@ def build(
     actor = None
     if avatar is not None or (root / cast / "manifest.json").is_file():
         actor = programme.actor(cast)
+    insert = signet or Path("Le-Signet")
+    if signet is not None or (take_folder(root / insert) / "manifest.json").is_file():
+        entries["signet"] = programme.film(insert, "signet", "Le-Signet", (37, 20), frame_count=72)
+        programme.performance(insert, entries["signet"], actor, clip="Bookmark")
     walk = passante or Path("La-Passante")
     if passante is not None or (take_folder(root / walk) / "manifest.json").is_file():
         entries["passante"] = programme.film(walk, "passante", "La-Passante", (37, 20))
         programme.performance(walk, entries["passante"], actor)
+    edit = dame or Path("La-Dame-de-Coeur")
+    if not without_poste and (dame is not None or (take_folder(root / edit) / "manifest.json").is_file()):
+        sources = {"poste": first, "signet": insert, "passante": walk}
+        entries = {"dame": programme.edit(edit, sources, entries), **entries}
     entries["basalt"] = programme.film(basalt, "courtyard", "Basalt-Steps", (16, 9))
     entries["crosswind"] = programme.film(crosswind, "crosswind", "Crosswind", (12, 5))
     entries["muse"] = programme.portrait(portrait)
@@ -485,11 +572,16 @@ def main() -> None:
     parser.add_argument(
         "--portrait", type=Path, default=Path("Rebel-Muse-V"), help="Diptych directory under root"
     )
+    parser.add_argument("--dame", type=Path, help="Require a specific La dame de cœur edit under root")
+    parser.add_argument("--signet", type=Path, help="Require a specific Le signet package under root")
     parser.add_argument("--passante", type=Path, help="Require a specific La passante package under root")
     parser.add_argument("--avatar", type=Path, help="Require the filmed Muse release and its fitting room")
     parser.add_argument("--fittings", type=Path, help="Require the two-pose studio and figure study")
     parser.add_argument("--ffprobe", default="ffprobe")
-    print(build(**vars(parser.parse_args())))
+    args = parser.parse_args()
+    if args.dame and args.without_poste:
+        parser.error("La dame de cœur requires Poste restante")
+    print(build(**vars(args)))
 
 
 if __name__ == "__main__":
