@@ -66,6 +66,22 @@ class Fittings(unittest.TestCase):
         fittings.turn(world, parent, 2, r.T)
         np.testing.assert_allclose(world, original, atol=1.0e-12)
 
+    def test_fold_relief_follows_the_mesh_across_mixed_faces_and_rotated_poses(self):
+        # Two cuts meet along 0-1. At 0 the shared edge has two incident
+        # faces and the two outer edges one each. No diagonal joins 0 to 2.
+        ids = np.array([0, 1, 2, 3, 1, 0, 4])
+        counts = np.array([4, 3])
+        points = np.array(
+            [[0.0, 0.0, 1.0], [1.0, 0.0, 0.0], [1.0, 1.0, 4.0], [0.0, 1.0, 0.0], [0.0, -1.0, -1.0]]
+        )
+        normal = np.array([[0.0, 0.0, 1.0]] * 5)
+        answer = fittings.relief(points, normal, ids, counts, 1, 1.0)
+        self.assertAlmostEqual(answer[0], np.tanh(1.25))
+        self.assertLess(answer[1], 0)
+        axis = rotation(-28.0, 37.0, 9.0)
+        moved = fittings.relief(points @ axis + [4.0, 11.0, -3.0], normal @ axis, ids, counts, 1, 1.0)
+        np.testing.assert_allclose(answer, moved, atol=2e-14)
+
     def test_fitting_runs_outside_the_character_and_needs_no_film_or_sound(self):
         with tempfile.TemporaryDirectory() as d, redirect_stderr(io.StringIO()):
             asset = Path(d) / "Actor"

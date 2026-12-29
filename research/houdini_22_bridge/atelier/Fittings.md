@@ -4,6 +4,8 @@ The two sittings use independent references to the same Rebel Muse release. Fram
 
 Open `Fittings.hiplc` in Houdini. On `/stage/Direction`, change the lighting, lens distance or space between the two marks. **Studio foot marks** rolls the trailing heel up and settles the leading foot. The ankles find the floor from the weighted soles. Turning it off moves the camera back to include the longer stride with the same focal length. Switch the marks off and set **Head turn** and **Ease arms** to zero for the two original poses. The **Hero geometry** switch changes the detail level on both references.
 
+**Fingers and wrists** turns each cuff with the forearm and folds the thumb towards the index. Its effect follows **Ease arms**. **Cloth contrast** sets the strength of the studio layer on both references. The tweed, pocket lips and trouser stripe follow the original pattern coordinates. The fine lines along the fingers and sleeve folds come from the relief of the mesh in its rest pose. A value of zero restores the original pigments. Neither control changes the underlying character files.
+
 For a new camera, wardrobe or lighting choice, render a new `Exposure.exr` from the Karma node. The existing exposure belongs to the original framing. The separate `Room.usdc` is a flattened snapshot of that setup. On `/obj/Atelier/Paint`, **Brush grid height** controls the fineness of the strokes without changing the lens or rendering the lighting again. Use the **Finish** node for a new `Tailoring.png`.
 
 ## Reading the figures

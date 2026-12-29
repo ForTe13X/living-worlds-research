@@ -14,12 +14,14 @@ VALUES = {
     "hero": True,
     "feet": True,
     "arms": 1.0,
+    "hands": 1.0,
+    "contrast": 1.0,
     "tilt": 1.0,
     "turn": 70.5,
     "gap": 0.585,
-    "key": 1.0,
-    "edge": 1.0,
-    "fill": 1.0,
+    "key": 1.12,
+    "edge": 1.57,
+    "fill": 0.70,
     "pitch": 3.40,
     "distance": 12.0,
     "height": 0.88,
@@ -32,6 +34,8 @@ DIALS = [
             ("hero", "Hero geometry", 0, 1),
             ("feet", "Studio foot marks", 0, 1),
             ("arms", "Ease arms", 0.0, 1.0),
+            ("hands", "Fingers and wrists", 0.0, 1.0),
+            ("contrast", "Cloth contrast", 0.0, 1.0),
             ("tilt", "Head turn", 0.0, 1.0),
             ("turn", "Walking angle", 45.0, 89.0),
             ("gap", "Distance between marks", 0.48, 0.85),
@@ -89,6 +93,37 @@ def turn(world, parents, index, delta):
     world[active, :3, :3] = world[active, :3, :3] @ delta.T
 
 
+# Supplement the elbows at the marks, then pronate around the radius.
+# Angles are in degrees. The thumb closes towards the base of the index.
+HANDS = (
+    ((-0.5, 0.1, -34.5, -1.6, 6.0, 8.0, 19.0), (-1.2, -3.2, 25.0, 0.0, 0.0, 2.0, 17.0)),
+    ((-5.0, -0.8, -12.0, 1.5, 1.5, -9.5, 17.5), (-1.2, -4.1, 39.0, -2.0, -10.0, -10.0, 16.0)),
+)
+
+
+def palms(world, parents, names, side_view, amount):
+    from .muse_motion import axis_angle
+
+    if not amount:
+        return
+
+    for side, angles in zip((".R", ".L"), HANDS[int(side_view)], strict=True):
+        slope, reach, roll, pitch, yaw, bend, thumb = np.array(angles) * amount
+
+        def at(name, side=side):
+            return world[names.index(name + side), 3, :3]
+
+        def direct(name, delta, side=side):
+            turn(world, parents, names.index(name + side), delta)
+
+        direct("lowerarm01", rotation(0, -slope, reach))
+        direct("lowerarm02", axis_angle(at("wrist") - at("lowerarm02"), roll))
+        direct("wrist", rotation(yaw, 0, bend) @ rotation(0, -pitch))
+        v = at("finger1-3") - at("finger1-1")
+        aim = at("finger2-1") - at("wrist")
+        direct("finger1-1", axis_angle(np.cross(v, aim), thumb))
+
+
 def arrange(world, bind, names, parents, soles, side_view, p):
     from . import mannequin
     from .muse_motion import solve_leg
@@ -98,7 +133,8 @@ def arrange(world, bind, names, parents, soles, side_view, p):
 
     for name, *angles in WALK if side_view else FRONT:
         direct(name, rotation(*(np.asarray(angles) * p.arms)))
-    look = np.array([-6.0, -1.0, 1.0] if side_view else [1.0, 1.0, 1.0])
+    palms(world, parents, names, side_view, p.hands * p.arms)
+    look = np.array([2.0, 4.2, -2.6] if side_view else [1.0, 1.0, 1.0])
     for name, part in (("neck01", 0.10), ("neck02", 0.145), ("neck03", 0.235), ("head", 0.52)):
         direct(name, rotation(*(look * p.tilt * part)))
     if not p.feet:
@@ -164,6 +200,13 @@ def pose(stage, actor, t, side_view, p):
     values = query.GetAnimQuery().ComputeBlendShapeWeights(t)
     if list(query.GetAnimQuery().GetBlendShapeOrder()) != list(muse_performance.CHANNELS):
         raise ValueError("Unexpected character expression set")
+    if side_view and p.tilt:
+        # Follow the turn over the shoulder with a glance just above the lens.
+        values = np.array(values)
+        up = muse_performance.expression(0.0, 0.0, -20.5, 2.0)
+        for channel in muse_performance.AIM:
+            k = muse_performance.CHANNELS.index(channel)
+            values[k] += p.tilt * (up[k] - values[k])
     arrange(world, bind, names, parents, shoe_points(actor, cache) if p.feet else {}, side_view, p)
     local = world.copy()
     local[1:] = world[1:] @ np.linalg.inv(world[parents[1:]])
@@ -201,6 +244,102 @@ def marks(stage, p):
         UsdGeom.Xformable(actor).AddTransformOp().Set(Gf.Matrix4d(m.tolist()))
 
 
+def dye(name, rgb, u, v):
+    # Use the pattern coordinates of each cut, so the grain follows
+    # the creases through both poses. Mix the colours in linear light.
+    if name.startswith("Waistcoat"):
+        a = u * 12.0
+        b = v * 82.0
+        chevron = np.cos(2.0 * np.pi * (b + 1.76 * np.abs((a % 1.0) - 0.5)))
+        grain = (0.5 + 0.5 * chevron) ** 2.0
+        edge = np.clip((u - 0.005) * 56.0, 0.0, 1.0)
+        return (
+            rgb * (0.54 + 0.74 * grain)[:, None] * (0.58 + 0.42 * edge[:, None])
+            + np.array([0.038, 0.023, 0.011]) * grain[:, None]
+        )
+    if name.startswith("WeltLip"):
+        return rgb * 0.22
+    if name.startswith("WeltStitch"):
+        return rgb * 1.87
+    if name in ("WeltR", "WeltL"):
+        opening = np.clip((v - 0.14) * 2.66, 0.0, 1.0)
+        return rgb * (0.18 + opening * (0.48 + 0.43 * np.cos(2.0 * np.pi * (v + u * 6.0)) ** 2))[:, None]
+    if name.startswith("Horn"):
+        rim = np.exp(-(((v - 0.35) / 0.164) ** 2))
+        return rgb * (0.26 + 2.32 * rim[:, None]) + np.array([0.044, 0.025, 0.006]) * rim[:, None]
+    if name == "TailoredSerge":
+        warp = 0.5 + 0.5 * np.cos(2.0 * np.pi * 48.0 * u)
+        return rgb * (0.711 + 0.143 * warp**7 + 0.032 * np.cos(2.0 * np.pi * (u * 15.0 - v * 0.3)))[:, None]
+    if name.startswith("LawnSleeve"):
+        return rgb * 0.886
+    return rgb
+
+
+def relief(points, normals, indices, counts, passes, width):
+    """Signed displacement from a smoothed copy of the garment or hand.
+
+    Keep the actual silhouette and skinning untouched. Work on perimeter
+    edges so that quad diagonals cannot imprint themselves on the folds.
+    """
+    ends = np.cumsum(counts) - 1
+    other = np.roll(indices, -1)
+    other[ends] = indices[ends + 1 - counts]
+    a, b = np.r_[indices, other], np.r_[other, indices]
+    mass = np.maximum(np.bincount(a, minlength=len(points)), 1)
+    smooth = points
+    for _ in range(passes):
+        smooth = np.column_stack(
+            [np.bincount(a, weights=col[b], minlength=len(points)) / mass for col in smooth.T]
+        )
+    return np.tanh(np.sum((points - smooth) * normals, axis=1) / width)
+
+
+def pigment(mesh, contrast):
+    from pxr import Vt
+
+    def array(name):
+        return np.asarray(mesh.GetAttribute(name).Get())
+
+    name = mesh.GetName()
+    rgb = array("primvars:displayColor")
+    hand = name.endswith("Hand")
+    if not hand:
+        u, v = array("primvars:st").T
+        base = dye(name, rgb, u, v)
+    if hand or name.startswith("LawnSleeve") or name == "TailoredSerge":
+        passes, width = (9, 0.000128) if hand else (6, 0.00068)
+        t = relief(
+            array("points").astype(float),
+            array("normals"),
+            array("faceVertexIndices"),
+            array("faceVertexCounts"),
+            passes,
+            width,
+        )
+        if hand:
+            # Keep the light on the back of a finger and deepen the web.
+            base = rgb * (0.832 + 0.181 * t - 0.122 * np.maximum(-t, 0.0))[:, None]
+        else:
+            strength = 0.117 if name == "TailoredSerge" else 0.058
+            base = base * (0.986 + strength * t[:, None])
+    color = rgb + contrast * (base - rgb)
+    return Vt.Vec3fArray.FromNumpy(color.astype("f4"))
+
+
+def wardrobe(stage, p):
+    """Dress both references from the same cut in a single editable layer."""
+    if not p.contrast:
+        return
+    pieces = ["TailoredSerge", "LeftHand", "RightHand", *(f"Horn{i}" for i in range(4))]
+    for pair in ("Waistcoat", "Welt", "WeltLip", "WeltStitch", "LawnSleeve"):
+        pieces.extend([pair + "L", pair + "R"])
+    for name in pieces:
+        first, second = (stage.GetPrimAtPath(f"{path}/Wardrobe/{name}") for path in (STILL, STRIDE))
+        values = pigment(first, p.contrast)
+        for cut in (first, second):
+            cut.GetAttribute("primvars:displayColor").Set(values)
+
+
 def sweep(stage):
     from .stage import Drawing, surface
 
@@ -216,7 +355,7 @@ def sweep(stage):
     u = y - z
     feel = 1.0 + 0.036 * noise(x * 4.0, u * 3.0, 9) + 0.019 * noise(x * 19.0, u * 18.0, 91)
     surface(stage, "Ochre", roughness=0.975, specular=0.07)
-    Drawing(stage, "/World/Studio").grid("Sweep", pos, "Ochre", tint("b99b86") * feel[..., None])
+    Drawing(stage, "/World/Studio").grid("Sweep", pos, "Ochre", tint("ab9582") * feel[..., None])
 
 
 def light_room(stage, p):
@@ -224,10 +363,17 @@ def light_room(stage, p):
 
     skylight(stage, (0.893, 0.923, 1.0), 0.138 * p.fill)
     for name, position, aim, radius, strength, color in (
-        ("Window", (-2.15, 2.76, 2.09), (0.0, 1.09, 0.0), 0.96, 7.85 * p.key, (1.0, 0.916, 0.798)),
+        ("Window", (-2.45, 2.88, 1.95), (0.0, 1.09, 0.0), 0.844, 11.8 * p.key, (1.0, 0.907, 0.751)),
         ("Canvas", (1.93, 2.34, 2.27), (0.0, 1.17, 0.0), 0.96, 3.75 * p.fill, (1.0, 0.944, 0.92)),
-        ("Sunlight", (-1.32, 2.535, -1.057), (0.12, 1.01, 0.0), 0.273, 218.0 * p.edge, (1.0, 0.608, 0.245)),
-        ("Felt", (0.33, 2.09, 1.25), (0.15, 1.67, 0.0), 0.28, 6.73 * p.fill, (1.0, 0.791, 0.554)),
+        (
+            "Sunlight",
+            (-1.64, 2.234, -1.107),
+            (-0.15, 1.255, 0.0),
+            0.242,
+            326.0 * p.edge,
+            (1.0, 0.636, 0.289),
+        ),
+        ("Felt", (0.33, 2.09, 1.25), (0.15, 1.67, 0.0), 0.308, 9.12 * p.fill, (1.0, 0.791, 0.554)),
     ):
         light(stage, name, position, aim, radius, strength, color)
 
@@ -266,7 +412,8 @@ def graph(folder, width, samples, hero=True, cpu=False):
     panel.setInput(0, node)
     node = panel
     for name, action, keys in [
-        ("Poses", "marks", "hero feet arms tilt turn gap"),
+        ("Poses", "marks", "hero feet arms hands tilt turn gap"),
+        ("Cloth", "wardrobe", "contrast"),
         ("Roll", "sweep", ""),
         ("Window", "light_room", "key edge fill"),
         ("Portrait", "photograph", "pitch distance height width feet"),
