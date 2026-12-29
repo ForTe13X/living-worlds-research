@@ -89,10 +89,12 @@ def require_frames(directory: Path, size: tuple[int, int], frames=FRAME_IDS) -> 
 
 
 def file_digest(path: Path) -> str:
+    # Keep a single buffer across large EXRs, stages and editing masters.
     digest = hashlib.sha256()
-    with path.open("rb") as stream:
-        for block in iter(lambda: stream.read(1024 * 1024), b""):
-            digest.update(block)
+    with path.open("rb", buffering=0) as stream:
+        chunk = memoryview(bytearray(1 << 20))
+        while n := stream.readinto(chunk):
+            digest.update(chunk[:n])
     return digest.hexdigest()
 
 
