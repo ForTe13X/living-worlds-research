@@ -1,0 +1,86 @@
+# SPDX-License-Identifier: MIT
+"""Place audible shoe contacts at the projected feet of a filmed performance."""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import numpy as np
+
+from . import take
+
+
+def camera_pan(camera, position):
+    """Horizontal screen position, clamped to the field of the lens."""
+    aperture = camera.frustum
+    view = np.asarray(aperture.ComputeViewMatrix())
+    clip = np.asarray(aperture.ComputeProjectionMatrix())
+    pt = np.append(position, 1.0) @ view @ clip
+    if not np.isfinite(pt).all() or pt[3] <= 0:
+        raise ValueError("Invalid foot position behind camera")
+    return float(np.clip(pt[0] / pt[3], -1.0, 1.0))
+
+
+def write(folder, camera, performance, *, ambience=None):
+    """One cue sheet and a 48 kHz mix, for either native or USD-skinned feet."""
+    kinefx = Path(__file__).resolve().parents[2] / "locomotion_v5_lab" / "houdini_kinefx"
+    sys.path.insert(0, str(kinefx))
+    try:
+        from footsteps import landings, synthesize_stereo_footstep_wav
+    finally:
+        sys.path.pop(0)
+    events = landings(performance)
+    duration = len(performance["stance"]) / float(performance["fps"])
+    for event in events:
+        event["pan"] = camera_pan(camera.GetCamera(event["frame"]), event["position_m"])
+    path = folder / "Foley.wav"
+    stats = synthesize_stereo_footstep_wav(path, events, duration_s=duration)
+    stats.update(wav=path.name, landings=events)
+    if ambience is not None:
+        mix(path, stats, ambience / "Parc.wav")
+    take.write(folder / "Sound.json", stats)
+    return stats
+
+
+def mix(path, stats, source):
+    """A low bed from the same garden, receding under the final push-in."""
+    import wave
+
+    from .park_sound import RATE, bandpass, recording
+
+    steps = recording(path)
+    garden = recording(source)
+    n = len(steps)
+    if len(garden) < n:
+        raise ValueError("Supply ambience as long as the performance")
+    start = min(round(3.074 * RATE), len(garden) - n)
+    air = bandpass(garden[start : start + n], 105.0, 7150.0)
+    if air.std() < 1.0e-5:
+        raise ValueError("Empty garden recording")
+    t = np.arange(n) / RATE
+    up = np.sin(np.clip(np.minimum(t / 0.206, (n / RATE - t) / 0.49), 0.0, 1.0) * np.pi * 0.5) ** 2
+    gain_air = np.interp(
+        t, [0.0, 0.81, 1.37, 2.37, 3.87, 4.63, 5.25], [0.012, 0.014, 0.012, 0.014, 0.017, 0.015, 0.010]
+    )
+    # Low tap of a heel and the lighter sole take different paths
+    # through the arcade. Let the high reflections die off sooner.
+    steps = 0.25 * bandpass(steps, 183.0, 4300.0) + 0.651 * bandpass(steps, 381.0, 3660.0)
+    near = bandpass(steps, 200.0, 1894.0)
+    for delay, gain in ((0.018, 0.147), (0.042, 0.128), (0.057, 0.09), (0.086, 0.07), (0.151, 0.041)):
+        i = round(RATE * delay)
+        steps[i:] += gain * near[:-i, ::-1]
+    stereo = steps + air * ((gain_air * up) / air.std())[:, None]
+    stereo *= min(1.47, 0.733 / abs(stereo).max())
+    pcm = np.rint(stereo * 32767).astype("<i2")
+    with wave.open(str(path), "wb") as out:
+        out.setparams((2, 2, RATE, n, "NONE", "not compressed"))
+        out.writeframes(pcm.tobytes())
+    stats.update(
+        source_sha256={source.name: take.digest(source)},
+        offset_samples=start,
+        peak_dbfs=round(float(20.0 * np.log10(np.max(abs(stereo)))), 2),
+        rms_dbfs=round(float(10.0 * np.log10(np.mean(stereo**2))), 2),
+        stereo_lr_corr=round(float(np.corrcoef(stereo.T)[0, 1]), 4),
+        clipped_samples=int(np.sum(np.abs(stereo) >= 0.999)),
+    )

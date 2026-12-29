@@ -17,6 +17,8 @@ def package_sources(folder, modules):
     for module in ("__init__", "forms", "stage", *modules):
         name = module + ".py"
         shutil.copy2(Path(__file__).with_name(name), destination / name)
+    if "mise" in modules:
+        shutil.copy2(Path(__file__).with_name("cues.py"), destination / "cues.py")
     if "hairshade" in modules:
         shutil.copy2(Path(__file__).with_name("gilt.csv"), destination / "gilt.csv")
     for palette in (

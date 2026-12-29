@@ -211,27 +211,10 @@ def graph(folder, width, samples, shutter):
 
 def foley(folder, stage):
     """Place each landing at the projected foot, including the settling step."""
-    from . import take
+    from . import stepsound
 
-    sys.path.insert(0, str(KINEFX))
-    try:
-        from footsteps import landings, synthesize_stereo_footstep_wav
-    finally:
-        sys.path.pop(0)
     with np.load(folder / "Performance.npz", allow_pickle=False) as clip:
-        cues = landings(clip)
-    rig = UsdGeom.Camera.Get(stage, CAMERA)
-    for cue in cues:
-        f = cue["frame"]
-        frustum = rig.GetCamera(f).frustum
-        view = np.asarray(frustum.ComputeViewMatrix())
-        clip = np.asarray(frustum.ComputeProjectionMatrix())
-        pt = np.append(cue["position_m"], 1.0) @ view @ clip
-        cue["pan"] = float(np.clip(pt[0] / pt[3], -1.0, 1.0))
-    stats = synthesize_stereo_footstep_wav(folder / "Foley.wav", cues, duration_s=len(FRAMES) / 24.0)
-    stats.update(wav="Foley.wav", landings=cues)
-    take.write(folder / "Sound.json", stats)
-    return stats
+        return stepsound.write(folder, UsdGeom.Camera.Get(stage, CAMERA), clip)
 
 
 def prepare(folder, source, width, samples, shutter):

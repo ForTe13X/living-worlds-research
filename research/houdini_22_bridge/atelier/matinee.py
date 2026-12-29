@@ -4,6 +4,7 @@
 from types import SimpleNamespace
 
 from . import mise, sitting
+from .cues import shutter_times
 from .forms import fade
 
 
@@ -25,7 +26,7 @@ def photograph(t, p):
 def camera_rig(stage, p):
     from .stage import camera
 
-    for t in mise.shutter_times(1, 216, p.shutter):
+    for t in shutter_times(1, 216, p.shutter):
         eye, aim, lens, focus, fstop = photograph(t, p)
         c = camera(stage, "Garden", eye, aim, lens, 36.0, mise.ASPECT, focus, fstop, t)
     c.CreateShutterOpenAttr(-p.shutter / 720.0)

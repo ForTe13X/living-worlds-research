@@ -235,7 +235,7 @@ def identity(detail, cache=None):
     from .live import PORTRAIT_MODULES
 
     base = Path(__file__).parent
-    models = (*PORTRAIT_MODULES, "forms", "stage", "muse_features", "mise", "cartomancy", "troupe")
+    models = (*PORTRAIT_MODULES, "forms", "stage", "muse_features", "mise", "cues", "cartomancy", "troupe")
     key.update(inspect.getsource(usd.morph).encode())
     for f in sorted([*(base / (n + ".py") for n in models), *base.glob("*.csv")]):
         key.update(f.name.encode())

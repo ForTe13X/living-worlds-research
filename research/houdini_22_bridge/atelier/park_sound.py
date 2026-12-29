@@ -33,16 +33,19 @@ def bandpass(data, bottom, top):
 def spot(mix, take_audio, cue, offset, speed, peak, pan, distance):
     # Varispeed a clean effect. Time the first strong onset to the
     # picture, leaving the little anticipatory breaths intact.
-    t = (np.arange(LENGTH) - cue * RATE) * speed + offset * RATE
+    t = (np.arange(len(mix)) - cue * RATE) * speed + offset * RATE
     mask = (t >= 0.0) & (t < len(take_audio) - 1.0)
-    if not np.any(mask) or np.max(abs(take_audio)) < 1.0e-6:
+    if not np.any(mask):
         raise ValueError("Empty spot effect")
     t = t[mask]
     index = t.astype(int)
     blend = t - index
     x = np.zeros_like(mix)
     part = take_audio[index] * (1.0 - blend[:, None]) + take_audio[index + 1] * blend[:, None]
-    x[mask] = part * (peak / np.max(abs(part))) * np.sqrt([1.0 - pan, 1.0 + pan])
+    strength = np.max(abs(part))
+    if not np.isfinite(strength) or strength < 1.0e-6:
+        raise ValueError("Empty spot effect inside the cut")
+    x[mask] = part * (peak / strength) * np.sqrt([1.0 - pan, 1.0 + pan])
     mix += x
     # Discrete, diffuse returns from plaster, stone and the courtyard
     # wall. The shoulder sound is closer to the camera than the bell.

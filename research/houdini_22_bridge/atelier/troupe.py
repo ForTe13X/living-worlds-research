@@ -15,6 +15,7 @@ import numpy as np
 from pxr import Gf, Sdf, Usd, UsdGeom
 
 from . import clothshade, grainline, mise, pigment, portrait
+from .cues import shutter_times
 
 ROLES = ("Reader", "Conjuror")
 DYNAMIC = (
@@ -168,7 +169,7 @@ def action(stage, p):
             )
             for name in [*parts, "Hair/LooseHairs", "Costume/Blade"]
         }
-        for f in mise.shutter_times(lo, hi, p.shutter):
+        for f in shutter_times(lo, hi, p.shutter):
             pose = {k: matrix(mise.movement(f, hat, p, k)) for k in ("head", "hair", "body", "tips", "tie")}
             for name, owner in parts.items():
                 ops[name].Set(pose[owner], f)
