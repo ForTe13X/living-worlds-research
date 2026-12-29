@@ -291,15 +291,14 @@ def staging(study):
     return Shot(VALUES, DIALS, layers, "Promenade")
 
 
-def graph(folder, width, samples, shutter, hero, shot, count, *, adjustments=None):
-    from . import live, solaris
+def block_scene(net, assets, shot, shutter, hero, adjustments):
+    from . import live
 
-    net = live.begin(folder / "Stage.hiplc", count)
     node = None
     for path in shot.cast:
         name = path.rsplit("/", 1)[1] if len(shot.cast) > 1 else "Rebel_Muse"
         ref = net.createNode("reference", name)
-        ref.setParms({"filepath1": "$HIP/Cast/Rebel-Muse.usda", "primpath1": path})
+        ref.setParms({"filepath1": assets + "/Cast/Rebel-Muse.usda", "primpath1": path})
         if node is not None:
             ref.setInput(0, node)
         node = ref
@@ -310,6 +309,14 @@ def graph(folder, width, samples, shutter, hero, shot, count, *, adjustments=Non
     node = direction
     for name, module, action, keys in shot.layers:
         node = live.layer(node, name, action, keys, "Direction", module)
+    return node
+
+
+def graph(folder, width, samples, shutter, hero, shot, count, *, adjustments=None):
+    from . import live, solaris
+
+    net = live.begin(folder / "Stage.hiplc", count)
+    node = block_scene(net, "$HIP", shot, shutter, hero, adjustments)
     render = solaris.settings(
         node, shot.camera, "$HIP/light/shot.$F4.exr", width, width * 20 // 37, samples, bristles=True
     )

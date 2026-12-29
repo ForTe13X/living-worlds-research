@@ -117,14 +117,14 @@ else:
     return node
 
 
-def local_imports():
+def local_imports(relative="."):
     """Import the HIP's own procedural sources in a Python SOP or LOP."""
-    return """from importlib import import_module, util
+    return f"""from importlib import import_module, util
 from pathlib import Path
 from types import SimpleNamespace
 import sys
 import hou
-source = Path(hou.hipFile.path()).parent / 'source' / 'atelier'
+source = (Path(hou.hipFile.path()).parent / {relative!r} / 'source' / 'atelier').resolve()
 # A HIP-local namespace prevents a second session from inheriting a different
 # edition of the module from sys.modules.
 package = '_atelier_' + format(abs(hash(str(source))), 'x')
@@ -141,7 +141,7 @@ def layer(prev, name, operation, keys="", control="Pose", module="portrait"):
     node = prev.parent().createNode("pythonscript", name)
     node.setInput(0, prev)
     node.setColor(hou.Color((0.23, 0.39, 0.46)))
-    init = local_imports()
+    init = local_imports(prev.parent().userData("shot_directory") or ".")
     call = f"author = import_module(package + '.{module}').{operation}\n"
     if keys:
         call += f"panel = node.parent().node('{control}')\n"

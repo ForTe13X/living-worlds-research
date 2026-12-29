@@ -89,11 +89,9 @@ def casting(folder, reuse):
     return note
 
 
-def graph(folder, width, samples, shutter, *, adjustments=None):
-    from . import live, solaris, troupe
+def block_scene(stage, assets, shutter, adjustments):
+    from . import live, troupe
 
-    live.package_portrait(folder, "troupe", "mise", "matinee", "parterre", "setpieces", "cartomancy")
-    stage = live.begin(folder / "Stage.hiplc", len(mise.FRAMES))
     values = vars(mise.direction())
     values["shutter"] = float(shutter)
     node = None
@@ -101,7 +99,7 @@ def graph(folder, width, samples, shutter, *, adjustments=None):
         actor = stage.createNode("sublayer", role)
         if node is not None:
             actor.setInput(0, node)
-        actor.parm("filepath1").set("$HIP/" + role + ".usdc")
+        actor.parm("filepath1").set(assets + "/" + role + ".usdc")
         node = actor
     direction = live.direction(stage, values, CONTROLS, adjustments)
     direction.setInput(0, node)
@@ -114,6 +112,15 @@ def graph(folder, width, samples, shutter, *, adjustments=None):
         ("Dioptre", "matinee", "camera_rig", "truck shutter iris flutter"),
     ]:
         node = live.layer(node, name, method, dials, control="Direction", module=source)
+    return node
+
+
+def graph(folder, width, samples, shutter, *, adjustments=None):
+    from . import live, solaris
+
+    live.package_portrait(folder, "troupe", "mise", "matinee", "parterre", "setpieces", "cartomancy")
+    stage = live.begin(folder / "Stage.hiplc", len(mise.FRAMES))
+    node = block_scene(stage, "$HIP", shutter, adjustments)
     render = solaris.settings(
         node, mise.CAMERA, "$HIP/light/shot.$F4.exr", width, width * 3 // 5, samples, bristles=True
     )

@@ -55,6 +55,10 @@ def archive(source, folder, destination):
                 peer, {"Theatre.usdc": peer_info["files"]["Theatre.usdc"]}
             ):
                 raise ValueError(f"Changed stage for {shot['study']}")
+            if cuts.get("live"):
+                from .montage import verify_live
+
+                verify_live(peer, peer_info)
     return info
 
 

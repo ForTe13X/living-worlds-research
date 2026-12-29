@@ -88,6 +88,11 @@ def arguments(argv=None):
         "--miroir", type=Path, help="Finish on the delayed reflection, extending the cut to 23 seconds"
     )
     dame.add_argument("--foley", type=Path, help="Bridge the edits with the same Parc.wav")
+    dame.add_argument(
+        "--live",
+        action="store_true",
+        help="Add editable performances from the trusted Houdini takes beside the frozen timeline",
+    )
     proof = studies.add_parser(
         "proof", help="Try current Copernicus finishes on existing exposures using CPU OpenCL"
     )
@@ -770,7 +775,7 @@ def main():
         from atelier import montage
 
         folder = unique_folder(args.out_dir)
-        info = montage.assemble(folder, args.sources, args.foley)
+        info = montage.assemble(folder, args.sources, args.foley, live=args.live)
         finish_film(folder, info, range(1, info["count"] + 1))
     elif args.study == "reprint":
         reprint(args)

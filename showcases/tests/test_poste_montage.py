@@ -64,6 +64,26 @@ class Montage(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "bookmark"):
             montage.plan([sources[0], mirror, *sources[1:]])
 
+    def test_editable_shots_need_the_sealed_cast_and_scripts(self):
+        with tempfile.TemporaryDirectory() as name:
+            path = Path(name).resolve()
+            script = path / "source/atelier/__init__.py"
+            script.parent.mkdir(parents=True)
+            for asset in [path / "Reader.usdc", path / "Conjuror.usdc", script]:
+                asset.write_bytes(b"original")
+            inputs = take.sealed(path)
+            take_info = {"study": "poste", "files": inputs.copy(), "inputs": inputs}
+            montage.verify_live(path, take_info)
+            # The rendered film is still playable in both cases, but its
+            # working branch would now read a different performance.
+            script.with_name("extra.py").write_bytes(b"extra")
+            with self.assertRaisesRegex(ValueError, "working data"):
+                montage.verify_live(path, take_info)
+            script.with_name("extra.py").unlink()
+            (path / "Conjuror.usdc").write_bytes(b"another take")
+            with self.assertRaisesRegex(ValueError, "working data"):
+                montage.verify_live(path, take_info)
+
     def test_room_tone_covers_only_the_fades_and_respects_the_sample_offset(self):
         track = np.zeros((600, 2))
         garden = np.arange(1800).reshape(900, 2)

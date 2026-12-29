@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import subprocess
 import wave
+from pathlib import Path
 
 import numpy as np
 
@@ -152,7 +153,27 @@ def soundtrack(folder, sources, takes, foley):
     }
 
 
-def assemble(folder, sources, foley):
+def verify_live(source, info):
+    """The print references USD. The live branches also read scripts and cast layers."""
+    inputs = info.get("inputs", {})
+    required = {"source/atelier/__init__.py"}
+    if info["study"] == "poste":
+        required.update({"Reader.usdc", "Conjuror.usdc"})
+    else:
+        from .passante import cast_files
+
+        required.update("Cast/" + name for name in cast_files())
+    required.update(k for k in inputs if k.startswith("source/atelier/"))
+    # Also catch a stray module that would shadow a file from the signed shot.
+    required.update(p.relative_to(source).as_posix() for p in (source / "source/atelier").glob("*.py"))
+    if any(
+        k not in inputs or inputs[k] != info["files"].get(k) or not take.local_entry(source, source, k)
+        for k in required
+    ) or not take.match(source, {k: inputs[k] for k in required}):
+        raise ValueError(f"Missing or changed working data for {info['study']}")
+
+
+def assemble(folder, sources, foley, *, live=False):
     from houdini_master import CUTS, load_take
 
     take.requirements()
@@ -163,6 +184,8 @@ def assemble(folder, sources, foley):
         stage = path / "Theatre.usdc"
         if not stage.resolve().is_relative_to(path) or take.digest(stage) != t["files"].get(stage.name):
             raise ValueError(f"Missing or changed stage in {path}")
+        if live:
+            verify_live(path, t)
         shot.update(directory=dame.relative(path, folder), manifest_sha256=sha)
     sound = soundtrack(folder, audio, takes, foley)
     (folder / "frames").mkdir()
@@ -175,10 +198,12 @@ def assemble(folder, sources, foley):
         raise ValueError("Source durations no longer match the edit")
     frames = range(1, count + 1)
     take.measure_frames(folder, size, frames)
-    scene = dame.build(folder, shots, size)
+    scene = dame.build(folder, shots, size, working=takes if live else None)
     if signatures != [take.digest(p / "manifest.json") for p in sources]:
         raise ValueError("Source manifests changed during assembly")
-    take.write(folder / "Cuts.json", {"fps": 24, "size": size, "shots": shots})
+    take.write(folder / "Cuts.json", {"fps": 24, "size": size, "shots": shots, "live": live})
+    if live:
+        (folder / "Notes.md").write_bytes(Path(__file__).with_name("Montage.md").read_bytes())
     return {
         "study": study,
         "stem": stem,
