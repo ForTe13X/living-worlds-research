@@ -15,13 +15,14 @@ DIALS = [
     ("rise", "Raise eye line (mm)", -6.0, 6.0),
     ("waist", "Waist ease per side (mm)", -7.0, 7.0),
     ("back", "Take in at back (mm)", -8.0, 37.0),
+    ("longhem", "Full trouser break", 0, 1),
 ]
-DEFAULTS = {"headsize": 100.0, "rise": 0.0, "waist": 0.0, "back": 0.0}
+DEFAULTS = {"headsize": 100.0, "rise": 0.0, "waist": 0.0, "back": 0.0, "longhem": False}
 HEAD = ("Face", "Hair", "Fedora")
 
 
 # Trial marks taken from the painted study at the normal studio lens.
-STUDY = {"headsize": 97.69, "rise": 3.5, "waist": -1.9, "back": 33.0}
+STUDY = {"headsize": 97.69, "rise": 3.5, "waist": -1.9, "back": 33.0, "longhem": True}
 MARKS = {"gap": 0.599, "offset": -8.5}
 
 
@@ -43,6 +44,9 @@ def settings(**values):
     for name, label, lo, hi in DIALS:
         if not lo <= getattr(p, name) <= hi:
             raise ValueError(f"Keep {label} between {lo} and {hi}")
+    if p.longhem not in (0, 1):
+        raise ValueError("Use longhem=0 or longhem=1")
+    p.longhem = bool(p.longhem)
     return p
 
 
@@ -56,7 +60,7 @@ def pattern(points, p):
     """One deformation for shirt, waistcoat, tape, welts, buttons and lining.
 
     The waist is in the bodice, above the pleats. Ease along the side
-    seams and move the placket in depth. Keep the seat, hands and arms
+    seams and move the placket in depth. Keep the hands, knees and feet
     outside the field. Blend the upper neck into the new head frame.
     """
     pts = np.asarray(points, dtype=float)
@@ -74,6 +78,42 @@ def pattern(points, p):
         gain *= 1.0 + 0.34 * fade(1.125, 0.942, y)
         out[:, 2] += gain * fade(0.137, -0.091, z)
     return out
+
+
+def full_break(points):
+    """Drop the lower fold over the instep. Hold it clear of the bow and heel.
+
+    The facing and the outside of the trousers must use the same map.
+    Apply it before the ankle weights, while both feet are at their marks.
+    """
+    x, y, z = points.T
+    ease = fade(0.275, 0.091, y)
+    lip = fade(0.177, 0.087, y)
+    out = points.copy()
+    out[:, 1] -= 0.018 * ease * (1.0 - 0.21 * fade(-0.014, -0.078, z))
+    out[:, 0] -= (x - np.sign(x) * 0.204) * 0.06 * ease
+    out[:, 2] += lip * (0.033 * fade(0.011, 0.092, z) - 0.018 * fade(-0.021, -0.073, z))
+    return out
+
+
+def bind_stockings(actor, group):
+    """Correct older releases in place on the fitting layer only."""
+    from pxr import UsdSkel, Vt
+
+    names = list(UsdSkel.Skeleton(actor.GetChild("Rig")).GetJointNamesAttr().Get())
+    for side in ("L", "R"):
+        sock = group.GetChild("Stocking" + side)
+        weights = muse_fit.stocking(np.asarray(sock.GetAttribute("points").Get())[:, 1])
+        api = UsdSkel.BindingAPI(sock)
+        slots = api.GetJointIndicesPrimvar().GetElementSize()
+        ids = np.zeros((len(weights), slots), dtype=np.int32)
+        values = np.zeros_like(ids, dtype=np.float32)
+        ids[:, 0] = names.index("foot." + side)
+        ids[:, 1] = names.index("lowerleg02." + side)
+        values[:, 0] = 1.0 - weights
+        values[:, 1] = weights
+        api.GetJointIndicesPrimvar().Set(Vt.IntArray.FromNumpy(ids.ravel()))
+        api.GetJointWeightsPrimvar().Set(Vt.FloatArray.FromNumpy(values.ravel()))
 
 
 def reshape(prim, name, p):
@@ -107,11 +147,13 @@ def reshape(prim, name, p):
                 attr = shape.GetOffsetsAttr()
                 attr.Set(vec(np.asarray(attr.Get()) * scale))
         return
-    if source[:, 1].max() < 0.653 or np.min(abs(source[:, 0])) >= 0.231:
+    trouser = p.longhem and prim.GetName() in ("HemFacingL", "HemFacingR", "TailoredSerge")
+    if not trouser and (source[:, 1].max() < 0.653 or np.min(abs(source[:, 0])) >= 0.231):
         return
 
     def mapped(pts):
-        return pattern(pts, p)
+        changed = pattern(pts, p)
+        return full_break(changed) if trouser else changed
 
     fitted = mapped(source)
     if np.array_equal(source, fitted):
@@ -139,7 +181,7 @@ def reshape(prim, name, p):
 
 def apply(actor, p):
     """Author over the currently composed detail and wardrobe only."""
-    if p.headsize == 100.0 and not p.rise and not p.waist and not p.back:
+    if p.headsize == 100.0 and not p.rise and not p.waist and not p.back and not p.longhem:
         return
     groups = ["Wardrobe", "Necktie"]
     if p.headsize != 100.0 or p.rise:
@@ -147,6 +189,8 @@ def apply(actor, p):
     for name in groups:
         group = actor.GetChild(name)
         if group:
+            if p.longhem and name == "Wardrobe":
+                bind_stockings(actor, group)
             for surface in group.GetChildren():
                 if surface.GetAttribute("points"):
                     reshape(surface, name, p)

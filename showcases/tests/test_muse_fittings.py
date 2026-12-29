@@ -33,7 +33,13 @@ class Fittings(unittest.TestCase):
             marks = render_atelier.arguments(studio + opts).adjustments
             self.assertEqual(fit, muse_balance.STUDY | {"waist": -1})
             self.assertEqual(marks, fit | muse_balance.MARKS)
-            for invalid in (["back=39"], ["rise=nan"], ["height=1"], ["waist=1", "waist=0"]):
+            for invalid in (
+                ["back=39"],
+                ["longhem=.25"],
+                ["rise=nan"],
+                ["height=1"],
+                ["waist=1", "waist=0"],
+            ):
                 with self.assertRaises(SystemExit):
                     render_atelier.arguments(asset + ["--fit", *invalid])
             with self.assertRaises(SystemExit):
@@ -57,6 +63,20 @@ class Fittings(unittest.TestCase):
         self.assertGreater(mapped[2, 2] - points[2, 2], 0.030)
         np.testing.assert_array_equal(mapped[3:], points[3:])
         np.testing.assert_array_equal(muse_balance.pattern(points, muse_balance.settings()), points)
+
+    def test_facing_drops_over_the_laces_and_returns_to_the_block_above_the_calf(self):
+        # Millimetres at the outside seam. The front drops farther than the heel.
+        right = (
+            np.array([[-269, 87, 100], [-269, 87, -95], [-269, 275, 100], [-269, 500, 0]], float) * 0.001
+        )
+        expected = muse_balance.full_break(right)
+        np.testing.assert_array_equal(expected[2:], right[2:])
+        np.testing.assert_allclose(1000 * (expected[:2] - right[:2]), [[3.9, -18, 33], [3.9, -14.22, -18]])
+        mirror = [-1.0, 1.0, 1.0]
+        np.testing.assert_allclose(muse_balance.full_break(right * mirror), expected * mirror)
+        np.testing.assert_allclose(
+            muse_fit.stocking(np.array([0.078, 0.084, 0.125, 0.166, 0.2])), [0.0, 0.0, 0.5, 1.0, 1.0]
+        )
 
     def test_extreme_darts_preserve_orientation_and_surface_normals(self):
         rng = np.random.default_rng(17)

@@ -47,7 +47,7 @@ def arguments(argv=None):
             "--fit",
             nargs="+",
             metavar="DIAL=VALUE",
-            help="Use the painted proportions with --fit study or set headsize, rise, waist and back",
+            help="Use the painted proportions with --fit study or set headsize, rise, waist, back and longhem",
         )
     fittings.add_argument("--avatar", type=Path, required=True, help="Released Rebel Muse directory")
     fittings.add_argument("--painting", type=Path, help="Optional 1024 by 1536 study from that release")

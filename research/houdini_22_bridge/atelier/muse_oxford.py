@@ -108,8 +108,14 @@ class _Last:
     def emit(self, label, p, faces, material, rgb):
         p = p.reshape(-1, 3)
         toe = fade(126, 178, p[:, 2])
-        weights = {"foot." + self.side: 1 - toe, "toe2-1." + self.side: toe}
         p = p * np.array([self.sign, 1, 1]) * 0.001 + self.ankle
+        if label == "Stocking":
+            from .muse_fit import stocking
+
+            leg = stocking(p[:, 1])
+            weights = {"foot." + self.side: 1 - leg, "lowerleg02." + self.side: leg}
+        else:
+            weights = {"foot." + self.side: 1 - toe, "toe2-1." + self.side: toe}
         self.draw.mesh(
             label + self.side,
             p,

@@ -75,6 +75,11 @@ def retarget(bind, p, r):
     p[:, 1:] += shifts
 
 
+def stocking(y):
+    """Blend from the foot inside the Oxford to the shin at the calf."""
+    return fade(0.084, 0.166, y)
+
+
 def map_normals(p, n, transform):
     """Transport the surface normal using the cofactor of the local map."""
     u, v, w = [(transform(p + d) - transform(p - d)) / 0.00002 for d in 0.00001 * np.eye(3)]
