@@ -48,6 +48,21 @@ NOTES = {
             (379, "Over her shoulder"),
         ],
     },
+    "miroir": {
+        "title": "Le miroir",
+        "synopsis": "She takes her hand away. For one second, the woman in the mirror has other plans.",
+        "tech": "Houdini  ·  1.85:1  ·  Stereo foley",
+        "poster": 113,
+        "shots": True,
+        "cues": [
+            (1, "A familiar face"),
+            (33, "The reach"),
+            (48, "At the glass"),
+            (76, "One hand stays"),
+            (86, "The answer"),
+            (113, "A knowing smile"),
+        ],
+    },
     "signet": {
         "title": "Le signet",
         "synopsis": "A ring catches the light. For a moment her hand hides the answer.",
@@ -394,11 +409,13 @@ class Programme:
         archive = take_folder(package)
         path = archive / "manifest.json"
         data = manifest(path)
-        style = data.get("styling")
+        mirror = clip == "Touch"
+        styles = (["Fedora", "Loose"],) if mirror else ("Fedora", "Loose")
+        camera = "/Cameras/Glass" if mirror else "/Cameras/Passage"
         if (
-            style not in ("Fedora", "Loose")
+            data.get("styling") not in styles
             or data.get("component") != "Cast/Rebel-Muse.usda"
-            or data.get("camera") != "/Cameras/Passage"
+            or data.get("camera") != camera
             or data.get("clip") != clip
         ):
             raise ValueError(f"Unexpected cast or camera in {path}")
@@ -421,8 +438,9 @@ class Programme:
         files = entry["files"]
         garden = data.get("study") == "poste"
         insert = data.get("clip") == "Bookmark"
+        mirror = data.get("clip") == "Touch"
         style = "Loose / Fedora" if garden else data.get("styling")
-        points = 11 if garden else 20 if insert else 104
+        points = 11 if garden else 20 if insert or mirror else 104
         receipt = rehearsal / "manifest.json"
         record = manifest(receipt)
         if (
@@ -432,10 +450,11 @@ class Programme:
             or record.get("page") != "On-Set.html"
             or record.get("count") != len(entry["frames"])
             or record.get("styling") != style
-            or record.get("points" if garden else "joints") != points
+            or record.get("points" if garden or mirror else "joints") != points
             or (
                 not garden
                 and not insert
+                and not mirror
                 and actor
                 and record.get("glb_sha256") != actor["data"]["files"][style + ".glb"]
             )
@@ -474,6 +493,21 @@ class Programme:
                     roles.add("Reader" if tick < 133 else "Conjuror")
                 if set(row.get("active", [])) != roles or len(row["marks"]) != 3 * points:
                     raise ValueError(f"Wrong garden performance at frame {tick}")
+        elif mirror:
+            name = "Le-Miroir.glb"
+            probes = shot.get("mirror", [])
+            if (
+                record.get("glb_sha256") != record["files"].get(name)
+                or len(probes) != points
+                or probes[0].get("mesh") != "Visitor_RightHand"
+                or probes[points // 2].get("mesh") != "Answer_RightHand"
+                or any(
+                    len(row["marks"]) != 3 * points or row.get("separation", -1) < 0
+                    for row in shot["frames"]
+                )
+            ):
+                raise ValueError("Mirror needs both hands and their measured separation")
+            files.append(["Both players and frame · GLB", self.url(self.asset(rehearsal, record, name))])
         elif insert:
             name = "Le-Signet.glb"
             if (
@@ -486,7 +520,10 @@ class Programme:
         entry["rehearsal"] = self.url(self.asset(rehearsal, record, record["page"]))
         files.extend(
             [
-                ["Camera and landmarks" if garden else "Camera and joint marks", self.url(camera)],
+                [
+                    "Camera and landmarks" if garden or mirror else "Camera and joint marks",
+                    self.url(camera),
+                ],
                 ["Rehearsal manifest", self.url(receipt)],
             ]
         )
@@ -546,6 +583,7 @@ def build(
     without_poste=False,
     passante: Path | None = None,
     signet: Path | None = None,
+    miroir: Path | None = None,
     dame: Path | None = None,
     avatar: Path | None = None,
     fittings: Path | None = None,
@@ -575,6 +613,10 @@ def build(
     if not without_poste and (dame is not None or (take_folder(root / edit) / "manifest.json").is_file()):
         sources = {"poste": first, "signet": insert, "passante": walk}
         entries = {"dame": programme.edit(edit, sources, entries), **entries}
+    reflection = miroir or Path("Le-Miroir")
+    if miroir is not None or (take_folder(root / reflection) / "manifest.json").is_file():
+        entries["miroir"] = programme.film(reflection, "miroir", "Le-Miroir", (37, 20), frame_count=120)
+        programme.performance(reflection, entries["miroir"], actor, clip="Touch")
     entries["basalt"] = programme.film(basalt, "courtyard", "Basalt-Steps", (16, 9))
     entries["crosswind"] = programme.film(crosswind, "crosswind", "Crosswind", (12, 5))
     entries["muse"] = programme.portrait(portrait)
@@ -616,6 +658,7 @@ def main() -> None:
         "--portrait", type=Path, default=Path("Rebel-Muse-V"), help="Diptych directory under root"
     )
     parser.add_argument("--dame", type=Path, help="Require a specific La dame de cœur edit under root")
+    parser.add_argument("--miroir", type=Path, help="Require a specific Le miroir package under root")
     parser.add_argument("--signet", type=Path, help="Require a specific Le signet package under root")
     parser.add_argument("--passante", type=Path, help="Require a specific La passante package under root")
     parser.add_argument("--avatar", type=Path, help="Require the filmed Muse release and its fitting room")

@@ -312,6 +312,63 @@ class PremiereTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Missing or changed file"):
             self.programme.portrait(folder)
 
+    def test_mirror_preserves_the_two_casts_and_measures_both_hands(self):
+        package = self.root / "Le-Miroir"
+        archive = package / "Houdini"
+        style = ["Fedora", "Loose"]
+        movie = "Le-Miroir.mp4"
+        clip = b"duet"
+        model = b"actor"
+        source = record(
+            archive,
+            {
+                "Cast/Source.json": json.dumps(
+                    {"component_sha256": hashlib.sha256(model).hexdigest()}
+                ).encode(),
+                "Cast/Rebel-Muse.usda": model,
+            },
+            component="Cast/Rebel-Muse.usda",
+            clip="Touch",
+            camera="/Cameras/Glass",
+            styling=style,
+            study="miroir",
+            movie={"mp4_path": movie},
+        )
+        hands = [{"mesh": role + "_RightHand"} for role in ("Visitor", "Answer")]
+        shot = dict(
+            take="../Houdini/",
+            movie=movie,
+            styling=style,
+            size=[888, 480],
+            names=[str(i) for i in range(20)],
+            mirror=[p for h in hands for p in [h] + [{}] * 9],
+            frames=[{"marks": [0.0] * 60, "separation": 0.11}],
+        )
+
+        def show():
+            record(
+                package / "Rehearsal",
+                {"On-Set.html": b"stage", "Le-Miroir.glb": clip, "Camera.json": json.dumps(shot).encode()},
+                study="continuity",
+                take="Houdini",
+                page="On-Set.html",
+                count=1,
+                points=20,
+                source_manifest_sha256=source,
+                styling=style,
+                glb_sha256=hashlib.sha256(clip).hexdigest(),
+            )
+            entry = {"size": (888, 480), "frames": [None], "files": []}
+            self.programme.performance(package, entry, None, clip="Touch")
+            return entry
+
+        entry = show()
+        self.assertEqual(entry["rehearsal"], "Le-Miroir/Rehearsal/On-Set.html")
+        self.assertIn("Le-Miroir/Rehearsal/Le-Miroir.glb", [url for _, url in entry["files"]])
+        hands[1]["mesh"] = hands[0]["mesh"]
+        with self.assertRaisesRegex(ValueError, "both hands"):
+            show()
+
     def test_garden_rejects_a_substituted_role_at_the_wipe(self):
         package = self.root / "Garden"
         archive = package / "Houdini"
