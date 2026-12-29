@@ -5,13 +5,16 @@ from __future__ import annotations
 
 import numpy as np
 
+from . import muse_balance
 from .forms import noise, rotation, tint
 
 CAMERA = "/Cameras/Portrait"
 STILL = "/World/Cast/Standing"
 STRIDE = "/World/Cast/Walking"
 VALUES = {
+    **muse_balance.DEFAULTS,
     "hero": True,
+    "offset": 0.0,
     "feet": True,
     "arms": 1.0,
     "hands": 1.0,
@@ -39,8 +42,10 @@ DIALS = [
             ("tilt", "Head turn", 0.0, 1.0),
             ("turn", "Walking angle", 45.0, 89.0),
             ("gap", "Distance between marks", 0.48, 0.85),
+            ("offset", "Slide both marks (mm)", -32.0, 32.0),
         ],
     ),
+    ("Proportions", muse_balance.DIALS),
     (
         "Light",
         [("key", "Window", 0.0, 2.0), ("edge", "Edge of the hat", 0.0, 2.0), ("fill", "Bounce", 0.0, 1.8)],
@@ -240,7 +245,7 @@ def marks(stage, p):
         root = pose(stage, actor, t, path == STRIDE, p)
         m = np.eye(4)
         m[:3, :3] = rotation(angle).T
-        m[3, :3] = np.array([x, 0.0, z]) - root @ m[:3, :3]
+        m[3, :3] = np.array([x + 0.001 * p.offset, 0.0, z]) - root @ m[:3, :3]
         UsdGeom.Xformable(actor).AddTransformOp().Set(Gf.Matrix4d(m.tolist()))
 
 
@@ -397,7 +402,51 @@ def photograph(stage, p):
     camera(stage, "Portrait", eye, aim, lens, 24.0, 2 / 3, distance, 0.0)
 
 
-def graph(folder, width, samples, hero=True, cpu=False):
+def tools(panel):
+    import hou
+
+    from . import live
+
+    read = hou.ButtonParmTemplate("survey", "Measure in camera")
+    read.setHelp("Measure the posed head and outfit on the study grid at the current lens.")
+    read.setScriptCallback(
+        live.local_imports()
+        + """
+camera=kwargs["node"].parent().node("Portrait").stage()
+report=import_module(package + ".fitting_plate").readout(camera)
+if hou.isUIAvailable():
+    hou.ui.displayMessage(report,title="Fittings")
+else:
+    print(report,flush=True)
+"""
+    )
+    copy = hou.ButtonParmTemplate("copy_fit", "Copy character fit")
+    copy.setHelp("Copy --fit options for the avatar command. Studio marks, camera and lighting stay here.")
+    copy.setScriptCallback(
+        f"""import hou
+panel=kwargs["node"]
+values=[]
+for key in {list(muse_balance.DEFAULTS)!r}:
+    parm=panel.parm(key)
+    if parm.isTimeDependent():
+        raise hou.Error("Only static fit controls can be copied")
+    values.append(key+"="+format(parm.eval(),".8g"))
+command="--fit "+" ".join(values)
+if hou.isUIAvailable():
+    hou.ui.copyTextToClipboard(command)
+    hou.ui.setStatusMessage("Copied the character fit for the avatar command")
+else:
+    print(command,flush=True)
+"""
+    )
+    group = panel.parmTemplateGroup()
+    for button in (read, copy):
+        button.setScriptCallbackLanguage(hou.scriptLanguage.Python)
+        group.appendToFolder(group.findFolder(("Proportions",)), button)
+    panel.setParmTemplateGroup(group)
+
+
+def graph(folder, width, samples, hero=True, cpu=False, adjustments=None):
     from . import live, solaris
 
     net = live.begin(folder / "Fittings.hiplc")
@@ -409,10 +458,16 @@ def graph(folder, width, samples, hero=True, cpu=False):
             source.setInput(0, node)
         node = source
     panel = live.controls(net, "Direction", dict(VALUES, hero=hero), DIALS)
+    tools(panel)
     panel.setInput(0, node)
-    node = panel
+    panel.setParms(adjustments or {})
+    node = live.layer(
+        panel, "Poses", "marks", "hero feet arms hands tilt turn gap offset", "Direction", "fittings"
+    )
+    node = live.layer(
+        node, "Proportions", "studio", " ".join(muse_balance.DEFAULTS), "Direction", "muse_balance"
+    )
     for name, action, keys in [
-        ("Poses", "marks", "hero feet arms hands tilt turn gap"),
         ("Cloth", "wardrobe", "contrast"),
         ("Roll", "sweep", ""),
         ("Window", "light_room", "key edge fill"),

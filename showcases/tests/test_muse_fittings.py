@@ -14,11 +14,66 @@ import showcases.tests  # noqa: F401 -- Houdini import root
 
 # isort: split
 import render_atelier
-from atelier import fitting_plate, fittings
+from atelier import fitting_plate, fittings, muse_balance, muse_fit
 from atelier.forms import rotation
 
 
 class Fittings(unittest.TestCase):
+    def test_fit_controls_travel_without_camera_marks_and_reject_mistyped_values(self):
+        with tempfile.TemporaryDirectory() as work, redirect_stderr(io.StringIO()):
+            root = Path(work)
+            original, output = root / "A", root / "B"
+            original.mkdir()
+            (original / "manifest.json").touch()
+            out = ["--out-dir", str(output)]
+            asset = out + ["avatar", "--refit", str(original)]
+            studio = out + ["fittings", "--avatar", str(original)]
+            opts = ["--fit", "study", "waist=-1"]
+            fit = render_atelier.arguments(asset + opts).adjustments
+            marks = render_atelier.arguments(studio + opts).adjustments
+            self.assertEqual(fit, muse_balance.STUDY | {"waist": -1})
+            self.assertEqual(marks, fit | muse_balance.MARKS)
+            for invalid in (["back=39"], ["rise=nan"], ["height=1"], ["waist=1", "waist=0"]):
+                with self.assertRaises(SystemExit):
+                    render_atelier.arguments(asset + ["--fit", *invalid])
+            with self.assertRaises(SystemExit):
+                render_atelier.arguments(["--out-dir", str(original / "B"), *asset[2:]])
+
+    def test_pattern_eases_the_back_keeps_limbs_and_meets_the_cranium(self):
+        points = np.array(
+            [
+                [0, 1.65, 0.097],
+                [0.047, 1.55, 0.02],
+                [0.12, 1.15, -0.1],
+                [0.34, 1.11, -0.1],
+                [0.1, 0.08, 0.14],
+                [0.16, 0.64, 0.1],
+            ]
+        )
+        p = muse_balance.settings(**muse_balance.STUDY)
+        mapped = muse_balance.pattern(points, p)
+        np.testing.assert_allclose(mapped[:2], muse_balance.head(points[:2], p))
+        np.testing.assert_allclose(mapped[2, 0] - points[2, 0], 0.001 * p.waist, atol=1e-10)
+        self.assertGreater(mapped[2, 2] - points[2, 2], 0.030)
+        np.testing.assert_array_equal(mapped[3:], points[3:])
+        np.testing.assert_array_equal(muse_balance.pattern(points, muse_balance.settings()), points)
+
+    def test_extreme_darts_preserve_orientation_and_surface_normals(self):
+        rng = np.random.default_rng(17)
+        pts = rng.uniform([-0.24, 0.63, -0.12], [0.24, 1.6, 0.16], (1200, 3))
+        n = np.broadcast_to([0.0, 0.0, 1.0], pts.shape)
+        for factor in [-1.0, 1.0]:
+            p = muse_balance.settings(headsize=100 + 5 * factor, rise=6 * factor, waist=7 * factor, back=37)
+
+            def mapped(x, p=p):
+                return muse_balance.pattern(x, p)
+
+            normals = muse_fit.map_normals(pts, n, mapped)
+            derivatives = np.array([(mapped(pts + d) - mapped(pts - d)) / 2e-6 for d in np.eye(3) * 1e-6])
+            self.assertGreater(np.linalg.det(derivatives.transpose(1, 0, 2)).min(), 0.2)
+            np.testing.assert_allclose(np.linalg.norm(normals, axis=1), 1.0)
+            np.testing.assert_allclose(np.einsum("rnk,nk->rn", derivatives[:2], normals), 0, atol=2e-5)
+
     def test_camera_holds_the_left_edge_when_the_long_stride_returns(self):
         def framing(feet):
             p = SimpleNamespace(**dict(fittings.VALUES, feet=feet))

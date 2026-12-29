@@ -147,6 +147,7 @@ def source_copy(folder):
 
     modules = [
         "muse_binding",
+        "muse_balance",
         "muse_character",
         "muse_control",
         "muse_features",
@@ -177,15 +178,61 @@ def source_copy(folder):
         shutil.copy2(origin / "notices" / name, notes / name)
 
 
-def publish(folder, rig, cache, *, binary=True, modules=None, painting=None):
-    from . import muse_character, muse_gltf, muse_hip
+def refit_source(source, folder):
+    """Bring over only the rig and local component layers of a sealed wardrobe."""
+    import json
+
+    record = source / "manifest.json"
+    raw = json.loads(record.read_text(encoding="utf8"))
+    if raw.get("study") != "avatar" or raw.get("component") != COMPONENT or raw.get("joints") != 104:
+        raise ValueError("Use a published Rebel Muse component for --refit")
+    rig = "source/Skeleton.npz"
+    keep = {COMPONENT, rig, "Parts/Promenade.usdc"}
+    for detail in LEVELS:
+        keep.add(f"Parts/{detail}.usda")
+        keep.update(f"Parts/{detail}{part}.usdc" for part in ("Body", *LOOKS))
+    if not keep.issubset(raw["files"]) or raw["files"][rig] != raw["input_sha256"]:
+        raise ValueError("Missing rig or wardrobe layer")
+    if not all(take.local_entry(source, folder, n) for n in keep):
+        raise ValueError("Expected a local Muse component")
+    take.copy_verified(source, folder, {name: raw["files"][name] for name in sorted(keep)})
+    return raw["input_sha256"], take.digest(record)
+
+
+def alter(folder, adjustments):
+    """Apply the same studio deformation to each local variant exactly once."""
+    from pxr import Usd
+
+    from . import muse_balance
+
+    p = muse_balance.settings(**adjustments)
+    for detail in LEVELS:
+        for piece in ("Body", *LOOKS):
+            part = folder / "Parts" / f"{detail}{piece}.usdc"
+            stage = Usd.Stage.Open(str(part))
+            muse_balance.apply(stage.GetDefaultPrim(), p)
+            if not stage.GetRootLayer().Save():
+                raise OSError(part)
+            del stage
+
+
+def publish(folder, rig, cache, *, binary=True, modules=None, painting=None, refit=None, adjustments=None):
+    from . import muse_balance, muse_character, muse_gltf, muse_hip
 
     if painting is not None and modules is None:
         raise ValueError("A painted comparison requires the viewer modules")
     source_copy(folder)
-    rig_copy = folder / "source" / "Skeleton.npz"
-    rig_sha = retain_input(rig, rig_copy)
-    component = muse_character.publish(folder, rig_copy, LEVELS, cache=cache)
+    origin = None
+    if refit is not None:
+        rig_sha, origin = refit_source(refit, folder)
+        component = folder / COMPONENT
+    else:
+        rig_copy = folder / "source" / "Skeleton.npz"
+        rig_sha = retain_input(rig, rig_copy)
+        component = muse_character.publish(folder, rig_copy, LEVELS, cache=cache)
+    fit = vars(muse_balance.settings(**(adjustments or {})))
+    if fit != muse_balance.DEFAULTS:
+        alter(folder, fit)
     check = inspect_component(component)
     hip = muse_hip.graph(folder)
     exports = []
@@ -213,6 +260,8 @@ def publish(folder, rig, cache, *, binary=True, modules=None, painting=None):
         "controls": list(muse_performance.CHANNELS),
         "variants": {"detail": list(LEVELS), "styling": list(LOOKS), "motion": ["Rest", "Promenade"]},
         "input_sha256": rig_sha,
+        "fit": fit,
+        "source_avatar_sha256": origin,
         "recast": check,
         "gltf": exports,
         "viewer": viewer,

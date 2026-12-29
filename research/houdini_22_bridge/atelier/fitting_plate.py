@@ -10,7 +10,8 @@ from pathlib import Path
 
 import numpy as np
 
-from . import continuity, fittings, passante, take
+from . import fittings
+from .forms import project
 
 GRID = (1024, 1536)
 SECTIONS = {"Standing": {"waist": 542, "hip": 745}, "Walking": {"waist": 558, "hip": 758}}
@@ -65,11 +66,12 @@ def measure(stage, path, view, projection):
     world = np.asarray(rig.ComputeLocalToWorldTransform(1.0))
     names = rig.GetJointNamesAttr().Get()
     positions = np.asarray(query.ComputeJointSkelTransforms(1.0))[:, 3, :]
-    joints = continuity.project(positions @ world, view, projection, GRID)
+    joints = project(positions @ world, view, projection, GRID)
     clip = world @ view @ projection
     low = np.full(2, np.inf)
     high = -low
     floor = {}
+    chin = None
     rows = SECTIONS[actor.GetName()]
     extents = {y: [] for y in rows.values()}
     for prim in Usd.PrimRange(actor):
@@ -85,6 +87,8 @@ def measure(stage, path, view, projection):
         low = np.minimum(low, xy.min(0))
         high = np.maximum(high, xy.max(0))
         name = prim.GetName()
+        if name == "Mask":
+            chin = round(float(xy[:, 1].max()), 3)
         if name.startswith(("StackedHeel", "Outsole")):
             floor[name] = round(float(1000 * (points @ world[:3, 1] + world[3, 1]).min()), 6)
         if name.startswith(("Waistcoat", "Blouse", "TailoredSerge")):
@@ -98,10 +102,14 @@ def measure(stage, path, view, projection):
     for side in "RL":
         if abs(min(floor[part + side] for part in ("Outsole", "StackedHeel"))) > 0.1:
             raise ValueError(f"Boot missed its mark at {path}")
+    if chin is None:
+        raise ValueError(f"Missing face in {path}")
     if not all(extents.values()):
         raise ValueError(f"Missing garment across a measuring line on {path}")
     return {
         "bounds": np.round(np.r_[low, high], 3).tolist(),
+        "chin": chin,
+        "waist_to_hip": round(float(np.ptp(extents[rows["waist"]]) / np.ptp(extents[rows["hip"]])), 6),
         "soles_mm": floor,
         "joints": dict(zip(names, np.round(joints, 4).tolist(), strict=True)),
         "garment": {
@@ -132,11 +140,30 @@ def registration(stage):
     }
 
 
+def readout(stage):
+    """Houdini button callback. Always measure the currently displayed geometry."""
+    data = registration(stage)
+    lines = ["Studio camera on the 1024 × 1536 study grid"]
+    for label, item in data["figures"].items():
+        m = item["garment"]
+        cranial = "Hat" if label == "Walking" else "Crown"
+        lines.extend(
+            [
+                "",
+                label,
+                f"{cranial} at {item['bounds'][1]:.1f} px    Chin at {item['chin']:.1f} px",
+                f"Waist {m['waist']['width']:.1f} px    Hip {m['hip']['width']:.1f} px",
+                f"Waist across {item['waist_to_hip']:.1%} of hip width",
+            ]
+        )
+    return "\n".join(lines)
+
+
 def publish(folder, args, husk, lock):
     import hou
     from PIL import Image
 
-    from . import copernicus, live, plates, solaris
+    from . import copernicus, live, passante, plates, solaris, take
 
     if args.painting is not None:
         actor = json.loads((args.avatar / "manifest.json").read_text(encoding="utf8"))
@@ -150,10 +177,23 @@ def publish(folder, args, husk, lock):
         if take.digest(folder / "Study.png") != expected:
             raise ValueError("Figure study changed during publication")
     passante.using(folder, args.avatar)
-    live.package_sources(folder, ["fittings", "mannequin", "muse_motion", "muse_fit", "muse_performance"])
+    live.package_sources(
+        folder,
+        [
+            "fittings",
+            "fitting_plate",
+            "mannequin",
+            "muse_motion",
+            "muse_fit",
+            "muse_performance",
+            "muse_balance",
+        ],
+    )
     shutil.copyfile(Path(__file__).with_name("Fittings.md"), folder / "Notes.md")
     width, height = args.width, args.width * 3 // 2
-    node = fittings.graph(folder, width, args.samples, not args.stage, cpu=args.cpu)
+    node = fittings.graph(
+        folder, width, args.samples, not args.stage, cpu=args.cpu, adjustments=args.adjustments
+    )
     solaris.save_stage(node, folder / "Room.usdc")
     data = registration(node.stage())
     take.write(folder / "Registration.json", data)
@@ -192,4 +232,5 @@ def publish(folder, args, husk, lock):
         "samples": args.samples,
         "brush_rows": args.brush_rows,
         "cast": take.digest(args.avatar / "manifest.json"),
+        "fit": args.adjustments,
     }

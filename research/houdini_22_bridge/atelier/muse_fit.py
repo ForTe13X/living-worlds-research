@@ -75,6 +75,14 @@ def retarget(bind, p, r):
     p[:, 1:] += shifts
 
 
+def map_normals(p, n, transform):
+    """Transport the surface normal using the cofactor of the local map."""
+    u, v, w = [(transform(p + d) - transform(p - d)) / 0.00002 for d in 0.00001 * np.eye(3)]
+    return unit(
+        n[:, 0, None] * np.cross(v, w) + n[:, 1, None] * np.cross(w, u) + n[:, 2, None] * np.cross(u, v)
+    )
+
+
 def tailor(draw):
     """Transport authored normals with the cofactor of the same local map."""
     panels = [g for g in draw.panels.values() if g.points[:, 1].max() > 0.87]
@@ -90,10 +98,7 @@ def tailor(draw):
         p = np.concatenate([g.points for g in group])
         n = np.concatenate([g.normals for g in group])
         fitted = points(p)
-        u, v, w = [(points(p + d) - points(p - d)) / 0.00002 for d in 0.00001 * np.eye(3)]
-        normals = unit(
-            n[:, 0, None] * np.cross(v, w) + n[:, 1, None] * np.cross(w, u) + n[:, 2, None] * np.cross(u, v)
-        )
+        normals = map_normals(p, n, points)
         start = 0
         for g in group:
             end = start + len(g.points)

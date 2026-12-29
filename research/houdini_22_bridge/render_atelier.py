@@ -29,9 +29,9 @@ def arguments(argv=None):
     avatar = studies.add_parser(
         "avatar", help="Publish Rebel Muse as a reusable Solaris and KineFX character"
     )
-    avatar.add_argument(
-        "--rig", required=True, type=Path, help="Solved anny_loco_v5_skeleton.npz or its parent"
-    )
+    actor = avatar.add_mutually_exclusive_group(required=True)
+    actor.add_argument("--rig", type=Path, help="Solved anny_loco_v5_skeleton.npz or its parent")
+    actor.add_argument("--refit", type=Path, help="Rebuild a character from an existing Muse component")
     avatar.add_argument("--no-glb", action="store_true", help="Skip the two standalone glTF exports")
     avatar.add_argument(
         "--modules",
@@ -42,6 +42,13 @@ def arguments(argv=None):
         "--painting", type=Path, help="Optional 1024 by 1536 standing and stride study for the viewer"
     )
     fittings = studies.add_parser("fittings", help="Photograph two independent poses of the published Muse")
+    for studio in (avatar, fittings):
+        studio.add_argument(
+            "--fit",
+            nargs="+",
+            metavar="DIAL=VALUE",
+            help="Use the painted proportions with --fit study or set headsize, rise, waist and back",
+        )
     fittings.add_argument("--avatar", type=Path, required=True, help="Released Rebel Muse directory")
     fittings.add_argument("--painting", type=Path, help="Optional 1024 by 1536 study from that release")
     fittings.add_argument("--width", type=int, default=1536, help="Width of the 2:3 print")
@@ -213,12 +220,26 @@ def arguments(argv=None):
         args.modules = args.modules.resolve()
         if not all((args.modules / k / "package.json").is_file() for k in ("three", "esbuild")):
             root.error("The viewer requires three and esbuild in --modules")
+    if args.study in ("fittings", "avatar"):
+        from atelier import muse_balance
+
+        try:
+            args.adjustments = muse_balance.parse(args.fit, studio=args.study == "fittings")
+        except ValueError as e:
+            root.error(str(e))
     if args.study == "avatar":
-        args.rig = args.rig.resolve()
-        if args.rig.is_dir():
-            args.rig = args.rig / "anny_loco_v5_skeleton.npz"
-        if args.rig.suffix.lower() != ".npz" or not args.rig.is_file():
-            root.error("Supply the solved Anny KineFX skeleton with --rig")
+        if args.rig is not None:
+            args.rig = args.rig.resolve()
+            if args.rig.is_dir():
+                args.rig = args.rig / "anny_loco_v5_skeleton.npz"
+            if args.rig.suffix.lower() != ".npz" or not args.rig.is_file():
+                root.error("Supply the solved Anny KineFX skeleton with --rig")
+        else:
+            args.refit = args.refit.resolve()
+            if not (args.refit / "manifest.json").is_file() or args.out_dir.is_relative_to(args.refit):
+                root.error(
+                    "Supply an existing character with --refit and choose a separate output directory"
+                )
         if args.painting is not None:
             args.painting = args.painting.resolve()
             if args.modules is None or not args.painting.is_file():
@@ -791,7 +812,14 @@ def main():
         cache = (args.temp_root or args.out_dir.parent / ".atelier-cache") / "Expressions"
         print(f"Fitting in {folder}", flush=True)
         details = muse_asset.publish(
-            folder, args.rig, cache, binary=not args.no_glb, modules=args.modules, painting=args.painting
+            folder,
+            args.rig,
+            cache,
+            binary=not args.no_glb,
+            modules=args.modules,
+            painting=args.painting,
+            refit=args.refit,
+            adjustments=args.adjustments,
         )
         record(folder, details)
     elif args.study == "survey":

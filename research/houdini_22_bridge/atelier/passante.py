@@ -267,6 +267,7 @@ def staging(study):
                 "muse_hands",
                 "muse_motion",
                 "fittings",
+                "muse_balance",
             ),
             reflet.CAMERA,
             reflet.PLAYERS,
@@ -279,7 +280,7 @@ def staging(study):
             signet.DIALS,
             signet.LAYERS,
             "Bookmark",
-            ("signet", "grip", "fittings", "muse_hands", "muse_motion"),
+            ("signet", "grip", "fittings", "muse_balance", "muse_hands", "muse_motion"),
         )
     if study != "passante":
         raise ValueError(f"Unknown bookshop shot {study}")

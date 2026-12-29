@@ -7,6 +7,16 @@ import numpy as np
 TAU = 2.0 * np.pi
 
 
+def project(joints, view, projection, size):
+    """USD uses row vectors. Pixel coordinates start at the upper left."""
+    camera = joints @ view
+    clip = camera @ projection
+    if np.any(clip[:, 3] <= 0):
+        raise ValueError("A joint passed behind the camera")
+    uv = 0.5 + clip[:, :2] / clip[:, 3:] * [0.5, -0.5]
+    return np.column_stack((uv * size, -camera[:, 2]))
+
+
 def v3(x, y, z):
     return np.stack(np.broadcast_arrays(x, y, z), axis=-1)
 

@@ -1,0 +1,161 @@
+# SPDX-License-Identifier: MIT
+"""Reversible, local changes of fit on the dressed Rebel Muse component."""
+
+from __future__ import annotations
+
+from types import SimpleNamespace
+
+import numpy as np
+
+from . import muse_fit
+from .forms import fade
+
+DIALS = [
+    ("headsize", "Head scale (%)", 95.0, 105.0),
+    ("rise", "Raise eye line (mm)", -6.0, 6.0),
+    ("waist", "Waist ease per side (mm)", -7.0, 7.0),
+    ("back", "Take in at back (mm)", -8.0, 37.0),
+]
+DEFAULTS = {"headsize": 100.0, "rise": 0.0, "waist": 0.0, "back": 0.0}
+HEAD = ("Face", "Hair", "Fedora")
+
+
+# Trial marks taken from the painted study at the normal studio lens.
+STUDY = {"headsize": 97.69, "rise": 3.5, "waist": -1.9, "back": 33.0}
+MARKS = {"gap": 0.599, "offset": -8.5}
+
+
+def parse(assignments, *, studio=False):
+    """Expose the native fit by name. A studio mark never travels with the actor."""
+    values = {}
+    marked = bool(assignments and assignments[0] == "study")
+    for item in (assignments or ())[int(marked) :]:
+        key, sep, value = item.partition("=")
+        if not sep or key not in DEFAULTS or key in values:
+            raise ValueError(f"Use --fit study or name=value once per dial from {', '.join(DEFAULTS)}")
+        values[key] = float(value)
+    checked = settings(**((STUDY if marked else {}) | values))
+    return vars(checked) | (MARKS if studio and marked else {})
+
+
+def settings(**values):
+    p = SimpleNamespace(**(DEFAULTS | values))
+    for name, label, lo, hi in DIALS:
+        if not lo <= getattr(p, name) <= hi:
+            raise ValueError(f"Keep {label} between {lo} and {hi}")
+    return p
+
+
+def head(points, p):
+    return (
+        muse_fit.EYE_LINE + (points - muse_fit.EYE_LINE) * (0.01 * p.headsize) + [0.0, 0.001 * p.rise, 0.0]
+    )
+
+
+def pattern(points, p):
+    """One deformation for shirt, waistcoat, tape, welts, buttons and lining.
+
+    The waist is in the bodice, above the pleats. Ease along the side
+    seams and move the placket in depth. Keep the seat, hands and arms
+    outside the field. Blend the upper neck into the new head frame.
+    """
+    pts = np.asarray(points, dtype=float)
+    x, y, z = pts.T
+    out = pts.copy()
+    if p.waist:
+        delta = 0.001 * p.waist * fade(0.945, 1.117, y) * fade(1.37, 1.194, y) * fade(0.208, 0.146, abs(x))
+        out[:, 0] += delta * np.sign(x) * fade(0.022, 0.106, abs(x))
+        out[:, 2] += delta * 5.4 * (z - 0.028)
+    if p.headsize != 100.0 or p.rise:
+        out += fade(1.465, 1.541, y)[:, None] * (head(pts, p) - pts)
+    if p.back:
+        gain = 0.001 * p.back * fade(0.653, 0.913, y) * fade(1.36, 1.198, y) * fade(0.231, 0.180, abs(x))
+        # Carry the dart into the seat, where the original serge block is deeper.
+        gain *= 1.0 + 0.34 * fade(1.125, 0.942, y)
+        out[:, 2] += gain * fade(0.137, -0.091, z)
+    return out
+
+
+def reshape(prim, name, p):
+    from pxr import UsdSkel, Vt
+
+    def vec(data):
+        return Vt.Vec3fArray.FromNumpy(np.ascontiguousarray(data, dtype="f4"))
+
+    points = prim.GetAttribute("points")
+    raw = points.Get()
+    if raw is None:
+        return
+    source = np.asarray(raw)
+    extent = prim.GetAttribute("extent")
+    api = UsdSkel.BindingAPI(prim)
+    shapes = [
+        UsdSkel.BlendShape.Get(prim.GetStage(), path) for path in api.GetBlendShapeTargetsRel().GetTargets()
+    ]
+    if name in HEAD:
+        # Head shapes are expressed as deviations in the same bind frame.
+        # Normals are directions. Uniform scaling leaves these unchanged.
+        points.Set(vec(head(source, p)))
+        if extent and extent.HasAuthoredValue():
+            extent.Set(vec(head(np.asarray(extent.Get()), p)))
+        if p.headsize != 100.0:
+            scale = 0.01 * p.headsize
+            widths = prim.GetAttribute("widths")
+            if widths and widths.HasAuthoredValue():
+                widths.Set(Vt.FloatArray.FromNumpy(np.asarray(widths.Get()) * scale))
+            for shape in shapes:
+                attr = shape.GetOffsetsAttr()
+                attr.Set(vec(np.asarray(attr.Get()) * scale))
+        return
+    if source[:, 1].max() < 0.653 or np.min(abs(source[:, 0])) >= 0.231:
+        return
+
+    def mapped(pts):
+        return pattern(pts, p)
+
+    fitted = mapped(source)
+    if np.array_equal(source, fitted):
+        return
+    points.Set(vec(fitted))
+    if extent and extent.HasAuthoredValue():
+        extent.Set(vec([fitted.min(0), fitted.max(0)]))
+    normals = prim.GetAttribute("normals")
+    has_normals = bool(normals and normals.HasAuthoredValue())
+    if has_normals:
+        n = np.asarray(normals.Get())
+        fitted_n = muse_fit.map_normals(source, n, mapped)
+        normals.Set(vec(fitted_n))
+    for shape in shapes:
+        indices = shape.GetPointIndicesAttr().Get()
+        ix = slice(None) if indices is None else np.asarray(indices)
+        offsets = shape.GetOffsetsAttr()
+        target = source[ix].astype(float) + np.asarray(offsets.Get())
+        offsets.Set(vec(mapped(target) - fitted[ix]))
+        dirs = shape.GetNormalOffsetsAttr()
+        if has_normals and dirs.HasAuthoredValue():
+            changed = muse_fit.map_normals(target, n[ix] + np.asarray(dirs.Get()), mapped)
+            dirs.Set(vec(changed - fitted_n[ix]))
+
+
+def apply(actor, p):
+    """Author over the currently composed detail and wardrobe only."""
+    if p.headsize == 100.0 and not p.rise and not p.waist and not p.back:
+        return
+    groups = ["Wardrobe", "Necktie"]
+    if p.headsize != 100.0 or p.rise:
+        groups.extend(HEAD)
+    for name in groups:
+        group = actor.GetChild(name)
+        if group:
+            for surface in group.GetChildren():
+                if surface.GetAttribute("points"):
+                    reshape(surface, name, p)
+
+
+def studio(stage, values):
+    from pxr import UsdSkel
+
+    p = settings(**vars(values))
+    for prim in stage.Traverse():
+        if prim.IsA(UsdSkel.Root):
+            apply(prim, p)

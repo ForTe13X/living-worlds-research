@@ -12,6 +12,7 @@ from urllib.parse import quote
 import numpy as np
 
 from . import passante, take
+from .forms import project
 
 PAGE = "On-Set.html"
 LAYOUT = "Layout.html"
@@ -77,16 +78,6 @@ def verified_cast(source, *, layout=None):
     }:
         raise ValueError("Component and shot differ")
     return data
-
-
-def project(joints, view, projection, size):
-    """USD uses row vectors. Pixel coordinates start at the upper left."""
-    camera = joints @ view
-    clip = camera @ projection
-    if np.any(clip[:, 3] <= 0):
-        raise ValueError("A joint passed behind the camera")
-    uv = 0.5 + clip[:, :2] / clip[:, 3:] * [0.5, -0.5]
-    return np.column_stack((uv * size, -camera[:, 2]))
 
 
 def camera_record(lens, points, size, world=None):
