@@ -760,7 +760,7 @@ function count(n) {
     const segment = entry.stages?.find(s => frame >= s.first && frame <= s.last);
     const key = segment?.key || entry.stages?.[0]?.key || id;
     const local = segment ? frame - segment.first + 1 : entry.stages ? 0 : frame;
-    const subject = key === "signet" ? "hand" : "walk";
+    const subject = key === "poste" ? "garden" : key === "signet" ? "hand" : "walk";
     byId("inspect").textContent = !local ? "Inspect the " + subject
       : entry.stages ? "Inspect " + subject + " frame " : "Inspect frame ";
     byId("pose").textContent = local ? pad(local) : "";

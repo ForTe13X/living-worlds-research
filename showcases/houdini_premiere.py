@@ -234,7 +234,10 @@ class Programme:
         ):
             if item in data["files"]:
                 files.append([label, self.url(self.asset(archive, data, item))])
-        return {"size": size, "movie": self.url(movie), "frames": frames, "fps": FPS, "files": files}
+        entry = {"size": size, "movie": self.url(movie), "frames": frames, "fps": FPS, "files": files}
+        if study == "poste":
+            self.rehearsal(package, entry, data)
+        return entry
 
     def edit(self, package: Path, sources: dict, entries: dict) -> dict:
         """The timeline references these exact sister stages, even after relocation."""
@@ -406,10 +409,20 @@ class Programme:
             entry["avatar"] = actor["viewer"]
             files.extend(actor["files"])
 
-        insert = clip == "Bookmark"
+        self.rehearsal(package, entry, data, actor)
+
+    def rehearsal(self, package: Path, entry: dict, data: dict, actor: dict | None = None) -> None:
+        """Use only the camera and models published from this exact take."""
         rehearsal = package / "Rehearsal"
         if not rehearsal.exists():
             return
+        archive = take_folder(package)
+        path = archive / "manifest.json"
+        files = entry["files"]
+        garden = data.get("study") == "poste"
+        insert = data.get("clip") == "Bookmark"
+        style = "Loose / Fedora" if garden else data.get("styling")
+        points = 11 if garden else 20 if insert else 104
         receipt = rehearsal / "manifest.json"
         record = manifest(receipt)
         if (
@@ -419,8 +432,13 @@ class Programme:
             or record.get("page") != "On-Set.html"
             or record.get("count") != len(entry["frames"])
             or record.get("styling") != style
-            or record.get("joints") != (20 if insert else 104)
-            or (not insert and actor and record.get("glb_sha256") != actor["data"]["files"][style + ".glb"])
+            or record.get("points" if garden else "joints") != points
+            or (
+                not garden
+                and not insert
+                and actor
+                and record.get("glb_sha256") != actor["data"]["files"][style + ".glb"]
+            )
         ):
             raise ValueError("Rehearsal differs from the film or character")
         camera = self.asset(rehearsal, record, "Camera.json")
@@ -430,11 +448,33 @@ class Programme:
             or shot.get("movie") != data["movie"]["mp4_path"]
             or shot.get("styling") != style
             or tuple(shot.get("size", ())) != entry["size"]
-            or len(set(shot["names"])) != record["joints"]
+            or len(set(shot["names"])) != points
             or len(shot["frames"]) != record["count"]
         ):
             raise ValueError("Rehearsal camera or frame range differs from the film")
-        if insert:
+        if garden:
+            titles = {"Billet": "Garden and card", "Reader": "Reader", "Conjuror": "Conjuror"}
+            digests = record.get("glb_sha256")
+            if (
+                not isinstance(digests, dict)
+                or digests.keys() != titles.keys()
+                or set(shot.get("roles", {})) != titles.keys()
+                or data.get("camera") != "/Cameras/Garden"
+                or (data.get("turn"), data.get("wipe")) != (49, 133)
+            ):
+                raise ValueError("Garden cast or camera differs from the film")
+            for role, title in titles.items():
+                name = role + ".glb"
+                if digests[role] != record["files"].get(name):
+                    raise ValueError("Changed garden model: " + role)
+                files.append([title + " · GLB", self.url(self.asset(rehearsal, record, name))])
+            for tick, row in enumerate(shot["frames"], 1):
+                roles = {"Billet"} if tick < 146 else set()
+                if tick >= 49:
+                    roles.add("Reader" if tick < 133 else "Conjuror")
+                if set(row.get("active", [])) != roles or len(row["marks"]) != 3 * points:
+                    raise ValueError(f"Wrong garden performance at frame {tick}")
+        elif insert:
             name = "Le-Signet.glb"
             if (
                 not shot.get("card")
@@ -445,7 +485,10 @@ class Programme:
             files.append(["Gesture and café table · GLB", self.url(self.asset(rehearsal, record, name))])
         entry["rehearsal"] = self.url(self.asset(rehearsal, record, record["page"]))
         files.extend(
-            [["Camera and joint marks", self.url(camera)], ["Rehearsal manifest", self.url(receipt)]]
+            [
+                ["Camera and landmarks" if garden else "Camera and joint marks", self.url(camera)],
+                ["Rehearsal manifest", self.url(receipt)],
+            ]
         )
 
     def portrait(self, folder: Path) -> dict:

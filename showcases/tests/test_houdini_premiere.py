@@ -312,6 +312,63 @@ class PremiereTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Missing or changed file"):
             self.programme.portrait(folder)
 
+    def test_garden_rejects_a_substituted_role_at_the_wipe(self):
+        package = self.root / "Garden"
+        archive = package / "Houdini"
+        rehearsal = package / "Rehearsal"
+        movie = "Poste-Restante.mp4"
+        data = {
+            "study": "poste",
+            "turn": 49,
+            "wipe": 133,
+            "camera": "/Cameras/Garden",
+            "movie": {"mp4_path": movie},
+        }
+        source = record(archive, {"Theatre.usdc": b"stage"}, **data)
+        models = {role: role.encode() for role in ("Billet", "Reader", "Conjuror")}
+        frames = (
+            [{"active": ["Billet"]}] * 48
+            + [{"active": ["Billet", "Reader"]}] * 84
+            + [{"active": ["Billet", "Conjuror"]}] * 13
+            + [{"active": ["Conjuror"]}] * 71
+        )
+        style = "Loose / Fedora"
+        shot = {
+            "take": "../Houdini/",
+            "movie": movie,
+            "size": [840, 504],
+            "styling": style,
+            "names": [str(i) for i in range(11)],
+            "roles": {k: {} for k in models},
+            "frames": [dict(q, marks=[0.0] * 33) for q in frames],
+        }
+
+        def show():
+            files = {k + ".glb": v for k, v in models.items()}
+            files.update({"On-Set.html": b"On set", "Camera.json": json.dumps(shot).encode()})
+            record(
+                rehearsal,
+                files,
+                study="continuity",
+                take="Houdini",
+                page="On-Set.html",
+                count=216,
+                points=11,
+                source_manifest_sha256=source,
+                styling=style,
+                glb_sha256={k: hashlib.sha256(v).hexdigest() for k, v in models.items()},
+            )
+            entry = {"size": (840, 504), "frames": [None] * 216, "files": []}
+            self.programme.rehearsal(package, entry, data)
+            return entry
+
+        entry = show()
+        self.assertEqual(entry["rehearsal"], "Garden/Rehearsal/On-Set.html")
+        self.assertEqual(sum(url.endswith(".glb") for _, url in entry["files"]), 3)
+        shot["frames"][132]["active"] = ["Billet", "Reader"]
+        with self.assertRaisesRegex(ValueError, "frame 133"):
+            show()
+
     def test_film_rehearsal_and_fitting_room_share_the_same_cast(self):
         # Only the seam between packages needs a fixture. Frame decoding is
         # already covered by the film tests.
