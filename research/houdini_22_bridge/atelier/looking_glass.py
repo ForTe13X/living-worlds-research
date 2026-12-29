@@ -9,13 +9,14 @@ from __future__ import annotations
 
 import numpy as np
 
-from . import fittings, mannequin, muse_hands, muse_performance
+from . import fittings, mannequin, muse_fit, muse_hands, muse_performance
 from .cues import curve
-from .forms import rotation, unit
+from .forms import fade, mix, rotation, unit
 from .muse_motion import align, axis_angle
 
 FRAMES = 120
 GLASS = 0.524
+CONTACT_POINT = np.array([-0.222, 1.546, 0.0])
 DELAY = 23.0
 CONTACT = (46.0, 62.0)
 PRESS = (50.0, -5.0, -17.0, 1.0)
@@ -87,7 +88,7 @@ class Touch:
         k = surface[:, 2].argmax()
         if self.fingers[1][-1] not in skin[1][k]:
             raise ValueError("The index pad must lead")
-        self.target = np.array([-0.222, 1.546, plane_z - 0.000055])
+        self.target = CONTACT_POINT + [0.0, 0.0, plane_z - 0.000055]
         self.anchor = self.target - surface[k]
         self.keys = (
             (1, -0.248, 1.024, 0.227, -24.0, 2.0, -7.0, 0.21),
@@ -148,9 +149,9 @@ LOOK = (
     (0, -1.0, 4.6, -2.2),
     (10, -1.0, 4.3, -1.7),
     (19, -5.0, 2.0, -1.0),
-    (33, -10.8, -2.1, 1.4),
-    (43, -12.0, -1.9, 2.3),
-    (53, -11.7, -1.3, 2.1),
+    (33, -11.8, -5.3, 1.4),
+    (43, -12.0, -4.5, 2.3),
+    (53, -11.7, -4.1, 2.1),
     (67, -8.0, 1.4, 1.0),
     (76, -7.0, 3.0, 0.1),
 )
@@ -191,6 +192,43 @@ MOOD = (
     (111, 0.98, 0.18),
     (121, 0.90, 0.21),
 )
+
+
+# The actor's sculpt uses millimetres, while all rig transforms use metres.
+# These are the centres of the two projection spheres behind the irises.
+EYES_LOCAL = muse_fit.EYE_LINE + muse_fit.HEAD_SCALE * 0.001 * np.array(
+    [[-30.38, 0.575, -11.40], [30.38, 0.275, -11.40]]
+)
+EYE_KEYS = ("LeftEye", "RightEye")
+GLANCE = tuple(eye + key for eye in EYE_KEYS for key in muse_performance.AIM)
+LIMITS = np.sin(np.radians([q for pair in muse_performance.AIM.values() for q in pair if q]))
+NEUTRAL = np.sin(np.radians(1.5))
+
+
+def convergence(head, target):
+    """Aim each cap separately using the actual sine travel of its four poses.
+
+    Head is a bind-to-world row transform and may include a reflection.
+    The neutral painted eye already looks 1.5 degrees above the horizon.
+    """
+    local = (target - head[3, :3]) @ head[:3, :3].T
+    rays = unit(local - EYES_LOCAL)
+    xy = rays[:, :2] - [0.0, NEUTRAL]
+    return np.clip(np.repeat(xy, 2, axis=1) / LIMITS, 0.0, 1.0)
+
+
+def glances(t, other, head, partner, camera, lead, address):
+    """The eye leads the head towards the glass and leaves it before the hand."""
+    across = convergence(head, partner)
+    glass = convergence(head, CONTACT_POINT)
+    acquire = fade(17.0, 34.0, t)
+    aim = mix(across, mix(lead, glass, acquire), fade(11.0, 14.0, t))
+    if other:
+        reply = mix(across, convergence(head, camera), address * fade(80.0, 84.0, t))
+    else:
+        check = fade(79.0, 82.0, t) * (1 - fade(88.0, 91.0, t))
+        reply = mix(across, glass, check)
+    return mix(aim, reply, fade(56.0, 60.0, t)).ravel()
 
 
 def expression(t, other):

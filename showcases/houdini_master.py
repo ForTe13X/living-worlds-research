@@ -33,6 +33,7 @@ PRINTS = {
     "poste": ("Poste-Restante", 216),
     "passante": ("La-Passante", 144),
     "signet": ("Le-Signet", 72),
+    "miroir": ("Le-Miroir", 120),
 }
 CUTS = {"dame": ("La-Dame-de-Coeur", 432)}
 AUDIO = "Foley.wav"

@@ -106,7 +106,7 @@ def arguments(argv=None):
         "--take",
         type=Path,
         required=True,
-        help="Completed Poste restante, Basalt Steps or Crosswind directory",
+        help="Completed individual shot directory",
     )
     court = studies.add_parser(
         "courtyard", help="Basalt Steps. A 144-frame KineFX performance in a moon gate garden."
@@ -140,7 +140,10 @@ def arguments(argv=None):
     insert = studies.add_parser(
         "signet", help="Le signet. A three-second insert with the same Muse, handbill and book."
     )
-    for shot in (walk, insert):
+    mirror = studies.add_parser(
+        "miroir", help="Le miroir. Two performances of the same figure at a looking glass."
+    )
+    for shot in (walk, insert, mirror):
         cast = shot.add_mutually_exclusive_group(required=True)
         cast.add_argument("--avatar", type=Path, help="A published Rebel Muse folder with its receipt")
         cast.add_argument("--resume", action="store_true", help="Continue the sealed take at --out-dir")
@@ -151,6 +154,7 @@ def arguments(argv=None):
     for command, format, width, count, angle in [
         (walk, "37:20", 2220, 168, 135),
         (insert, "37:20", 2220, 168, 135),
+        (mirror, "37:20", 2220, 168, 135),
         (poste, "5:3", 1920, 128, 128),
         (court, "16:9", 1920, 192, 135),
         (wind, "12:5", 2304, 216, 123.75),
@@ -572,7 +576,7 @@ def shoot(args):
             args.samples,
             args.shutter,
             not args.stage,
-            insert=args.study == "signet",
+            study=args.study,
         )
     elif args.study == "poste":
         from atelier import poste

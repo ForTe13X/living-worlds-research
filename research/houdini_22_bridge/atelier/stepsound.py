@@ -45,7 +45,7 @@ def write(folder, camera, performance, *, ambience=None):
     return stats
 
 
-def lead_in(folder, frames, ambience=None):
+def lead_in(folder, frames, ambience=None, *, interior=False):
     """An earlier stretch of the same recording as the walking shot."""
     import wave
 
@@ -61,13 +61,17 @@ def lead_in(folder, frames, ambience=None):
         if len(garden) < n:
             raise ValueError("Supply ambience as long as the insert")
         start = max(0, min(round(ENTRANCE * RATE), len(garden)) - n)
-        air = bandpass(garden[start : start + n], 105.0, 7150.0)
+        air = bandpass(garden[start : start + n], 105.0, 3140.0 if interior else 7150.0)
         if air.std() < 1.0e-5:
             raise ValueError("Empty garden recording")
-        # Leave the lip of the book in relative quiet. Match the level
-        # of the passage as the glass and shopfront come into view.
         t = np.arange(n) / RATE
-        level = np.interp(t, [0.0, 0.7, 1.52, 2.25, 3.0], [0.019, 0.013, 0.008, 0.014, 0.0176])
+        if interior:
+            # Leave the second hand in the quietest part of the room.
+            level = np.interp(
+                t, [0.0, 1.6, 2.3, 3.38, 4.65, 5.0], [0.016, 0.011, 0.008, 0.005, 0.014, 0.012]
+            )
+        else:
+            level = np.interp(t, [0.0, 0.7, 1.52, 2.25, 3.0], [0.019, 0.013, 0.008, 0.014, 0.0176])
         ramp = np.sin(np.clip(np.minimum(t, t[::-1]) / 0.135, 0.0, 1.0) * np.pi * 0.5) ** 2
         track = air * (level * ramp / air.std())[:, None]
         track *= min(1.0, 0.72 / np.max(abs(track)))

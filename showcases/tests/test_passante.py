@@ -87,6 +87,22 @@ class Passage(unittest.TestCase):
         close = passante.lens(1, rails, p)
         self.assertLess(close[3], 0.6 * wide[3])
 
+    def test_answer_uses_the_same_opening_and_the_lens_returns_to_the_face(self):
+        from atelier import looking_glass as glass
+        from atelier import reflet
+
+        shot = passante.staging("miroir")
+        self.assertEqual(shot.cast, (passante.ACTOR, "/World/Cast/Answer"))
+        self.assertEqual(take.FILMS["miroir"][1], glass.FRAMES)
+        self.assertEqual(take.light_inputs("miroir"), {"Theatre.usdc"})
+        p = SimpleNamespace(**shot.values)
+        for t in (1, 46, 62.25, 85, 120):
+            camera, aim, _, focus, _ = reflet.lens(t, p)
+            forward = passante.unit(aim - camera)
+            glass_plane = np.array([-0.222, 1.546, 0.0])
+            mark = glass_plane if 46 <= t <= 62.25 else np.array([-0.018, 1.643, 0.43])
+            self.assertAlmostEqual(focus, (mark - camera) @ forward, places=9)
+
     def test_avatar_and_sealed_take_are_distinct_entry_points(self):
         with tempfile.TemporaryDirectory() as d, redirect_stderr(io.StringIO()):
             folder = Path(d)
@@ -101,6 +117,8 @@ class Passage(unittest.TestCase):
             self.assertEqual(houdini_master.PRINTS, take.FILMS)
             insert = render_atelier.arguments(["--out-dir", d, "signet", "--avatar", d])
             self.assertEqual(insert.frames, list(range(1, 73)))
+            mirror = render_atelier.arguments(["--out-dir", d, "miroir", "--avatar", d])
+            self.assertEqual(mirror.frames, list(range(1, 121)))
             for flags in (
                 ["--avatar", d, "--shutter", "181"],
                 ["--avatar", d, "--width", "999"],

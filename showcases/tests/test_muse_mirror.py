@@ -43,6 +43,28 @@ class LookingGlass(unittest.TestCase):
         np.testing.assert_allclose(w.sum(axis=1), 1.0)
         np.testing.assert_allclose(w @ elbow.FOLD_TIMES, t.clip(min=1), atol=1e-5)
 
+    def test_the_two_eyes_meet_at_the_glass_then_acquire_the_lens(self):
+        # Film the reflection from the visitor's side of the glass.
+        head = np.eye(4)
+        head[2, 2] = -1.0
+        head[3, :3] = [-0.14, -0.066, 0.545]
+        lens = np.array([-0.33, 1.628, -1.00])
+        partner = np.array([-0.144, 1.59, -0.46])
+        eyes = (np.column_stack((glass.EYES_LOCAL, np.ones(2))) @ head)[:, :3]
+        for t, address, point in [
+            (50, 1.0, glass.CONTACT_POINT),
+            (72, 1.0, partner),
+            (109, 1.0, lens),
+            (109, 0.0, partner),
+        ]:
+            weights = glass.glances(t, True, head, partner, lens, np.zeros(4), address).reshape(2, 4)
+            self.assertFalse(np.allclose(weights[0], weights[1]))
+            shift = (weights * glass.LIMITS).reshape(2, 2, 2).sum(axis=2) + [0.0, glass.NEUTRAL]
+            depth = np.sqrt(1.0 - np.sum(shift**2, axis=1))
+            rays = np.column_stack((shift, depth)) @ head[:3, :3]
+            mark = eyes + rays * ((point[2] - eyes[:, 2]) / rays[:, 2])[:, None]
+            np.testing.assert_allclose(mark, np.broadcast_to(point, mark.shape), atol=1e-9)
+
     def test_inside_of_a_deep_elbow_still_advances_between_rings(self):
         # Sharp hinge skinning puts the first inside ring behind the last.
         theta = np.deg2rad(119)

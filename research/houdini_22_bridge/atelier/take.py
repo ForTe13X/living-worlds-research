@@ -12,12 +12,13 @@ FILMS = {
     "poste": ("Poste-Restante", 216),
     "passante": ("La-Passante", 144),
     "signet": ("Le-Signet", 72),
+    "miroir": ("Le-Miroir", 120),
     "courtyard": ("Basalt-Steps", 144),
     "crosswind": ("Crosswind", 144),
 }
 
 
-BOOKSHOP = ("passante", "signet")
+BOOKSHOP = ("passante", "signet", "miroir")
 
 
 def light_inputs(study):

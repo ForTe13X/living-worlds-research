@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import shutil
 from pathlib import Path
+from typing import NamedTuple
 
 import numpy as np
 
@@ -238,30 +239,79 @@ def light_passage(stage, p):
         beam.CreateShapingConeSoftnessAttr(0.51)
 
 
-def graph(folder, width, samples, shutter, hero=True, *, insert=False):
-    from . import live, solaris
+class Shot(NamedTuple):
+    values: dict
+    dials: list
+    layers: list
+    clip: str
+    extra: tuple = ()
+    camera: str = CAMERA
+    cast: tuple = (ACTOR,)
 
-    if insert:
+
+def staging(study):
+    """One asset package, one or more independent references per shot."""
+    if study == "miroir":
+        from . import reflet
+
+        return Shot(
+            reflet.VALUES,
+            reflet.DIALS,
+            reflet.LAYERS,
+            "Touch",
+            (
+                "reflet",
+                "looking_glass",
+                "elbow",
+                "muse_performance",
+                "muse_hands",
+                "muse_motion",
+                "fittings",
+            ),
+            reflet.CAMERA,
+            reflet.PLAYERS,
+        )
+    if study == "signet":
         from . import signet
 
-        values, dials, layers, count = signet.VALUES, signet.DIALS, signet.LAYERS, signet.grip.FRAMES
-    else:
-        values, dials, count = VALUES, DIALS, FRAMES
-        layers = [
-            ("Fit", "passante", "select", "hero fedora"),
-            *SET_AND_LIGHT,
-            ("Follow", "passante", "photograph", "iris lead shutter prelude"),
-        ]
+        return Shot(
+            signet.VALUES,
+            signet.DIALS,
+            signet.LAYERS,
+            "Bookmark",
+            ("signet", "grip", "fittings", "muse_hands", "muse_motion"),
+        )
+    if study != "passante":
+        raise ValueError(f"Unknown bookshop shot {study}")
+    layers = [
+        ("Fit", "passante", "select", "hero fedora"),
+        *SET_AND_LIGHT,
+        ("Follow", "passante", "photograph", "iris lead shutter prelude"),
+    ]
+    return Shot(VALUES, DIALS, layers, "Promenade")
+
+
+def graph(folder, width, samples, shutter, hero, shot, count):
+    from . import live, solaris
+
     net = live.begin(folder / "Stage.hiplc", count)
-    ref = net.createNode("reference", "Rebel_Muse")
-    ref.setParms({"filepath1": "$HIP/Cast/Rebel-Muse.usda", "primpath1": ACTOR})
-    direction = live.controls(net, "Direction", dict(values, hero=hero, shutter=shutter), dials)
-    direction.setInput(0, ref)
+    node = None
+    for path in shot.cast:
+        name = path.rsplit("/", 1)[1] if len(shot.cast) > 1 else "Rebel_Muse"
+        ref = net.createNode("reference", name)
+        ref.setParms({"filepath1": "$HIP/Cast/Rebel-Muse.usda", "primpath1": path})
+        if node is not None:
+            ref.setInput(0, node)
+        node = ref
+    direction = live.controls(
+        net, "Direction", dict(shot.values, hero=hero, shutter=float(shutter)), shot.dials
+    )
+    direction.setInput(0, node)
     node = direction
-    for name, module, action, keys in layers:
+    for name, module, action, keys in shot.layers:
         node = live.layer(node, name, action, keys, "Direction", module)
     render = solaris.settings(
-        node, CAMERA, "$HIP/light/shot.$F4.exr", width, width * 20 // 37, samples, bristles=True
+        node, shot.camera, "$HIP/light/shot.$F4.exr", width, width * 20 // 37, samples, bristles=True
     )
     render.setParms({"enablemblur": 1, "hitPz": 1})
     net.layoutChildren()
@@ -294,11 +344,12 @@ def using(folder, source):
     )
 
 
-def build(folder, source, width, samples, shutter, hero, *, insert=False):
+def build(folder, source, width, samples, shutter, hero, *, study="passante"):
     from . import live, solaris
 
     using(folder, source)
-    additional = ["signet", "grip", "fittings", "muse_hands", "muse_motion"] if insert else []
+    shot = staging(study)
+    duration = take.FILMS[study][1]
     live.package_sources(
         folder,
         [
@@ -311,26 +362,25 @@ def build(folder, source, width, samples, shutter, hero, *, insert=False):
             "take",
             "muse_fit",
             "mannequin",
-            *additional,
+            *shot.extra,
         ],
     )
     print("Opening the bookshop", flush=True)
-    node = graph(folder, width, samples, shutter, hero, insert=insert)
-    duration = take.FILMS["signet" if insert else "passante"][1]
+    node = graph(folder, width, samples, shutter, hero, shot, duration)
     solaris.save_stage(node, folder / "Theatre.usdc", end_frame=duration)
     print("Camera and cast ready", flush=True)
+    return shot
 
 
-def prepare(folder, source, sounds, width, samples, shutter, hero, *, insert=False):
+def prepare(folder, source, sounds, width, samples, shutter, hero, *, study="passante"):
     from pxr import Usd, UsdGeom
 
     from . import stepsound
 
-    build(folder, source, width, samples, shutter, hero, insert=insert)
-    study = "signet" if insert else "passante"
+    shot = build(folder, source, width, samples, shutter, hero, study=study)
     stem, count = take.FILMS[study]
-    if insert:
-        audio = stepsound.lead_in(folder, count, sounds)
+    if study != "passante":
+        audio = stepsound.lead_in(folder, count, sounds, interior=study == "miroir")
     else:
         stage = Usd.Stage.Open((folder / "Theatre.usdc").as_posix())
         audio = stepsound.write(
@@ -348,12 +398,12 @@ def prepare(folder, source, sounds, width, samples, shutter, hero, *, insert=Fal
             "height": width * 20 // 37,
             "samples": samples,
             "shutter": shutter,
-            "camera": CAMERA,
+            "camera": shot.camera,
             "fields": take.painted_fields(),
             "sound": audio,
             "component": "Cast/Rebel-Muse.usda",
-            "clip": "Bookmark" if insert else "Promenade",
+            "clip": shot.clip,
             "detail": "Hero" if hero else "Stage",
-            "styling": "Fedora",
+            "styling": "Fedora" if len(shot.cast) == 1 else ["Fedora", "Loose"],
         },
     )
