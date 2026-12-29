@@ -1919,7 +1919,9 @@ def _add_lid_shapes(body, key_blocks):
 
 
 def build_keaton_character() -> KeatonCharacterRig:
-    bpy.ops.import_scene.gltf(filepath=str(BODY_GLB_PATH))
+    # glTF splits the skin at UV seams. Subdividing those open edges
+    # independently pulls holes into the wrist, even at the rest pose.
+    bpy.ops.import_scene.gltf(filepath=str(BODY_GLB_PATH), merge_vertices=True)
     for obj in list(bpy.data.objects):
         if obj.name == "Icosphere":
             bpy.data.objects.remove(obj, do_unlink=True)
@@ -1927,6 +1929,15 @@ def build_keaton_character() -> KeatonCharacterRig:
     armature = bpy.data.objects["CC0Human72"]
     body = bpy.data.objects["CC0HumanLOD0Body"]
     eyes = bpy.data.objects["CC0HumanLOD0Eyes"]
+
+    # Check the imported cage once, before deriving garments and contacts.
+    cage = bmesh.new()
+    try:
+        cage.from_mesh(body.data)
+        if any(not edge.is_contiguous for edge in cage.edges):
+            raise ValueError("The skin needs a closed, consistently wound cage before subdivision")
+    finally:
+        cage.free()
 
     for obj in (armature, body, eyes):
         if obj.animation_data:

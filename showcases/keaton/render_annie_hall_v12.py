@@ -176,14 +176,16 @@ def _pose_fingers_relaxed_or_pinch(
     """Interpolate between a relaxed curl and two opposing fingertip pads."""
     # The two hands have opposite dorsal axes in the mirrored rest pose.
     relaxed = ((7., 9., 6.), (10., 14., 7.), (13., 19., 10.), (16., 23., 13.))
-    pinch = ((27.87, 53.58, 27.09), (28., 34., 20.), (56., 64., 36.), (64., 70., 42.))
+    # The subdivided index and thumb oppose one another across the brim.
+    # Leave about 0.42 mm of clearance on each face of the felt.
+    pinch = ((28.35, 53.58, 27.09), (28., 34., 20.), (56., 64., 36.), (64., 70., 42.))
     blend = pinch_blend if side_prefix == "R" else 0.0
 
     def interpolate(rest, hold):
         return tuple(x + blend * (y - x) for x, y in zip(rest, hold))
 
     curls = {k: interpolate(a, b) for k, a, b in zip(("Index", "Middle", "Ring", "Pinky"), relaxed, pinch)}
-    thumb_angles = interpolate((4., 6., 4.), (13.97, -2.69, 0.0))
+    thumb_angles = interpolate((4., 6., 4.), (13.51, -2.69, 0.0))
 
     for fname, (a1, a2, a3) in curls.items():
         for idx, ang in enumerate((a1, a2, a3), start=1):
