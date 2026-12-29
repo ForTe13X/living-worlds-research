@@ -1,0 +1,234 @@
+"""Solaris render settings and supervised Karma XPU invocation for the atelier."""
+
+from __future__ import annotations
+
+import re
+import subprocess
+import time
+from pathlib import Path
+
+from PIL import Image
+from pxr import Usd, UsdGeom
+
+
+def settings(
+    prev, camera, picture, width, height, samples, denoise=True, name="Karma_XPU", *, bristles=False
+):
+    krs = prev.parent().createNode("karmarendersettings", name)
+    krs.setInput(0, prev)
+    y = krs.parm("resolutiony")
+    y.lock(False)
+    y.deleteAllKeyframes()
+    krs.setParms(
+        {
+            "camera": camera,
+            "picture": str(picture),
+            "res_mode": "manual",
+            "resolutionx": width,
+            "resolutiony": height,
+            "engine": "xpu",
+            "samplesperpixel": samples,
+            "denoiser": "optix" if denoise else "off",
+            "denoise_usealbedo": 1,
+            "denoise_useN": 1,
+            "denoise_cpu_only": 0,
+            "diffuselimit": 2,
+            "reflectionlimit": 2,
+            "ssslimit": 2,
+        }
+    )
+    if bristles:
+        krs.setParms({"extrarendervars": 7})
+        krs.setParms(
+            {
+                "name1": "medium",
+                "dataType1": "color3f",
+                "format1": "color3h",
+                "sourceName1": "bristles",
+                "sourceType1": "primvar",
+                "name2": "occupied",
+                "dataType2": "float",
+                "format2": "half",
+                "sourceName2": "occupied",
+                "sourceType2": "primvar",
+                "name3": "weave",
+                "dataType3": "color3f",
+                "format3": "color3h",
+                "sourceName3": "weave",
+                "sourceType3": "primvar",
+                "name4": "tuft",
+                "dataType4": "color3f",
+                "format4": "color3h",
+                "sourceName4": "tangentInk",
+                "sourceType4": "primvar",
+                "name5": "lay",
+                "dataType5": "color3f",
+                "format5": "color3h",
+                "sourceName5": "skinAxis",
+                "sourceType5": "primvar",
+                "name6": "weft",
+                "dataType6": "color3f",
+                "format6": "color3h",
+                "sourceName6": "biasAxis",
+                "sourceType6": "primvar",
+                "name7": "edges",
+                "dataType7": "color3f",
+                "format7": "color3h",
+                "sourceName7": "edgeMasks",
+                "sourceType7": "primvar",
+            }
+        )
+    krs.setDisplayFlag(True)
+    return krs
+
+
+def exposure(stage, camera, frames):
+    """Supply the actual shutter interval to Karma for every varying primvar.
+
+    USD normally supplies the *bracketing* authored times, up to a complete
+    frame on either side of the exposure. Sample the composed values before
+    any writes, so this does not change the source timing or round differently
+    as more frames are added. Transform ops are sampled by the camera rig.
+    """
+    cam = UsdGeom.Camera.Get(stage, camera)
+    a = cam.GetShutterOpenAttr().Get()
+    b = cam.GetShutterCloseAttr().Get()
+    if a == b:
+        return
+    stamps = {float(f) + x for f in frames for x in (a, 0.0, b)}
+    for prim in stage.Traverse():
+        for attr in prim.GetAttributes():
+            if attr.GetNumTimeSamples() < 2 or attr.GetName().startswith("xformOp:"):
+                continue
+            times = sorted(stamps.difference(attr.GetTimeSamples()))
+            samples = [attr.Get(t) for t in times]
+            for t, value in zip(times, samples):
+                attr.Set(value, t)
+
+
+def local_outputs(layer, folder: Path):
+    """Keep the render targets portable in a flattened, standalone USD.
+
+    A RenderProduct name is a token, so USD's asset path rewriter skips it.
+    Solaris may author a default or one opinion at every shutter sample.
+    Resolve relative to the take before moving it. Reject external targets.
+    """
+    folder = Path(folder).resolve()
+    stage = Usd.Stage.Open(layer)
+    products = [
+        prim.GetAttribute("productName")
+        for prim in stage.Traverse()
+        if prim.GetTypeName() == "RenderProduct"
+    ]
+    if not products:
+        raise ValueError("Missing USD render product")
+    for name in products:
+        edits = []
+        for time_code in [Usd.TimeCode.Default(), *name.GetTimeSamples()]:
+            value = name.Get(time_code)
+            if not value:
+                continue
+            path = (folder / value).resolve()
+            if path == folder or not path.is_relative_to(folder):
+                raise ValueError(f"Render output outside the take: {value}")
+            edits.append((time_code, "./" + path.relative_to(folder).as_posix()))
+        if not edits:
+            raise ValueError(f"Missing render output on {name.GetPath()}")
+        for time_code, value in edits:
+            if not name.Set(value, time_code):
+                raise ValueError(f"Could not set output on {name.GetPath()}")
+
+
+def save_stage(krs, outpath: Path, *, shutter_frames=()):
+    """Flatten once after the final LOP cook, including authored time samples."""
+    stage = krs.stage()
+    if not stage or krs.errors():
+        raise RuntimeError(krs.errors())
+    layer = stage.Flatten(addSourceFileComment=False)
+    if shutter_frames:
+        exposure(Usd.Stage.Open(layer), krs.parm("camera").eval(), shutter_frames)
+    local_outputs(layer, outpath.parent)
+    if not layer.Export(str(outpath)):
+        raise OSError(outpath)
+    check = Usd.Stage.Open(str(outpath))
+    if not check.GetPrimAtPath(krs.parm("camera").eval()).IsA(UsdGeom.Camera):
+        raise RuntimeError("Missing render camera")
+    if not any(prim.GetTypeName() == "RenderSettings" for prim in check.Traverse()):
+        raise RuntimeError("Missing Karma render settings")
+
+
+def render(
+    husk,
+    usd,
+    camera,
+    output,
+    width,
+    height,
+    samples,
+    frames=(1,),
+    *,
+    bristles=False,
+    log=None,
+    threads=None,
+):
+    """Render from USD with an outer GPU lease. Check every frame individually."""
+    out = Path(output)
+    out.parent.mkdir(exist_ok=True, parents=True)
+    cmd = [
+        str(husk),
+        *(["--threads", str(threads)] if threads else []),
+        "--engine",
+        "xpu",
+        "--camera",
+        camera,
+        "--res",
+        str(width),
+        str(height),
+        "--pixel-samples",
+        str(samples),
+        "--fast-exit",
+        "1",
+        "--verbose",
+        "3",
+        "--output",
+        str(out),
+        "--usd-input",
+        str(usd),
+    ]
+    if len(frames) == 1:
+        cmd += ["--frame", str(frames[0]), "--frame-count", "1"]
+    else:
+        cmd += ["--frame-list", *map(str, frames)]
+    logfile = Path(log) if log is not None else Path(usd).with_suffix(".husk.log")
+    start = time.monotonic()
+    for attempt in range(2):
+        with logfile.open("w", encoding="utf8") as stream:
+            result = subprocess.run(cmd, check=False, stdout=stream, stderr=subprocess.STDOUT)
+        # husk can save a CPU fallback after a fatal OptiX error and still
+        # return success. Reject that frame and preserve the failing device log.
+        report = logfile.read_text(encoding="utf8", errors="replace")
+        faults = re.findall(
+            r"(?im)^.*(?:\bcritical error\b|\bcudaError\w+|[1-9]\d* total errors?\b|"
+            r"unsupported AOV settings for: (?:medium|occupied|weave|tuft|lay|weft|edges)|denoise plugin:.*fai(?:le|l)d|\bfatal error\b).*$",
+            report,
+        )
+        if not attempt and any("cudaError" in line or "denoise plugin:" in line for line in faults):
+            diagnostic = logfile.with_suffix(f".{time.time_ns()}.failed")
+            logfile.rename(diagnostic)
+            print(f"Rejected a failed GPU render. Retrying once. See {diagnostic}", flush=True)
+            continue
+        if result.returncode or faults:
+            raise RuntimeError(f"{logfile}\n" + ("\n".join(faults) if faults else report[-2000:]))
+        break
+    for f in frames:
+        actual = Path(str(out).replace("$F4", str(f).zfill(4)))
+        if actual.suffix.lower() == ".exr":
+            from . import plates
+
+            plates.check(actual, width, height, bristles=bristles)
+            continue
+        with Image.open(actual) as image:
+            image.load()
+            if image.size != (width, height):
+                raise ValueError(f"{actual} has unexpected dimensions {image.size}")
+    return time.monotonic() - start

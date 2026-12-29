@@ -1,0 +1,1515 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; object-src 'none'">
+<title>Rebel Muse · Portrait Survey</title>
+<style>
+:root{--paper:#f5eadb;--sep:#3d3934;--mute:#b7ada1;--gold:#edbd82;--mint:#84d4c8;--coal:#151515;--edge:#2f2c29;--slab:#201f1e;--mono:"Cascadia Mono","Consolas",monospace;--serif:Georgia,"Times New Roman",serif;--board:clamp(294px,23.5vw,366px)}
+*{box-sizing:border-box}
+html,body{margin:0;color:var(--paper);background:var(--coal);font:14px/1.4 "Segoe UI",Arial,sans-serif;-webkit-font-smoothing:antialiased}
+body{min-height:100svh}
+button,input,select,a{color:inherit;font:inherit}
+a{color:var(--gold);text-underline-offset:3px}
+button,select,input[type=number]{appearance:none;border:1px solid transparent;border-radius:5px;background:none;cursor:pointer}
+button{padding:7px 11px;line-height:1.25;white-space:nowrap}
+button:hover,button:focus-visible{color:white;background:#36312c}
+:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+button[aria-pressed=true]{background:#3d342b;color:#ffd098;border-color:#705441}
+button:disabled{opacity:.44;cursor:default}
+select{min-width:0;max-width:100%;width:100%;padding:6px 22px 6px 9px;background:linear-gradient(45deg,transparent 50%,#ccbfab 50%) calc(100% - 15px) 54% / 5px 5px no-repeat,linear-gradient(-45deg,transparent 50%,#ccbfab 50%) calc(100% - 10px) 54% / 5px 5px no-repeat,#262523;border-color:#49443c}
+option,optgroup{background:#262523;color:var(--paper)}
+input[type=checkbox],input[type=range]{accent-color:var(--gold);margin:0}
+label{display:flex;align-items:center;gap:7px;color:var(--mute);cursor:pointer}
+h1,h2,h3,p,dl,dd,figure{margin:0}
+h1,h2,h3{font-family:var(--serif);font-weight:400}
+h1{font-size:clamp(28px,2.5vw,45px);letter-spacing:-.045em;line-height:1.1;font-style:italic}
+strong{font-weight:600}
+b{font-weight:500}
+small,.muted{color:var(--mute)}
+small{font-size:12px}
+code,samp,.num{font:13px/1.4 var(--mono);font-variant-numeric:tabular-nums}
+code{color:var(--gold);overflow-wrap:anywhere}
+.sep{height:21px;width:1px;background:var(--sep);margin:0 7px}
+.row,.switch,.bar,header,.major,.options,.foot{display:flex;align-items:center;gap:8px}
+.between,header,.bar,.options,.foot{justify-content:space-between}
+header{min-height:79px;border-bottom:1px solid var(--sep);padding:13px clamp(16px,2.25vw,45px);gap:14px}
+.major{gap:19px}
+.kicker{font:11px/1.45 var(--mono);letter-spacing:.125em;text-transform:uppercase;color:var(--gold)}
+.tag{color:#b8ad9d;border-left:1px solid #454038;padding-left:19px;letter-spacing:.17em}
+.switch{gap:2px;padding:3px;border-radius:8px;background:#201f1e;border:1px solid var(--sep)}
+.switch button{font-size:13px;padding:7px 16px;color:#c9bfb2}
+.switch button[aria-pressed=true]{background:var(--paper);color:#241b14;border-color:var(--paper)}
+.outline{border-color:var(--sep);color:#dacfc1;font-size:13px}
+.bare{font-size:12px;color:#ccbfae;padding:5px 9px}
+main{display:grid;grid-template-columns:minmax(0,1fr) var(--board);min-height:calc(100svh - 79px)}
+.left{min-width:0;display:flex;flex-direction:column;align-self:start;position:sticky;top:0}
+.bar{padding:11px clamp(10px,1.6vw,32px);gap:10px;min-height:59px;flex-wrap:wrap}
+#modes{display:flex;align-items:center;gap:3px;flex-wrap:wrap}
+#modes button{font-size:13px;padding:6px 10px}
+.options{gap:15px;font-size:13px}
+.panels{background:#101010;display:flex;align-items:center;justify-content:center;min-width:0;position:relative;padding:0 clamp(9px,1.5vw,32px);min-height:260px;flex:1}
+#stage{position:relative;display:flex;aspect-ratio:var(--ratio);width:min(100%,calc(max(362px,100svh - 213px)*var(--ratio)));background:#433730;box-shadow:0 8px 18px #0004;isolation:isolate}
+.plate{flex:1;position:relative;overflow:hidden;aspect-ratio:3/4;touch-action:pan-y;cursor:crosshair;user-select:none}
+.plate img,.plate canvas,.a{display:block;position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none}
+.plate img{object-fit:fill}
+.a{opacity:0;overflow:hidden}
+.a img{width:200%;max-width:none}
+#p1 .a img{left:-100%}
+#p1{box-shadow:-1px 0 #31251b66}
+[data-mode=anchor] .a,.peeking .a{opacity:1}
+[data-mode=wipe] .a{opacity:1;clip-path:inset(0 calc(100% - var(--cut,50%)) 0 0)}
+.peeking .a{clip-path:none!important;opacity:1!important}
+.peeking .field,.peeking .divider,.peeking .ink{visibility:hidden}
+.divider{display:none;width:24px;position:absolute;top:0;height:100%;left:var(--cut,50%);margin-left:-12px;cursor:ew-resize;touch-action:none;padding:0;border:0}
+.divider:hover{background:transparent}
+[data-mode=wipe] .divider{display:block}
+.divider:before,.divider:after{content:"";position:absolute;inset:0 11px;background:#fff8e6;box-shadow:0 0 6px #0007}
+.divider:after{content:"‹  ›";border-radius:50%;inset:calc(50% - 15px) auto auto -3px;width:30px;height:30px;line-height:26px;font:20px/27px var(--serif);color:#35261a}
+.foot{padding:12px clamp(12px,1.6vw,32px);min-height:58px;gap:15px;flex-wrap:wrap;font-size:12px;color:var(--mute)}
+.foot .row{gap:12px}
+#legend{display:flex;align-items:center;gap:9px;flex-wrap:wrap;min-width:0}
+#legend i,.key i{display:inline-block;border-radius:100%;width:8px;height:8px;background:var(--mint)}
+#legend b{color:#e9dacf}
+.ramp{display:inline-block;width:108px;height:8px;border-radius:3px;background:linear-gradient(90deg,#172b31,#257e82,#e2b454,#e26c42,#f8ddc0)}
+kbd{border:1px solid #484239;padding:1px 6px;border-radius:4px;color:var(--paper);font:11px var(--mono)}
+#status{color:var(--gold)}
+.rail{background:#1d1c1b;border-left:1px solid var(--sep);padding:18px 20px 20px;min-width:0}
+.block{padding-bottom:17px;margin-bottom:16px;border-bottom:1px solid var(--sep)}
+.block:last-child{margin:0;border:0;padding:0}
+.rail .kicker{font-size:11px}
+.rail h2{font-size:26px;line-height:1.14;letter-spacing:-.025em;margin-top:5px}
+#location{font:12px var(--mono);color:#d9cbbc}
+#spotMenu{margin-top:9px;font-size:13px}
+#spotDetail{font-size:12px;color:var(--mute);line-height:1.48}
+#spotDetail code{margin:7px 0}
+#guide{margin:12px 0 10px;font-size:13px}
+.loupes{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.loupes figure{min-width:0}
+.loupes canvas{display:block;width:100%;height:auto;margin-inline:auto;background:#292929;border-radius:3px}
+figcaption{color:#ccc1b2;font-size:11px;font-family:var(--mono);padding:5px 0 0;letter-spacing:.04em}
+#alignment{font-size:12px;color:#d8cec2;margin-top:7px}
+#guideFact{color:var(--mint);font-size:12px;line-height:1.5;margin-top:4px}
+.measurements{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:baseline;row-gap:5px;column-gap:8px;margin-top:9px}
+.measurements dt{color:var(--mute);font-size:12px}
+.measurements dd{font:12px var(--mono);text-align:right;overflow-wrap:anywhere}
+#object{font:12px var(--mono);color:#ddcfbc;overflow-wrap:anywhere;margin-top:8px}
+#dial{font-size:13px;margin:10px 0 5px}
+#dialPath{font-size:12px;display:block}
+#dialNote{font-size:12px;line-height:1.45;color:var(--mute);margin-top:6px}
+.response{background:#292623;border-radius:5px;padding:9px 11px;margin-top:8px}
+.response .num{color:var(--gold);font-size:15px}
+.rail .outline{padding:6px 10px;font-size:12px}
+#sliding{display:flex;gap:9px;margin-top:8px;align-items:center}
+#sliding output{font:12px var(--mono);min-width:68px;text-align:right}
+#step{flex:1;min-width:30px;width:100%}
+#exports a{font-size:12px}
+#exports{margin-top:12px}
+#guideToggle{margin-left:3px}
+.checks{display:grid;grid-template-columns:1fr 1fr;gap:11px 15px;margin-top:10px}
+.checks span{display:block;color:var(--mute);font-size:12px}
+.checks b{font:19px/1.1 var(--serif);color:var(--paper)}
+[hidden]{display:none!important}
+dialog{width:min(840px,94vw);max-height:92svh;margin:auto;padding:0;color:var(--paper);background:#1d1d1d;border:1px solid #625443;border-radius:10px;overscroll-behavior:contain}
+dialog::backdrop{background:#000b}
+.inner{padding:24px clamp(16px,3vw,42px) 32px}
+dialog h2{font-size:32px;line-height:1.25}
+dialog h3{font-size:22px;margin:22px 0 7px;color:#f1d5b6}
+dialog p{margin-top:8px;line-height:1.65;color:#d6cdc3}
+table{border-collapse:collapse;width:100%;font-size:13px;margin-top:11px}
+th,td{padding:7px 6px;border-bottom:1px solid #39342f;text-align:right}
+th:first-child,td:first-child{text-align:left;padding-left:0}
+td:not(:first-child){font-family:var(--mono)}
+th{font-weight:500;color:var(--mute)}
+body.cinema main{grid-template-columns:1fr}
+body.cinema .rail{display:none}
+body.cinema #stage{width:min(100%,calc(max(362px,100svh - 170px)*var(--ratio)))}
+@media(min-height:940px){.rail{padding:24px}.block{padding:0 0 20px;margin-bottom:20px}}
+@media(max-width:1250px){.bar{padding:9px 12px}.options{gap:10px}#modes button{padding:6px 7px}.rail{padding:15px}#stage{width:min(100%,calc(max(360px,100svh - 230px)*var(--ratio)))}.tag{font-size:10px}.foot{padding:10px 14px}}
+@media(max-width:1030px){.tag{display:none}.switch button{padding:6px 12px}.bar{justify-content:center}.foot{justify-content:center;gap:5px}.major{gap:12px}.options{gap:20px}#stage{width:min(100%,calc(max(360px,100svh - 270px)*var(--ratio)))}}
+@media(max-width:880px){main{display:block}.left{position:static}.bar{flex-direction:column;gap:6px}.rail{border-left:0;border-top:1px solid var(--sep);display:grid;grid-template-columns:1fr 1fr;column-gap:26px;padding:20px 5.3vw}.rail .block{min-width:0}.rail .block:nth-child(2){grid-row:2}.rail .block:nth-child(3){grid-column:2;grid-row:1}.rail .block:nth-child(4){grid-column:2;grid-row:2}#stage{width:min(100%,calc(max(410px,100svh - 235px)*var(--ratio)))}.foot{justify-content:space-between}.bar .sep{margin:0 3px}#hide{display:none}body.cinema .rail{display:grid}}
+@media(max-width:620px){header{flex-wrap:wrap;min-height:auto;padding:12px 14px;gap:10px}.major{gap:10px}.major h1{font-size:28px}.switch{order:3;flex:1 0 100%;justify-content:space-evenly}.switch button{flex:1}#modes{justify-content:center;gap:2px}#modes button{padding:5px 6px;font-size:12px}.panels{padding:0;min-height:auto}.rail,body.cinema .rail{display:block;padding:16px max(16px,5vw)}.loupes canvas{max-width:236px}.foot{justify-content:center;gap:7px}.foot .row{gap:7px;flex-wrap:wrap;justify-content:center}.options{font-size:12px}.foot kbd,.foot .hint,.bar .sep{display:none}.block{margin-bottom:13px;padding-bottom:13px}.rail h2{font-size:24px}#object,.measurements dd,.measurements dt{font-size:13px}.options{gap:13px}.inner{padding:13px}th,td{padding:7px 3px;font-size:12px}.outline{padding:6px 9px}}
+@media(prefers-reduced-motion:no-preference){button{transition:color .15s,background .15s}}
+.local{font:12px var(--mono);color:var(--gold);padding:3px 6px;border-color:#5b4734}
+#location{cursor:pointer;border:0;padding:4px;text-decoration:underline dotted;text-underline-offset:4px}
+#pixel{gap:4px;flex-wrap:wrap;justify-content:end}
+#pixel input{width:46px;padding:3px;border:1px solid #5c5148;font:12px var(--mono)}
+#quick{margin:9px 0 3px}
+#quick,.quick{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+#quick[hidden]{display:none}
+#aimRow{margin-top:7px}
+#aimRow button{padding:4px 7px}
+#gap{font:12px var(--mono);color:var(--mint)}
+#hash{word-break:break-all}
+@media(max-width:490px){#modes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:100%;max-width:385px}#modes button{padding:6px 2px;font-size:12px}.options{gap:27px}.bar{padding:7px 10px 11px}.major h1{font-size:26px}#pixel{max-width:174px}}
+@media(min-width:881px) and (max-height:999px){.rail{padding-top:13px}.block{padding-bottom:12px;margin-bottom:11px}.checks{gap:7px}.measurements{row-gap:3px}#guide{margin:8px 0}.rail h2{font-size:24px}#dial{margin-top:6px}.response{margin-top:6px}}
+</style></head>
+<body>
+<header>
+  <div class="major"><h1>Rebel Muse</h1><span class="tag kicker">Houdini<br>Portrait survey</span></div>
+  <nav class="switch" aria-label="Sitting">
+    <button data-view="pair" aria-pressed="true">Diptych</button><button data-view="front" aria-pressed="false">Front</button><button data-view="turn" aria-pressed="false">Turn</button>
+  </nav>
+  <div class="row"><button class="outline" id="hide" aria-pressed="false">Hide panel</button><button class="outline" id="openDialog">Field notes</button></div>
+</header>
+<main>
+  <section class="left" aria-label="Painting comparison">
+    <div class="bar">
+      <nav id="modes" aria-label="Display">
+        <button data-show="beauty" aria-pressed="true">Houdini</button>
+        <button data-show="anchor">Painting</button>
+        <button data-show="wipe">Wipe</button>
+        <span class="sep"></span>
+        <button data-show="difference" class="needs" title="Per-pixel colour difference">ΔE₀₀</button>
+        <button data-show="depth" class="needs">Depth</button>
+        <button data-show="regions" class="needs">Regions</button>
+        <button data-show="hair" class="needs" title="Compare visible strokes in both pictures">Hair flow</button>
+        <button data-show="fibres" id="fibres" class="needs" hidden title="Compare the painted strokes with the modeled fibres">Fibres</button>
+        <button data-show="skin" class="needs bristle" hidden title="Compare the painting with the brush directions carried on the surfaces">Brush</button>
+        <button data-show="raw" class="needs bristle" hidden title="Compare the painting with the exposed Karma face">Raw</button>
+        <button data-show="print" class="needs bristle" hidden title="Compare visible strokes on the two finished faces">Print</button>
+        <button data-show="velocity" class="needs">Response</button>
+      </nav>
+      <div class="options">
+        <label><input id="guideToggle" type="checkbox"> Guides</label>
+        <label><input id="matchToggle" type="checkbox"> Matches</label>
+      </div>
+    </div>
+    <div class="panels">
+      <div id="stage" style="--ratio:1.5" data-mode="beauty">
+        <div class="plate" id="p0" tabindex="0" role="group" aria-label="Front view. Click or use the arrow keys to inspect a pixel.">
+          <img alt="Frontal portrait in chestnut curls, a cream shirt and a polka dot tie">
+          <div class="a"><img alt="Front of the painted reference"></div>
+          <canvas class="field"></canvas><canvas class="ink"></canvas>
+          <button class="divider" aria-label="Drag the front comparison, or use arrow keys"></button>
+        </div>
+        <div class="plate" id="p1" tabindex="0" role="group" aria-label="Smiling turn. Click or use the arrow keys to inspect a pixel.">
+          <img alt="The same sitter in a brown fedora, looking back with a smile">
+          <div class="a"><img alt="Turn of the painted reference"></div>
+          <canvas class="field"></canvas><canvas class="ink"></canvas>
+          <button class="divider" aria-label="Drag the turn comparison, or use arrow keys"></button>
+        </div>
+      </div>
+    </div>
+    <div class="foot">
+      <span id="legend"></span>
+      <div class="row"><span id="status" role="status">Loading measurements…</span>
+      <span class="hint">Hold <kbd>Space</kbd> for the painting</span>
+      <button id="compare" class="outline">Hold to compare</button></div>
+    </div>
+  </section>
+  <aside class="rail" aria-label="Point inspector">
+    <div class="block">
+      <div class="row between"><span id="sitting" class="kicker">Front · 01</span><button id="location" title="Enter exact local pixel coordinates" aria-label="Edit pixel coordinates"></button>
+       <form class="row" id="pixel" hidden><input id="pixelX" type="number" required aria-label="X column" min="0" max="767"><input id="pixelY" type="number" required aria-label="Y row" min="0" max="1023"><button class="outline">Go</button></form></div>
+      <div class="row between"><h2 id="title">Left pupil</h2><button class="bare" id="cross" aria-pressed="false">Locate</button></div>
+      <select id="guide" aria-label="Select a landmark"></select>
+      <div class="loupes">
+        <figure><canvas id="leftCrop" width="352" height="236"></canvas><figcaption>Painting</figcaption></figure>
+        <figure><canvas id="rightCrop" width="352" height="236"></canvas><figcaption>Houdini</figcaption></figure>
+      </div>
+      <p id="alignment"></p>
+      <p id="guideFact"></p>
+      <label style="margin-top:9px;font-size:12px"><input type="checkbox" id="follow"> Follow local match</label>
+    </div>
+    <div class="block">
+      <div class="row between"><span class="kicker">Visible surface</span><span id="part"></span></div>
+      <p id="object"></p>
+      <dl class="measurements" id="site"></dl>
+    </div>
+    <div class="block">
+      <div class="row between"><span class="kicker">Pose</span><span><button class="bare" id="showBrows" hidden>Brows</button> <button class="bare" id="showWindow" hidden>Glints</button> <button class="bare" id="showFan" hidden>Lashes</button> <button class="bare" id="showMotion">Show map ↗</button></span></div>
+      <select id="dial" aria-label="Houdini parameter"></select>
+      <code id="dialPath"></code>
+      <label id="meterRow" hidden><input type="checkbox" id="single" checked> Use local pixel estimate</label>
+      <div class="response">
+        <div class="row between"><small id="movement">At this pixel</small><span class="num" id="predicted"></span></div>
+        <div id="sliding"><input id="step" type="range" min="-100" max="100" value="50" aria-label="Proposed parameter change"><output id="value"></output></div>
+      </div>
+      <p id="dialNote"></p>
+      <button type="button" class="bare needs" id="nextFibre" hidden>Follow a loose hair ↗</button>
+      <div id="windowPanel" hidden>
+        <div class="row between"><span class="kicker">Corneal pigment</span><label><input type="checkbox" id="windowRest"> Before</label></div>
+        <div class="loupes">
+          <figure><canvas id="pane0" width="352" height="236"></canvas><figcaption><button id="window0" class="bare">Left reflection ↗</button></figcaption></figure>
+          <figure><canvas id="pane1" width="352" height="236"></canvas><figcaption><button id="window1" class="bare">Right reflection ↗</button></figcaption></figure>
+        </div>
+        <p class="muted">Move the window across the eyes. Each square shows the pigment at one visible surface sample, before lighting. Select a reflection or click a square to read the change.</p>
+      </div>
+      <div id="browPanel" hidden>
+        <div class="row between"><label for="browIndex" class="kicker">Paired brow</label><output id="browName" class="num"></output></div>
+        <input type="range" aria-label="Brow stroke by root position" id="browIndex" min="1" max="732" step="1" value="1" style="width:100%">
+        <div class="loupes">
+          <figure><canvas id="browCrop0" width="352" height="236"></canvas><figcaption id="browInfo0"></figcaption></figure>
+          <figure><canvas id="browCrop1" width="352" height="236"></canvas><figcaption id="browInfo1"></figcaption></figure>
+        </div>
+        <div class="row between"><label><input type="checkbox" id="browAnchor"> On painting</label><button id="browSite" class="bare">Locate stroke ↗</button></div>
+        <p>Pick a brow pixel for its exact strand or slide across the arch. Gold shows the original curve, teal follows the comb. The readout counts rays in the original survey. Some strokes are hidden or too fine for a ray to land on.</p>
+      </div>
+      <div id="fanPanel" hidden>
+        <div class="row between"><label for="fanIndex" class="kicker">Upper lash tips</label><output id="fanName" class="num"></output></div>
+        <input type="range" aria-label="Compare an upper lash tuft" id="fanIndex" min="1" max="48" step="1" value="36" style="width:100%">
+        <div class="loupes">
+          <figure><canvas id="fanCrop0" width="352" height="236"></canvas><figcaption id="fanGap0"></figcaption></figure>
+          <figure><canvas id="fanCrop1" width="352" height="236"></canvas><figcaption id="fanGap1"></figcaption></figure>
+        </div>
+        <label><input type="checkbox" id="fanAnchor"> Compare on painting</label>
+        <p>The teal line follows one tuft as you change the sweep. The ring marks its estimated tip on the painting. Some tips merge or disappear in shadow. The images stay fixed.</p>
+        <button class="bare" id="showFringe" hidden>Trace the lower lid ↗</button>
+      </div>
+      <div id="fringePanel" hidden>
+        <div class="row between"><label for="fringeIndex" class="kicker">Lower lashes</label><output id="fringeName" class="num"></output></div>
+        <input type="range" aria-label="Compare a lower lash" id="fringeIndex" min="1" max="28" step="1" value="10" style="width:100%">
+        <div class="loupes">
+          <figure><canvas id="fringeCrop0" width="352" height="236"></canvas><figcaption id="fringeGap0"></figcaption></figure>
+          <figure><canvas id="fringeCrop1" width="352" height="236"></canvas><figcaption id="fringeGap1"></figcaption></figure>
+        </div>
+        <label><input type="checkbox" id="fringeAnchor"> Compare on painting</label>
+        <p>The amber line marks the printed pose. Teal follows the same lash as the lid moves. The pictures stay fixed.</p>
+        <dl class="measurements" id="fringeReadings"></dl>
+        <p>Contrast compares the stroke to both sides in display levels. Positive values mean a darker mark. Nearby pigment can contribute.</p>
+      </div>
+      <div class="row between" id="aimRow" hidden><button id="aim" class="outline">Try best step</button><span id="gap"></span></div>
+      <div class="quick" id="quick" hidden><small>Local</small><span class="quick" id="related"></span></div>
+    </div>
+    <div class="block" id="spotPanel" hidden>
+      <div class="row between"><label for="spotMenu" class="kicker">Shared freckles</label><label><input type="checkbox" id="spotToggle"> Show</label></div>
+      <select id="spotMenu" aria-label="Find the same freckle in both poses"></select>
+      <div id="spotDetail" aria-live="polite"></div>
+      <div id="spotSizer" hidden>
+        <div class="row between"><label for="nibSize"><small>Freckle pressure</small></label><output id="nibWidth" class="num"></output></div>
+        <input type="range" aria-label="Test mark pressure" id="nibSize" min="0" max="2" step="0.01" style="width:100%">
+      </div>
+    </div>
+    <div class="block">
+      <div class="row between"><span class="kicker">Survey checks</span><button class="bare" id="detail">Details ↗</button></div>
+      <div class="checks" id="checks"></div>
+      <div id="exports" class="row between"><button class="outline" id="save">Save point</button><a id="csv" download>Landmarks.csv</a></div>
+    </div>
+  </aside>
+</main>
+<dialog id="notes" aria-labelledby="noteTitle">
+ <div class="inner">
+  <div class="row between"><div class="kicker">Rebel Muse · Field notes</div><form method="dialog"><button class="outline" autofocus>Close</button></form></div>
+  <h2 id="noteTitle">Reading the survey</h2>
+  <p>Each sitting uses a 768 × 1024 grid. Click a feature, move one pixel with an arrow key or jump to a named guide. Hold Space to check the painting. Wipe compares the same columns. Use 1, 2 and 3 for the diptych, front and turn. G switches the guides.</p>
+  <div id="overview"></div>
+  <h3>What the numbers measure</h3>
+  <p><strong>Guides.</strong> Coordinates begin at the upper left edge of each view. Pixel 0,0 is centred at 0.5,0.5. Amber rings show painting targets, teal dots show projections. Squares mark diagnostic points excluded from the fit. Those points informed visual refinement. Jaw sections measure horizontal offsets only. Soft brush edges, partly hidden ears and highlights are judgement calls.</p>
+  <p><strong>Matches.</strong> Small teal crosses show reversible patch matches. With “Follow local match” selected, a guide jumps to its exact projected position. Other points follow a nearby displacement estimate only where the survey has support. Without support the two loupes use the same grid coordinates. The large pictures always keep their original framing.</p>
+  <p><strong>Surface.</strong> A pinhole ray hits the frontmost triangle or tapered strand. The scene uses millimetres in this readout. Depth is along the viewing axis. The two weights on a triangle refer to vertices B and C. A strand has one longitudinal coordinate. Neither address is a global texture map. The actual print also integrates the lens, visibility and brushwork.</p>
+  <p><strong>Hair.</strong> Pick a strand in the hair view to see its guide polygon. Pink squares bracket the sampled position along the guide. Each point is a projected centre, which may sit behind another curl. The saved pick includes the source file and knots in original x and y pixels, depth offset in mm and spread in pixels. Depth and spread are artistic estimates.</p>
+  <p class="bristle" hidden><strong>Reading a brushstroke.</strong> Gold marks follow the painting. Mint marks show the direction carried by the surface in Brush, the visible texture under the studio lights in Raw and the visible strokes after Copernicus in Print. Only areas with a clear local direction in both sources are scored. The same axis can produce a different mark under a highlight or at the edge of the face. The display rounds angles to whole degrees. Brush.npz holds the facial field. Where available, Weft.npz holds the longer strokes on the neck, cloth and felt. Both identify blocks excluded from fitting. Neighbouring windows can overlap.</p>
+  <p id="featherNote" hidden><strong>Loose hairs.</strong> In Hair flow or Fibres, select Follow a loose hair. Each click moves to a different family and turns off alignment to hold the USD address. The diameter is the width of the modeled stroke, in micrometres. The change uses the taper of each endpoint, then blends them at the selected point. The paper can show through even where the centre ray finds a strand.</p>
+  <p id="tangentNote" hidden><strong>Fibre directions.</strong> Hair flow compares the stroke patterns in the two finished images. Fibres compares the painted strokes with directions measured on the 3D strands and locks. The two views can differ where a highlight crosses several locks. Lines have no arrowhead. Opposite directions count as a match. Crossings and uncertain readings are left blank.</p>
+  <p><strong>Colour.</strong> ΔE₀₀ compares both prints at the same location in display sRGB, with a shared D65 white. It combines lighting, material, registration and paint effects. The skin statistic includes the cheek, nose, jaw, forehead and orbital skin. The hair outline was traced by hand. Hair direction is an unoriented axis measured in coherent parts of the overlapping locks.</p>
+  <p><strong>Response.</strong> The slider predicts a local change at the selected point. It leaves both stills untouched. Movement holds the surface address fixed. Occlusion can change. For a named guide, its projected movement can differ from the surface below it, particularly for painted pupils. Light and material responses use 32 × 32 cells. The second survey also offers a local pixel estimate guided by nearby brightness. Turn that estimate off to compare larger areas. Skin palette sliders show changes in linear surface pigment before lighting and brushwork. The strongest regional glaze appears beside the local shape controls.</p>
+  <p><strong>Local controls.</strong> Shortcuts rank the largest local effects for a one-degree or one-millimetre step, or a 0.1 expression weight. Rigid motions and the lens are always available from the menu. “Try best step” projects the gap onto the selected control’s direction, within the displayed range. This is a local estimate for one guide or supported patch. Other features may move away from their targets. Click the coordinate readout to enter an exact pixel.</p>
+  <p>Scene dimensions and focal length are design choices. The eye glints include painted pinlights. One painting cannot establish the sitter’s physical dimensions, exposure or the colour temperature of an unseen lamp. Full precision is in the accompanying CSV, NPZ and EXR files.</p>
+  <p><small id="hash"></small></p>
+ </div>
+</dialog>
+<script type="application/json" id="data">__BUNDLE__</script>
+<script>
+'use strict'
+const $=id=>document.getElementById(id), $$=q=>[...document.querySelectorAll(q)]
+const data=JSON.parse($('data').textContent)
+$('data').remove()
+const W=768,H=1024,N=W*H,views=data.plates, stage=$('stage')
+const state={spot:null,pose:0,layout:'pair',mode:'beauty',mark:0,pin:[308,309],cut:50,cross:false,ready:false,dial:'yaw',amount:.5}
+const number=(v,n=2)=>Number(v).toFixed(n)
+const signed=(v,n=2)=>(v>0?'+':'')+number(v,n)
+const limits=(v,l,h)=>Math.max(l,Math.min(h,v))
+const comma=n=>n.toLocaleString('en-US')
+const coord=([x,y])=>[limits(Math.floor(x),0,W-1),limits(Math.floor(y),0,H-1)]
+const keyAt=([x,y])=>W*y+x
+const pic=()=>views[state.pose], field=()=>pic().fields
+const swatch=['#252323','#d39b70','#c67955','#9c4732','#986055','#af7958','#ce5164','#49766f','#edcf99','#4e394a','#804b34','#7b3021','#4b252e','#f7ebbf','#ef9a7a','#8f6454','#956827','#5b5044','#382e39','#ccc2a4','#ac9d77','#5c6055','#4c5561','#394349']
+const rgb=hex=>hex.slice(1).match(/../g).map(x=>parseInt(x,16))
+const pigments=swatch.map(rgb)
+const ramp=['#172b31','#257e82','#e2b454','#e26c42','#f8ddc0'].map(rgb)
+let latest=0
+const png=str=>'data:image/png;base64,'+str
+const arr=s=>Uint8Array.from(atob(s),v=>v.charCodeAt(0))
+async function inflate(text,type=Uint8Array){
+  const bytes=arr(text)
+  const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate'))
+  return new type(await new Response(stream).arrayBuffer())
+}
+
+function layers(i){const el=$('p'+i);return {el,photo:el.firstElementChild,proof:el.querySelector('.a img'),ink:el.querySelector('.ink'),heat:el.querySelector('.field')}}
+const stack=[layers(0),layers(1)]
+const types={tipWidth:Float32Array,brush:Uint16Array,brushT:Uint16Array,depth:Uint16Array,element:Int32Array,uv:Uint16Array,normal:Int8Array,de:Uint16Array,shift:Int16Array,scatter:Uint16Array,error:Uint16Array}
+async function readFields(i){
+ const f=views[i].fields
+ for(const k in f) {
+    f[k]=await inflate(f[k],types[k])
+    if(f[k].length!==N*(['normal','best'].includes(k)?3:['uv','shift','anchor_flow','render_flow','tangent_flow','skinGold','skinFlow','skinRaw','skinPrint'].includes(k)?2:1))throw new Error('Invalid field '+k)
+ }
+}
+let browOrder=[]
+async function readBrows(v){
+ const b=v.brows,s=v.summary.brows
+ if(!b)return
+ const [chart,width]=await Promise.all([inflate(b.chart,Float32Array),inflate(b.diameter,Float32Array)])
+ const size=s.count*s.knots
+ if(chart.length!==2*s.terms*size||width.length!==size||s.count!==b.hits.length||s.count!==b.load.length)
+    throw new Error('Invalid brow chart')
+ b.knots=Array.from({length:s.count},(_,i)=>Array.from({length:s.knots},(_,j)=>{
+    const index=2*s.terms*(s.knots*i+j)
+    return Array.from({length:s.terms},(_,k)=>[chart[index+2*k],chart[index+2*k+1]])
+ }))
+ b.width=width
+ delete b.chart
+ delete b.diameter
+}
+function browTrace(v,index,delta=0){
+ const b=v.brows,s=v.summary.brows
+ const start=v.controls.brow_sweep.value,value=start+delta
+ const line=a=>lashKnots(b.knots[index],2*a/s.limits[1]-1)
+ const widths=Array.from(b.width.subarray(index*s.knots,(index+1)*s.knots),w=>w*Math.exp(value*b.load[index]))
+ return {rest:line(start),path:line(value),diameters_mm:widths,hits:b.hits[index],value}
+}
+function browStudy(){
+ if(state.dial!=='brow_sweep'||!browOrder.length)return null
+ const index=browOrder[+$('browIndex').value-1]
+ const [front,turn]=views.map(v=>browTrace(v,index,state.amount))
+ return {stroke:index+1,segment_start:index*pic().summary.brows.knots,front,turn}
+}
+function browAtPoint(){
+ if(state.dial!=='brow_sweep'||!browOrder.length)return
+ const k=selected().at,s=pic().summary.brows
+ if(field().object[k]!==s.object_id)return
+ const ix=Math.floor(field().element[k]/s.knots)
+ $('browIndex').value=String(browOrder.indexOf(ix)+1)
+}
+function locateBrow(){
+ const q=browStudy()
+ if(!q)return
+ const f=field(),s=pic().summary.brows
+ let target=null,score=Infinity
+ const data=state.pose?q.turn:q.front
+ const [x,y]=data.rest[3]
+ if(data.hits>0)for(let k=0;k<N;k++){
+    if(f.object[k]!==s.object_id||Math.floor(f.element[k]/s.knots)+1!==q.stroke)continue
+    const p=[k%W,Math.floor(k/W)],r=Math.hypot(p[0]+.5-x,p[1]+.5-y)
+    if(r<score){score=r;target=p}
+ }
+ if(target){
+    $('follow').checked=false
+    pick(state.pose,target)
+ }
+}
+function browLenses(){
+ const q=browStudy()
+ $('browPanel').hidden=!q
+ if(!q)return
+ const hit=(state.pose?q.turn:q.front).hits
+ $('browSite').disabled=!hit
+ $('browName').textContent='Stroke '+q.stroke+' / '+browOrder.length
+ const anchor=$('browAnchor').checked
+ for(const [i,b] of [q.front,q.turn].entries()){
+    const img=anchor?stack[i].proof:stack[i].photo
+    const canvas=$('browCrop'+i),ctx=canvas.getContext('2d'),k=canvas.width/47
+    const [px,py]=b.rest[3]
+    const x=canvas.width/2-px*k,y=canvas.height/2-py*k
+    ctx.drawImage(img,x-(anchor?i*W*k:0),y,W*(anchor?2:1)*k,H*k)
+    ctx.save()
+    ctx.translate(x,y);ctx.scale(k,k)
+    for(const [knots,ink] of [[b.rest,'#ffce72'],[b.path,'#7dffec']]){
+        ctx.beginPath()
+        for(const pt of knots)ctx.lineTo(...pt)
+        ctx.lineWidth=.76;ctx.strokeStyle='#211109af';ctx.stroke()
+        ctx.lineWidth=.31;ctx.strokeStyle=ink;ctx.stroke()
+        ctx.beginPath();ctx.arc(...knots[0],.55,0,2*Math.PI);ctx.fillStyle=ink;ctx.fill()
+    }
+    ctx.restore()
+    $('browInfo'+i).textContent=(i?'Turn  ':'Front  ')+b.hits+(b.hits===1?' ray':' rays')+' · '+number(Math.max(...b.diameters_mm),2)+' mm'
+ }
+}
+function setupBrows(){
+ if(!views.every(v=>v.brows))return
+ const first=views[0].brows
+ const roots=first.knots.map((_,i)=>browTrace(views[0],i).rest[0][0])
+ browOrder=roots.map((_,i)=>i).sort((i,j)=>roots[i]-roots[j])
+ const id=browOrder.findIndex(k=>first.hits[k]>=4&&views[1].brows.hits[k]>=4&&Math.abs(roots[k]-322)<22)
+ const slider=$('browIndex')
+ slider.max=browOrder.length
+ slider.value=(id<0?0:id)+1
+ slider.oninput=browLenses
+ $('browAnchor').onchange=browLenses
+ $('browSite').onclick=locateBrow
+ $('showBrows').hidden=false
+ $('showBrows').onclick=()=>{
+    $('dial').value='brow_sweep'
+    $('dial').dispatchEvent(new Event('change'))
+    browAtPoint()
+    browLenses()
+    locateBrow()
+ }
+}
+
+async function readSpark(view){
+ const s=view.spark
+ if(!s)return
+ const [address,side,chart]=await Promise.all([inflate(s.address,Int32Array),inflate(s.side),inflate(s.chart,Float32Array)])
+ if(address.length!==view.summary.spark.samples||side.length!==address.length||chart.length!==18*side.length)
+    throw new Error('Invalid window samples')
+ Object.assign(s,{address,side,chart,lookup:new Map()})
+ for(let i=0;i<address.length;i++)s.lookup.set(address[i],i)
+ s.base=cornealColor(s,view.controls.spark.value)
+}
+function cornealColor(s,value){
+ const rgb=new Float64Array(3*s.address.length)
+ for(let i=0;i<s.address.length;i++){
+    const panes=s.panes[s.side[i]]
+    for(let k=18*i;k<18*i+18;k+=6){
+       const w=s.chart[k],u=s.chart[k+1]-value,v=s.chart[k+2]
+       let r=s.chart[k+3],g=s.chart[k+4],b=s.chart[k+5]
+       for(let n=0;n<3;n++){
+          const p=panes[n],q=s.colors[n],x=(u-p[0])/p[2],y=(v-p[1])/p[3]
+          const t=p[4]*Math.exp(-x*x-y*y)
+          r+=t*(q[0]-r);g+=t*(q[1]-g);b+=t*(q[2]-b)
+       }
+       rgb[3*i]+=w*r;rgb[3*i+1]+=w*g;rgb[3*i+2]+=w*b
+    }
+ }
+ return rgb
+}
+function windowChange(view){
+ const s=view.spark
+ if(s.offset!==state.amount){
+   s.offset=state.amount
+   s.next=cornealColor(s,view.controls.spark.value+s.offset)
+   s.gain=s.next.map((q,i)=>q-s.base[i])
+ }
+ return s
+}
+function windowStudy(at){
+ if(state.dial!=='spark'||!state.ready)return null
+ const s=windowChange(pic()),i=s.lookup.get(at)
+ if(i==null)return null
+ const c=pic().controls.spark
+ const rgb=q=>Array.from(q.subarray(3*i,3*i+3))
+ return {path:c.path,eye:s.side[i]?'RightEye':'LeftEye',base:c.value,proposed:c.value+s.offset,
+  linear_rgb:rgb(s.base),proposed_rgb:rgb(s.next),difference:rgb(s.gain),unit:'mm',
+  space:'USD displayColor on this triangle before lighting. Only the glint offset changes.'}
+}
+function windowCentre(v,side){
+ const g=v.summary.glints[side]
+ return coord((g.render||g.anchor).xy)
+}
+function pickWindow(side,dx=0,dy=0){
+ const [x,y]=windowCentre(pic(),side)
+ if(!pic().spark.lookup.has((y+dy)*W+x+dx))return
+ $('follow').checked=false
+ pick(state.pose,[x+dx,y+dy])
+}
+function windowLenses(){
+ const show=state.ready&&state.dial==='spark'
+ $('windowPanel').hidden=!show
+ if(!show)return
+ const v=pic(),s=windowChange(v),rgb=$('windowRest').checked?s.base:s.next
+ const display=f=>Math.round(255*(f<.0031308?f*12.92:1.055*Math.pow(f,1/2.4)-.055))
+ const hit=selected().at
+ for(let side=0;side<2;side++){
+   const canvas=$('pane'+side),ctx=canvas.getContext('2d')
+   const [x,y]=windowCentre(v,side)
+   ctx.fillStyle='#1c1917'
+   ctx.fillRect(0,0,canvas.width,canvas.height)
+   for(let i=0;i<s.address.length;i++){
+      if(s.side[i]!==side)continue
+      const at=s.address[i],px=4*((at%W)-x+44),py=4*(Math.floor(at/W)-y+29)
+      ctx.fillStyle='rgb('+display(rgb[3*i])+','+display(rgb[3*i+1])+','+display(rgb[3*i+2])+')'
+      ctx.fillRect(px,py,4,4)
+   }
+   if(s.side[s.lookup.get(hit)]===side){
+     const px=4*((hit%W)-x+44)+2,py=4*(Math.floor(hit/W)-y+29)+2
+     ctx.beginPath();ctx.arc(px,py,10,0,Math.PI*2)
+     ctx.strokeStyle='#190f0c';ctx.lineWidth=4;ctx.stroke()
+     ctx.strokeStyle='#ffe7a4';ctx.lineWidth=2;ctx.stroke()
+   }
+ }
+}
+async function readLight(probe){
+  const {scale,encoded}=probe,bytes=await inflate(encoded)
+  if(bytes.length!==6*N||!(scale>0))throw new Error('Invalid appearance field')
+  const signal=new Float32Array(3*N)
+  // Signed row differences. Decode the green plane before adding it
+  // back to the red and blue differences.
+  for(const c of [1,0,2]){
+    const off=2*N*c
+    for(let start=0;start<N;start+=W){
+      let q=0
+      for(let k=start;k<start+W;k++){
+        q=(q+(bytes[off+k]|bytes[off+N+k]<<8))<<16>>16
+        signal[3*k+c]=q/scale+(c===1?0:signal[3*k+1])
+      }
+    }
+  }
+  return signal
+}
+async function loadMotion(key){
+ if(!state.ready)return
+ if(key==='spark'||pic().controls[key].kind==='direction')return
+ if(pic().controls[key].kind!=='motion'){
+   if(pic().meter)await Promise.all(views.map(async v=>{
+      if(v.currentLight?.[0]!==key){
+         const a=await readLight(v.meter[key])
+         if(key===state.dial)v.currentLight=[key,a]
+      }
+   }))
+   return
+ }
+ await Promise.all(views.map(async s=>{
+    if(!s.current || s.current[0]!==key){
+      const v=await inflate(s.motion[key],Int16Array)
+      if(v.length!==N*2) throw new Error('Invalid motion')
+      if(key===state.dial)s.current=[key,v]
+    }
+ }))
+}
+function selected(){
+ const f=field(),v=pic(),m=state.mark===null?null:v.marks[state.mark]
+ const fleck=v.spots?.[state.spot]
+ const guide=fleck?[fleck.x_px,fleck.y_px]:m?m.anchor:state.pin, own=coord(guide),idx=keyAt(own)
+ const shift=state.ready?[f.shift[2*idx]/256,f.shift[2*idx+1]/256]:[0,0]
+ const go=$('follow').checked&&!fleck
+ const track=m?[m.render[0],m.render[1]]:[own[0]+.5+shift[0],own[1]+.5+shift[1]]
+ const position=go?coord(track):own
+ return {m,guide,own,idx,go,track,shift,position,at:keyAt(position)}
+}
+function seg(button,pass){button.setAttribute('aria-pressed',String(pass))}
+function segments(q,k,v){for(const btn of $$(q))seg(btn,btn.dataset[k]===v)}
+function setLayout(k){
+ state.layout=k
+ stack.forEach(({el},i)=>el.hidden=k!=='pair'&&i!==Number(k==='turn'))
+ stage.style.setProperty('--ratio',k==='pair'?1.5:.75)
+ segments('[data-view]','view',k)
+ if(k!=='pair'){
+    const upper=fanStudy(),lower=fringeStudy()
+    const currentTip=()=>upper?fanTrace(pic(),upper.index-1,pic().controls.fan.value).tip
+        :lower?(state.pose?lower.turn:lower.front).rest.at(-1):null
+    const old=currentTip(),amount=state.amount
+    const sameTip=old&&state.mark===null&&state.spot===null&&coord(old).every((v,j)=>v===Math.floor(state.pin[j]))
+    chooseView(Number(k==='turn'))
+    if(upper||lower||state.dial==='brow_sweep'){
+       $('step').value=String(Math.round(1000*amount))
+       state.amount=+$('step').value/1000
+    }
+    if(sameTip)state.pin=coord(currentTip()).map(n=>n+.5)
+ }
+ update()
+}
+function chooseView(i){
+ if(state.pose===i&&$('guide').options.length)return
+ const id=pic().marks[state.mark]?.id
+ state.pose=i
+ const v=pic()
+ if(id)state.mark=Math.max(0,v.marks.findIndex(g=>g.id===id))
+ const s=$('guide')
+ s.replaceChildren(new Option('Free point',''))
+ for(const [j,m] of v.marks.entries())s.add(new Option(String(m.id).padStart(2,'0')+'   '+m.name,j))
+ s.value=state.mark??''
+ $('csv').href='data:text/csv;base64,'+v.csv
+ $('csv').download=(i?'Turn':'Front')+'-Landmarks.csv'
+ $('sitting').textContent=i?'Turn  ·  02':'Front  ·  01'
+ $('checks').innerHTML=checkTiles(v.summary)
+ setRange()
+ if(state.mode==='velocity')views.forEach(drawMap)
+}
+function checkTiles(s){
+ return [[number(s.marks.all.median)+' px','Median guide gap'],[number(s.deltaE00.skin_median),'Skin ΔE₀₀ median'],[number(100*s.hair.iou,1)+'%','Hair overlap'],[number(s.motion.prediction_error_px.rms,3)+' px','Edit error RMS']].map(([v,l])=>'<div><b>'+v+'</b><span>'+l+'</span></div>').join('')
+}
+function selectMark(i){
+ state.spot=null
+ state.mark=Number(i)
+ $('guide').value=state.mark??''
+ state.cross=true
+ update()
+}
+function pick(i,pt,snap=false,snapSpot=false){
+ chooseView(i)
+ state.mark=null
+ state.spot=null
+ state.pin=[pt[0]+.5,pt[1]+.5]
+ if(state.dial==='brow_sweep'){snap=false;snapSpot=false;browAtPoint()}
+ if(snapSpot&&pic().spots){
+    const distances=pic().spots.map(s=>Math.hypot(s.x_px-pt[0]-.5,s.y_px-pt[1]-.5))
+    const closest=Math.min(...distances)
+    if(closest<4.1)state.spot=distances.indexOf(closest)
+ }
+ if(snap&&state.spot===null){
+    const candidates=pic().marks.map((m,k)=>{
+       const q=showingAnchor(i,pt[0])?m.anchor:m.render
+       return [Math.hypot(q[0]-pt[0],q[1]-pt[1]),k]
+    }).sort((a,b)=>a[0]-b[0])
+    if(candidates[0][0]<Math.max(7,10*W/stack[i].el.clientWidth))state.mark=candidates[0][1]
+ }
+ $('guide').value=state.mark??''
+ state.cross=true
+ update()
+}
+function showingAnchor(i,x){return stage.classList.contains('peeking')||state.mode==='anchor'||(state.mode==='wipe'&&x/W*100<state.cut)}
+
+function shade(array,p,s){
+ const q=limits(s,0,.99999)*4,k=Math.floor(q),w=q-k,a=ramp[k],b=ramp[k+1]
+ for(let j=0;j<3;j++)array[p+j]=a[j]+(b[j]-a[j])*w
+ array[p+3]=255
+}
+function drawMap(v,i){
+ const {heat}=stack[i]
+ const ctx=heat.getContext('2d'), mode=state.mode
+ ctx.clearRect(0,0,W,H)
+ if(!state.ready||['anchor','wipe','beauty'].includes(mode))return
+ const f=v.fields
+ const fields={
+    hair:['angle','anchor_flow','render_flow'],
+    fibres:['tangentGap','anchor_flow','tangent_flow'],
+    skin:['skinGap','skinGold','skinFlow'],
+    raw:['rawGap','skinGold','skinRaw'],
+    print:['printGap','skinGold','skinPrint']
+ }
+ if(fields[mode]){
+    const [gap,target,actual]=fields[mode]
+    ctx.fillStyle='rgba(10,11,13,.48)'
+    ctx.fillRect(0,0,W,H)
+    for(let y=6;y<H;y+=11)for(let x=6;x<W;x+=11){
+       const k=y*W+x
+       if(!f[gap][k])continue
+       for(const [key,c] of [[target,'#ffcc78'],[actual,'#60eddb']]){
+          const a=f[key][2*k]*Math.PI/255
+          ctx.strokeStyle=c;ctx.lineWidth=1.9;ctx.beginPath()
+          ctx.moveTo(x-6*Math.cos(a),y-6*Math.sin(a));ctx.lineTo(x+6*Math.cos(a),y+6*Math.sin(a));ctx.stroke()
+       }
+    }
+    return
+ }
+ const img=ctx.createImageData(W,H),pix=img.data, dial=state.dial
+ const motion=v.current?.[0]===dial?v.current[1]:null,light=v.lighting[dial]
+ const glaze=v.controls[dial].kind==='glaze'
+ const spark=mode==='velocity'&&dial==='spark'?windowChange(v):null
+ const meter=(glaze||$('single').checked)&&v.currentLight?.[0]===dial?v.currentLight[1]:null
+ for(let k=0;k<N;k++){
+    const p=4*k,hit=f.object[k]!==0
+    if(mode==='difference')shade(pix,p,f.de[k]/2600)
+    if(mode==='regions'){const color=pigments[f.region[k]];pix[p]=color[0];pix[p+1]=color[1];pix[p+2]=color[2];pix[p+3]=244}
+    if(mode==='depth'){
+       if(hit)shade(pix,p,1-(f.depth[k]-14600)/26000)
+       else {pix[p]=20;pix[p+1]=20;pix[p+2]=20;pix[p+3]=255}
+    }
+    if(mode==='velocity'){
+      let change=0
+      if(spark){
+         const ix=spark.lookup.get(k)
+         if(ix!=null)change=Math.abs(.299*spark.gain[3*ix]+.587*spark.gain[3*ix+1]+.114*spark.gain[3*ix+2])/.245
+      }else if(v.controls[dial].kind==='direction'){
+         change=f.onWeft?.[k]?f.skinFlow[2*k+1]/255*Math.abs(state.amount)/Math.max(.001,v.controls[dial].value):0
+      }else if(meter){
+         change=Math.abs(.299*meter[3*k]+.587*meter[3*k+1]+.114*meter[3*k+2])*Math.abs(state.amount)/(glaze?.034:6)
+      }else if(light){
+         const cell=light[24*(Math.floor(k/W)>>5)+((k%W)>>5)]
+         change=Math.abs(.299*cell[0]+.587*cell[1]+.114*cell[2])*Math.abs(state.amount)/6
+      }else if(motion)change=Math.hypot(motion[2*k],motion[2*k+1])*Math.abs(state.amount)/(256*3)
+      shade(pix,p,change)
+      pix[p+3]=hit?204:228
+    }
+ }
+ ctx.putImageData(img,0,0)
+}
+
+function circle(ctx,x,y,r,c,square=false){
+ ctx.beginPath();if(square)ctx.rect(x-r,y-r,2*r,2*r);else ctx.arc(x,y,r,0,Math.PI*2)
+ ctx.strokeStyle='#191517bd';ctx.lineWidth=3.8;ctx.stroke();ctx.strokeStyle=c;ctx.lineWidth=1.9;ctx.stroke()
+}
+function cross(ctx,x,y,c,arm=11){
+ ctx.beginPath()
+ for(const dir of [-1,1]){
+  ctx.moveTo(x+dir*arm,y);ctx.lineTo(x+dir*arm*.46,y)
+  ctx.moveTo(x,y+dir*arm);ctx.lineTo(x,y+dir*arm*.46)
+ }
+ ctx.strokeStyle='#201611ce';ctx.lineWidth=4;ctx.stroke();ctx.strokeStyle=c;ctx.lineWidth=1.9;ctx.stroke()
+}
+function fibreAt(at){
+ const f=field(),weight=f.tangentCoverage?.[at]
+ if(!weight)return null
+ const [,r]=f.tangent_flow.subarray(2*at,2*at+2)
+ return {coverage:weight/255,coherence:r/255,clockwise_degrees:r?(f.tangent_flow[2*at]*180/255)%180:null,
+    anchor_gap_deg:f.tangentGap[at]?f.tangentGap[at]-1:null}
+}
+function skinAt(at){
+ const f=field(),area=f.skinCoverage?.[at]
+ if(!area)return null
+ const result={chart:f.onWeft?.[at]?'weft':'face',coverage:area/255,excluded_from_fit:(Math.floor((at%W)/9)+3*Math.floor(Math.floor(at/W)/9))%5===2}
+ for(const [label,key,gap] of [['reference','skinGold'],['transported','skinFlow','skinGap'],['raw','skinRaw','rawGap'],['print','skinPrint','printGap']]){
+    const [angle,r]=f[key].subarray(2*at,2*at+2)
+    result[label]={coherence:r/255,clockwise_degrees:r?angle*180/255%180:null}
+    if(gap)result[label].anchor_gap_deg=f[gap][at]?f[gap][at]-1:null
+ }
+ return result
+}
+// Visit the strongest pressure change in each visible family. A hair
+// crossing the pupil or the collar still follows its own curve address.
+function stepFibre(){
+ const v=pic(),f=field()
+ if(!v.tips){
+    const best=new Map()
+    for(let at=0;at<W*H;at++){
+       const k=4*at,w=f.tipWidth
+       if(!(w[k]+w[k+1]>0))continue
+       const id=f.brush[at]
+       const score=Math.abs(w[k]*Math.expm1(-w[k+2])+w[k+1]*Math.expm1(-w[k+3]))
+       if(score>(best.get(id)?.score??.003))best.set(id,{at,score})
+    }
+    v.tips=Array.from(best.values()).sort((a,b)=>b.score-a.score)
+    v.tipIndex=0
+ }
+ if(!v.tips.length)return
+ const {at}=v.tips[v.tipIndex++%v.tips.length]
+ $('follow').checked=false
+ if(state.dial!=='feather'){
+    $('dial').value='feather'
+    $('dial').dispatchEvent(new Event('change'))
+ }
+ pick(state.pose,[at%W,Math.floor(at/W)])
+}
+function filamentAt(at){
+ const table=field().tipWidth,j=4*at
+ if(!table||!(table[j]+table[j+1]>0))return null
+ const delta=state.dial==='feather'?state.amount:0
+ return {width_mm:table[j]+table[j+1],feather_delta:delta,
+   proposed_width_mm:table[j]*Math.exp(delta*table[j+2])+table[j+1]*Math.exp(delta*table[j+3])}
+}
+function selectedBrush(at){
+ const v=pic(),id=v.fields.brush?.[at]
+ if(!id)return null
+ const brush=v.brushes[id],t=v.fields.brushT[at]/65535
+ const j=Math.max(1,brush.knots.findIndex(k=>k.t>=t))
+ return {...brush,t,span:[j-1,j]}
+}
+function traceBrush(ctx,{knots,span}){
+ ctx.save()
+ ctx.beginPath()
+ knots.forEach((k,i)=>i?ctx.lineTo(...k.projection):ctx.moveTo(...k.projection))
+ ctx.lineWidth=5
+ ctx.strokeStyle='#20182cbf'
+ ctx.stroke()
+ ctx.strokeStyle='#fff7dc'
+ ctx.lineWidth=2
+ ctx.setLineDash([5,5])
+ ctx.stroke()
+ ctx.setLineDash([])
+ for(const [i,k] of knots.entries()){
+   const on=span.includes(i)
+   if(on){ctx.fillStyle='#fb7883';ctx.fillRect(k.projection[0]-5,k.projection[1]-5,10,10)}
+   circle(ctx,...k.projection,on?6:3.7,'#fff7dc',on)
+ }
+ ctx.restore()
+}
+function guides(v,i){
+ const ctx=stack[i].ink.getContext('2d')
+ ctx.clearRect(0,0,W,H)
+ if($('matchToggle').checked){
+    for(const m of v.matches){
+      const a=showingAnchor(i,+m.ax)
+      cross(ctx,Number(a?m.ax:m.bx),Number(a?m.ay:m.by),'#84ffef',6)
+    }
+ }
+ if($('guideToggle').checked){
+   for(const g of v.marks){
+      circle(ctx,...g.anchor,6.5,'#ffd085',g.role==='check')
+      ctx.fillStyle='#67ffeb';ctx.beginPath();ctx.arc(...g.render,2.65,0,Math.PI*2);ctx.fill()
+   }
+ }
+ if(v.spots&&$('spotToggle').checked){
+    for(const s of v.spots)circle(ctx,s.x_px,s.y_px,2.93,'#feae8d')
+ }
+ if(state.cross&&state.pose!==i&&v.spots?.[state.spot]){
+    const s=v.spots[state.spot]
+    cross(ctx,s.x_px,s.y_px,'#f6b19e',21)
+    circle(ctx,s.x_px,s.y_px,12,'#f6b19e')
+ }
+ if(state.pose!==i||!state.cross)return
+ const {guide,track,go,at}=selected()
+ if(state.ready&&['hair','fibres'].includes(state.mode)){
+    const b=selectedBrush(at)
+    if(b)traceBrush(ctx,b)
+ }
+ const [x,y]=go&&!showingAnchor(i,guide[0])?track:guide
+ cross(ctx,x,y,'#fff4dc',21)
+ circle(ctx,x,y,12,'#ffeac0')
+}
+function legend(){
+ const lights=pic().controls[state.dial]?.kind!=='motion',glaze=pic().controls[state.dial]?.kind==='glaze'
+ const entries={
+    beauty:'<b>Karma XPU</b> · Copernicus finish',
+    anchor:'<b>Original painting</b> · 1536 × 1024',
+    wipe:'<b>Painting</b> ← Drag the seam → <b>Houdini</b>',
+    difference:'Same-grid ΔE₀₀ · 0 <span class="ramp"></span> 26+',
+    depth:'Axial depth · 1.606 m <span class="ramp"></span> 1.346 m',
+    regions:'<b>Visible surfaces</b> · Click a colour to identify it',
+    hair:'<span><i style="background:#ffcc78"></i> Painting</span><span><i></i> Houdini</span> · Visible strokes',
+    skin:'<span><i style="background:#ffcc78"></i> Painting</span><span><i></i> Surface guide</span> · Reliable axes',
+    raw:'<span><i style="background:#ffcc78"></i> Painting</span><span><i></i> Raw Karma</span> · Reliable axes',
+    print:'<span><i style="background:#ffcc78"></i> Painting</span><span><i></i> Finished print</span> · Reliable axes',
+    fibres:'<span><i style="background:#ffcc78"></i> Painting</span><span><i></i> 3D fibres</span> · Reliable axes',
+    velocity:state.dial==='spark'?'Corneal pigment change · 0 <span class="ramp"></span> 0.245+':pic().controls[state.dial]?.kind==='direction'?'Grain strength change · 0 <span class="ramp"></span> 1':(glaze?'Linear pigment change · 0 ':lights?'Brightness change · 0 ':'Point movement · 0 ')+'<span class="ramp"></span>'+(glaze?' 0.034+':lights?' 6+ levels':' 3+ px')
+ }
+ $('legend').innerHTML=entries[state.mode]+($('guideToggle').checked?'<span><i style="background:#ffcc78"></i> Target</span><span><i></i> Projection</span>':'')
+}
+function display(mode){
+ state.mode=stage.dataset.mode=mode
+ segments('[data-show]','show',mode)
+ for(const [i,v] of views.entries())drawMap(v,i)
+ update()
+}
+function crop(id,img,x,y,offset,width){
+ const board=$(id),ctx=board.getContext('2d'),cx=board.width/2,cy=board.height/2
+ ctx.fillStyle='#171615';ctx.fillRect(0,0,board.width,board.height)
+ const scale=board.width/58
+ ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high'
+ ctx.drawImage(img,cx-(x+offset)*scale,cy-y*scale,width*scale,H*scale)
+ cross(ctx,cx,cy,'#fff9e7',22)
+}
+const htmlRows=rows=>rows.map(([l,r])=>'<dt>'+l+'</dt><dd>'+r+'</dd>').join('')
+function vector(x,y,d=2){return signed(x,d)+'  '+signed(y,d)}
+function writeSite(){
+ const {own,guide,track,go,m,idx,position,at,shift}=selected()
+ const {proof,photo}=stack[state.pose],f=field(),v=pic()
+ $('location').textContent='x '+own[0]+'   y '+own[1]
+ $('title').textContent=m?.name??(state.ready?data.regions[f.region[at]]:'Free point')
+ const center=go?track:guide
+ crop('leftCrop',proof,...guide,state.pose*W,W*2);crop('rightCrop',photo,...center,0,W)
+ const count=m?.role==='check'?'Check':'Fit'
+ $('alignment').textContent=m?count+' guide · gap '+number(m.error_px)+' px'+(m.components==='x'?' horizontally':''):'Free point · same-grid colour'
+ $('guideFact').textContent=m?'Projection   '+vector(...m.offset_px)+' px':''
+ if(!state.ready)return
+ if(!m){
+   const support=f.support[idx]
+   $('guideFact').textContent=support?(support===1?'Near guide':'Near patch')+' · shift '+vector(...shift,1)+' px':'No local match · same-grid lookup'
+ }
+ if(go&&!m&&!f.support[idx])$('alignment').textContent='Free point · no shift applied'
+ const freckle=v.spots?.[state.spot]
+ if(freckle){
+    $('title').textContent='Freckle '+freckle.site
+    $('alignment').textContent='Rest chart   '+vector(freckle.x_mm,freckle.y_mm)+' mm'
+    $('guideFact').textContent='Projected centre · same site in both poses'
+ }
+ const ob=v.objects[f.object[at]],depth=f.depth[at]
+ $('object').textContent=ob.id?ob.path:'Ground · no surface hit'
+ $('part').textContent=data.regions[f.region[at]]
+ const rows=[['ΔE₀₀ · same grid',number(f.de[idx]/100)]]
+ if(ob.id){
+    const uv=[f.uv[2*at]/65535,f.uv[2*at+1]/65535]
+    if(go)rows.push(['Lookup pixel',position.join('   ')])
+    rows.push(['Depth',number(1200+depth*.01,2)+' mm'])
+    const strand=ob.type==='BasisCurves'
+    if(v.summary.brows?.object_id===ob.id)rows.push(['Brow stroke',String(1+Math.floor(f.element[at]/v.summary.brows.knots))])
+    rows.push([strand?'Segment start':'Triangle',comma(f.element[at])])
+    rows.push([strand?'Along strand':'Weights B, C',strand?number(uv[0],4):uv.map(k=>number(k,4)).join('  ')])
+    if(f.costume?.[at])rows.push(['Costume',v.materials[f.costume[at]]])
+    if(f.zone?.[at])rows.push(['Strongest glaze',v.controls[v.zones[f.zone[at]]].label])
+    const b=selectedBrush(at)
+    if(b){
+       rows.push(['Hair guide',b.name+' · '+number(b.t,4)])
+       rows.push(['Knot span',b.file+' · '+b.span.join(' to ')])
+    }
+    const w=filamentAt(at)
+    if(w){
+       rows.push(['Fibre diameter',number(w.width_mm*1000,1)+' μm'])
+       if(state.dial==='feather')rows.push(['With pressure',number(w.proposed_width_mm*1000,1)+' μm'])
+    }
+    if(f.angle[at])rows.push(['Stroke gap',String(f.angle[at]-1)+'°'])
+    const axis=fibreAt(at)
+    if(axis&&axis.coherence>.01){
+       rows.push(['Fibre tilt',number(axis.clockwise_degrees,1)+'° clockwise'])
+       if(axis.anchor_gap_deg!=null)rows.push(['3D fibre gap',axis.anchor_gap_deg+'°'])
+    }
+    const brush=skinAt(at)
+    if(brush&&['skin','print','raw'].includes(state.mode)){
+       const ref=brush.reference,actual=brush[state.mode==='skin'?'transported':state.mode]
+       const gap=actual.anchor_gap_deg
+       rows.push(['Brush field',brush.chart==='weft'?'Pattern pieces':'Face'])
+       const label={skin:'Brush',print:'Print',raw:'Karma'}[state.mode]
+       if(gap!=null){
+          rows.push(['Painting · '+label,Math.round(ref.clockwise_degrees)%180+'° · '+Math.round(actual.clockwise_degrees)%180+'°'])
+       }
+       rows.push(['Angular gap',gap==null?'Low signal':gap+'°'])
+    }
+    if(state.mode==='regions')rows.push(['Material',ob.material.split('/').pop()])
+    if(state.mode==='velocity'&&pic().controls[state.dial].kind==='motion')rows.push(['Edit test error',number(f.error[at]*.001,3)+' px'])
+ }
+ if(f.hairSample?.[at])rows.push(['Hair coverage',number(f.hairSample[at]/2.55,1)+'%'])
+ $('site').innerHTML=htmlRows(rows)
+}
+function setRange(){
+ const key=state.dial,c=pic().controls[key]
+ const span=key==='spark'?6:key==='fan'?1.2:key==='feather'?1.15:key==='brow_sweep'?1.1:c.kind==='motion'?c.unit==='ratio'?.135:c.unit==='deg'?1:1.2:1
+ let lo=Math.max(-span,c.limits[0]-c.value),hi=Math.min(span,c.limits[1]-c.value)
+ if(key==='spark'){
+   // The two images use the same delta on their own rest values.
+   for(const v of views){
+     const eye=v.controls.spark
+     lo=Math.max(lo,eye.limits[0]-eye.value)
+     hi=Math.min(hi,eye.limits[1]-eye.value)
+   }
+ }
+ if(['light','material'].includes(c.kind)){
+    const test=pic().summary.lighting,idx=test.studio_dials.indexOf(key)
+    lo=(test.levels[1+idx+test.studio_dials.length][idx]-c.value)*.75
+    hi=(test.levels[1+idx][idx]-c.value)*.75
+ }
+ $('step').min=String(Math.ceil(lo*1000-1e-7));$('step').max=String(Math.floor(hi*1000+1e-7))
+ $('step').value=String(Math.round(1000*(key==='spark'?.48:key==='yaw'?-.18:(hi>=-lo?hi:lo)*.55)))
+ state.amount=+$('step').value/1000
+}
+function response(at){
+ const v=pic(),k=state.dial,c=v.controls[k],amt=state.amount
+ if(k==='spark')return windowStudy(at)?.difference||[0,0,0]
+ if(c.kind==='direction')return [field().onWeft?.[at]?amt*field().skinFlow[2*at+1]/(255*Math.max(.001,c.value)):0]
+ if(c.kind==='motion'){
+    const vec=v.current?.[0]===k?v.current[1]:null
+    return vec?[vec[2*at]/256*amt,vec[2*at+1]/256*amt]:null
+ }
+ if(v.meter&&(c.kind==='glaze'||$('single').checked)){
+    if(v.currentLight?.[0]!==k)return null
+    return [0,1,2].map(c=>v.currentLight[1][3*at+c]*amt)
+ }
+ const cell=24*(Math.floor(at/W)>>5)+((at%W)>>5)
+ return v.lighting[k][cell].map(x=>x*amt)
+}
+function aimVector(){
+ const {m,at,idx,shift}=selected(),f=field(),v=pic(),key=state.dial
+ if(!state.ready||v.controls[key].kind!=='motion')return null
+ let j, gap
+ if(m){
+   j=m.J[key];gap=m.offset_px
+    if(j&&m.components==='x'){j=[j[0],0];gap=[gap[0],0]}
+ }else{
+   if(!f.support[idx]||!$('follow').checked||v.current?.[0]!==key)return null
+   const speed=v.current[1]
+   j=[speed[at*2]/256,speed[at*2+1]/256];gap=shift
+ }
+ if(!j||Math.hypot(...j)<.008)return null
+ const raw=-(gap[0]*j[0]+gap[1]*j[1])/(j[0]*j[0]+j[1]*j[1])
+ const step=limits(Math.round(raw*1000),+$('step').min,+$('step').max)/1000
+ const residual=a=>Math.hypot(gap[0]+j[0]*a,gap[1]+j[1]*a)
+ return {step,residual:residual(state.amount),after:residual(step),before:residual(0),gap,j}
+}
+function dialsAtPoint(){
+ if(!state.ready)return []
+ const v=pic(),f=field(),{m,at}=selected()
+ if(m){
+   const scores=[]
+   for(const [k,j] of Object.entries(m.J)){
+     if(['lens','pitch','roll','yaw','offsetx','offsety','lean','shoulder'].includes(k))continue
+     const movement=Math.hypot(...j)*(v.controls[k].unit==='ratio'?.1:1)
+     if(movement>.01)scores.push([movement,k])
+   }
+   return scores.sort((a,b)=>b[0]-a[0]).slice(0,3).map(p=>p[1])
+ }
+ return [...f.best.slice(at*3,at*3+3)].filter(Boolean).map(n=>v.keys[n])
+}
+function quickPicks(){
+ const keys=dialsAtPoint()
+ const z=field().zone?.[selected().at]
+ if(z)keys.push(pic().zones[z])
+ if(field().costume?.[selected().at])keys.push('clothshade')
+ if(field().onWeft?.[selected().at]&&pic().controls.weft)keys.push('weft')
+ if(field().brush?.[selected().at]){
+   if(pic().controls.combing&&!keys.includes('combing'))keys.push('combing')
+   if(selectedBrush(selected().at)?.file==='strays.py')for(const k of ['flyaway','feather'])if(pic().controls[k]&&!keys.includes(k))keys.push(k)
+   keys.push('streak')
+   if(pic().controls.hairshade)keys.push('hairshade')
+ }
+ $('related').replaceChildren()
+ $('quick').hidden=!keys.length
+ for(const key of keys){
+   const b=document.createElement('button')
+   b.type='button'
+   b.textContent=key==='weft'?'Grain strength':key==='feather'?'Loose stroke bend and pressure':key==='flyaway'?'Loose strand spread':key==='streak'?'Hair dye':key==='combing'?'Fit curl directions':key==='hairshade'?'Light across locks':key==='clothshade'?'Costume glaze':key.replace('paint_','Glaze · ')
+   b.className='local'
+   b.dataset.key=key
+   b.title=pic().controls[key].label
+   seg(b,key===state.dial)
+   b.onclick=()=>{
+      $('dial').value=key
+      $('dial').dispatchEvent(new Event('change'))
+   }
+   $('related').appendChild(b)
+ }
+}
+function editCoordinates(){
+ const [x,y]=selected().own
+ $('pixelX').value=x;$('pixelY').value=y
+ $('location').hidden=true;$('pixel').hidden=false
+ $('pixelX').select()
+}
+// A swept tip may be too fine or too far behind a curl to win a
+// camera ray. Follow the same nine native knots in both poses.
+function lashKnots(curve,t){
+ const terms=[1,t]
+ for(let i=2;i<curve[0].length;i++)terms.push(2*t*terms[i-1]-terms[i-2])
+ return curve.map(knot=>[0,1].map(axis=>terms.reduce((v,c,i)=>v+c*knot[i][axis],0)))
+}
+function fringeStudy(){
+ const control=state.dial
+ if(!views.every(v=>v.fringe?.paths[control]))return null
+ const index=+$('fringeIndex').value-1
+ const [front,turn]=views.map(v=>{
+    const fit=v.fringe.paths[control],stroke=v.fringe.strokes[index]
+    const [lo,hi]=fit.limits
+    const value=limits(fit.rest+state.amount,lo,hi)
+    const at=n=>lashKnots(fit.coefficients[index],2*(n-lo)/(hi-lo)-1)
+    const rest=at(fit.rest),path=at(value),tip=path.at(-1)
+    return {stroke,value,rest,path,tip,delta_px:tip.map((z,k)=>z-rest.at(-1)[k])}
+ })
+ return {index:index+1,control,front,turn}
+}
+function fringeLenses(){
+ const data=fringeStudy()
+ $('fringePanel').hidden=!data
+ if(!data)return
+ const {side,tuft,travel_mm,lean_mm}=data.front.stroke
+ $('fringeName').textContent=side+'  '+tuft+' / 14'
+ const anchor=$('fringeAnchor').checked
+ const checks=[]
+ for(const [i,q] of [data.front,data.turn].entries()){
+    const stackItem=stack[i],img=anchor?stackItem.proof:stackItem.photo
+    const canvas=$('fringeCrop'+i),ctx=canvas.getContext('2d'),scale=canvas.width/39
+    const x=canvas.width*.5-q.rest[4][0]*scale,y=canvas.height*.5-q.rest[4][1]*scale
+    ctx.drawImage(img,x-(anchor?i*W*scale:0),y,W*(anchor?2:1)*scale,H*scale)
+    ctx.save()
+    ctx.translate(x,y);ctx.scale(scale,scale)
+    for(const path of [q.rest,q.path]){
+       ctx.beginPath()
+       for(const [x,y] of path)ctx.lineTo(x,y)
+       ctx.lineWidth=.58;ctx.strokeStyle='#180e0d96';ctx.stroke()
+       ctx.lineWidth=.24;ctx.strokeStyle=path===q.rest?'#ffd07b':'#86f9ec';ctx.stroke()
+    }
+    ctx.beginPath();ctx.arc(...q.tip,.42,0,2*Math.PI);ctx.fillStyle='#86f9ec';ctx.fill()
+    ctx.restore()
+    const view=i?'Turn':'Front'
+    $('fringeGap'+i).textContent=view+'  '+number(Math.hypot(...q.delta_px))+' px'
+    checks.push([view,number(q.stroke.fitted_anchor_contrast,1)+'  /  '+number(q.stroke.print_contrast,1)])
+ }
+ $('fringeReadings').innerHTML=htmlRows([['Root travel',signed(travel_mm)+' mm'],['Tip lean',signed(lean_mm)+' mm'],['Contrast','Painting  /  Print'],...checks])
+}
+function chooseFringe(){
+ const q=fringeStudy()
+ if(!q)return
+ $('follow').checked=false
+ pick(state.pose,coord((state.pose?q.turn:q.front).rest.at(-1)))
+}
+function fanTrace(v,index,value){
+ const guide=v.fan.guides[index]
+ const path=lashKnots(v.fan.curves[index],value/.6-1)
+ const tip=path.at(-1)
+ return {path,guide,tip,gap_px:Math.hypot(tip[0]-guide[0],tip[1]-guide[1])}
+}
+function fanStudy(){
+ if(state.dial!=='fan'||!views.every(v=>v.fan))return null
+ const index=+$('fanIndex').value-1
+ const value=pic().controls.fan.value+state.amount
+ const [front,turn]=views.map(v=>fanTrace(v,index,value))
+ return {index:index+1,value,front,turn}
+}
+function fanLenses(){
+ const data=fanStudy()
+ $('fanPanel').hidden=!data
+ if(!data)return
+ const k=data.index
+ $('fanName').textContent=(k>24?'Right  ':'Left  ')+((k-1)%24+1)+' / 24'
+ const anchor=$('fanAnchor').checked
+ for(const [i,q] of [data.front,data.turn].entries()){
+    const plate=stack[i],img=anchor?plate.proof:plate.photo
+    const canvas=$('fanCrop'+i),ctx=canvas.getContext('2d')
+    const scale=canvas.width/52
+    const x=canvas.width/2-q.guide[0]*scale,y=canvas.height/2-q.guide[1]*scale
+    ctx.drawImage(img,x-(anchor?i*W*scale:0),y,W*(anchor?2:1)*scale,H*scale)
+    ctx.save()
+    ctx.translate(x,y);ctx.scale(scale,scale)
+    ctx.beginPath()
+    for(const [x,y] of q.path)ctx.lineTo(x,y)
+    ctx.lineWidth=.75;ctx.strokeStyle='#180e0da8';ctx.stroke()
+    ctx.lineWidth=.34;ctx.strokeStyle='#86f9ec';ctx.stroke()
+    ctx.beginPath();ctx.arc(...q.tip,.58,0,2*Math.PI);ctx.fillStyle='#86f9ec';ctx.fill()
+    ctx.beginPath();ctx.arc(...q.guide,1.28,0,2*Math.PI);ctx.strokeStyle='#ffd07b';ctx.stroke()
+    ctx.restore()
+    $('fanGap'+i).textContent=(i?'Turn  ':'Front  ')+number(q.gap_px)+' px'
+ }
+}
+function chooseFan(){
+ const selected=fanStudy()
+ if(!selected)return
+ $('follow').checked=false
+ pick(state.pose,coord(fanTrace(pic(),selected.index-1,pic().controls.fan.value).tip))
+}
+function showResponse(){
+ fanLenses();fringeLenses();windowLenses();browLenses()
+ const {m,at}=selected(),v=pic(),k=state.dial,c=v.controls[k],a=state.amount
+ const symbol=c.unit==='deg'?'°':c.unit==='mm'?' mm':''
+ $('dialPath').textContent=c.path
+ $('value').textContent=signed(a,c.unit==='ratio'?3:2)+symbol
+ if(!state.ready)return
+ const pred=response(at)
+ const motion=c.kind==='motion'
+ const glaze=c.kind==='glaze'||k==='spark',grain=c.kind==='direction'
+ $('meterRow').hidden=motion||glaze||grain||!v.meter
+ const single=!motion&&!glaze&&!grain&&v.meter&&$('single').checked
+ $('movement').textContent=grain?'Δ Coherence':motion?'Surface Δx, Δy':glaze?'Linear ΔRGB':single?'Pixel ΔR, G, B':'Cell ΔR, G, B'
+ $('predicted').textContent=pred?(motion?vector(...pred)+' px':pred.map(x=>signed(x,glaze||grain?4:2)).join('  ')):'…'
+ const value=number(c.value,3)+symbol+' → '+number(c.value+a,3)+symbol+'. '
+ const j=m?.J[k]
+ let note=motion?'Local movement at a fixed address.':glaze?'Linear pigment at this surface, before lighting.':single?'Edge-aware estimate, display levels.':'Mean display levels over a 32 × 32 cell.'
+ if(grain)note=field().onWeft?.[at]?'Direction strength on the surface before painting.':'Choose the neck, a collar point, tweed or felt to measure this control.'
+ $('nextFibre').hidden=!v.fields.tipWidth||(!['hair','fibres'].includes(state.mode)&&k!=='feather'&&!field().brush?.[at])
+ if(k==='feather')note=filamentAt(at)?'Diameter follows the same segment. Motion follows its centreline.':'Choose a loose hair to see its diameter.'
+ if(k==='spark')note=v.spark.lookup.has(at)?'Pigment before lighting. The surface stays still.':'Pick a square on one of the corneas below.'
+ if(motion&&j)note='Guide shift '+vector(j[0]*a,j[1]*a)+' px.'
+ if(motion&&!field().object[at])note='No surface at this pixel.'
+ $('dialNote').textContent=value+note
+ const fit=aimVector()
+ $('aimRow').hidden=!fit
+ if(fit){
+    $('aim').disabled=Math.abs(fit.step-state.amount)<.0009
+    $('aim').title='One-control estimate of '+number(fit.after)+' px'
+    $('gap').textContent='Preview gap '+number(fit.residual)+' px'
+ }
+ quickPicks()
+}
+function pairedSpot(){
+ if(state.spot===null||!pic().spots)return null
+ return {control:pic().summary.freckles.control,front:views[0].spots[state.spot],turn:views[1].spots[state.spot]}
+}
+function pressureStudy(){
+ const pair=pairedSpot()
+ if(!pair)return null
+ const base=pic().controls.freckles.value, s=pic().spots[state.spot]
+ const strength=Number($('nibSize').value)
+ const mm=strength>0?.002+(s.diameter_mm-.002)*Math.sqrt(strength/base):0
+ return {strength,diameter_mm:mm}
+}
+function pressureReadout(){
+ const r=pressureStudy()
+ if(r)$('nibWidth').textContent=number(r.strength)+' ×  ·  '+(r.strength>0?number(r.diameter_mm,3)+' mm':'Off')
+}
+function spotDetail(){
+ const list=pic().spots
+ if(!list)return
+ $('spotPanel').hidden=false
+ const s=$('spotMenu')
+ if(!s.options.length){
+    s.add(new Option('Choose a skin mark…',''))
+    for(const [i,mark] of list.entries()){
+       const area=Math.abs(mark.x_mm)<12?'Bridge':mark.x_mm<0?'Left cheek':'Right cheek'
+       s.add(new Option(String(i+1).padStart(2,'0')+'   '+area,i))
+    }
+ }
+ const pair=pairedSpot()
+ s.value=state.spot??''
+ $('follow').disabled=!!pair||!state.ready
+ const panel=$('spotDetail')
+ $('spotSizer').hidden=!pair
+ if(!pair){panel.replaceChildren();return}
+ if($('nibSize').dataset.pose!==String(state.pose)){
+    $('nibSize').value=String(pic().controls.freckles.value)
+    $('nibSize').dataset.pose=String(state.pose)
+ }
+ pressureReadout()
+ const f=list[state.spot]
+ const values=[['Rest chart',vector(f.x_mm,f.y_mm)+' mm'],['Mark weight',number(f.pressure,3)],['Diameter',number(f.diameter_mm,3)+' mm'],['Front',vector(pair.front.x_px,pair.front.y_px,1)+' px'],['Turn',vector(pair.turn.x_px,pair.turn.y_px,1)+' px'],['Painting contrast',signed(f.reference_contrast,1)],['Print contrast',signed(f.print_contrast,1)]]
+ const dl=document.createElement('dl')
+ dl.className='measurements'
+ for(const [title,entry] of values){
+    const dt=document.createElement('dt'),dd=document.createElement('dd')
+    dt.textContent=title;dd.textContent=entry;dl.append(dt,dd)
+ }
+ const code=document.createElement('code')
+ code.textContent=pair.control
+ panel.replaceChildren(dl,code,'Contrast measures the darkness of the centre relative to its surroundings. The slider predicts stroke diameter in Houdini. Both prints stay fixed.')
+}
+function update(){
+ spotDetail()
+ seg($('cross'),state.cross)
+ stack.forEach((s,i)=>guides(views[i],i))
+ legend();writeSite();showResponse()
+}
+function bindDials(){
+ const select=$('dial'),set=pic().controls
+ for(const [group,label] of [['motion','Shape and movement'],['light','Studio lights'],['material','Surface response'],['glaze','Pigments'],['direction','Brush direction'],['pigment','Window reflections']]){
+    const g=document.createElement('optgroup');g.label=label
+    for(const [k,c] of Object.entries(set))if(c.kind===group&&(group!=='pigment'||(k==='spark'&&pic().spark)))g.append(new Option(c.label,k))
+    if(g.children.length)select.append(g)
+ }
+ select.value=state.dial
+}
+function notes(){
+ const s=views.map(v=>v.summary)
+ const tr=(label,expr)=>'<tr><td>'+label+'</td>'+s.map(m=>'<td>'+expr(m)+'</td>').join('')+'</tr>'
+ const table=rows=>'<table><thead><tr><th>Measurement</th><th>Front</th><th>Turn</th></tr></thead><tbody>'+rows.map(([l,q])=>tr(l,q)).join('')+'</tbody></table>'
+ const gap=m=>number(m.median)+' px'
+ const pct=q=>number(q*100,1)+'%'
+ let str='<h3>Painting and print</h3>'+table([
+    ['Projected guides',x=>x.marks.all.count],['Initial median gap',x=>gap(x.initial.all)],
+    ['Final median gap',x=>gap(x.marks.all)],['Fit points',x=>gap(x.marks.fit)],['Diagnostic points',x=>gap(x.marks.check)],
+    ['Largest guide gap',x=>number(x.marks.all.max)+' px'],['Foreground ΔE₀₀',x=>number(x.deltaE00.foreground_median)],
+    ['Skin ΔE₀₀',x=>number(x.deltaE00.skin_median)],['Left glint',x=>number(x.glints[0].distance_px)+' px'],
+    ['Right glint',x=>number(x.glints[1].distance_px)+' px'],['Hair overlap',x=>pct(x.hair.iou)],
+    ['Hair axis gap',x=>number(x.hair.median_degrees,1)+'°'],['Reliable hair pixels',x=>comma(x.hair.reliable_pixels)],
+    ...(s.every(v=>v.fan)?[
+        ['Lash tip guide gap',x=>number(x.fan.tip_median_px)+' px']
+    ]:[]),
+    ...(s.every(v=>v.folds)?[
+        ['Lid fold troughs',x=>x.folds.supported+' / '+x.folds.sections],
+        ['Mean fold gap',x=>x.folds.mean_px===null?'—':number(x.folds.mean_px)+' px']
+    ]:[]),
+    ['Patch matches',x=>x.images.accepted+' / '+comma(x.images.queries)],
+    ['Supported grid area',x=>pct(x.images.interpolated/N)]
+ ])
+ str+='<h3>Rig verification</h3><p>Changing the pose and camera controls together in a reopened scene tests the surface movement estimate. The same samples return to their original positions after restoring the controls. These errors measure point motion, independently of the painting.</p>'+table([
+    ['Control changes',x=>Object.values(x.motion.step).filter(z=>z!==0).length],['Surface samples',x=>comma(x.coverage.hits)],['Opacity agreement',x=>pct(x.coverage.alpha_agreement)],
+    ['Motion RMS',x=>number(x.motion.unchanged_px.rms,3)+' px'],['Prediction RMS',x=>number(x.motion.prediction_error_px.rms,3)+' px'],
+    ['99th percentile',x=>number(x.motion.prediction_error_px.p99,3)+' px'],['Largest miss',x=>number(x.motion.prediction_error_px.max,3)+' px'],
+    ['Exposure probes',x=>x.lighting.levels.length],['Pixel MAE',x=>number(x.lighting.prediction.mae)],
+    ['Pixel unchanged',x=>number(x.lighting.unchanged.mae)],['32 px cell MAE',x=>number(x.lighting.cells_32.prediction.mae)],
+    ['Cell unchanged',x=>number(x.lighting.cells_32.unchanged.mae)],
+    ...(pic().meter?[
+      ['Raw slope MAE',x=>number(x.lighting.raw_prediction.mae)],
+      ['Single exposure MAE',x=>number(x.lighting.raw_unchanged.mae)]
+    ]:[])
+ ])
+ str+='<p>The last exposure combines lights and finishes independently of the probes used for the estimate. Mean absolute errors (MAE) use the 0–255 display scale. Pixel measurements use foreground pixels. The cells cover the whole print. The second survey estimates the base colours from paired exposures and smooths the slopes along edges. The raw comparison uses the first exposure on its own. Compare each prediction with its own unchanged baseline.</p>'
+ if(s.every(m=>m.hair.openings?.length===2)){
+    const see=(i,j)=>{
+       const q=s[i].hair.openings[j]
+       return '<button class="local" data-loop="'+i+','+j+'" type="button" title="Inspect the '+(j?'lower':'upper')+' loop at '+q.x+', '+q.y+'">'+q.matched+' / '+q.target+'</button>'
+    }
+    const row=(label,j)=>'<tr><td>'+label+'</td><td>'+see(0,j)+'</td><td>'+see(1,j)+'</td></tr>'+
+       tr('Extra paper cells',x=>comma(x.hair.openings[j].extra))+
+       tr('Lightness MAE',x=>number(x.hair.openings[j].mae_y))
+    str+='<h3>Between the curls</h3><p>Each button counts rays that reach the paper in a bright part of the painting. Pick a count to inspect that loop on the same pixel grid. Loose strands and glints make the boundary approximate. Extra paper cells are hits in dark parts of the same window.</p><table><thead><tr><th>Paper hits / light cells</th><th>Front</th><th>Turn</th></tr></thead><tbody>'+row('Upper curl',0)+row('Lower curl',1)+'</tbody></table>'
+ }
+ $('overview').innerHTML=str
+ for(const b of $$('[data-loop]'))b.onclick=()=>{
+    const [i,j]=b.dataset.loop.split(',').map(Number)
+    const q=s[i].hair.openings[j]
+    $('notes').close()
+    $('follow').checked=false
+    setLayout(i?'turn':'front')
+    display('beauty')
+    pick(i,[q.x,q.y])
+ }
+ $('hash').textContent='Reference file SHA-256  '+data.hash
+ $('hash').style.overflowWrap='anywhere'
+}
+function save(){
+ const {idx,m,own,at,position,shift,go}=selected(),f=field(),v=pic()
+ const camera=v.summary.camera
+ const [xx,yy]=position,z=f.depth[at]/100+1200
+ const ray=[(xx+.5-W*.5)*camera.aperture_mm/(W*camera.lens_mm),(yy+.5-H*.5)*camera.aperture_mm/(W*camera.lens_mm),1]
+ const world=camera.origin_mm.map((x,k)=>x+z*ray.reduce((a,r,j)=>a+r*camera.projector[j][k],0))
+ const row={
+    sitting:state.pose?'turn':'front',anchor_sha256:data.hash,source_pixel:own,render_pixel:position,
+    convention:'Pixel index xy from top left. Display values rounded. Use Projection.npz for full precision.',
+    landmark:m,lookup:go&&(m||f.support[idx])?(m?'projected guide':'estimated match'):'same grid',support:['same grid','near guide','near patch'][f.support[idx]],interpolated_shift_px:shift,
+    deltaE00_same_grid:f.de[idx]/100,region:data.regions[f.region[at]],
+    object:v.objects[f.object[at]],coverage:f.coverage[at]/255,
+    brow:browStudy(),reflection:windowStudy(at),lash_fan:fanStudy(),lower_lash:fringeStudy(),freckle:pairedSpot(),freckle_test:pressureStudy(),hair_guide:selectedBrush(at),filament:filamentAt(at),hair_coverage:field().hairSample?field().hairSample[at]/255:null,fibre:fibreAt(at),
+    skin_brush:field().onWeft?.[at]?null:skinAt(at),costume_brush:field().onWeft?.[at]?skinAt(at):null,
+    costume:field().costume?.[at]?v.materials[field().costume[at]]:null,
+    hit:f.object[at]?{world_mm:world,depth_mm:z,element:f.element[at],
+      local_uv:[f.uv[2*at]/65535,f.uv[2*at+1]/65535],
+      normal:[0,1,2].map(i=>f.normal[3*at+i]/127),edit_test_error_px:f.error[at]*.001}:null,
+    dial:state.dial,control:v.controls[state.dial],change:state.amount,local:dialsAtPoint(),one_control_fit:aimVector(),
+    prediction:response(at),units:v.controls[state.dial].kind==='direction'?'change in weft coherence before painting':(state.dial==='spark'||v.controls[state.dial].kind==='glaze')?'surface displayColor change (linear RGB)':v.lighting[state.dial]?(v.meter&&$('single').checked?'pixel':'32 x 32 cell')+' delta RGB (0..255 scale)':'displacement xy in pixels'
+ }
+ const a=document.createElement('a')
+ a.download='Rebel-Muse-'+row.sitting+'-'+own.join('-')+'.json'
+ a.href=URL.createObjectURL(new Blob([JSON.stringify(row,null,2)],{type:'application/json'}));a.click()
+ setTimeout(()=>URL.revokeObjectURL(a.href),2000)
+}
+
+function peek(on){
+ if(stage.classList.contains('peeking')===on)return
+ stage.classList.toggle('peeking',on)
+ stack.forEach((s,i)=>guides(views[i],i))
+}
+function wipe(value){
+ state.cut=limits(value,1.8,98.2)
+ stage.style.setProperty('--cut',state.cut+'%')
+ stack.forEach((s,i)=>guides(views[i],i))
+}
+function jump(i,delta){
+ const base=selected().own
+ const pin=coord([base[0]+delta[0],base[1]+delta[1]])
+ pick(i,pin)
+}
+function listeners(){
+ $('aim').onclick=()=>{
+    const fit=aimVector()
+    if(!fit)return
+    $('step').value=String(Math.round(fit.step*1000))
+    $('step').dispatchEvent(new Event('input'))
+ }
+ $('location').onclick=editCoordinates
+ $('pixel').onsubmit=e=>{
+    e.preventDefault()
+    $('location').hidden=false;$('pixel').hidden=true
+    pick(state.pose,[+$('pixelX').value,+$('pixelY').value])
+ }
+ $('pixel').onkeydown=e=>{if(e.key==='Escape'){$('location').hidden=false;$('pixel').hidden=true}}
+ $$('[data-view]').forEach(b=>b.onclick=()=>setLayout(b.dataset.view))
+ $$('[data-show]').forEach(b=>b.onclick=()=>display(b.dataset.show))
+ $('nibSize').oninput=pressureReadout
+ $('spotToggle').onchange=update
+ $('spotMenu').onchange=e=>{
+    const keep=selected().own
+    state.spot=e.target.value===''?null:Number(e.target.value)
+    state.mark=null
+    $('guide').value=''
+    state.pin=keep.map(x=>x+.5)
+    state.cross=true
+    update()
+ }
+ $('guideToggle').onchange=update
+ $('matchToggle').onchange=update
+ $('cross').onclick=()=>{state.cross=!state.cross;update()}
+ $('follow').onchange=update
+ $('guide').onchange=e=>{
+   if(e.target.value===''){
+      const q=selected().own
+      pick(state.pose,q);return
+   }
+   selectMark(e.target.value)
+ }
+ $('step').oninput=()=>{
+   state.amount=+$('step').value/1000
+   if(state.dial==='feather')writeSite()
+   showResponse()
+   if(state.mode==='velocity')views.forEach(drawMap)
+ }
+ $('showWindow').hidden=!views.every(v=>v.spark)
+ $('showWindow').onclick=()=>{
+   $('dial').value='spark'
+   $('dial').dispatchEvent(new Event('change'))
+   pickWindow(0)
+ }
+ $('windowRest').onchange=windowLenses
+ for(let i=0;i<2;i++){
+   $('window'+i).onclick=()=>pickWindow(i)
+   $('pane'+i).onclick=e=>{
+     const r=e.target.getBoundingClientRect()
+     pickWindow(i,Math.floor(88*(e.clientX-r.left)/r.width)-44,Math.floor(59*(e.clientY-r.top)/r.height)-29)
+   }
+ }
+ $('nextFibre').onclick=stepFibre
+ $('featherNote').hidden=!views.every(v=>v.controls.feather)
+ $('showFan').hidden=!views.every(v=>v.fan)
+ $('showFan').onclick=()=>{
+   $('dial').value='fan'
+   $('dial').dispatchEvent(new Event('change'))
+   chooseFan()
+ }
+ $('fanIndex').oninput=chooseFan
+ $('fanAnchor').onchange=fanLenses
+ $('showFringe').hidden=!views.every(v=>v.fringe)
+ $('showFringe').onclick=()=>{
+    $('dial').value='lid'
+    $('dial').dispatchEvent(new Event('change'))
+    chooseFringe()
+ }
+ $('fringeIndex').oninput=chooseFringe
+ $('fringeAnchor').onchange=fringeLenses
+ $('showMotion').onclick=()=>display('velocity')
+ $('save').onclick=save
+ $('dial').onchange=async e=>{
+   const version=++latest
+   state.dial=e.target.value;setRange();legend();writeSite();showResponse()
+    $('save').disabled=true
+   await loadMotion(state.dial)
+   if(latest!==version)return
+    $('save').disabled=false
+   if(state.mode==='velocity')views.forEach(drawMap)
+   showResponse()
+ }
+   $('single').onchange=()=>{
+    if(state.mode==='velocity')views.forEach(drawMap)
+    showResponse()
+  }
+  $('hide').onclick=()=>{
+   const hidden=document.body.classList.toggle('cinema')
+   $('hide').textContent=hidden?'Show panel':'Hide panel'
+   seg($('hide'),hidden)
+ }
+ $('openDialog').onclick=$('detail').onclick=()=>{$('notes').showModal();$('notes').scrollTop=0}
+ $('notes').onclick=e=>{if(e.target===$('notes'))$('notes').close()}
+ $('compare').onpointerdown=e=>{e.preventDefault();$('compare').setPointerCapture(e.pointerId);peek(true)}
+ $('compare').onpointercancel=$('compare').onpointerup=$('compare').onlostpointercapture=()=>peek(false)
+ $('compare').oncontextmenu=e=>e.preventDefault()
+ $('compare').onkeydown=e=>{if(e.key==='Enter')peek(true)}
+ $('compare').onkeyup=()=>peek(false)
+ const arrows={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]}
+ stack.forEach(({el},i)=>{
+   const rect=()=>el.getBoundingClientRect()
+   const where=e=>[(e.clientX-rect().left)/rect().width*W,(e.clientY-rect().top)/rect().height*H]
+   const handle=el.querySelector('.divider')
+   const seam=e=>wipe(where(e)[0]*100/W)
+   handle.onpointerdown=e=>{handle.setPointerCapture(e.pointerId);e.stopPropagation();seam(e)}
+   handle.onpointermove=e=>{if(handle.hasPointerCapture(e.pointerId))seam(e)}
+   handle.onkeydown=e=>{if(e.key in arrows){e.stopPropagation();e.preventDefault();wipe(state.cut+arrows[e.key][0]*3)}}
+   el.onclick=e=>{
+      if(e.target===handle)return
+      const pos=coord(where(e));pick(i,pos,$('guideToggle').checked,$('spotToggle').checked)
+      el.focus({preventScroll:true})
+   }
+   el.ondblclick=e=>{if(e.target!==handle)setLayout(state.layout==='pair'?(i?'turn':'front'):'pair')}
+   el.onkeydown=e=>{
+      if(e.key in arrows){e.preventDefault();jump(i,arrows[e.key].map(x=>x*(e.shiftKey?10:1)))}
+   }
+ })
+ window.addEventListener('keydown',e=>{
+   if(e.altKey||e.ctrlKey||e.metaKey||$('notes').open||e.target.matches('select,input,textarea'))return
+   if(e.code==='Space'){e.preventDefault();peek(true)}
+   else if(['1','2','3'].includes(e.key))setLayout(['pair','front','turn'][+e.key-1])
+   else if(e.key.toLowerCase()==='g')$('guideToggle').click()
+   else if(e.key==='Escape'){state.cross=false;update()}
+ })
+ window.addEventListener('keyup',e=>{if(e.code==='Space')peek(false)})
+ window.addEventListener('blur',()=>peek(false))
+}
+function enable(ready){
+ for(const el of [...$$('.needs'),$('save'),$('step'),$('dial'),$('showMotion'),$('showWindow'),$('showBrows'),$('showFan'),$('showFringe'),$('follow')])el.disabled=!ready
+}
+async function boot(){
+ enable(false)
+ const url=png(data.anchor)
+ for(const [i,layer] of stack.entries()){
+    layer.photo.src=png(views[i].image);layer.proof.src=url
+    delete views[i].image
+    for(const canvas of [layer.ink,layer.heat]){canvas.width=W;canvas.height=H}
+ }
+ delete data.anchor
+ await Promise.all(stack.flatMap(l=>[l.photo.decode(),l.proof.decode()]))
+ for(const el of $$('.bristle'))el.hidden=!views.every(v=>v.fields.skinFlow)
+ $('fibres').hidden=$('tangentNote').hidden=!views.every(v=>v.fields.tangent_flow)
+ bindDials();chooseView(0);listeners();notes();display('beauty')
+ if(!window.DecompressionStream){
+    $('status').textContent='Open in Chrome or Edge for pixel maps.'
+    document.body.dataset.ready='gallery'
+    return
+ }
+ await Promise.all([readFields(0),readFields(1),...views.map(readSpark),...views.map(readBrows)])
+ setupBrows()
+ state.ready=true
+ await loadMotion(state.dial)
+ enable(true)
+ $('status').textContent=''
+ update()
+ document.body.dataset.ready='survey'
+}
+boot().catch(e=>{$('status').textContent='Could not read survey data.';console.error(e)})
+</script>
+</body></html>

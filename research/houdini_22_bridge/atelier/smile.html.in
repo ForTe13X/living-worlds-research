@@ -1,0 +1,497 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Rebel Muse  /  The shape of a smile</title>
+<style>
+:root{--ground:#201c1a;--sheet:#2b2522;--text:#f4ebdb;--quiet:#c7b9ac;--rule:#51463e;
+ --a:#ffc882;--b:#98e0d7;--ink:#332720;--note:#eadfcd;--silver:#b39d8f}
+*{box-sizing:border-box}html{background:var(--ground);color:var(--text);font:16px/1.55 'Segoe UI',Arial,sans-serif;
+ font-variant-numeric:tabular-nums;scroll-padding-top:1.5em}
+body,figure,h1,h2,h3,p{margin:0}main,header,footer{width:min(1284px,92vw);margin:auto}
+header,footer,.line,.tools,.row{display:flex;align-items:center;justify-content:space-between;gap:1em;flex-wrap:wrap}
+header{padding:25px 0 18px;border-bottom:1px solid var(--rule)}
+sup{font-size:.6em}a{text-decoration:none;color:inherit}a:hover{color:var(--a);text-decoration:underline;text-underline-offset:.3em}
+nav{display:flex;gap:1.4em;align-items:center;font-size:.9rem;color:var(--quiet)}
+h1,h2,h3,.brand,.num,.reading strong,.value{font-family:Georgia,'Times New Roman',serif;font-weight:400;line-height:1.05}
+h1{font-size:clamp(2.65rem,6vw,5.6rem);letter-spacing:-.06em}h1 em,.num,.amber{color:var(--a)}
+h2{font-size:clamp(2.05rem,4.6vw,3.9rem);letter-spacing:-.043em}h3{font-size:1.6em;margin-bottom:.62em}
+.brand{letter-spacing:.008em;font-size:1.44em}.brand span{color:var(--a);font-style:italic}
+.kicker,.index,figcaption,.stamp{font:600 .735rem/1.38 'Segoe UI',sans-serif;text-transform:uppercase;letter-spacing:.15em}
+.index{color:var(--a);display:flex;gap:1em;align-items:center;margin-bottom:1rem}.index::before{content:"";width:3em;height:1px;background:currentColor}
+header .kicker{font-size:.64rem;letter-spacing:.19em;padding-left:1.1rem;margin-left:1rem;border-left:1px solid var(--rule);color:var(--quiet)}
+section{padding:3.8rem 0 4.2rem}section+section{border-top:1px solid var(--rule)}
+#surface{padding-top:2.5rem}.dek{max-width:57em;color:var(--quiet);line-height:1.48;font-size:1.055rem;margin-top:1rem}
+.tools{margin:1.68em 0 .91em}.controls{display:flex;align-items:center;gap:.33em;flex-wrap:wrap}
+.controls b{font-weight:400;color:var(--quiet);margin-right:.5em;font-size:.9rem}
+button,select{border:1px solid var(--rule);background:transparent;line-height:1.23;border-radius:3px;color:inherit;cursor:pointer;padding:.64em .94em;font:500 .92rem 'Segoe UI',Arial,sans-serif}
+select,option{background:var(--sheet)}
+button:hover,select:hover{border-color:var(--quiet)}
+button[aria-pressed="true"]{background:var(--note);color:var(--ink);border-color:transparent}
+:focus-visible{outline:2px solid var(--b);outline-offset:3px}
+.pair,.twins{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.74rem}
+svg,img{display:block;width:100%}svg{overflow:hidden}.plate{background:#332016;isolation:isolate}
+.plate g,.plate image{pointer-events:none}.plate{cursor:crosshair}
+figcaption{display:flex;justify-content:space-between;gap:1em;align-items:center;padding:.94em 0;color:var(--quiet)}
+figcaption span:first-child{color:var(--text)}.tintA,.tintB{display:inline-flex;align-items:center;gap:.5em}
+.tintA:before,.tintB:before{content:"";background:var(--a);height:2px;width:1.6em}.tintB:before{background:var(--b)}
+.stats{display:grid;grid-template-columns:minmax(0,1fr) 1.35fr;border-block:1px solid var(--rule);margin-top:.7em;padding:1.62rem 0;gap:2rem}
+.reading{display:flex;align-items:center;gap:1.37rem}
+.reading strong{display:block;font-size:clamp(2.3em,4.3vw,4.1em);color:var(--a);letter-spacing:-.04em}
+#tooth{max-width:100%}.help,.note,.caption,.reading span,.key{font-size:.895rem;color:var(--quiet);line-height:1.53}
+.note,.caption{max-width:58em}.note{margin-top:1.25em}
+.accent{color:var(--b)}.split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:2.3rem;align-items:start}
+.chart{background:#292321;padding:1.2rem 1.55rem 1.55rem;margin-top:1.52rem}.chart p{margin-bottom:1.1rem}
+#residual{width:100%;margin-top:1.1rem}
+table{border-collapse:collapse;width:100%;text-align:right;font-size:.91rem}
+th{font-weight:400;color:var(--quiet)}td,th{vertical-align:baseline;padding:.52rem 0;border-bottom:1px solid var(--rule)}th:first-child,td:first-child{text-align:left}
+.readout{display:grid;grid-template-columns:1.24fr 1fr 1fr;gap:1.6rem;padding:1.1em 0 1.58em;align-items:end}
+.value{font-size:clamp(1.56rem,3.2vw,2.5rem);display:block;letter-spacing:-.03em;margin-top:.19em}
+.sub{margin-top:1.4em;padding-top:1.56em;border-top:1px solid var(--rule)}
+.drawings{display:grid;grid-template-columns:.89fr 1fr;gap:1rem}
+.drawing{background:#302924;border:1px solid var(--rule);display:flex;flex-direction:column}
+.drawing figcaption{padding:1.2em 1.55em}.drawing svg{flex:1;height:392px;min-height:0}
+.drawing p{padding:1.1em 1.4em 1.25em;min-height:6em}
+#editNote{min-height:2em;color:var(--quiet)}.legend{font-size:.89rem;display:flex;gap:1.08em;flex-wrap:wrap}
+.crossbar{display:flex;gap:1.35rem;align-items:center;flex-wrap:wrap;margin:1.17rem 0 1rem}
+.walk{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:.86em;flex:1;min-width:min(340px,100%)}
+#planeValue{display:inline-block;min-width:4.6em;text-align:right;color:var(--a);font-size:1.11rem}
+input{accent-color:var(--a);cursor:pointer}input[type=range]{width:100%;min-width:0}
+.walk label,.detail{font-size:.93rem;color:var(--quiet)}.detail{cursor:pointer;display:flex;align-items:center;gap:.4em}
+.detail input{width:1.08rem;height:1.08rem}
+.charts{display:grid;grid-template-columns:1fr 1fr;gap:1em;max-width:570px}
+.charts figure{position:relative}.charts svg{cursor:crosshair;touch-action:pan-y;user-select:none}
+.charts figcaption{justify-content:center;padding:.5em 0;font-size:.7rem;letter-spacing:.09em}
+#structure .charts svg{background:#29231f}#sliceInfo{max-width:32em}
+.keys{display:grid;grid-template-columns:1.15fr 1fr;align-items:center;gap:2em;margin:1.4em 0}
+@media(max-width:800px){.keys{grid-template-columns:1fr;gap:1em}.charts{max-width:100%}}
+#slicePick{max-width:100%;margin-bottom:.45em}#steps{color:var(--text);margin-bottom:.7em}
+.reveal{background:#b39b87}.castGrid{display:grid;grid-template-columns:1.25fr 1fr;gap:2.9rem;align-items:center;margin-top:1.5em}
+.dist{background:var(--rule);display:block;height:3px}.dist i{display:block;height:3px;background:var(--a)}
+td.bar{width:26%;padding:0 0 0 1rem;vertical-align:middle}
+footer{padding:1.4rem 0 2rem;border-top:1px solid var(--rule);font-size:.9rem;color:var(--quiet)}
+@media(max-width:900px){
+  html{font-size:15px}.split,.castGrid{grid-template-columns:1fr;gap:1rem}.stats{grid-template-columns:1fr;gap:1rem}
+  .chart .split{gap:1.5em}.drawing svg{height:316px}.drawing p{min-height:7em}
+  .readout{gap:1rem}.reading{justify-content:space-between}.drawings{grid-template-columns:1fr 1.08fr}
+  figcaption{font-size:.7rem;letter-spacing:.08em}.castGrid{align-items:start}.reading strong{font-size:3.15rem}
+}
+@media(max-width:650px){
+  section{padding:2rem 0 2.8rem}header{padding:1rem 0}.tools{gap:.63em}.twins,.drawings{grid-template-columns:1fr}
+  .plate{aspect-ratio:auto}.pair{grid-template-columns:1fr;gap:.48rem}.pair figcaption{padding:.56em 0}
+  button,select{padding:.64em .73em;font-size:.87rem}#surface{padding-top:1.8rem}
+  .chart{padding:1em}.readout{grid-template-columns:1fr 1fr}.readout>div:first-child{grid-column:1/-1}.drawing p{min-height:0}
+  .drawing svg{height:342px}.reading{flex-wrap:wrap;gap:.5em}.reading strong{font-size:2.8rem}
+  .controls b{margin-right:.25em}.dek{font-size:.98rem}nav{width:100%;justify-content:space-between;gap:.6em}
+  .legend{font-size:.85rem}td,th{font-size:.84rem}.value{font-size:1.63rem}
+}
+@media(max-width:365px){.controls b{width:100%}.drawing svg{height:276px}.drawing figcaption{padding:.9em}.chart{padding:.83em}}
+@media print{html{print-color-adjust:exact}main,header,footer{width:100%}section{break-before:page;padding:1em 0}#surface{break-before:auto}nav{display:none}figure,.chart{break-inside:avoid}}
+</style>
+</head>
+<body>
+<header id="top">
+  <div><a href="#top" class="brand">Rebel <span>Muse</span></a><span class="kicker">Study II</span></div>
+  <nav aria-label="Contents"><a href="#surface">01 &nbsp; The print</a><a href="#structure">02 &nbsp; Sections</a><a href="#cast">03 &nbsp; The cast</a></nav>
+</header>
+<main>
+<section id="surface">
+  <div class="index">Portrait study &nbsp; / &nbsp; 01</div>
+  <h1>The shape of a <em>smile</em></h1>
+  <p class="dek">Follow the curve of the upper teeth into the lifted cheek. Compare the painting and the Houdini portrait at the same scale, then change the jaw beneath the expression.</p>
+  <div class="tools">
+    <div class="controls" id="crop" role="group" aria-label="Crop"><b>View</b>
+      <button data-v="mouth">Smile</button><button data-v="chin">Jaw</button><button data-v="face">Face</button><button data-v="all">Print</button>
+    </div>
+    <div class="controls" id="layer" role="group" aria-label="Overlay"><b>Overlay</b>
+      <button data-v="none">Off</button><button data-v="teeth">Enamel</button><button data-v="lips">Lip lines</button><button data-v="jaw">Jawline</button>
+    </div>
+  </div>
+  <div class="pair">
+    <figure><svg class="plate" id="painting" aria-label="The hand-traced reference painting" role="img"><image id="anchor" x="-768" width="1536" height="1024"/><g/></svg>
+      <figcaption><span class="tintA">A &nbsp; / &nbsp; Painting</span><span>Hand tracing</span></figcaption></figure>
+    <figure><svg class="plate" id="print" aria-label="The measured Houdini print" role="img"><image id="printImage" width="768" height="1024"/><g/></svg>
+      <figcaption><span class="tintB">B &nbsp; / &nbsp; Houdini</span><span>Projected model</span></figcaption></figure>
+  </div>
+  <div class="stats">
+    <div class="reading"><div><label class="help" for="tooth">Select an arch or a crown</label><br><select id="tooth"></select></div>
+      <div><strong id="iou"></strong><span>Mask overlap</span></div></div>
+    <div><p id="maskResult" aria-live="polite"></p>
+      <p class="help" id="maskNote">Pick a tooth in either portrait. Overlap is shared area divided by combined area. The model uses the first surface hit by each camera ray before brushwork.</p></div>
+  </div>
+  <div class="chart"><h3>Where the lips meet</h3>
+    <p class="caption">Each curve has 29 hand marks on a 768 × 1,024 grid. The table gives mean absolute vertical error before and after fitting the curves. The plot shows the remaining signed differences.</p>
+    <div class="split"><table aria-label="Lip margin error, pixels"><thead><tr><th>Margin</th><th>Before</th><th>After</th><th>Largest</th></tr></thead><tbody id="margins"></tbody></table>
+    <figure><svg id="residual" viewBox="0 0 462 122" role="img" aria-label="Vertical error for each margin. Positive values fall below the hand trace."></svg>
+      <p class="help">Left to right across the mouth. Positive offsets fall below the tracing.</p></figure>
+    </div>
+  </div>
+  <p class="note">These edges were used to shape the portrait. The jaw trace follows the painted boundary between the lit chin and its shadow. Individual marks can be ambiguous where the brush softens an edge.</p>
+</section>
+<section id="structure">
+  <div class="index">One change at a time &nbsp; / &nbsp; 02</div>
+  <h2>Under the cheek</h2>
+  <p class="dek">Each choice shows a second calculation with one Houdini control changed. Watch the space between the arches, the skin in profile and the outline at the edge of the face. The camera stays fixed.</p>
+  <div class="tools"><div class="controls" id="edits" role="group" aria-label="Houdini control"></div></div>
+  <p id="editNote"></p>
+  <div class="readout" aria-live="polite">
+    <div><span class="key" id="dial"></span><span class="value" id="setting"></span></div>
+    <div><span class="key">Closest vertical gap</span><span class="value" id="distance"></span></div>
+    <div><span class="key">Largest outline shift</span><span class="value" id="maximum"></span></div>
+  </div>
+  <div class="line">
+    <div class="controls" id="plane" role="group" aria-label="Profile section">
+      <b>Cut</b><button data-v="buccal">−22 mm</button><button data-v="center">Centre</button><button data-v="far">+22 mm</button>
+    </div>
+    <div class="legend"><span class="tintA">Portrait</span><span class="tintB">Edited control</span></div>
+  </div>
+  <div class="crossbar">
+    <div class="walk"><label for="slice">Across the jaw</label>
+      <input id="slice" type="range" min="-28" max="28" step="1" value="0"><output id="planeValue" for="slice"></output></div>
+    <label class="detail"><input id="interior" type="checkbox" checked>Inner surfaces</label>
+    <label class="detail"><input id="planeTrace" type="checkbox" checked>Trace on portrait</label>
+  </div>
+  <div class="keys">
+    <div class="charts">
+      <figure><figcaption>Upper arch</figcaption><svg id="upperArch" viewBox="-33 -17 66 52" role="img" aria-label="Upper arch in plan"></svg></figure>
+      <figure><figcaption>Lower arch</figcaption><svg id="lowerArch" viewBox="-33 -17 66 52" role="img" aria-label="Lower arch in plan"></svg></figure>
+    </div>
+    <div id="sliceInfo">
+      <p id="steps">Choose a tooth or drag the line across either arch.</p>
+      <select id="slicePick" aria-label="Move the section to a tooth"><option value="">All crowns</option></select>
+      <p class="help" id="sliceSummary"></p>
+      <p class="help">The diagrams show the teeth from above, with the incisors at the top. They outline each crown at its widest extent. The cut below follows the actual surface.</p>
+    </div>
+  </div>
+  <div class="drawings" style="margin-top:.96em">
+    <figure class="drawing"><figcaption><span>Head space</span><span id="planeLabel"></span></figcaption>
+      <svg id="section" viewBox="-58 19 105 97" role="img" aria-label="Tooth intersections and skin profile in millimetres"></svg>
+      <p class="help">The plane cuts the posed teeth and skin. The finer lines show the gums, mouth lining and tongue. The nose points right.</p></figure>
+    <figure class="drawing"><figcaption><span>Camera view</span><span>Turned portrait</span></figcaption>
+      <svg id="outline" viewBox="255 349 374 287" role="img" aria-label="Jaw outline and lip movement at original scale">
+        <use href="#printImage" opacity=".58"/><g/></svg>
+      <p class="help" id="peak"></p></figure>
+  </div>
+  <p class="note">The sections come from the procedural model. Its dimensions are artistic choices in millimetres. One painting cannot establish the depth or bite of a real sitter.</p>
+</section>
+<section id="cast">
+  <div class="index">Across the expression &nbsp; / &nbsp; 03</div>
+  <h2>The two arches</h2>
+  <div class="castGrid">
+    <div>
+      <img class="reveal" id="castImage" alt="A study cast of both arches in the smile" width="1536" height="1024" style="height:auto">
+      <div class="row" style="margin-top:1em"><div class="controls" id="pose" role="group" aria-label="Select the cast">
+        <button data-v="0">At rest</button><button data-v="1">Full smile</button>
+      </div><span class="key" id="castGap"></span></div>
+    </div>
+    <div><p>All 28 crowns use the portrait geometry. As the jaw opens, the lower teeth and chin share a pivot. The lips close over the teeth in the resting portrait.</p>
+    <table style="margin-top:1.2em" aria-label="Closest vertical crown gap in nine expressions">
+      <thead><tr><th>Smile</th><th>Gap</th><th>Closest pair</th><th aria-label="Relative gap"></th></tr></thead>
+      <tbody id="poses"></tbody>
+    </table>
+    <p class="note">At each of nine poses the model compares upper and lower triangles wherever they overlap in plan view. The gap is measured vertically in head space. L and R are model labels.</p></div>
+  </div>
+</section>
+</main>
+<footer><span>Rebel Muse &nbsp; / &nbsp; Houdini portrait studies</span><a href="#top">Return to the print ↑</a></footer>
+<script type="application/json" id="bundle">__BUNDLE__</script>
+<script>
+'use strict';
+const id = key => document.getElementById(key);
+const d = JSON.parse(id('bundle').textContent);
+id('bundle').remove();
+const {panels, mouth, poses, runs, enamel, measured} = d;
+const base = panels.base, amber='#ffc882', ice='#98e0d7';
+const tints=['#f6c484','#e4917e','#9fd5cb','#acaee2'];
+const img = b => 'data:image/png;base64,' + b;
+id('anchor').setAttribute('href',img(d.anchor));
+id('printImage').setAttribute('href',img(d.print));
+const nums = (x,n=2) => Number(x).toFixed(n).replace('-','−');
+const px = x => nums(x)+' px';
+const mm = x => nums(x)+' mm';
+const unit = u => u==='mm'?' mm':u;
+const range = (a,b,u) => nums(a)+' → '+nums(b)+unit(u);
+const nameOf = n => n[0]+(1+Number(n.slice(-1)));
+const poly = (a,t,w=.89,extra='') => '<polyline fill="none" stroke="'+t+'" stroke-linejoin="round" stroke-linecap="round" stroke-width="'+w+'" points="'+a.map(p=>p.join(',')).join(' ')+'" '+extra+'/>';
+const label = (x,y,text,c='#c3b2a5',size=12) => '<text x="'+x+'" y="'+y+'" fill="'+c+'" font-size="'+size+'">'+text+'</text>';
+const dot = ([x,y],color,r=.88) => '<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="'+color+'"/>';
+const cropBoxes = {mouth:[354,407,219,149],chin:[246,354,365,294],face:[138,134,511,526],all:[0,0,768,1024]};
+const state={x:0,crop:'mouth',layer:'none',plane:'center',edits:'hinge',pose:'1'};
+function group(key,onclick){
+  const box = id(key);
+  for(const btn of box.querySelectorAll('button')){
+    btn.onclick=()=>{state[key]=btn.dataset.v; reflect(key); onclick()};
+  }
+  reflect(key);
+}
+function reflect(key){
+  for(const btn of id(key).querySelectorAll('button'))btn.setAttribute('aria-pressed',btn.dataset.v===state[key]);
+}
+const toothNames=['central incisor','lateral incisor','canine','first premolar','second premolar','first molar','second molar'];
+for(const part of ['upper','lower']){
+  const lower=part==='lower';
+  const opt=document.createElement('optgroup');
+  const word=lower?'Lower':'Upper';
+  opt.label=word+' arch';
+  opt.append(new Option('All '+part+' teeth',part));
+  for(const name of Object.keys(enamel).filter(n=>n.includes('Lower')===lower))
+    opt.append(new Option(word+' '+nameOf(name)+' · '+toothNames[+name.slice(-1)],name));
+  id('tooth').append(opt);
+}
+function selected(name){
+  const f=id('tooth').value;
+  return f==='upper'?!name.includes('Lower'):f==='lower'?name.includes('Lower'):f===name;
+}
+function pick(n){
+  id('tooth').value=n;
+  state.layer='teeth';reflect('layer');
+  if(base.plan[n])jumpTo(n);
+  if(state.crop==='all'){state.crop='mouth';reflect('crop')}
+  update();
+}
+id('tooth').onchange=()=>pick(id('tooth').value);
+function enamelLayer(reference){
+  if(reference) return Object.entries(enamel).map(([n,pts])=>{
+    const active=selected(n);
+    return '<polygon points="'+pts.map(p=>p.join(',')).join(' ')+'" stroke="'+amber+'" fill="'+amber+'" fill-opacity="'+(active?.26:.04)+'" stroke-width=".59" opacity="'+(active?1:.28)+'"/>';
+  }).join('');
+  return Object.entries(runs).map(([n,list])=>{
+    const path=list.map(([y,l,r])=>'M'+l+' '+y+'H'+r+'v1H'+l+'Z').join('');
+    return '<path fill="'+ice+'" fill-opacity="'+(selected(n)?.56:.102)+'" d="'+path+'"/>';
+  }).join('');
+}
+function marks(reference){
+  const width=Math.min(1.82,cropBoxes[state.crop][2]/342);
+  if(state.layer==='teeth')return enamelLayer(reference);
+  if(state.layer==='lips')return d.margins.map((curve,i)=>{
+    if(!reference)return poly(base.corners[i],tints[i],width);
+    const pts=curve.map((y,j)=>[d.samples[j],y]);
+    return poly(pts,tints[i],width*.61)+pts.map(p=>dot(p,tints[i],width*1.51)).join('');
+  }).join('');
+  if(state.layer==='jaw')return reference?poly(d.jaw_marks,amber,1)+d.jaw_marks.map(p=>dot(p,amber,1.77)).join(''):poly(base.underside,ice,1.49);
+  return '';
+}
+function update(){
+  for(const key of ['painting','print']){
+    const svg=id(key);
+    svg.setAttribute('viewBox',cropBoxes[state.crop].join(' '));
+    svg.querySelector('g').innerHTML=marks(key==='painting');
+  }
+  const name=id('tooth').value;
+  const stats=mouth.teeth[name]||mouth[name];
+  id('iou').textContent=nums(stats.iou*100,1)+'%';
+  id('maskResult').textContent=stats.common_px.toLocaleString('en')+' shared pixels from '+
+    stats.traced_px.toLocaleString('en')+' traced in the painting and '+stats.visible_px.toLocaleString('en')+' visible on the model.';
+}
+for(const key of ['painting','print']){
+  const svg=id(key);
+  svg.addEventListener('click',evt=>{
+    const p=new DOMPoint(evt.clientX,evt.clientY).matrixTransform(svg.getScreenCTM().inverse());
+    let name=null;
+    if(key==='print'){
+      name=Object.keys(runs).find(n=>runs[n].some(([y,l,r])=>y===Math.floor(p.y)&&l<=p.x&&p.x<r));
+    }else{
+      name=Object.keys(enamel).find(n=>{
+        const polyline=enamel[n];let hit=false;
+        for(let i=0,j=polyline.length-1;i<polyline.length;j=i++){
+          const [x,y]=polyline[i], [u,v]=polyline[j];
+          if((y>p.y)!==(v>p.y)&&p.x<(u-x)*(p.y-y)/(v-y)+x)hit=!hit;
+        }
+        return hit;
+      });
+    }
+    if(name)pick(enamel[name]?name:'lower');
+  });
+}
+group('crop',()=>{if(state.layer==='jaw'&&state.crop==='mouth'){state.layer='none';reflect('layer')}update()});
+group('layer',()=>{if(state.layer==='jaw'&&state.crop==='mouth'){state.crop='chin';reflect('crop')}update()});
+update();
+const maxError=Math.max(...measured.map(r=>Math.abs(r.offset_y)));
+const halfSpan=Math.max(1,Math.ceil(maxError));
+let chart='';
+for(const t of [-halfSpan,0,halfSpan]){
+  const y=55+41*t/halfSpan;
+  chart+=label(0,y+4,(t>0?'+':'')+t+' px')+poly([[45,y],[459,y]],'#847467',t?.62:1);
+}
+Object.entries(mouth.margins).forEach(([name,r],i)=>{
+  const tr=id('margins').insertRow();
+  [name,px(r.unfitted_abs_mean_px),px(r.abs_mean_px),px(r.max_px)].forEach((v,j)=>{
+    const td=tr.insertCell();td.textContent=v;
+    if(!j)td.style.color=tints[i];
+  });
+  const points=measured.filter(q=>q.margin===name).map((q,j)=>[46+411*j/(d.samples.length-1),55+41*q.offset_y/halfSpan]);
+  chart+=poly(points,tints[i],1.35)+points.map(pt=>dot(pt,tints[i],1.9)).join('');
+});
+id('residual').innerHTML=chart;
+const changes={
+  hinge:'The lower arch turns farther around the jaw joint. The chin and lower lip follow the movement.',
+  arcspan:'At the last station of each arch, this control adds width on each side. The cheek and jaw respond to the same change.',
+  maxilla:'Both arches move back, along with the supporting tissue beneath the nose and lips.',
+  overjet:'The lower teeth sit farther behind the upper teeth. Watch the profile just below the lip.',
+  midline:'The front teeth shift across the face. This adjustment fades towards the rear molars.',
+  bite:'Both arches sit higher in the head. The lower arch also rotates around the jaw joint, so its vertical travel differs slightly.',
+  smile:'A half smile changes the cheek lift, eyelids and mouth corners together. Jaw opening follows the strength of the expression.'
+};
+for(const key of Object.keys(changes)){
+  const btn=document.createElement('button');
+  btn.dataset.v=key;
+  btn.textContent=panels[key].label;
+  id('edits').append(btn);
+}
+// A crown can appear in several adjacent cuts. Jump to the one with
+// the largest section when the visitor selects that particular tooth.
+const jumps={buccal:-22,center:0,far:22};
+const planeOf=panel=>panel.cuts[state.x];
+function area(line){
+  return Math.abs(line.slice(1).reduce((v,[x,y],i)=>v+x*line[i][1]-y*line[i][0],0))*.5;
+}
+function largestCut(name){
+  let best=-1,plane=0;
+  for(const [x,s] of Object.entries(base.cuts)){
+    const total=(s.teeth[name]||[]).reduce((v,line)=>v+area(line),0);
+    if(total>best){best=total;plane=+x}
+  }
+  return plane;
+}
+const titleOf=name=>(name.includes('Lower')?'Lower ':'Upper ')+nameOf(name)+' · '+toothNames[+name.slice(-1)];
+for(const name of Object.keys(base.plan)){
+  id('slicePick').append(new Option(titleOf(name),name));
+}
+function jumpTo(name){
+  id('slicePick').value=name;
+  setPlane(name?largestCut(name):state.x,true);
+}
+function setPlane(x,keepSelection=false){
+  state.x=Math.min(28,Math.max(-28,Math.round(x)));
+  if(!keepSelection)id('slicePick').value='';
+  id('slice').value=state.x;
+  state.plane=Object.keys(jumps).find(k=>jumps[k]===state.x);
+  reflect('plane');
+  anatomy();
+}
+function archMap(lower){
+  const sel=id('slicePick').value,cut=planeOf(base);
+  const next=panels[state.edits];
+  let html='';
+  for(const x of [-20,-10,0,10,20])
+    html+=poly([[x,-17],[x,34]],'#55483d',.11,'stroke-dasharray="1 1"');
+  for(const name of Object.keys(base.plan).filter(k=>k.includes('Lower')===lower)){
+    for(const s of [base,next]){
+      const active=name===sel,original=s===base,c=original?amber:ice;
+      const a=s.plan[name];
+      const fill=original?active?.64:cut.teeth[name]?.33:.056:.025;
+      const width=active?.36:original?.23:.16;
+      html+='<polygon data-crown="'+name+'" stroke="'+c+'" stroke-width="'+width+
+        '" stroke-linejoin="round" fill="'+c+'" fill-opacity="'+fill+'" points="'+a.map(p=>p.join(',')).join(' ')+
+        '"><title>'+titleOf(name)+'</title></polygon>';
+    }
+  }
+  html+=poly([[state.x,-15],[state.x,32]],'#fff9ea',.28)+dot([state.x,-15],'#fff9ea',.65)+dot([state.x,32],'#fff9ea',.65);
+  id(lower?'lowerArch':'upperArch').innerHTML=html;
+}
+for(const svg of [id('upperArch'),id('lowerArch')]){
+  const move=evt=>{
+    const q=new DOMPoint(evt.clientX,evt.clientY).matrixTransform(svg.getScreenCTM().inverse());
+    setPlane(q.x);
+  };
+  let origin;
+  svg.onpointerdown=evt=>{
+    if(evt.button!==0)return;
+    origin={x:evt.clientX, name:evt.target.dataset.crown};
+    svg.setPointerCapture(evt.pointerId);
+    if(!origin.name)move(evt);
+  };
+  svg.onpointermove=evt=>{
+    if(!origin||!svg.hasPointerCapture(evt.pointerId))return;
+    if(!origin.name||Math.abs(evt.clientX-origin.x)>3){origin.name=null;move(evt)}
+  };
+  svg.onpointerup=evt=>{
+    if(origin&&origin.name)jumpTo(origin.name);
+    origin=null;
+  };
+  svg.onpointercancel=()=>{origin=null};
+}
+function section(s,c,main){
+  const coords=planeOf(s),sel=id('slicePick').value;
+  let html='';
+  if(id('interior').checked){
+    for(const name of ['lining','tongue','gums']){
+      const alpha=name==='gums'?.9:main?.55:.45;
+      for(const line of coords[name])html+=poly(line,c,name==='gums'?.32:.24,'opacity="'+alpha+'"');
+    }
+  }
+  for(const [name,list] of Object.entries(coords.teeth)){
+    const active=name===sel;
+    for(const line of list)
+      html+='<polygon points="'+line.map(p=>p.join(',')).join(' ')+'" stroke="'+c+'" stroke-width="'+(active?.46:.27)+'" stroke-linejoin="round" fill="'+c+'" fill-opacity="'+(active?.42:main?.19:.10)+'"><title>'+titleOf(name)+'</title></polygon>';
+  }
+  for(const line of coords.skin)html+=poly(line,c,main?.58:.43,main?'':'stroke-dasharray="1.05 .53"');
+  return html;
+}
+function curves(panel,c,main){
+  let html='';
+  if(id('planeTrace').checked){
+    for(const line of planeOf(panel).trace){
+      html+=poly(line,c,main?1.32:1.08,main?'':'stroke-dasharray="2.44 2.15"');
+    }
+  }
+  for(const line of [panel.underside,panel.silhouette,...panel.corners]){
+    html+=poly(line,c,main?1.42:1.25,main?'':'stroke-dasharray="3.55 1.84"');
+  }
+  return html;
+}
+function anatomy(){
+  const key=state.edits,s=panels[key];
+  id('editNote').textContent=changes[key];
+  id('dial').textContent=s.label+'  /  '+key;
+  id('setting').textContent=range(s.value,s.value+s.step,s.unit);
+  id('distance').textContent=range(base.vertical_gap_mm,s.vertical_gap_mm,'mm');
+  const peak=(field,axis)=>base[field].map((q,i)=>({start:q,end:s[field][i],dist:Math.abs(q[axis]-s[field][i][axis])})).sort((a,b)=>b.dist-a.dist)[0];
+  const side=peak('silhouette',0),under=peak('underside',1);
+  const best=side.dist>=under.dist?side:under;
+  id('maximum').textContent=px(best.dist);
+  id('peak').textContent='Along the right edge, the largest horizontal shift is '+px(side.dist)+
+    '. Below the chin, the largest vertical shift is '+px(under.dist)+'. The ring marks the larger of these two samples.';
+  let bg='';
+  for(let x=-50;x<=40;x+=10)bg+=poly([[x,21],[x,111]],'#5b4c42',.13);
+  for(let y=30;y<=110;y+=10)bg+=poly([[-50,y],[40,y]],'#5b4c42',.13);
+  bg+=poly([[-48,30],[-48,32],[-38,32],[-38,30]],'#dbcec0',.42);
+  bg+=label(-47.9,36.3,'10 mm','#dbcec0',2.85);
+  const where=(state.x>0?'+':'')+nums(state.x,0)+' mm';
+  id('planeValue').textContent=where;
+  id('slice').setAttribute('aria-valuetext',where);
+  id('planeLabel').textContent='x = '+where;
+  archMap(false);archMap(true);
+  const counts=[base,s].map(q=>Object.keys(planeOf(q).teeth).length);
+  id('sliceSummary').textContent='Crowns in this section  ·  '+counts.join(' → ')+'.';
+  id('section').innerHTML=bg+section(base,amber,true)+section(s,ice,false);
+  id('outline').querySelector('g').innerHTML=curves(base,amber,true)+curves(s,ice,false)+
+    '<circle cx="'+best.end[0]+'" cy="'+best.end[1]+'" r="8.5" stroke="#fff6e8" stroke-width="1.1" fill="none"/>';
+}
+group('plane',()=>setPlane(jumps[state.plane]));
+group('edits',anatomy);
+id('slice').oninput=evt=>setPlane(+evt.target.value);
+id('slicePick').onchange=evt=>jumpTo(evt.target.value);
+id('interior').onchange=anatomy;
+id('planeTrace').onchange=anatomy;
+anatomy();
+const largest=Math.max(...poses.map(p=>+p.vertical_gap_mm));
+for(const p of poses){
+  const row=id('poses').insertRow();
+  for(const v of [Number((+p.smile*100).toFixed(1))+'%',mm(p.vertical_gap_mm),nameOf(p.upper)+' / '+nameOf(p.lower)])row.insertCell().textContent=v;
+  const td=row.insertCell();td.className='bar';
+  td.innerHTML='<span class="dist"><i style="width:'+(+p.vertical_gap_mm*100/largest)+'%"></i></span>';
+}
+function cast(){
+  const v=Number(state.pose);
+  id('castImage').src=img(d.cast[v]);
+  id('castImage').alt='Dental cast '+(v?'with the jaw open':'at rest');
+  id('castGap').textContent='Closest gap  '+mm(poses[v?poses.length-1:0].vertical_gap_mm);
+}
+group('pose',cast);
+cast();
+</script>
+</body>
+</html>

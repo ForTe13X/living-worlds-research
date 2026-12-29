@@ -1,0 +1,562 @@
+"""Build editable, self-contained Houdini studies. Invoke using ordinary Python."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+from atelier import take
+from env_and_lock import (
+    DEFAULT_GPU_LOCK_PATH,
+    acquire_rtx4090_lock,
+    build_off_c_env,
+    discover_hfs,
+    houdini_bin,
+)
+
+
+def arguments(argv=None):
+    root = argparse.ArgumentParser(description=__doc__)
+    root.add_argument("--hfs", type=Path)
+    root.add_argument("--out-dir", type=Path, required=True)
+    root.add_argument("--temp-root", type=Path, help="Reusable local Houdini caches")
+    studies = root.add_subparsers(required=True, dest="study")
+    portrait = studies.add_parser("portrait", help="Sculpt, groom and paint the two sittings")
+    portrait.add_argument("--view", choices=["both", "front", "turn"], default="both")
+    portrait.add_argument("--samples", type=int, default=128)
+    portrait.add_argument("--width", type=int, default=1536, help="Width of each 3:4 image")
+    portrait.add_argument(
+        "--modelling",
+        type=float,
+        default=1.0,
+        help="Fine skin pigment. Set to 0 for a calibration baseline.",
+    )
+    portrait.add_argument(
+        "--brow-sweep",
+        type=float,
+        default=1.0,
+        help="Strength of the paired brow fit. Use 0 for an uncombed proof.",
+    )
+    portrait.add_argument(
+        "--clay", action="store_true", help="Render the sculpt from another angle with a neutral finish"
+    )
+    portrait.add_argument(
+        "--cast", action="store_true", help="Also render the live dental cast for each sitting"
+    )
+    survey = studies.add_parser(
+        "survey", help="Measure two finished portraits against the supplied diptych"
+    )
+    survey.add_argument(
+        "--portraits", required=True, type=Path, help="Parent of the front and turn studies"
+    )
+    survey.add_argument("--anchor", required=True, type=Path, help="Unchanged 1536 x 1024 anchor PNG")
+    survey.add_argument("--samples", type=int, default=84, help="Samples per light and material probe")
+    survey.add_argument("--data-only", action="store_true", help="Skip the standalone HTML inspector")
+    proof = studies.add_parser(
+        "proof", help="Try current Copernicus finishes on existing exposures using CPU OpenCL"
+    )
+    proof.add_argument("--source", type=Path, required=True, help="Portrait, pair or film take directory")
+    proof.add_argument("--frames", help="Film frame numbers, e.g. 48-50,97. Defaults to frame 1")
+    reprint = studies.add_parser(
+        "reprint", help="Use a finished film's verified Karma plates in a fresh Copernicus print"
+    )
+    reprint.add_argument(
+        "--take",
+        type=Path,
+        required=True,
+        help="Completed Poste restante, Basalt Steps or Crosswind directory",
+    )
+    court = studies.add_parser(
+        "courtyard", help="Basalt Steps. A 144-frame KineFX performance in a moon gate garden."
+    )
+    perf = court.add_mutually_exclusive_group(required=True)
+    perf.add_argument("--motion", type=Path, help="anny_loco_v5_skeleton.npz from kinefx_loco_solver")
+    perf.add_argument(
+        "--resume", action="store_true", help="Use verified plates in the unfinished take at --out-dir"
+    )
+    studies.add_parser(
+        "workshop", help="Bake the Crosswind Vellum and Bullet caches with Houdini CPU OpenCL"
+    )
+    wind = studies.add_parser("crosswind", help="Crosswind. A pair of crane studies in silk and porcelain.")
+    source = wind.add_mutually_exclusive_group(required=True)
+    source.add_argument("--simulation", type=Path, help="Completed workshop directory")
+    source.add_argument("--resume", action="store_true", help="Continue the sealed take at --out-dir")
+    wind.add_argument(
+        "--foley", type=Path, help="Optional directory with Garden.wav, Silk.wav and Porcelain.wav"
+    )
+    wind.add_argument(
+        "--garden", type=Path, help="Reuse Garden.usdc from a Basalt Steps take and recalculate its shadows"
+    )
+    poste = studies.add_parser("poste", help="Poste restante. A card trick in a summer garden.")
+    origin = poste.add_mutually_exclusive_group(required=True)
+    origin.add_argument("--foley", type=Path, help="Garden recording Parc.wav and optional effects")
+    origin.add_argument("--resume", action="store_true", help="Continue the sealed take at --out-dir")
+    poste.add_argument("--actors", type=Path, help="Reuse verified character layers from another take")
+    for command, format, width, count, angle in [
+        (poste, "5:3", 1920, 128, 128),
+        (court, "16:9", 1920, 192, 135),
+        (wind, "12:5", 2304, 216, 123.75),
+    ]:
+        command.add_argument("--width", type=int, help=f"Width of the {format} film ({width})")
+        command.add_argument("--samples", type=int, help=f"Karma path samples ({count})")
+        command.add_argument("--shutter", type=float, help=f"Shutter opening in degrees ({angle})")
+        command.add_argument(
+            "--batch", type=int, help="Fixed checkpoint size. Default adapts to frame times (1 to 12)"
+        )
+        command.add_argument(
+            "--threads", type=int, help="Limit CPU threads in husk on a shared workstation"
+        )
+        command.add_argument("--frames", default="all", help="Proof subset, e.g. 1,45-53,139")
+    args = root.parse_args(argv)
+    args.out_dir = args.out_dir.resolve()
+    if args.study == "workshop":
+        return args
+    if args.study == "proof":
+        args.source = args.source.resolve()
+        if args.out_dir.is_relative_to(args.source):
+            root.error("Proofs must live outside their source")
+        if (args.source / "shoot.json").is_file():
+            from showcase_media import parse_frames
+
+            try:
+                shoot = json.loads((args.source / "shoot.json").read_text(encoding="utf8"))
+                limit = take.FILMS[shoot["study"]][1]
+                args.frames = sorted(parse_frames(args.frames if args.frames is not None else "1", limit))
+            except (KeyError, TypeError):
+                root.error("Unrecognised film study")
+            except ValueError as exc:
+                root.error(str(exc))
+        elif args.frames is not None:
+            root.error("Only a film take accepts --frames")
+        elif not (
+            (args.source / "manifest.json").is_file() or (args.source / "front/manifest.json").is_file()
+        ):
+            root.error("Provide a finished portrait, pair or film take")
+        return args
+    if args.study == "reprint":
+        args.take = args.take.resolve()
+        if args.out_dir.is_relative_to(args.take):
+            root.error("Choose an output outside the original take")
+        if not (args.take / "manifest.json").is_file():
+            root.error("Supply a finished shoot directory with a manifest")
+        return args
+    if args.study in take.FILMS:
+        from showcase_media import parse_frames
+
+        try:
+            args.frames = sorted(parse_frames(args.frames, take.FILMS[args.study][1]))
+        except ValueError as e:
+            root.error(str(e))
+        if args.batch is not None and args.batch < 1:
+            root.error("Batch size must be positive")
+        if args.threads is not None and args.threads < 1:
+            root.error("Thread count must be positive")
+        if args.resume:
+            if any(getattr(args, k, None) is not None for k in ("garden", "foley", "actors")):
+                root.error("A resumed take keeps its original set, performers and foley")
+            if any(v is not None for v in (args.samples, args.width, args.shutter)):
+                root.error("A resumed take keeps its original resolution, exposure and samples")
+            if not (args.out_dir / "shoot.json").is_file():
+                root.error("Supply an unfinished take with shoot.json as --out-dir")
+        elif args.study == "poste":
+            args.foley = args.foley.resolve()
+            if not (args.foley / "Parc.wav").is_file():
+                root.error("Supply the source directory containing Parc.wav")
+            if args.actors is not None:
+                args.actors = args.actors.resolve()
+                if not (args.actors / "Cast.json").is_file():
+                    root.error("Supply a cast with its Cast.json receipt")
+            args.width = 1920 if args.width is None else args.width
+            args.samples = 128 if args.samples is None else args.samples
+            args.shutter = 128.0 if args.shutter is None else args.shutter
+            if args.width < 10 or args.width % 10:
+                root.error("A 5:3 film needs a positive width divisible by 10")
+            if not 0.0 <= args.shutter <= 180.0:
+                root.error("Keep the exposure between 0 and 180 degrees for the card wipe")
+        elif args.study == "crosswind":
+            args.simulation = args.simulation.resolve()
+            if not (args.simulation / "manifest.json").is_file():
+                root.error("Supply a completed workshop directory")
+            if args.garden:
+                args.garden = args.garden.resolve()
+                if not (args.garden / "Garden.usdc").is_file():
+                    root.error("Missing Garden.usdc")
+            if args.foley:
+                args.foley = args.foley.resolve()
+                if not all(
+                    (args.foley / name).is_file() for name in ["Garden.wav", "Silk.wav", "Porcelain.wav"]
+                ):
+                    root.error("Supply all three foley sources")
+            args.width = 2304 if args.width is None else args.width
+            args.samples = 216 if args.samples is None else args.samples
+            args.shutter = 123.75 if args.shutter is None else args.shutter
+            if args.width < 24 or args.width % 24:
+                root.error("A 12:5 film needs a positive width divisible by 24")
+            if not 0.0 <= args.shutter <= 176.0:
+                root.error("Keep the exposure between 0 and 176 degrees for the match cut")
+        else:
+            args.motion = args.motion.resolve()
+            if not args.motion.is_file():
+                root.error("Supply the exported KineFX motion")
+            args.width = 1920 if args.width is None else args.width
+            args.samples = 192 if args.samples is None else args.samples
+            args.shutter = 135.0 if args.shutter is None else args.shutter
+            if args.width < 32 or args.width % 32:
+                root.error("A 16:9 film needs a positive width divisible by 32")
+            if not 0.0 <= args.shutter <= 360.0:
+                root.error("Shutter angle must be between 0 and 360 degrees")
+    if args.samples is not None and args.samples < 1:
+        root.error("Sample count must be positive")
+    if args.study == "portrait" and not 0.0 <= args.modelling <= 2.0:
+        root.error("Modelling must be between zero and two")
+    if args.study == "portrait" and not 0 <= args.brow_sweep <= 1.1:
+        root.error("Brow sweep must be between zero and 1.1")
+    if args.study == "portrait" and (args.width < 3 or args.width % 3):
+        root.error("Choose a positive width divisible by three for the 3:4 portrait")
+    if args.study == "survey":
+        args.portraits = args.portraits.resolve()
+        args.anchor = args.anchor.resolve()
+        if not args.anchor.is_file() or args.anchor.suffix.lower() != ".png":
+            root.error("Supply the anchor PNG")
+        for view in ("front", "turn"):
+            if not (args.portraits / view / "manifest.json").is_file():
+                root.error(f"Missing portrait study for {view}")
+    return args
+
+
+def unique_folder(folder):
+    """Leave finished studies available for comparison on subsequent runs."""
+    folder.parent.mkdir(exist_ok=True, parents=True)
+    index = 1
+    while True:
+        dest = folder if index == 1 else folder.with_name(f"{folder.name}-{index:02}")
+        try:
+            dest.mkdir()
+            return dest
+        except FileExistsError:
+            index += 1
+
+
+def record(folder, details, name="manifest.json"):
+    """Only complete exports receive a manifest, including the portable scripts."""
+    import hou
+
+    details.update(houdini=hou.applicationVersionString(), files=take.sealed(folder))
+    take.write(folder / name, details)
+    print(f"Study written to {folder}", flush=True)
+
+
+def portfolio(args):
+    """Prepare short paired proofs before joining the queue exactly once."""
+    if args.view != "both":
+        return [(args.view,)]
+    if args.clay or args.cast or args.width * args.width * args.samples > 1536**2 * 128:
+        return [("front",), ("turn",)]
+    return [("front", "turn")]
+
+
+def studies(args):
+    """Match the optional stage exports and their renders from the same settings."""
+    width = min(args.width, 1536)
+    if args.clay:
+        yield "Clay", "/stage/Clay", (width, width * 4 // 3, min(192, args.samples))
+    if args.cast:
+        yield "Cast", "/stage/Dental_cast", (width, width * 2 // 3, min(144, args.samples))
+
+
+def prepare_panel(args, name, park):
+    import hou
+    from atelier.live import portrait_graph
+    from atelier.solaris import save_stage, settings
+
+    started = time.monotonic()
+    folder = unique_folder(args.out_dir / name)
+    hip = folder / "Portrait.hiplc"
+    height = args.width * 4 // 3
+    camera = "/Cameras/Portrait"
+    base = portrait_graph(hip, name == "turn")
+    hou.parm("/stage/Palette/modelling").set(args.modelling)
+    hou.parm("/stage/Pose/brow_sweep").set(args.brow_sweep)
+    out = folder / "underpainting.exr"
+    node = settings(base, camera, "$HIP/" + out.name, args.width, height, args.samples, bristles=True)
+    for study, path, dimensions in studies(args):
+        model = settings(
+            hou.node(path), f"/Cameras/{study}", f"$HIP/{study}.png", *dimensions, name=f"{study}_XPU"
+        )
+        save_stage(model, folder / f"{study}.usdc")
+        node.setDisplayFlag(True)
+    node.parent().layoutChildren()
+    usd = folder / "Portrait.usdc"
+    save_stage(node, usd)
+    draft = folder / "Draft.hiplc" if park else None
+    if draft:
+        hou.hipFile.save(draft.as_posix(), save_to_recent_files=False)
+    elapsed = time.monotonic() - started
+    print(f"{name} built in {elapsed:.1f}s", flush=True)
+    return folder, draft, elapsed
+
+
+def print_panel(args, name, folder, draft, built, wait):
+    import hou
+    from atelier.copernicus import diptych, make_painting, paint
+    from atelier.portrait import presets
+    from atelier.solaris import render
+    from PIL import Image
+
+    begin = time.monotonic()
+    camera = "/Cameras/Portrait"
+    height = args.width * 4 // 3
+    out = folder / "underpainting.exr"
+    usd = folder / "Portrait.usdc"
+    hip = folder / "Portrait.hiplc"
+    seconds = render(
+        houdini_bin(args.hfs, "husk"), usd, camera, out, args.width, height, args.samples, bristles=True
+    )
+    if draft:
+        hou.hipFile.load(draft.as_posix(), suppress_save_prompt=True, ignore_load_warnings=False)
+        draft.unlink()
+    painting = time.monotonic()
+    paint(make_painting(turn=name == "turn"))
+    painted = time.monotonic()
+    for study, _, dimensions in studies(args):
+        render(
+            houdini_bin(args.hfs, "husk"),
+            folder / f"{study}.usdc",
+            f"/Cameras/{study}",
+            folder / f"{study}.png",
+            *dimensions,
+        )
+    with Image.open(folder / "Portrait.png") as image:
+        image.load()
+        if image.size != (args.width, height) or image.mode not in ("RGB", "RGBA"):
+            raise RuntimeError("Invalid painted portrait")
+    hou.hipFile.save(hip.as_posix(), save_to_recent_files=False)
+    # The sheet clears the live scene. Save the turn first and avoid
+    # queuing a third time behind a long-running film batch.
+    if name == "turn" and args.view == "both":
+        diptych(args.out_dir)
+    finished = time.monotonic()
+    print(
+        f"{name} waited {wait:.1f}s, exposed {seconds:.1f}s, painted {painted - painting:.1f}s, on GPU {finished - begin:.1f}s",
+        flush=True,
+    )
+    record(
+        folder,
+        {
+            "study": name,
+            "camera": camera,
+            "width": args.width,
+            "height": height,
+            "samples": args.samples,
+            "husk_seconds": round(seconds, 3),
+            "build_seconds": round(built, 3),
+            "gpu_wait_seconds": round(wait, 3),
+            "paint_seconds": round(painted - painting, 3),
+            "modelling": args.modelling,
+            "window_model": "three_panes",
+            "controls": presets(name == "turn") | {"brow_sweep": args.brow_sweep},
+        },
+    )
+
+
+def portrait(args):
+    if args.view == "both" and any(
+        (args.out_dir / k).exists() for k in ("front", "turn", "Rebel-Muse.png", "Print.hiplc")
+    ):
+        args.out_dir = unique_folder(args.out_dir)
+    for batch in portfolio(args):
+        # hython keeps the last scene live. Only a short pair parks a HIP.
+        prepared = {k: prepare_panel(args, k, k != batch[0]) for k in reversed(batch)}
+        ready = time.monotonic()
+        with acquire_rtx4090_lock(owner_tag="Portrait", poll_seconds=0.2):
+            wait = time.monotonic() - ready
+            for name in batch:
+                print_panel(args, name, *prepared[name], wait)
+                wait = 0.0
+
+
+def measure(args):
+    from atelier import photometry, survey
+
+    survey.reference(args.anchor)
+    digests = {}
+    for view in survey.VIEWS:
+        folder = args.portraits / view
+        manifest = folder / "manifest.json"
+        data = json.loads(manifest.read_text(encoding="utf8"))
+        if data["width"] % survey.WIDTH or data["height"] * 3 != data["width"] * 4:
+            raise ValueError("Render an integer multiple of the 768 x 1024 survey grid")
+        for rel, checksum in data["files"].items():
+            if take.digest(folder / rel) != checksum:
+                raise ValueError(f"{folder / rel} changed after rendering")
+        digests[view] = take.digest(manifest)
+    out = unique_folder(args.out_dir / "Survey")
+    swatches = out / "exposures"
+    for view in survey.VIEWS:
+        photometry.sample(
+            houdini_bin(args.hfs, "husk"),
+            args.portraits / view,
+            swatches / view,
+            args.samples,
+            archives=sorted(args.out_dir.glob(f"Survey*/exposures/{view}/levels.json"), reverse=True),
+        )
+    metadata = survey.prepare(out, args.portraits, args.anchor, swatches)
+    record(out, metadata | {"studies": digests}, "survey_manifest.json")
+    if not args.data_only:
+        from atelier.inspector import build
+
+        build(out, args.portraits, out.with_name(out.name + ".html"))
+        if all(
+            "Cast.png"
+            in json.loads((args.portraits / view / "manifest.json").read_text(encoding="utf8"))["files"]
+            for view in survey.VIEWS
+        ):
+            from atelier.smile import build as build_smile
+
+            build_smile(out, args.portraits, out.with_name(out.name + "-Smile.html"))
+
+
+def solve(args):
+    import hou
+    from atelier import shatter, workshop
+
+    if os.environ.get("HOUDINI_OCL_DEVICETYPE") != "CPU" or not hou.opencl.devices(
+        hou.openCLDeviceType.CPU
+    ):
+        raise RuntimeError(
+            "Start workshop using ordinary Python so Houdini can initialise its CPU OpenCL runtime"
+        )
+    folder = unique_folder(args.out_dir)
+    print(f"Solving in {folder}", flush=True)
+    collision = shatter.solve(folder / "Kiln")
+    cloth = workshop.billow(folder / "Brocade")
+    record(folder, {"study": "workshop", "collision": collision, "cloth": cloth})
+
+
+def shoot(args):
+    if len(args.frames) == take.FILMS[args.study][1]:
+        take.requirements()
+    folder = args.out_dir if args.resume else unique_folder(args.out_dir)
+    print(f"Shooting in {folder}", flush=True)
+    if args.resume:
+        info = take.resume(folder, args.study)
+    elif args.study == "poste":
+        from atelier import poste
+
+        info = poste.prepare(folder, args.actors, args.foley, args.width, args.samples, args.shutter)
+    elif args.study == "crosswind":
+        from atelier import crosswind
+
+        info = crosswind.prepare(
+            folder, args.simulation, args.garden, args.width, args.samples, args.shutter, args.foley
+        )
+    else:
+        from atelier import basalt
+
+        info = basalt.prepare(folder, args.motion, args.width, args.samples, args.shutter)
+    frames = take.plates(
+        folder,
+        info,
+        houdini_bin(args.hfs, "husk"),
+        args.frames,
+        acquire_rtx4090_lock,
+        args.threads,
+        args.batch,
+    )
+    finish_film(folder, info, frames)
+
+
+def reprint(args):
+    import hou
+
+    take.requirements()
+    folder = unique_folder(args.out_dir)
+    print(f"Reprinting in {folder}", flush=True)
+    study = take.reprint_source(args.take, folder, hou.applicationVersionString())
+    info = take.resume(folder, study)
+    finish_film(folder, info, list(range(1, info["count"] + 1)))
+
+
+def finish_film(folder, info, frames):
+
+    take.print_take(folder, info, frames, acquire_rtx4090_lock)
+    if len(frames) == info["count"]:
+        info["movie"] = take.movie(folder, info["stem"], info["width"], info["height"], info["count"])
+        record(folder, info)
+    else:
+        print(
+            f'Printed {len(frames)} frames. Finish this take with --out-dir "{folder}" {info["study"]} --resume'
+        )
+
+
+def main():
+    args = arguments()
+    args.hfs = discover_hfs(args.hfs)
+    if (
+        not os.environ.get("ATELIER_HYTHON")
+        and Path(sys.executable).stem.lower() not in ("hython", "hython-bin")
+        and "hou" not in sys.modules
+    ):
+        # Set caches before Houdini imports a scene, a renderer or a GPU driver.
+        # Keep shared caches beside takes. Creating a new take's directory
+        # first would also force unique_folder() to add a suffix.
+        env = build_off_c_env(args.temp_root or args.out_dir.parent / ".atelier-cache", args.hfs)
+        env.update(
+            ATELIER_HYTHON="1", PYTHONDONTWRITEBYTECODE="1", RTX4090_GPU_LOCK=str(DEFAULT_GPU_LOCK_PATH)
+        )
+        if args.study == "proof":
+            folder = unique_folder(args.out_dir)
+            env["ATELIER_PROOF_FOLDER"] = str(folder)
+        if args.study in ("workshop", "proof"):
+            env.update(
+                HOUDINI_OCL_DEVICETYPE="CPU",
+                HOUDINI_USE_HFS_OCL="2",
+                HOUDINI_MAXTHREADS="8",
+                CL_CONFIG_CPU_MAX_COMPUTE_UNITS="8",
+            )
+        if __name__ == "__main__" and sys.platform == "win32":
+            # Set up containment before creating the first worker. Do not
+            # enroll an interactive session that imports this module.
+            from render_job import own_render_tree
+
+            try:
+                own_render_tree()
+            except OSError as exc:
+                # An enclosing Windows job can forbid nested jobs.
+                print(f"Render job unavailable. Waiting for workers normally. {exc}", file=sys.stderr)
+        subprocess.run(
+            [str(houdini_bin(args.hfs, "hython")), str(Path(__file__).resolve()), *sys.argv[1:]],
+            check=True,
+            env=env,
+        )
+        if args.study == "proof":
+            # Native OpenCL teardown can fail even after the last PNG.
+            # Publish the receipt only once hython exits successfully.
+            (folder / "Proof.pending").replace(folder / "Proof.json")
+            print(f"Proof ready at {folder}", flush=True)
+        return
+    if args.study == "proof":
+        from atelier.proof import develop
+
+        if "ATELIER_PROOF_FOLDER" not in os.environ:
+            raise RuntimeError("Use the ordinary Python launcher for CPU proofs")
+        develop(args.source, Path(os.environ["ATELIER_PROOF_FOLDER"]), args.frames)
+    elif args.study == "survey":
+        measure(args)
+    elif args.study == "workshop":
+        solve(args)
+    elif args.study == "reprint":
+        reprint(args)
+    elif args.study in take.FILMS:
+        shoot(args)
+    elif args.study == "portrait":
+        portrait(args)
+
+
+if __name__ == "__main__":
+    main()
