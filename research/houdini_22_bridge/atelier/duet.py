@@ -14,12 +14,25 @@ CUES = ((9, "Look"), (33, "Reach"), (48, "Touch"), (76, "Hold"), (86, "Turn"), (
 
 
 def reflected(scene, mesh, name):
-    """Share vertex attributes, morph targets and paint across both performances.
+    """Reuse paint, UVs and skin weights. Reflect vectors and winding.
 
-    The reflection is in the joint hierarchy. The mesh node itself has
-    positive determinant, so a glTF renderer won't reverse its winding.
-    Only the triangle indices need a second copy.
+    Use two right-handed rigs. An armature with a negative scale can flip
+    bone directions on import, or leave the deformed mesh inside out.
     """
+
+    def vectors(fields):
+        result = fields.copy()
+        for key in ("POSITION", "NORMAL"):
+            if key not in fields:
+                continue
+            attr = scene.doc["accessors"][fields[key]]
+            view = scene.doc["bufferViews"][attr["bufferView"]]
+            rows = np.frombuffer(scene.blob, "<f4", 3 * attr["count"], offset=view["byteOffset"]).copy()
+            rows = rows.reshape(-1, 3)
+            rows[:, 2] *= -1
+            result[key] = scene.accessor(rows, limit=key == "POSITION", target=34962)
+        return result
+
     (original,) = mesh["primitives"]
     indices = scene.doc["accessors"][original["indices"]]
     view = scene.doc["bufferViews"][indices["bufferView"]]
@@ -28,7 +41,10 @@ def reflected(scene, mesh, name):
     backwards = faces.reshape(-1, 3)[:, ::-1].copy()
     del faces
     new = scene.accessor(backwards.ravel(), fmt, target=34963)
-    return dict(mesh, name=name, primitives=[dict(original, indices=new)])
+    item = dict(original, indices=new, attributes=vectors(original["attributes"]))
+    if "targets" in original:
+        item["targets"] = [vectors(target) for target in original["targets"]]
+    return dict(mesh, name=name, primitives=[item])
 
 
 def wardrobe(prim):
@@ -71,7 +87,13 @@ def export(stage, component, path):
             raise ValueError("Both levels must use the same bind pose")
         prefix = role + "_"
         stamps = muse_gltf.rig(
-            scene, stage, actor=actor, player="Touch", frames=glass.FRAMES, namespace=prefix
+            scene,
+            stage,
+            actor=actor,
+            player="Touch",
+            frames=glass.FRAMES,
+            namespace=prefix,
+            mirror_z=bool(i),
         )
         if times is not None and stamps != times:
             raise ValueError("Both sides must share the shutter clock")
@@ -80,6 +102,11 @@ def export(stage, component, path):
         placement = np.asarray(skel.ComputeLocalToWorldTransform(1))
         if np.linalg.det(placement) * (-1 if i else 1) <= 0:
             raise ValueError("Unexpected mirror orientation")
+        if i:
+            # Row-vector convention. Geometry and local joint transforms
+            # already include the change of basis, leaving a proper mount.
+            placement = placement.copy()
+            placement[2] *= -1
         mount = scene.add(
             "nodes", {"name": role, "matrix": placement.ravel().tolist(), "children": [skeleton]}
         )
@@ -97,7 +124,7 @@ def export(stage, component, path):
                 continue
             if wardrobe(prim):
                 prim = stage.GetPrimAtPath(key)
-            mesh = muse_gltf.surface(scene, prim, namespace=prefix, reverse=bool(i))
+            mesh = muse_gltf.surface(scene, prim, namespace=prefix, mirror_z=bool(i))
             if common:
                 shared[relative] = mesh
     for prop in PROPS:

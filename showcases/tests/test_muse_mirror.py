@@ -43,22 +43,38 @@ class LookingGlass(unittest.TestCase):
         np.testing.assert_allclose(w.sum(axis=1), 1.0)
         np.testing.assert_allclose(w @ elbow.FOLD_TIMES, t.clip(min=1), atol=1e-5)
 
-    def test_one_surface_two_skins_and_reversed_triangle_order(self):
+    def test_reflection_keeps_paint_and_skin_but_flips_geometry_and_morphs(self):
         from atelier import duet, muse_gltf
 
         scene = muse_gltf.Scene()
+        fields = {}
+        for channel in ("POSITION", "NORMAL"):
+            fields[channel] = scene.accessor(
+                [[1, 2, 3], [-1, 0, -2]], limit=channel == "POSITION", target=34962
+            )
+        attrs = dict(fields, COLOR_0=30, JOINTS_0=32, WEIGHTS_0=33)
         for fmt in ("<u2", "<u4"):
             src = scene.accessor([1, 2, 3, 4, 5, 6], fmt, target=34963)
-            item = {"indices": src, "attributes": {"POSITION": 5}, "targets": [{"POSITION": 6}]}
+            item = {"indices": src, "attributes": attrs, "targets": [fields]}
             original = {"name": "A", "primitives": [item]}
             mirror = duet.reflected(scene, original, "B")
             new = mirror["primitives"][0]
-            self.assertIs(item["attributes"], new["attributes"])
-            self.assertIs(item["targets"], new["targets"])
+            for field in ("COLOR_0", "JOINTS_0", "WEIGHTS_0"):
+                self.assertEqual(new["attributes"][field], attrs[field])
             self.assertEqual(item["indices"], src)
             data = scene.doc["accessors"][new["indices"]]
             offset = scene.doc["bufferViews"][data["bufferView"]]["byteOffset"]
             np.testing.assert_equal(np.frombuffer(scene.blob, fmt, 6, offset), [3, 2, 1, 6, 5, 4])
+            for vectors in (new["attributes"], new["targets"][0]):
+                for field in fields:
+                    data = scene.doc["accessors"][vectors[field]]
+                    offset = scene.doc["bufferViews"][data["bufferView"]]["byteOffset"]
+                    np.testing.assert_equal(
+                        np.frombuffer(scene.blob, "<f4", 6, offset), [1, 2, -3, -1, 0, 2]
+                    )
+                    if field == "POSITION":
+                        self.assertEqual((data["min"][2], data["max"][2]), (-3, 2))
+            self.assertEqual(scene.doc["accessors"][attrs["POSITION"]]["max"][2], 3)
         for mesh in (original, mirror):
             scene.add("skins", {})
             muse_gltf.instance(scene, mesh, "/cast/" + mesh["name"])

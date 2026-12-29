@@ -142,7 +142,7 @@ class Scene:
             f.write(self.blob)
 
 
-def rig(scene, stage, *, actor="/Muse", player="Player", frames=None, namespace=""):
+def rig(scene, stage, *, actor="/Muse", player="Player", frames=None, namespace="", mirror_z=False):
     from pxr import UsdSkel
 
     # Weight samplers are shared only inside one performance.
@@ -153,13 +153,18 @@ def rig(scene, stage, *, actor="/Muse", player="Player", frames=None, namespace=
     t, q, scale = UsdSkel.DecomposeTransforms(skeleton.GetRestTransformsAttr().Get())
     if np.max(abs(np.asarray(scale) - 1.0)) > 0.0005:
         raise ValueError("Unexpected joint scale")
+    t, q = np.asarray(t), np.asarray(q)
+    if mirror_z:
+        # Reflect vectors in Z. A quaternion's imaginary part is axial.
+        t = t * [1, 1, -1]
+        q = q * [-1, -1, 1, 1]
     bones = []
     for i, token in enumerate(order):
         path, _, name = token.rpartition("/")
         item = {
             "name": namespace + name,
-            "translation": list(t[i]),
-            "rotation": unit(np.asarray(q)[i]).tolist(),
+            "translation": t[i].tolist(),
+            "rotation": unit(q[i]).tolist(),
             "extras": {"sourceJoint": namespace + labels[i]},
         }
         joint = scene.add("nodes", item)
@@ -172,6 +177,9 @@ def rig(scene, stage, *, actor="/Muse", player="Player", frames=None, namespace=
     # Gf uses row-vector matrices. The flattened row-major storage is
     # already the required column-major transpose.
     matrices = np.linalg.inv(np.asarray(skeleton.GetBindTransformsAttr().Get()))
+    if mirror_z:
+        matrices[:, 2, :] *= -1
+        matrices[:, :, 2] *= -1
     scene.add(
         "skins",
         {
@@ -200,6 +208,9 @@ def rig(scene, stage, *, actor="/Muse", player="Player", frames=None, namespace=
 
     positions = sampled(tr)
     rotations = unit(sampled(ro))
+    if mirror_z:
+        positions[..., 2] *= -1
+        rotations[..., :2] *= -1
     signs = (rotations[1:] * rotations[:-1]).sum(axis=2) < 0.0
     rotations[1:] *= np.cumprod(np.where(signs, -1.0, 1.0), axis=0)[..., None]
     for i, k in enumerate(bones):
@@ -291,7 +302,7 @@ def chart(prim, positions):
     return positions[indices], normals[indices], faces, indices
 
 
-def surface(scene, prim, prefix="", *, namespace="", reverse=False):
+def surface(scene, prim, prefix="", *, namespace="", mirror_z=False):
     from pxr import UsdGeom, UsdSkel
 
     original = np.asarray(prim.GetAttribute("points").Get(), dtype=float)
@@ -312,7 +323,9 @@ def surface(scene, prim, prefix="", *, namespace="", reverse=False):
                 p = original[index]
                 n = np.asarray(prim.GetAttribute("normals").Get())[index]
     poly = triangles(faces)
-    if reverse:
+    if mirror_z:
+        p = p * [1, 1, -1]
+        n = n * [1, 1, -1]
         poly = poly[:, ::-1]
     bad = np.linalg.norm(n, axis=1) < 0.01
     if bad.any():
@@ -370,7 +383,10 @@ def surface(scene, prim, prefix="", *, namespace="", reverse=False):
                     expanded = np.zeros_like(original)
                     expanded[np.asarray(subset)] = values
                     values = expanded
-                return values[index]
+                rows = values[index]
+                if mirror_z:
+                    rows[:, 2] *= -1
+                return rows
 
             target = {
                 "POSITION": scene.accessor(transfer(shape.GetOffsetsAttr()), limit=True, target=34962)
