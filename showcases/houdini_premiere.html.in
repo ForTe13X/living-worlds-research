@@ -1129,18 +1129,24 @@ document.addEventListener("keydown", event => {
     return;
   }
   if (key === "m" && !event.repeat) return sound(movie.muted);
+  // After a keyboard jump, Space belongs to the transport even if closing
+  // the archive returned focus to Sources. Keep a focused scrubber native.
+  const jump = frame => {
+    hold(frame);
+    if (event.target !== seek) byId("screen").focus({preventScroll: true});
+  };
   if (key === "[" || key === "]") {
     event.preventDefault();
     const starts = entry.cues.map(([n]) => n);
     const previous = key === "[";
     if (previous) starts.reverse();
     const frame = starts.find(n => previous ? n < positions[id] : n > positions[id]);
-    if (frame !== undefined) hold(frame);
+    if (frame !== undefined) jump(frame);
     return;
   }
   if ((key === "home" || key === "end") && event.target !== seek) {
     event.preventDefault();
-    return hold(key === "home" ? 1 : entry.frames.length);
+    return jump(key === "home" ? 1 : entry.frames.length);
   }
   if (key === " " && !event.target.closest("button")) {
     event.preventDefault();
@@ -1148,7 +1154,7 @@ document.addEventListener("keydown", event => {
   }
   if (direction && event.target !== seek) {
     event.preventDefault();
-    hold(positions[id] + direction);
+    jump(positions[id] + direction);
   }
 });
 </script>
