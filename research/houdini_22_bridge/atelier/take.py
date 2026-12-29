@@ -6,20 +6,30 @@ import hashlib
 import json
 import shutil
 import time
+from contextlib import contextmanager, nullcontext
 
 FILMS = {
     "poste": ("Poste-Restante", 216),
+    "passante": ("La-Passante", 144),
     "courtyard": ("Basalt-Steps", 144),
     "crosswind": ("Crosswind", 144),
 }
 
 
 def light_inputs(study):
+    if study == "passante":
+        return {"Theatre.usdc"}
     return (
         {"Theatre.usdc", "Reader.usdc", "Conjuror.usdc"}
         if study == "poste"
         else {"Theatre.usdc", "canopy.exr"}
     )
+
+
+def painted_fields():
+    """Colour, coverage and the six material guides used by the two Muse films."""
+    guides = ("medium", "weave", "tuft", "lay", "weft", "edges")
+    return [["depth.z"], ["occupied.occupied"]] + [[name + "." + k for k in "RGB"] for name in guides]
 
 
 def digest(path):
@@ -201,6 +211,24 @@ def reprint_source(source, destination, version):
     return study
 
 
+@contextmanager
+def shoot_session(info, frames, lock, batch=None):
+    """Keep a small contact proof together on a shared workstation.
+
+    An operator looking at a handful of frames shouldn't queue separately
+    for the first exposure, remaining exposures and their film print. Cap
+    the combined request by both image samples and frame count. A full
+    take or an explicit checkpoint size keeps its normal lease schedule.
+    """
+    count = len(frames)
+    load = count * info["width"] * info["height"] * info["samples"]
+    if batch is None and count < info["count"] and count <= 12 and load <= 700_000_000:
+        with lock(owner_tag=info["study"] + " proof"):
+            yield (lambda **_kw: nullcontext()), count
+    else:
+        yield lock, batch
+
+
 def plates(folder, info, husk, frames, lock, threads=None, batch=None):
     """Commit a checksum only after husk and every required layer pass.
 
@@ -273,7 +301,7 @@ def print_frames(folder, info, frames, *, source=None):
     rows = []
     last = None
     hou.setFrame(frames[0])
-    if info["study"] == "poste":
+    if info["study"] in ("poste", "passante"):
         from .poste import gouter as grade
     elif info["study"] == "crosswind":
         from .crosswind import printlight as grade

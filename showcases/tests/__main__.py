@@ -9,7 +9,7 @@ from pathlib import Path
 AREAS = {
     "portrait": ("atelier", "portrait"),
     "avatar": ("muse",),
-    "films": ("basalt", "cartomancy", "courier", "crosswind", "parterre", "poste"),
+    "films": ("basalt", "cartomancy", "courier", "crosswind", "parterre", "passante", "poste"),
     "motion": ("cinema", "motion", "park"),
     "delivery": ("gallery", "houdini", "media", "pipelines", "reprint"),
     "workers": ("gpu_lock", "render_job"),

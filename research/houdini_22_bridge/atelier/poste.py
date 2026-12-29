@@ -132,8 +132,6 @@ def prepare(folder, actors, sounds, width, samples, shutter):
     solaris.save_stage(stage, folder / "Theatre.usdc")
     shutil.copyfile(Path(__file__).resolve().parents[3] / "LICENSE", folder / "LICENSE")
     shutil.copyfile(Path(__file__).with_name("Poste.md"), folder / "Notes.md")
-    passes = ["medium", "weave", "tuft", "lay", "weft", "edges"]
-    fields = [["depth.z"], ["occupied.occupied"]] + [[name + "." + k for k in "RGB"] for name in passes]
     return take.fixed(
         folder,
         {
@@ -145,7 +143,7 @@ def prepare(folder, actors, sounds, width, samples, shutter):
             "samples": samples,
             "shutter": shutter,
             "camera": mise.CAMERA,
-            "fields": fields,
+            "fields": take.painted_fields(),
             "sound": sound,
             "detail": note["detail"],
             "turn": mise.CUT,

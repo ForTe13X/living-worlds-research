@@ -1,0 +1,96 @@
+# SPDX-License-Identifier: MIT
+"""Composition and resource checks on a short street take, without Houdini."""
+
+import io
+import tempfile
+import unittest
+from contextlib import contextmanager, redirect_stderr
+from pathlib import Path
+from types import SimpleNamespace
+
+import numpy as np
+
+import showcases.tests  # noqa: F401 -- Houdini import root
+from showcases import houdini_master
+
+# isort: split
+import render_atelier
+from atelier import passage, passante, take
+
+
+class Passage(unittest.TestCase):
+    def test_joinery_is_street_side_and_sign_reads_left_to_right(self):
+        facing = passage.FRONT
+        np.testing.assert_allclose(facing @ passage.Z, -passage.X, atol=1.0e-12)
+        np.testing.assert_allclose(facing @ passage.X, passage.Z, atol=1.0e-12)
+        self.assertAlmostEqual(np.linalg.det(facing), 1.0)
+
+    def test_focus_glides_from_table_to_the_actual_eye_mark(self):
+        # Track a small head bob on a walking root. The rail must
+        # reject the bob while focus still follows its optical depth.
+        f = np.arange(144)
+        root = np.column_stack([f * 0.0, f * 0.0 + 0.935, f * 0.022])
+        eyes = root + [0.0, 0.73, 0.084]
+        eyes[:, 2] += 0.013 * np.cos(f * 0.74)
+        rails = passante.block(np.stack([root, eyes], axis=1))
+        p = SimpleNamespace(**passante.VALUES)
+        for i, t in enumerate((1, 11, 27, 61, 101, 132, 144)):
+            camera, aim, lens, focus, stop = passante.lens(t, rails, p)
+            mark = passante.TABLE + [-0.022, 0.051, 0.061] if i < 2 else eyes[t - 1]
+            self.assertAlmostEqual(focus, (mark - camera) @ passante.unit(aim - camera), places=10)
+            self.assertTrue(31.0 < lens < 72.0)
+            self.assertGreater(stop, 2.0)
+        p.prelude = 0.0
+        wide = passante.lens(1, rails, p)
+        p.prelude = 1.0
+        close = passante.lens(1, rails, p)
+        self.assertLess(close[3], 0.6 * wide[3])
+
+    def test_avatar_and_sealed_take_are_distinct_entry_points(self):
+        with tempfile.TemporaryDirectory() as d, redirect_stderr(io.StringIO()):
+            folder = Path(d)
+            (folder / "manifest.json").touch()
+            (folder / "shoot.json").touch()
+            cli = ["--out-dir", d, "passante"]
+            args = render_atelier.arguments([*cli, "--avatar", d, "--stage", "--frames", "1,61-62,144"])
+            self.assertTrue(args.stage)
+            self.assertEqual((args.width, args.shutter, args.samples), (2220, 135.0, 168))
+            self.assertEqual(args.frames, [1, 61, 62, 144])
+            self.assertEqual(take.light_inputs(args.study), {"Theatre.usdc"})
+            self.assertEqual(houdini_master.PRINTS, take.FILMS)
+            for flags in (
+                ["--avatar", d, "--shutter", "181"],
+                ["--avatar", d, "--width", "999"],
+                ["--resume", "--avatar", d],
+                ["--resume", "--stage"],
+                ["--resume", "--frames", "145"],
+            ):
+                with self.assertRaises(SystemExit):
+                    render_atelier.arguments(cli + flags)
+            self.assertTrue(render_atelier.arguments(cli + ["--resume"]).resume)
+
+    def test_one_lease_for_a_small_proof_and_normal_schedule_for_large_exposures(self):
+        queue = []
+
+        @contextmanager
+        def gpu(owner_tag):
+            queue.append(owner_tag)
+            try:
+                yield
+            finally:
+                queue.append("released")
+
+        info = {"study": "passante", "count": 144, "width": 888, "height": 480, "samples": 40}
+        with take.shoot_session(info, range(1, 13), gpu) as (locked, batch):
+            self.assertEqual(batch, 12)
+            for step in ("light", "print"):
+                with locked(owner_tag=step):
+                    self.assertEqual(queue, ["passante proof"])
+        self.assertEqual(queue, ["passante proof", "released"])
+        for count, samples, forced in [(144, 40, None), (3, 800, None), (4, 40, 3)]:
+            with take.shoot_session(dict(info, samples=samples), range(count), gpu, forced) as (
+                lock,
+                batch,
+            ):
+                self.assertIs(lock, gpu)
+                self.assertEqual(batch, forced)

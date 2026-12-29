@@ -1,0 +1,21 @@
+# La passante
+
+A book of cards lies open to chance on a café table. A passerby catches a glance, walks on, then lets the smile return. The gilt star recalls the billet in *Poste restante*. The street shares its flowers and the far window with the courtyard in that film.
+
+This is one continuous six-second move. The camera starts on a red book and espresso, finds the whole figure by frame 26 and follows the walk past the shop. At frame 61 she is looking back. After the second hesitation the camera comes up to her eye line. The rack is in optical power, so near and far focus each get part of the move.
+
+## Working in Houdini
+
+Keep the folder together. Open `La-Passante.hiplc` to see the shot and the print, or `Stage.hiplc` for the earlier lighting stage. A resumed print may have a numbered suffix. The delivered master is named in the manifest.
+
+* `/stage/Rebel_Muse` references `Cast/Rebel-Muse.usda` at `/World/Cast/Visitor`. The component keeps its own rest pose. `Fit` selects the Promenade animation and the wardrobe and detail variants for this shot.
+* Use the dials at `/stage/Direction`. **Opening on the star** at zero keeps the opening wide. **Lead room** offsets the composition along the rail. **Iris scale** changes depth of field. The remaining dials adjust the flowers, lamps, sun and warm return.
+* `Follow` measures the actual head and pelvis of the referenced character. A 24 fps skeleton supplies acting poses at quarter-frame spacing. Camera samples bracket the exposure. The lighting render is 37∶20.
+* The set and character are geometry. The COP print reads light, coverage and separate guides for materials and brushwork. No background plate or projected portrait is required.
+* `Sound.json` records the landing frame, foot, world point and horizontal pan for each footfall. When supplied, the same garden recording as in *Poste restante* sits quietly behind the shoes. The film has no score.
+
+## Reshooting
+
+The portable HIP contains its procedural shot sources. For a new sealed take use `research/houdini_22_bridge/render_atelier.py` from the repository and pass `passante --avatar <published character directory>`. Use `--stage --width 888 --samples 32 --frames 1,23,61,108,144` for a short blocking proof. Add `--foley <directory>` for stereo 48 kHz 16-bit PCM `Parc.wav`. Supply the same output directory with `passante --resume` to finish the sealed take. Make a fresh take to change the cast or exposure.
+
+The flattened `Theatre.usdc` and light plates are snapshots. When you change the direction in the HIP, render new plates before printing that edit. See `Cast/notices` for the source character credits.

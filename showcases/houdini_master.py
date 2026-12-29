@@ -31,6 +31,7 @@ PRINTS = {
     "crosswind": ("Crosswind", 144),
     "courtyard": ("Basalt-Steps", 144),
     "poste": ("Poste-Restante", 216),
+    "passante": ("La-Passante", 144),
 }
 AUDIO = "Foley.wav"
 RATE = 48000

@@ -112,7 +112,16 @@ def arguments(argv=None):
     origin.add_argument("--foley", type=Path, help="Garden recording Parc.wav and optional effects")
     origin.add_argument("--resume", action="store_true", help="Continue the sealed take at --out-dir")
     poste.add_argument("--actors", type=Path, help="Reuse verified character layers from another take")
+    walk = studies.add_parser(
+        "passante", help="La passante. A six-second tracking shot with a referenced Muse."
+    )
+    cast = walk.add_mutually_exclusive_group(required=True)
+    cast.add_argument("--avatar", type=Path, help="A published Rebel Muse folder with its receipt")
+    cast.add_argument("--resume", action="store_true", help="Continue the sealed take at --out-dir")
+    walk.add_argument("--stage", action="store_true", help="Cast the lighter stage geometry for blocking")
+    walk.add_argument("--foley", type=Path, help="Optional ambience folder containing Parc.wav")
     for command, format, width, count, angle in [
+        (walk, "37:20", 2220, 168, 135),
         (poste, "5:3", 1920, 128, 128),
         (court, "16:9", 1920, 192, 135),
         (wind, "12:5", 2304, 216, 123.75),
@@ -187,12 +196,29 @@ def arguments(argv=None):
         if args.threads is not None and args.threads < 1:
             root.error("Thread count must be positive")
         if args.resume:
-            if any(getattr(args, k, None) is not None for k in ("garden", "foley", "actors")):
+            if getattr(args, "stage", False) or any(
+                getattr(args, k, None) is not None for k in ("garden", "foley", "actors")
+            ):
                 root.error("A resumed take keeps its original set, performers and foley")
             if any(v is not None for v in (args.samples, args.width, args.shutter)):
                 root.error("A resumed take keeps its original resolution, exposure and samples")
             if not (args.out_dir / "shoot.json").is_file():
                 root.error("Supply an unfinished take with shoot.json as --out-dir")
+        elif args.study == "passante":
+            args.avatar = args.avatar.resolve()
+            if not (args.avatar / "manifest.json").is_file():
+                root.error("Supply the avatar directory containing manifest.json")
+            if args.foley is not None:
+                args.foley = args.foley.resolve()
+                if not (args.foley / "Parc.wav").is_file():
+                    root.error("Supply a directory containing Parc.wav")
+            args.width = 2220 if args.width is None else args.width
+            args.samples = 168 if args.samples is None else args.samples
+            args.shutter = 135.0 if args.shutter is None else args.shutter
+            if args.width < 74 or args.width % 74:
+                root.error("A 37:20 film needs a positive width divisible by 74")
+            if not 0.0 <= args.shutter <= 180.0:
+                root.error("Keep the exposure between 0 and 180 degrees for the quarter-frame walk")
         elif args.study == "poste":
             args.foley = args.foley.resolve()
             if not (args.foley / "Parc.wav").is_file():
@@ -475,6 +501,12 @@ def shoot(args):
     print(f"Shooting in {folder}", flush=True)
     if args.resume:
         info = take.resume(folder, args.study)
+    elif args.study == "passante":
+        from atelier import passante
+
+        info = passante.prepare(
+            folder, args.avatar, args.foley, args.width, args.samples, args.shutter, not args.stage
+        )
     elif args.study == "poste":
         from atelier import poste
 
@@ -489,15 +521,11 @@ def shoot(args):
         from atelier import basalt
 
         info = basalt.prepare(folder, args.motion, args.width, args.samples, args.shutter)
-    frames = take.plates(
-        folder,
-        info,
-        houdini_bin(args.hfs, "husk"),
-        args.frames,
-        acquire_rtx4090_lock,
-        args.threads,
-        args.batch,
-    )
+    with take.shoot_session(info, args.frames, acquire_rtx4090_lock, args.batch) as (lease, batch):
+        frames = take.plates(
+            folder, info, houdini_bin(args.hfs, "husk"), args.frames, lease, args.threads, batch
+        )
+        take.print_take(folder, info, frames, lease)
     finish_film(folder, info, frames)
 
 
@@ -509,12 +537,12 @@ def reprint(args):
     print(f"Reprinting in {folder}", flush=True)
     study = take.reprint_source(args.take, folder, hou.applicationVersionString())
     info = take.resume(folder, study)
-    finish_film(folder, info, list(range(1, info["count"] + 1)))
+    frames = list(range(1, info["count"] + 1))
+    take.print_take(folder, info, frames, acquire_rtx4090_lock)
+    finish_film(folder, info, frames)
 
 
 def finish_film(folder, info, frames):
-
-    take.print_take(folder, info, frames, acquire_rtx4090_lock)
     if len(frames) == info["count"]:
         info["movie"] = take.movie(folder, info["stem"], info["width"], info["height"], info["count"])
         record(folder, info)
