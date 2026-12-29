@@ -254,7 +254,7 @@ main {
 .notes { min-width: 0; }
 #kind, #format { color: var(--gold); }
 .takeLine { display: flex; gap: 6px 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
-#edition {
+#edition, #pairing {
   font: 14px/1.4 "Segoe UI", system-ui, sans-serif;
   border: 0;
   border-bottom: 1px solid var(--rule);
@@ -264,8 +264,8 @@ main {
   max-width: 100%;
   cursor: pointer;
 }
-#edition:hover { color: var(--gold); border-color: var(--gold); }
-@media (pointer: coarse) { #edition { min-height: 44px; font-size: 16px; } }
+#edition:hover, #pairing:hover { color: var(--gold); border-color: var(--gold); }
+@media (pointer: coarse) { #edition, #pairing { min-height: 44px; font-size: 16px; } }
 h1 {
   font: normal clamp(47px, 4.3vw, 76px)/1.07 var(--serif);
   letter-spacing: -.045em;
@@ -514,13 +514,18 @@ dialog p { color: var(--stone); font-size: 15px; margin: 18px 0 24px; }
 #pair[data-view="figure"] .plate:first-child { width: calc(200% / (3 * var(--aspect))); }
 #pair[data-view="figure"] .plate:last-child { display: none; }
 #pair[data-view="figure"] .reference img { width: 100%; }
-#guides {
+#guides, #originalGuides {
   display: none;
   position: absolute; inset: 0; width: 100%; height: 100%;
   pointer-events: none; fill: none; stroke: #fff4ca; stroke-width: 4px;
   filter: drop-shadow(0 1px 3px #1c130c);
 }
 #pair[data-view="figure"] #guides.visible { display: block; }
+#pair[data-view="figure"][data-left="Original"][data-wide="true"] #originalGuides { display: block; stroke: #ffcf84; }
+#pair[data-view="figure"][data-left="Original"][data-mode="painting"] #guides { display: none; }
+#pair[data-view="figure"][data-left="Original"][data-mode="split"] #guides { clip-path: inset(0 0 0 var(--split)); }
+#pairing { width: 100%; margin-bottom: 12px; }
+#sections span { display: block; line-height: 1.55; }
 #balance { border-top: 1px solid var(--rule); padding: 14px 0 18px; }
 #guideSwitch { color: var(--gold); padding: 0 0 8px; font: inherit; text-align: left; }
 #guideSwitch:hover { text-decoration: underline; text-underline-offset: 4px; }
@@ -534,12 +539,12 @@ dialog p { color: var(--stone); font-size: 15px; margin: 18px 0 24px; }
 #pair[data-mode="together"] .reference { left: -100%; }
 #pair[data-mode="together"] .plate:first-child::before,
 #pair[data-mode="together"] .reference::before {
-  content: "Studio";
+  content: attr(data-tag);
   position: absolute; bottom: 0; left: 0;
   background: #141310c9; color: var(--cream); z-index: 2;
   font: 12px var(--mono); padding: 6px 12px;
 }
-#pair[data-mode="together"] .reference::before { content: "Study"; }
+#pair[data-mode="together"] .reference::before { content: attr(data-tag); }
 @media (max-width: 900px), (max-height: 680px) {
   #pair[data-mode="together"] .plate:first-child::before,
   #pair[data-mode="together"] .reference::before { font-size: 10px; padding: 0 4px; }
@@ -605,7 +610,10 @@ dialog p { color: var(--stone); font-size: 15px; margin: 18px 0 24px; }
       <div id="pair" data-view="both" data-mode="print" hidden>
         <div class="plate">
           <img class="print" alt="Front portrait with softly waved hair, a shirt, waistcoat and loose tie">
-          <div class="reference"><img alt="Front portrait in the reference painting"></div>
+          <div class="reference">
+            <img alt="Front portrait in the reference painting">
+            <svg id="originalGuides" aria-hidden="true" viewBox="0 0 1024 1536"></svg>
+          </div>
           <svg id="guides" aria-hidden="true" viewBox="0 0 1024 1536"></svg>
           <input type="range" min="0" max="100" value="50" aria-label="Front portrait comparison" aria-describedby="splitHint">
         </div>
@@ -660,14 +668,19 @@ dialog p { color: var(--stone); font-size: 15px; margin: 18px 0 24px; }
     <div id="studies" hidden>
       <h2 class="label">Studio notes</h2>
       <div id="balance" hidden>
-        <button id="guideSwitch" aria-pressed="false">Show garment widths</button>
+        <select id="pairing" aria-label="Figure comparison" hidden>
+          <option value="revised">Painting and revised fit</option>
+          <option value="both">Original and revised fits</option>
+          <option value="original">Painting and original fit</option>
+        </select>
+        <button id="guideSwitch" aria-pressed="false">Show measurements</button>
         <span id="sections"></span>
-        <small>The lines follow the 3D clothes on the painting’s 1024 × 1536 grid. Compare both poses in Split.</small>
+        <small>Widths follow the clothing on the 1024 × 1536 study grid. Head height includes hair or hat.</small>
       </div>
       <a id="survey" target="_blank" rel="noopener">Portrait survey<svg aria-hidden="true"><use href="#external"/></svg></a>
       <a id="smile" target="_blank" rel="noopener">Anatomy of the smile<svg aria-hidden="true"><use href="#external"/></svg></a>
       <a id="fitting" target="_blank" rel="noopener" hidden>Fitting room · 3D<svg aria-hidden="true"><use href="#external"/></svg></a>
-      <p id="splitHint">In Split, drag or use the arrow keys. The painting is on the left and the print is on the right. <span id="measure" hidden></span></p>
+      <p id="splitHint">In Split, drag or use the arrow keys. <span id="whichSide">Painting on the left and print on the right.</span> <span id="measure" hidden></span></p>
     </div>
     <div class="actions">
       <a id="open" target="_blank" rel="noopener"><span>Open film</span><svg aria-hidden="true"><use href="#external"/></svg></a>
@@ -902,9 +915,10 @@ function comparison(column) {
   const x = Math.min(width, Math.max(0, column));
   pair.style.setProperty("--split", 100 * x / width + "%");
   byId("measure").textContent = x + " / " + width + " px";
+  const side = pair.dataset.left === "Original" ? "original print" : "painting";
   for (const slider of sliders) {
     slider.value = x;
-    slider.setAttribute("aria-valuetext", x + " of " + width + " painting pixels visible");
+    slider.setAttribute("aria-valuetext", x + " of " + width + " " + side + " pixels visible");
   }
 }
 for (const slider of sliders) slider.oninput = () => comparison(slider.valueAsNumber);
@@ -924,63 +938,109 @@ for (const key of ["mode", "view"]) {
 }
 const firstPrint = pair.querySelector(".print"), firstStudy = pair.querySelector(".reference img");
 const legends = [firstPrint.alt, firstStudy.alt, sliders[0].getAttribute("aria-label")];
-function ruler(entry) {
-  const guide = byId("guides"), rows = [];
-  guide.replaceChildren();
-  for (const [name, label, y, x, end] of entry.guides) {
-    const mark = document.createElementNS("http://www.w3.org/2000/svg", "path");
-    mark.setAttribute("d", "M"+x+" "+y+"H"+end+" M"+x+" "+(y-13)+"v26 M"+end+" "+(y-13)+"v26");
-    guide.append(mark);
-    if (name === "Standing") rows.push(label+" "+(end-x).toFixed(1)+" px");
+function ruler(figure, before) {
+  const draw = (guide, data) => {
+    guide.replaceChildren();
+    for (const [pose, [center, top, chin]] of Object.entries(data.heads)) {
+      const sign = pose === "Standing" ? -1 : 1;
+      const x = Math.max(26, Math.min(998, center+sign*(sign < 0 ? 142 : 172)));
+      const mark = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      mark.setAttribute("d", "M"+x+" "+top+"V"+chin+" M"+(x-16)+" "+top+"h32 M"+(x-16)+" "+chin+"h32");
+      guide.append(mark);
+    }
+    for (const [, , y, x, end] of data.guides) {
+      const mark = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      mark.setAttribute("d", "M"+x+" "+y+"H"+end+" M"+x+" "+(y-13)+"v26 M"+end+" "+(y-13)+"v26");
+      guide.append(mark);
+    }
+  };
+  draw(byId("guides"), figure);
+  if (before) draw(byId("originalGuides"), before);
+  const measurements = (data, pose) => Object.fromEntries(
+    data.guides.filter(row => row[0] === pose).map(([, label, , x, end]) => [label, (end-x).toFixed(1)])
+  );
+  const sections = byId("sections");
+  sections.replaceChildren();
+  for (const name of ["Standing", "Walking"]) {
+    const current = measurements(figure, name), prior = before && measurements(before, name);
+    const span = document.createElement("span");
+    const width = key => (prior ? prior[key]+" → " : "")+current[key]+" px";
+    span.textContent = name+" · waist "+width("waist")+" · hip "+width("hip");
+    sections.append(span);
   }
-  byId("sections").textContent = "Standing · "+rows.join(" · ");
+  const crown = figure.heads.Standing;
+  if (crown) {
+    const [, hair, chin, sole] = crown;
+    const height = chin - hair;
+    const span = document.createElement("span");
+    span.textContent = "Standing height · "+((sole-hair)/height).toFixed(2)+" heads ("+height.toFixed(1)+" px each)";
+    sections.append(span);
+  }
 }
+const pairing = byId("pairing");
+pairing.onchange = () => prints();
 const guideSwitch = byId("guideSwitch");
 guideSwitch.onclick = () => {
   const on = guideSwitch.getAttribute("aria-pressed") !== "true";
   guideSwitch.setAttribute("aria-pressed", on);
   byId("guides").classList.toggle("visible", on);
-  guideSwitch.textContent = on ? "Hide garment widths" : "Show garment widths";
+  pair.dataset.wide = String(on);
+  guideSwitch.textContent = on ? "Hide measurements" : "Show measurements";
 };
 function prints() {
-  const figure = pair.dataset.view === "figure" && entry.figure;
+  const full = pair.dataset.view === "figure" && entry.figure;
+  pairing.hidden = !(full && entry.refit);
+  const compare = pairing.hidden ? "" : pairing.value;
+  const original = compare === "original", changes = compare === "both";
+  const figure = full && (original ? entry.figure : entry.refit || entry.figure);
   const work = figure || entry;
+  const left = changes ? "Original" : figure ? "Study" : "Painting";
+  const right = original ? "Original" : figure && entry.refit ? "Revised" : figure ? "Studio" : "Print";
+  pair.dataset.left = left;
+  firstPrint.parentNode.dataset.tag = right;
+  firstStudy.parentNode.dataset.tag = left;
+  byId("whichSide").textContent = left+" on the left and "+right.toLowerCase()+" on the right.";
+  byId("open").querySelector("span").textContent = changes ? "Open original" : "Open painting";
+  const actor = work.avatar || entry.avatar;
+  if (actor) byId("fitting").href = actor;
   const [width, height] = work.size;
   const [front, reference, description] = figure
     ? ["The Muse standing and stepping forward in the same studio", "Full figure painting", "Figure comparison"]
     : legends;
   firstPrint.alt = front;
-  firstStudy.alt = reference;
+  firstStudy.alt = changes ? "Original two-pose studio print" : reference;
   sliders[0].setAttribute("aria-label", description);
   byId("figureTab").hidden = !entry.figure;
   byId("balance").hidden = !figure;
   const grouping = proof.querySelector("[data-mode=together]");
   grouping.hidden = !figure;
-  const label = byId("kind"), original = label.textContent.split(" / ")[0];
-  label.textContent = original + (figure ? " / Figure study" : " / Portrait diptych");
+  const label = byId("kind"), title = label.textContent.split(" / ")[0];
+  label.textContent = title + (figure ? " / Figure study" : " / Portrait diptych");
   byId("synopsis").textContent = figure
     ? "One costume, two gestures. Follow the waistcoat from the still pose into the stride, then look at how the cuffs turn with the hands."
     : entry.synopsis;
   byId("tech").textContent = figure ? "Houdini · One USD character in two poses" : entry.tech;
   proof.querySelector("[data-view=both]").textContent = entry.figure ? "Faces" : "Pair";
-  proof.querySelector("[data-mode=painting]").textContent = figure ? "Study" : "Painting";
+  proof.querySelector("[data-mode=painting]").textContent = left;
+  proof.querySelector("[data-mode=print]").textContent = full && entry.refit ? right : "Print";
   const switching = firstPrint.dataset.sheet !== (figure ? "figure" : "faces");
   if (switching && figure && pair.dataset.mode === "print" && innerWidth > 700) grouping.click();
   if (!figure && pair.dataset.mode === "together") proof.querySelector("[data-mode=print]").click();
   firstPrint.dataset.sheet = figure ? "figure" : "faces";
-  if (figure) ruler(figure);
+  if (figure) ruler(figure, changes && entry.figure);
   if (!firstPrint.hasAttribute("src") || Number(sliders[0].max) !== work.grid[0]) {
     for (const slider of sliders) slider.max = work.grid[0];
     comparison(Math.round(work.grid[0] / 2));
-  }
+  } else comparison(sliders[0].valueAsNumber);
   const sheet = pair.querySelectorAll(".plate")[1];
   firstPrint.src = figure ? figure.print : entry.prints[0];
-  firstStudy.src = work.anchor;
+  const anchor = changes ? entry.figure.print : work.anchor;
+  firstStudy.src = anchor;
   if (!figure) {
     sheet.querySelector(".print").src = entry.prints[1];
     sheet.querySelector(".reference img").src = entry.anchor;
   }
-  byId("open").href = work.anchor;
+  byId("open").href = anchor;
   byId("format").textContent = width+" × "+height+(figure ? "  ·  studio print" : "  ·  per print");
   byId("survey").href = entry.survey;
   byId("smile").href = entry.smile;
@@ -1111,7 +1171,7 @@ archive.onclick = event => {
       event.clientY < box.top || event.clientY > box.bottom) archive.close();
 };
 document.addEventListener("keydown", event => {
-  if (event.target === edition || archive.open || event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey) return;
+  if (event.target === pairing || event.target === edition || archive.open || event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey) return;
   const key = event.key.toLowerCase();
   if (key === "escape" && viewer.classList.contains("theatre")) return theatre(false);
   if (key === "f" && !event.repeat) return full();

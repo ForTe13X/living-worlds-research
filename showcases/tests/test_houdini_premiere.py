@@ -559,6 +559,81 @@ class PremiereTests(unittest.TestCase):
         guide = fitting()
         self.assertEqual(guide["print"], "Fittings/Tailoring.png")
         self.assertEqual(guide["guides"][0], ["Standing", "waist", 22, 80.0, 264.4])
+        self.assertEqual(guide["heads"], {})
+        with patch.dict(
+            pose,
+            {
+                "chin": 242.0,
+                "bounds": [23.0, 44.0, 443.0, 1464.0],
+                "joints": {"head": (238.0, 186.0), **dict.fromkeys(list(shot["names"])[1:], (0.0, 0.0))},
+            },
+        ):
+            self.assertEqual(fitting()["heads"]["Standing"], [238.0, 44.0, 242.0, 1464.0])
+            with patch.dict(pose, {"chin": 36.0}), self.assertRaisesRegex(ValueError, "head measurement"):
+                fitting()
+        fitting()
+        refit = self.root / "Revised"
+        props = {"headsize": 97.69, "rise": 3.5, "waist": -1.9, "back": 33.0, "longhem": True}
+        revised = {
+            **parts,
+            model: b"fitted",
+            scene: b"switch",
+            viewer: b"studio",
+            "Loose.glb": b"loose",
+            "Fedora.glb": b"hat",
+            "Parts/Cut.usdc": b"change",
+        }
+
+        def refitted():
+            record(
+                refit,
+                revised,
+                study="avatar",
+                study_sha256=cast["data"]["study_sha256"],
+                clip=clip,
+                fit=props,
+                source_avatar_sha256=actor_digest,
+                hip=scene,
+                joints=104,
+                component=model,
+                viewer=viewer,
+            )
+            return self.programme.refit(refit, cast)
+
+        with (
+            patch.dict(revised, {movement: b"unrelated"}),
+            self.assertRaisesRegex(ValueError, "original parts"),
+        ):
+            refitted()
+        alternate = refitted()
+        self.assertIs(
+            self.programme.select_actor(take, premiere.manifest(take / "manifest.json"), cast, alternate),
+            cast,
+        )
+        second = self.root / "Other plate"
+
+        def printed():
+            record(
+                second,
+                assets,
+                study="fittings",
+                width=64,
+                height=96,
+                camera="/Cameras/Portrait",
+                scene="Fittings.hiplc",
+                cast=actor_digest,
+                fit=props | {"offset": -8.5},
+            )
+            page = {"figure": guide, "files": []}
+            self.programme.comparison(second, cast, alternate, page)
+            return page
+
+        with patch.dict(props, {"back": 11.0}), self.assertRaisesRegex(ValueError, "controls"):
+            printed()
+        page = printed()
+        self.assertEqual(page["refit"]["avatar"], alternate["viewer"])
+        self.assertEqual(page["refit"]["print"], "Other%20plate/Tailoring.png")
+        self.assertEqual(page["figure"]["print"], "Fittings/Tailoring.png")
         with patch.dict(coords, {"width": 220}), self.assertRaisesRegex(ValueError, "section"):
             fitting()
         with (

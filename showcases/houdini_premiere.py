@@ -334,6 +334,37 @@ class Programme:
             "folder": folder,
         }
 
+    def refit(self, folder: Path, source: dict | None) -> dict:
+        """An alternate fitting must descend from this character and share all original parts."""
+        alternate = self.actor(folder)
+        record = alternate["data"]
+        if source is None or record.get("source_avatar_sha256") != source["receipt"]:
+            raise ValueError("Studio character needs its original Muse release")
+        original = source["data"]
+        layer = "Parts/Cut.usdc"
+        parts = {n for n in original["files"] if n.startswith("Parts/")}
+        used = {n for n in record["files"] if n.startswith("Parts/")}
+        if (
+            used != parts | {layer}
+            or layer in parts
+            or not parts
+            or set(record.get("fit", {})) != {"headsize", "rise", "waist", "back", "longhem"}
+            or any(record.get(k) != original.get(k) for k in ("clip", "input_sha256", "study_sha256"))
+            or any(record["files"][n] != original["files"][n] for n in parts)
+        ):
+            raise ValueError("Studio character must retain the original parts, motion and painted study")
+        for key in sorted(used):
+            self.asset(alternate["folder"], record, key)
+        return alternate
+
+    def select_actor(self, archive: Path, data: dict, original: dict | None, alternate: dict | None):
+        """Choose by receipt. The full cast verification still runs for the selected release."""
+        if alternate:
+            source = self.asset(archive, data, "Cast/Source.json")
+            if json.loads(source.read_text(encoding="utf8")).get("receipt_sha256") == alternate["receipt"]:
+                return alternate
+        return original
+
     def cast(self, archive: Path, data: dict, actor: dict | None) -> Path:
         cast = self.asset(archive, data, "Cast/Source.json")
         source = json.loads(cast.read_text(encoding="utf8"))
@@ -387,9 +418,19 @@ class Programme:
         if record["grid"] != list(grid) or set(figures) != {"Standing", "Walking"}:
             raise ValueError("Expected both sittings on the figure study grid")
         guides = []
+        heads = {}
         for name, figure in figures.items():
             if len(figure["joints"]) != actor["data"]["joints"]:
                 raise ValueError(f"Incomplete skeleton for {name}")
+            # The hair and hat are part of the silhouette. Legacy sheets
+            # only measured the garment, without the lower edge of the face.
+            if "chin" in figure:
+                top, bottom = figure["bounds"][1::2]
+                chin = figure["chin"]
+                x = figure["joints"]["head"][0]
+                if not (0 <= top < chin < bottom <= grid[1] and 0 < x < grid[0]):
+                    raise ValueError(f"Invalid {name} head measurement")
+                heads[name] = [x, top, chin, bottom]
             for mark in ("waist", "hip"):
                 sample = figure["garment"][mark]
                 left, right = sample["edges"]
@@ -407,6 +448,7 @@ class Programme:
             "size": size,
             "grid": grid,
             "guides": guides,
+            "heads": heads,
         }
         for title, path in (
             ("Figure print", image),
@@ -417,7 +459,24 @@ class Programme:
         ):
             entry["files"].append([title, self.url(path)])
 
-    def performance(self, package: Path, entry: dict, actor: dict | None, *, clip="Promenade") -> None:
+    def comparison(self, folder: Path, actor: dict | None, refit: dict | None, entry: dict) -> None:
+        """Two shots of one figure study. A live fit can reference either side of the export."""
+        if "figure" not in entry or not refit:
+            raise ValueError("The second print needs the original fitting and its studio character")
+        data = manifest(self.root / folder / "manifest.json")
+        fit = data.get("fit") or {}
+        if any(fit.get(key) != value for key, value in refit["data"]["fit"].items()):
+            raise ValueError("Studio print and character have different fitting controls")
+        current = self.select_actor(self.root / folder, data, actor, refit)
+        record = {"files": []}
+        self.fittings(folder, current, record)
+        entry["refit"] = {**record["figure"], "avatar": refit["viewer"]}
+        entry["files"].extend(["Studio · " + name, url] for name, url in refit["files"] + record["files"])
+        entry["files"].append(["Studio fitting room · 3D", refit["viewer"]])
+
+    def performance(
+        self, package: Path, entry: dict, actor: dict | None, *, clip="Promenade", alternate=None
+    ) -> None:
         """Check the cast and its optional links against the take that will actually play."""
         package = self.root / package
         archive = take_folder(package)
@@ -435,6 +494,7 @@ class Programme:
             raise ValueError(f"Unexpected cast or camera in {path}")
         if data.get("direction"):
             entry["direction"] = data["direction"]
+        actor = self.select_actor(archive, data, actor, alternate)
         cast = self.cast(archive, data, actor)
         files = entry["files"]
         files.append(["Cast manifest", self.url(cast)])
@@ -603,6 +663,8 @@ def build(
     dame: Path | None = None,
     avatar: Path | None = None,
     fittings: Path | None = None,
+    studio_avatar: Path | None = None,
+    studio_print: Path | None = None,
     basalt=Path("Basalt-Steps"),
     crosswind=Path("Crosswind"),
     portrait=Path("Rebel-Muse-V"),
@@ -617,18 +679,22 @@ def build(
     actor = None
     if avatar is not None or (root / cast / "manifest.json").is_file():
         actor = programme.actor(cast)
+    adjusted = studio_avatar or Path("Rebel-Muse-Studio")
+    alternate = None
+    if studio_avatar is not None or (root / adjusted / "manifest.json").is_file():
+        alternate = programme.refit(adjusted, actor)
     insert = signet or Path("Le-Signet")
     if signet is not None or (take_folder(root / insert) / "manifest.json").is_file():
         entries["signet"] = programme.film(insert, "signet", "Le-Signet", (37, 20), frame_count=72)
-        programme.performance(insert, entries["signet"], actor, clip="Bookmark")
+        programme.performance(insert, entries["signet"], actor, clip="Bookmark", alternate=alternate)
     walk = passante or Path("La-Passante")
     if passante is not None or (take_folder(root / walk) / "manifest.json").is_file():
         entries["passante"] = programme.film(walk, "passante", "La-Passante", (37, 20))
-        programme.performance(walk, entries["passante"], actor)
+        programme.performance(walk, entries["passante"], actor, alternate=alternate)
     reflection = miroir or Path("Le-Miroir")
     if miroir is not None or (take_folder(root / reflection) / "manifest.json").is_file():
         entries["miroir"] = programme.film(reflection, "miroir", "Le-Miroir", (37, 20), frame_count=120)
-        programme.performance(reflection, entries["miroir"], actor, clip="Touch")
+        programme.performance(reflection, entries["miroir"], actor, clip="Touch", alternate=alternate)
     edit = dame or Path("La-Dame-de-Coeur")
     if not without_poste and (dame is not None or (take_folder(root / edit) / "manifest.json").is_file()):
         sources = {"poste": first, "signet": insert, "passante": walk, "miroir": reflection}
@@ -642,6 +708,9 @@ def build(
     studio = fittings or Path("Fittings")
     if fittings is not None or (root / studio / "manifest.json").is_file():
         programme.fittings(studio, actor, entries["muse"])
+    new_print = studio_print or Path("Fittings-Study")
+    if studio_print is not None or (root / new_print / "manifest.json").is_file():
+        programme.comparison(new_print, actor, alternate, entries["muse"])
     lag = entries.get("miroir", {}).get("direction", {}).get("lag", 23)
     answer = "One hand stays" if lag >= 14 else "Withdrawal"
     for key, work in entries.items():
@@ -700,6 +769,12 @@ def main() -> None:
     parser.add_argument("--passante", type=Path, help="Require a specific La passante package under root")
     parser.add_argument("--avatar", type=Path, help="Require the filmed Muse release and its fitting room")
     parser.add_argument("--fittings", type=Path, help="Require the two-pose studio and figure study")
+    parser.add_argument(
+        "--studio-avatar", type=Path, help="Require the revised character and check it against --avatar"
+    )
+    parser.add_argument(
+        "--studio-print", type=Path, help="Require the second fitting on the same painted study"
+    )
     parser.add_argument("--ffprobe", default="ffprobe")
     args = parser.parse_args()
     if args.dame and args.without_poste:
