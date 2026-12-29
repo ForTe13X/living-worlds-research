@@ -8,6 +8,7 @@ import numpy as np
 import showcases.tests  # noqa: F401 - shared Houdini import root
 
 # isort: split
+from atelier import garden_camera
 from atelier import garden_view as garden
 
 
@@ -26,6 +27,17 @@ class GardenView(unittest.TestCase):
         keys, targets, _ = garden.reduce_keys(v[:2] * 0)
         self.assertEqual(keys.shape, (2, 0))
         self.assertEqual(len(targets), 0)
+
+    def test_card_can_cross_the_focal_plane_between_shots(self):
+        camera = np.eye(4)
+        projection = np.eye(4)
+        projection[2, 3], projection[3, 3] = -1.0, 0.0
+        points = np.array([[0.5, -0.25, -2.0, 1.0], [0.5, -0.25, 2.0, 1.0], [0.5, -0.25, 0.0, 1.0]])
+        out = garden_camera.project_points(points, camera, projection, [840, 504])
+        np.testing.assert_allclose(out[0], [525.0, 283.5, 2.0])
+        self.assertTrue(np.isfinite(out).all())
+        self.assertLess(out[1, 2], 0.0)
+        self.assertEqual(out[2, 2], 0.0)
 
     def test_no_faces_across_the_mouth_or_eyes(self):
         cuts = np.array([0, 9, 17, 24, 34])

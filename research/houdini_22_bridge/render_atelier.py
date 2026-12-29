@@ -90,8 +90,12 @@ def arguments(argv=None):
     )
     proof.add_argument("--source", type=Path, required=True, help="Portrait, pair or film take directory")
     proof.add_argument("--frames", help="Film frame numbers, e.g. 48-50,97. Defaults to frame 1")
-    continuity = studies.add_parser("continuity", help="Inspect the filmed walk through its USD camera")
-    continuity.add_argument("--take", type=Path, required=True, help="Completed La passante take")
+    continuity = studies.add_parser(
+        "continuity", help="Inspect a Rebel Muse performance through its USD camera"
+    )
+    continuity.add_argument(
+        "--take", type=Path, required=True, help="Completed Poste restante, Le signet or La passante take"
+    )
     continuity.add_argument(
         "--modules", type=Path, required=True, help="node_modules with Three and esbuild"
     )

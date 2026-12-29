@@ -5,8 +5,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 const clamp=T.MathUtils.clamp, vec=(...a)=>new T.Vector3(...a);
 
-async function readModel(){
-  const el=document.getElementById('model');
+export async function readModel(id='model'){
+  const el=document.getElementById(id);
   const contents=el.textContent.trim();
   const parts=[];
   for(let i=0;i<contents.length;i+=32768){
@@ -83,8 +83,7 @@ function illumination(world,insert=false){
   });
 }
 
-export async function openStage(view,{insert=false}={}){
-  const scene=new T.Scene();
+export function stageRenderer(view){
   const renderer=new T.WebGLRenderer({alpha:true,antialias:true,powerPreference:'high-performance'});
   view.appendChild(renderer.domElement);
   renderer.outputColorSpace=T.SRGBColorSpace;
@@ -93,6 +92,12 @@ export async function openStage(view,{insert=false}={}){
   renderer.shadowMap.enabled=true;
   renderer.shadowMap.type=T.PCFShadowMap;
   renderer.setPixelRatio(clamp(devicePixelRatio,1.13,1.85));
+  return renderer;
+}
+
+export async function openStage(view,{insert=false}={}){
+  const scene=new T.Scene();
+  const renderer=stageRenderer(view);
   const floor=illumination(scene,insert);
   const file=await readModel();
   const model=file.scene;

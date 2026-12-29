@@ -56,11 +56,17 @@ def fold(scene, points, normals):
     ]
 
 
-def prop(stage, destination):
+def prop(stage, destination, *, include_set=False):
     from pxr import UsdGeom
 
     scene = scene_for("Billet")
     tabletop.group(scene, stage, BENCH)
+    if include_set:
+        for path in ("/World/Garden/Borders", "/World/Garden/House"):
+            group = tabletop.group(scene, stage, path)
+            world = UsdGeom.Xformable(stage.GetPrimAtPath(path)).ComputeLocalToWorldTransform(1.0)
+            if not np.array_equal(world, np.eye(4)):
+                scene.doc["nodes"][group]["matrix"] = np.asarray(world).ravel().tolist()
     paper = UsdGeom.Xform.Get(stage, ROOT)
     # The camera cuts at frame 49. The prop is still on the bench at that
     # instant and stays in world space even behind the second camera.

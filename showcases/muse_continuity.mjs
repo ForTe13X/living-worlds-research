@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: MIT
 import * as T from 'three';
 import { openStage } from './muse_stage.mjs';
+import { openGarden } from './muse_garden.mjs';
 
 const $=id=>document.getElementById(id);
-const {names,frames,size:[W,H],take,movie,landings,table,card,centreOffset=0}=JSON.parse($('shot').textContent);
+const {names,frames,size:[W,H],take,movie,landings,roles,table,card,centreOffset=0}=JSON.parse($('shot').textContent);
 const video=$('film'),still=$('still'),box=$('frameBox'),stage=$('stage');
 const clamp=T.MathUtils.clamp,vec=()=>new T.Vector3();
 const clip=(n,a,b)=>Number.isInteger(n)&&n>=a&&n<=b;
@@ -11,7 +12,7 @@ const source=n=>take+'frames/shot.'+String(n).padStart(4,'0')+'.png';
 const q=new URLSearchParams(location.hash.slice(1));
 const requested=Number(q.get('frame'));
 const insert=!!table;
-const initial=clip(requested,1,frames.length)?requested:(insert?38:61);
+const initial=clip(requested,1,frames.length)?requested:roles?179:(insert?38:61);
 video.src=take+movie;
 still.src=source(initial);
 const buttons=Array.from(document.querySelectorAll('nav button'));
@@ -21,8 +22,9 @@ const missing='The print is missing. Keep this study beside its Houdini take.';
 still.onerror=()=>problem(missing);
 
 async function start(){
-  const {renderer,model,scene,rig,nodes,mixer,action,contacts}=await openStage(stage,{insert});
-  const marks=names.map(name=>nodes.get(name));
+  const world=roles?await openGarden(stage,names,frames,roles):await openStage(stage,{insert});
+  const {renderer,model,scene,rig,nodes,mixer,action,contacts}=world;
+  const marks=roles?world.marks:names.map(name=>nodes.get(name));
   if(marks.some(x=>!x))throw Error('The shot and rig name different joints');
   if(insert){
     const holder=model.getObjectByName('Bookmark'),stock=new T.Object3D();
@@ -36,24 +38,28 @@ async function start(){
   shot.matrixAutoUpdate=false;
   const orbit=new T.PerspectiveCamera(26,W/H,.01,50);
   const probe=vec(),center=vec(),canvas=renderer.domElement;
-  const rootNode=nodes.get('root');
+  const rootNode=nodes?.get('root');
   let n=initial,mode='split',running=false,inspect=false;
   let yaw=-62,pitch=1,zoom=1,wipePinned=false;
-  const focus=names.indexOf(insert?'card':'head');
+  let focus=names.indexOf(roles?'Nose':insert?'card':'head');
+  const free=()=>mode==='orbit'||mode==='outside';
+  const inGate=(row,i)=>row.marks[i*3+2]>0&&row.marks[i*3]>=0&&row.marks[i*3]<W&&row.marks[i*3+1]>=0&&row.marks[i*3+1]<H;
   const tracked=insert?'20 joints + card':'104 joints';
-  action.play();
+  action?.play();
 
   // Always calculate the error in film pixels. Zoom, orbit and monitor
   // resolution must not change which original pixel a joint projects to.
   function measure(row){
-    let maximum=0;
+    let maximum=0,count=0;
     for(let i=0;i<marks.length;i++){
+      if(roles&&!inGate(row,i))continue;
+      count++;
       probe.setFromMatrixPosition(marks[i].matrixWorld).project(shot);
       const x=(probe.x+1)*.5*W,y=(1-probe.y)*.5*H;
       maximum=Math.max(maximum,Math.hypot(row.marks[i*3]-x,row.marks[i*3+1]-y));
     }
     if(!Number.isFinite(maximum))throw Error('Invalid projection');
-    $('delta').textContent=tracked+' · '+maximum.toFixed(4)+' px max';
+    $('delta').textContent=(roles?count+' in frame':tracked)+' · '+maximum.toFixed(4)+' px max';
     $('delta').classList.toggle('alert',maximum>.1);
     stage.dataset.residual=String(maximum);
   }
@@ -61,46 +67,59 @@ async function start(){
   function readPoint(){
     const i=Number($('joint').value);
     const [x,y,z]=frames[n-1].marks.slice(3*i,3*i+3);
-    const label=x>=0&&x<W&&y>=0&&y<H
+    const label=inGate(frames[n-1],i)
       ? 'Film ('+x.toFixed(1)+', '+y.toFixed(1)+') px' : 'Outside film';
-    $('pixel').textContent=label+' · '+z.toFixed(3)+' m';
+    $('pixel').textContent=roles&&!marks[i].visible?'Out of shot':label+' · '+z.toFixed(3)+' m';
     const marker=$('mark');
-    const viewport=mode==='orbit'?orbit:shot;
+    const viewport=free()?orbit:shot;
     probe.setFromMatrixPosition(marks[i].matrixWorld).project(viewport);
-    marker.toggleAttribute('hidden',!inspect||Math.abs(probe.x)>.998||Math.abs(probe.y)>.998);
+    marker.toggleAttribute('hidden',!inspect||!marks[i].visible||Math.abs(probe.z)>1||Math.abs(probe.x)>.998||Math.abs(probe.y)>.998);
     marker.firstElementChild.setAttribute('transform','translate('+((probe.x+1)*.5*stage.clientWidth-(stage.clientWidth-box.clientWidth)/2)+','+((1-probe.y)*.5*box.clientHeight)+')');
   }
 
   function render(){
-    if(mode==='orbit'){
-      const target=insert?vec().set(-.12,.828,.085):vec().set(0,.923,0);
-      orbit.position.setFromSphericalCoords((insert?1.09:4.84)/zoom,T.MathUtils.degToRad(90-pitch),T.MathUtils.degToRad(yaw)).add(target);
+    const framing=roles?world.viewFrom(shot,mode):null;
+    if(roles){
+      const joint=$('joint');
+      for(const option of joint.options)option.disabled=!marks[Number(option.value)].userData.draw;
+      if(!marks[Number(joint.value)]?.userData.draw)joint.value=String(focus);
+    }
+    if(free()){
+      const target=framing?.target||(insert?vec().set(-.12,.828,.085):vec().set(0,.923,0));
+      const distance=framing?.distance||(insert?1.09:4.84);
+      orbit.position.setFromSphericalCoords(distance/zoom,T.MathUtils.degToRad(90-pitch),T.MathUtils.degToRad(yaw)).add(target);
       orbit.lookAt(target);
       orbit.updateMatrixWorld();
     }
     readPoint();
-    if(mode!=='film')renderer.render(scene,mode==='orbit'?orbit:shot);
+    if(mode!=='film')renderer.render(scene,free()?orbit:shot);
   }
 
   function pose(frame){
     n=frame;
     const row=frames[n-1];
-    // The USD camera has already been expressed in skeleton space.
-    // Keep the studio lights over the actor by translating both equally.
-    model.position.set(0,0,0);
-    mixer.setTime((n-1+centreOffset)/24);
-    model.updateMatrixWorld(true);
-    if(insert)center.fromArray(table);
-    else center.setFromMatrixPosition(rootNode.matrixWorld);
-    model.position.set(-center.x,0,-center.z);
-    model.updateMatrixWorld(true);
+    if(roles){
+      const last=focus;
+      focus=world.pose(row,n);
+      if(last!==focus)$('joint').value=String(focus);
+      if(mode==='orbit'&&last!==focus)resetOrbit();
+    }else{
+      // Move the camera and rig together to keep the lights on the actor.
+      model.position.set(0,0,0);
+      mixer.setTime((n-1+centreOffset)/24);
+      model.updateMatrixWorld(true);
+      if(insert)center.fromArray(table);
+      else center.setFromMatrixPosition(rootNode.matrixWorld);
+      model.position.set(-center.x,0,-center.z);
+      model.updateMatrixWorld(true);
+    }
     shot.matrix.fromArray(row.camera);
     shot.matrix.elements[12]-=center.x;
     shot.matrix.elements[14]-=center.z;
     shot.projectionMatrix.fromArray(row.projection);
     shot.projectionMatrixInverse.copy(shot.projectionMatrix).invert();
     shot.updateMatrixWorld(true);
-    if(!insert)contacts();
+    if(!insert&&!roles)contacts();
     if(!wipePinned&&mode==='split')mix();
     measure(row);
     render();
@@ -118,11 +137,12 @@ async function start(){
   function hint(){
     const note={
       film:'Original film · Left and right arrows step a frame',
-      split:insert?'Drag to compare the fingertip contact':'Film on the left · Drag to reveal the 3D figure',
+      outside:'The dotted line follows the card past the camera · Drag to turn',
+      split:roles?'Drag between the finished frame and its 3D set':insert?'Drag to compare the fingertip contact':'Film on the left · Drag to reveal the 3D figure',
       blend:'Move the slider to check alignment',
       orbit:'Drag to turn · Scroll to zoom · Double-click to reset',
     };
-    $('hint').textContent=mode==='split'&&!insert&&n<20?'She enters from the right.':note[mode];
+    $('hint').textContent=mode==='split'&&!insert&&!roles&&n<20?'She enters from the right.':note[mode];
   }
   function mix(){
     // Start at the actor, even on a narrow crop. Leave the divider
@@ -136,13 +156,19 @@ async function start(){
     box.style.setProperty('--mix',pct+'%');
     stage.style.setProperty('--edge',((stage.clientWidth-box.clientWidth)*.5+pct*.01*box.clientWidth)+'px');
   }
-  function resetOrbit(){
+  function resetOrbit(key=mode){
+    if(roles){
+      const wide=key==='outside';
+      yaw=wide?-54:world.atBench()?-12:31;
+      pitch=wide?22:world.atBench()?59:3;
+      zoom=1;return;
+    }
     const m=frames[n-1].camera;
     yaw=Math.atan2(m[12]-center.x,m[14]-center.z)*180/Math.PI;
     zoom=1;pitch=insert?27:1;
   }
   function select(key){
-    if(mode!=='orbit'&&key==='orbit')resetOrbit();
+    if(mode!==key&&(key==='orbit'||key==='outside'))resetOrbit(key);
     mode=key;
     box.dataset.mode=mode;
     for(const b of buttons)b.setAttribute('aria-pressed',String(b.dataset.mode===mode));
@@ -284,10 +310,11 @@ async function start(){
     pitch=clamp(drag.pitch+(e.clientY-drag.y)*.23,insert?2:-60,insert?87:70);
     render();
   };
-  canvas.onwheel=e=>{e.preventDefault();zoom=clamp(zoom*Math.exp(-.001*e.deltaY),.5,insert?3.8:2.2);render()};
+  canvas.onwheel=e=>{e.preventDefault();zoom=clamp(zoom*Math.exp(-.001*e.deltaY),.5,roles?4.7:insert?3.8:2.2);render()};
   canvas.ondblclick=()=>{resetOrbit();render()};
   pose(initial);
-  select('split');
+  const entry=q.get('mode');
+  select(buttons.some(b=>b.dataset.mode===entry)?entry:'split');
   size();
   const layout=new ResizeObserver(size);
   layout.observe(box);layout.observe(stage);

@@ -50,9 +50,9 @@ nav button[aria-pressed=true]{background:#eedec220}
   clip-path:inset(0 0 0 var(--edge,48%))
 }
 #frameBox[data-mode=film] #stage{visibility:hidden}
-#frameBox[data-mode=orbit] :is(img,video){visibility:hidden}
-#frameBox[data-mode=orbit] #stage{pointer-events:auto;cursor:grab;touch-action:none}
-#frameBox[data-mode=orbit] #stage:active{cursor:grabbing}
+#frameBox:is([data-mode=orbit],[data-mode=outside]) :is(img,video){visibility:hidden}
+#frameBox:is([data-mode=orbit],[data-mode=outside]) #stage{pointer-events:auto;cursor:grab;touch-action:none}
+#frameBox:is([data-mode=orbit],[data-mode=outside]) #stage:active{cursor:grabbing}
 #frameBox[data-mode=blend] #stage{opacity:var(--mix)}
 #mark{pointer-events:none;overflow:visible}
 #divider{pointer-events:none}
@@ -129,7 +129,14 @@ select{border:0;background:#292926;border-radius:4px;padding:6px;max-width:46vw;
  .reading{gap:5px 14px}.reading select{max-width:148px}
  #hint{display:none}
 }
+@media(max-width:720px){
+ nav:has([data-mode=outside]) button{font-size:13px;padding:7px 6px}
+}
 @media(max-width:380px){
+ h1{font-size:clamp(24px,8vw,30px)}
+ .heading{gap:7px}.heading svg{width:25px;height:25px}
+ #framing{font-size:12px;padding-inline:9px}
+ nav:has([data-mode=outside]) button{font-size:12px;padding:6px 4px}
  .transport{gap:6px}
  #sound{padding:1px}
  .knobs button{padding-inline:0}
@@ -151,6 +158,7 @@ select{border:0;background:#292926;border-radius:4px;padding:6px;max-width:46vw;
     <button data-mode="split" aria-pressed="true">Wipe</button>
     <button data-mode="blend">Overlay</button>
     <button data-mode="orbit">Orbit 3D</button>
+    @@OUTSIDE@@
   </nav>
 </header>
 <div id="frameBox" data-mode="split" data-crop>
@@ -184,7 +192,7 @@ select{border:0;background:#292926;border-radius:4px;padding:6px;max-width:46vw;
 </div>
 <div class="readout">
   <div class="reading">
-    <button id="showRig" aria-pressed="false">Joints</button>
+    <button id="showRig" aria-pressed="false">@@INSPECT@@</button>
     <select id="joint" aria-label="Tracking point"></select>
     <span id="pixel"></span>
   </div>
@@ -192,7 +200,7 @@ select{border:0;background:#292926;border-radius:4px;padding:6px;max-width:46vw;
 </div>
 </main>
 <script type="application/json" id="shot">@@CAMERA@@</script>
-<script type="application/octet-stream" id="model">@@MODEL@@</script>
+@@MODELS@@
 <script>@@SCRIPT@@</script>
 </body>
 </html>
