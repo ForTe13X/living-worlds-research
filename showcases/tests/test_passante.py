@@ -153,7 +153,7 @@ class Passage(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d, redirect_stderr(io.StringIO()):
             root = Path(d)
             source = root / "Houdini"
-            names = [continuity.MOVIE, "Theatre.usdc", "Sound.json"]
+            names = ["La-Passante.mp4", "Theatre.usdc", "Sound.json"]
             names.extend("Cast/" + path for path in passante.cast_files())
             names.extend(f"frames/shot.{n:04d}.png" for n in range(1, 145))
             for name in names:
@@ -175,11 +175,26 @@ class Passage(unittest.TestCase):
                 "count": 144,
                 "width": 888,
                 "height": 480,
-                "movie": {"mp4_path": continuity.MOVIE},
+                "movie": {"mp4_path": "La-Passante.mp4"},
                 "files": take.sealed(source),
             }
             take.write(source / "manifest.json", data)
             self.assertEqual(continuity.verified_cast(source), data)
+            # A different animation and camera range on exactly the same actor.
+            (source / "Le-Signet.mp4").touch()
+            short = data | {
+                "study": "signet",
+                "count": 72,
+                "clip": "Bookmark",
+                "movie": {"mp4_path": "Le-Signet.mp4"},
+                "files": take.sealed(source),
+            }
+            take.write(source / "manifest.json", short)
+            self.assertEqual(continuity.verified_cast(source), short)
+            take.write(source / "manifest.json", short | {"clip": "Promenade"})
+            with self.assertRaisesRegex(ValueError, "Bookmark"):
+                continuity.verified_cast(source)
+            take.write(source / "manifest.json", data)
             for module in ("three", "esbuild"):
                 (root / module).mkdir()
                 (root / module / "package.json").touch()

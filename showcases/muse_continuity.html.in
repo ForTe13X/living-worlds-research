@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' blob:; style-src 'unsafe-inline'; img-src 'self' file: data: blob:; media-src 'self' file:; connect-src data: blob:; worker-src blob:">
-<title>La passante · On set</title>
+<title>@@TITLE@@ · On set</title>
 <style>
 :root{
   color-scheme:dark;--paper:#f5ead7;--honey:#ebba79;--smoke:#b0aea5;--rule:#ffffff29;
@@ -143,7 +143,7 @@ select{border:0;background:#292926;border-radius:4px;padding:6px;max-width:46vw;
 <header>
   <div class="heading">
     <svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 0 25 15 40 20 25 25 20 40 15 25 0 20 15 15Z" fill="none" stroke="currentColor" stroke-width="1.2"/><circle cx="20" cy="20" r="5"/></svg>
-    <div><div class="small">On set · Rebel Muse</div><h1>La passante</h1></div>
+    <div><div class="small">On set · Rebel Muse</div><h1>@@TITLE@@</h1></div>
   </div>
   <button id="framing">Full width</button>
   <nav aria-label="Compare the frame">
@@ -156,7 +156,7 @@ select{border:0;background:#292926;border-radius:4px;padding:6px;max-width:46vw;
 <div id="frameBox" data-mode="split" data-crop>
   <div id="picture">
   <video id="film" muted playsinline preload="metadata" aria-label="Film playback"></video>
-  <img id="still" alt="Numbered print of La passante">
+  <img id="still" alt="Numbered print of @@TITLE@@">
   <div id="stage" aria-label="Animated costume and rig"></div>
   </div>
   <div id="divider"></div>
@@ -176,11 +176,11 @@ select{border:0;background:#292926;border-radius:4px;padding:6px;max-width:46vw;
     <button id="next" aria-label="Next frame" title="Next frame (Right)"><svg viewBox="0 0 20 20"><path d="M14 4H16V16H14ZM4 4 13 10 4 16Z"/></svg></button>
   </div>
   <div id="track">
-    <input id="scrub" type="range" aria-label="Film frame" min="1" max="144" step="1" value="61">
-    <div id="landings" role="group" aria-label="Footfalls"></div>
+    <input id="scrub" type="range" aria-label="Film frame" min="1" max="@@COUNTER@@" step="1" value="@@POSTER@@">
+    <div id="landings" role="group" aria-label="@@MARKS@@"></div>
   </div>
   <button id="sound" aria-label="Enable sound" title="Enable sound" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9H6L12 4V20L6 15H2Z"/><g fill="none" stroke="currentColor" stroke-width="1.6"><path class="off" d="m15 9 6 6m0-6-6 6"/><path class="on" d="M15 8Q19 12 15 16M18 5Q25 12 18 19"/></g></svg></button>
-  <div class="numbers"><output id="frame" for="scrub">061</output><span>/ 144</span></div>
+  <div class="numbers"><output id="frame" for="scrub">@@POSTER@@</output><span>/ @@COUNTER@@</span></div>
 </div>
 <div class="readout">
   <div class="reading">
@@ -188,7 +188,7 @@ select{border:0;background:#292926;border-radius:4px;padding:6px;max-width:46vw;
     <select id="joint" aria-label="Tracking point"></select>
     <span id="pixel"></span>
   </div>
-  <span id="delta" title="Maximum difference between USD and glTF projections of all 104 joints on the film grid"></span>
+  <span id="delta" title="Maximum difference between USD and glTF projections of @@TRACKED@@ on the film grid"></span>
 </div>
 </main>
 <script type="application/json" id="shot">@@CAMERA@@</script>

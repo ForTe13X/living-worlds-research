@@ -21,7 +21,7 @@ async function readModel(){
   return new GLTFLoader().parseAsync(raw,'');
 }
 
-function illumination(world){
+function illumination(world,insert=false){
   const lamp=(pos,color,intensity)=>{
     const light=new T.DirectionalLight(color,intensity);
     light.position.copy(pos);
@@ -29,6 +29,29 @@ function illumination(world){
     world.add(light,light.target);
     return light;
   };
+  if(insert){
+    // Fit separate light passes against the hand, paper and café table
+    // through the filmed camera. Preserve the raking sun in the orbit.
+    const rgb=(r,g,b)=>new T.Color(r,g,b);
+    world.add(new T.HemisphereLight(rgb(.35,.14,.07),rgb(1.19,.92,.76),1));
+    const bounce=(x,y,z,tint)=>{
+      const light=lamp(vec(x,y,z),tint,1);
+      light.target.position.y=.768;
+      return light;
+    };
+    const sun=bounce(3.82,4.25,-4.268,rgb(2.08,1.52,.85));
+    bounce(-1.52,4.48,4.182,rgb(1.46,1.15,1.00));
+    bounce(-.42,2.74,-4.928,rgb(1.21,.83,.60));
+    bounce(-2,1.9,.33,rgb(.34,.52,.56));
+    sun.castShadow=true;
+    Object.assign(sun.shadow.camera,{left:-.57,right:.57,bottom:-.60,top:.60,near:.1,far:9.5});
+    sun.shadow.camera.updateProjectionMatrix();
+    sun.shadow.mapSize.set(2048,2048);
+    sun.shadow.bias=-0.00013;
+    sun.shadow.normalBias=0.00054;
+    sun.shadow.radius=0.78;
+    return [];
+  }
   world.add(new T.HemisphereLight(0xf6eeea,0xe8cfaf,1.12));
   const key=lamp(vec(-2.21,3.88,3.85),0xfff4e5,1.54);
   lamp(vec(3.6,2.47,1.93),0xe8f1ff,.67);
@@ -60,7 +83,7 @@ function illumination(world){
   });
 }
 
-export async function openStage(view){
+export async function openStage(view,{insert=false}={}){
   const scene=new T.Scene();
   const renderer=new T.WebGLRenderer({alpha:true,antialias:true,powerPreference:'high-performance'});
   view.appendChild(renderer.domElement);
@@ -70,11 +93,11 @@ export async function openStage(view){
   renderer.shadowMap.enabled=true;
   renderer.shadowMap.type=T.PCFShadowMap;
   renderer.setPixelRatio(clamp(devicePixelRatio,1.13,1.85));
-  const floor=illumination(scene);
+  const floor=illumination(scene,insert);
   const file=await readModel();
   const model=file.scene;
   scene.add(model);
-  if(file.animations.length!==1)throw new Error("Can't find the walk");
+  if(file.animations.length!==1)throw new Error("Can't find the performance");
   const nodes=new Map(), parts=[], shapes=[];
   model.traverse(o=>{
     if(o.isBone)nodes.set(o.userData.sourceJoint,o);
@@ -91,10 +114,20 @@ export async function openStage(view){
     if(m.name.startsWith('Tweed'))m.color.setRGB(1.18,1.16,1.095);
     if(m.name==='Oxblood'){m.color.setRGB(.65,.67,.68);m.roughness=.46;}
     if(m.name==='Felt')m.roughness=.85;
+    if(insert){
+      if(m.name==='Linen')m.color.setRGB(.49,.41,.39);
+      if(m.name==='Skin')m.color.setRGB(1.0,1.06,1.19);
+      if(m.name==='Marble'){m.roughness=.49;m.color.setRGB(1.,1.035,1.08);}
+      if(m.name==='Bindings')m.color.setRGB(1.15,1.85,2.14);
+      if(m.name==='Brass'||m.name==='LeafGold'){m.metalness=.5;m.color.setRGB(1.18,1.09,1.39);}
+      if(m.name==='Card')m.color.setRGB(.99,.99,1.015);
+      if(m.name==='Faience'||m.name==='Saucer')m.color.setRGB(1.205,1.15,1.035);
+      if(m.name==='Coffee'){m.color.setRGB(2.32,2.84,3.7);m.roughness=.28;}
+    }
     if(m.map){m.map.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());}
     if(o.morphTargetDictionary)shapes.push(o);
   });
-  const rig=new T.SkeletonHelper(model);
+  const rig=new T.SkeletonHelper(insert?nodes.get('wrist.R'):model);
   rig.material.depthTest=false;
   rig.material.transparent=true;
   rig.renderOrder=20;

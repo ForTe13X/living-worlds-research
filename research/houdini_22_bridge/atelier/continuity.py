@@ -1,4 +1,5 @@
-"""Reproject the walk from the actual render camera into a local 3D screening."""
+# SPDX-License-Identifier: MIT
+"""Reproject both bookshop performances from the exposed USD cameras."""
 
 from __future__ import annotations
 
@@ -12,27 +13,31 @@ import numpy as np
 from . import passante, take
 
 PAGE = "On-Set.html"
-MOVIE = "La-Passante.mp4"
+CLIPS = {"passante": "Promenade", "signet": "Bookmark"}
 
 
 def verified_cast(source):
     """Only read the filmed cast and projection. The light plates stay on disk."""
     data = json.loads((source / "manifest.json").read_text(encoding="utf8"))
+    key = data.get("study")
+    if key not in CLIPS:
+        raise ValueError("Expected a bookshop take")
+    stem, count = take.FILMS[key]
+    movie = stem + ".mp4"
     if (
-        data.get("study") != "passante"
-        or data.get("component") != "Cast/Rebel-Muse.usda"
+        data.get("component") != "Cast/Rebel-Muse.usda"
         or data.get("camera") != passante.CAMERA
-        or data.get("clip") != "Promenade"
+        or data.get("clip") != CLIPS[key]
         or data.get("styling") not in ("Loose", "Fedora")
-        or data.get("count") != passante.FRAMES
+        or data.get("count") != count
         or data["width"] * 20 != data["height"] * 37
-        or data["movie"]["mp4_path"] != MOVIE
+        or data["movie"]["mp4_path"] != movie
     ):
-        raise ValueError("Expected a complete La passante take with Promenade")
+        raise ValueError(f"Expected a complete {stem} take with {CLIPS[key]}")
     files = data["files"]
-    needed = {MOVIE, "Theatre.usdc", "Cast/Source.json", "Sound.json"}
+    needed = {movie, "Theatre.usdc", "Cast/Source.json", "Sound.json"}
     needed.update("Cast/" + name for name in passante.cast_files())
-    needed.update(f"frames/shot.{frame:04d}.png" for frame in range(1, passante.FRAMES + 1))
+    needed.update(f"frames/shot.{frame:04d}.png" for frame in range(1, count + 1))
     if not needed.issubset(files) or not take.match(source, {k: files[k] for k in sorted(needed)}):
         raise ValueError("Missing or changed camera, cast or film")
     origin = json.loads((source / "Cast/Source.json").read_text(encoding="utf8"))
@@ -57,7 +62,7 @@ def project(joints, view, projection, size):
     return np.column_stack((uv * size, -camera[:, 2]))
 
 
-def measurements(stage, size):
+def measurements(stage, size, *, insert=False):
     from pxr import UsdGeom
 
     rig, query, names = passante.cast_query(stage)
@@ -66,14 +71,42 @@ def measurements(stage, size):
         raise ValueError("Expected the character and camera in metres")
     if not cam or stage.GetTimeCodesPerSecond() != 24 or len(set(names)) != 104:
         raise ValueError("Missing film camera or incompatible skeleton")
+    tracked = list(range(len(names)))
+    extra = {}
+    count = passante.FRAMES
+    if insert:
+        from . import grip, tabletop
+
+        count = grip.FRAMES
+        tracked = [
+            i
+            for i, k in enumerate(names)
+            if k.endswith(".R") and k.startswith(("finger", "wrist", "metacarpal"))
+        ]
+        if len(tracked) != 20:
+            raise ValueError("Expected the right wrist and five fingers")
+        card = UsdGeom.Xform.Get(stage, tabletop.CARD)
+        vellum = np.vstack(
+            [
+                np.asarray(p.GetAttribute("points").Get())
+                for p in card.GetPrim().GetChildren()
+                if p.GetName().startswith("Vellum_")
+            ]
+        )
+        centre = (vellum.min(0) + vellum.max(0)) * 0.5
+        extra = {"table": passante.TABLE.tolist(), "card": centre.tolist()}
     frames = []
-    for tick in range(1, passante.FRAMES + 1):
+    for tick in range(1, count + 1):
         lens = cam.GetCamera(tick)
         view = np.asarray(lens.frustum.ComputeViewMatrix())
         projection = np.asarray(lens.frustum.ComputeProjectionMatrix())
         world = np.asarray(rig.ComputeLocalToWorldTransform(tick))
         joints = np.asarray(query.ComputeJointSkelTransforms(tick))[:, 3]
-        actual = project(joints @ world, view, projection, size)
+        points = joints[tracked] @ world
+        if insert:
+            paper = np.r_[centre, 1.0] @ np.asarray(card.ComputeLocalToWorldTransform(tick))
+            points = np.vstack([points, paper])
+        actual = project(points, view, projection, size)
         # Put the lens into the component's local coordinates. The GLB
         # preserves motion at the root. Applying it twice loses registration.
         local = np.linalg.inv(world @ view)
@@ -88,16 +121,16 @@ def measurements(stage, size):
                 "stop": round(lens.fStop, 3),
             }
         )
-    return {"names": names, "frames": frames, "size": size}
+    return {"names": [names[i] for i in tracked], "frames": frames, "size": size, **extra}
 
 
-def timed_stage(folder, source):
+def timed_stage(folder, source, count=passante.FRAMES):
     """Preserve the sealed shoot while repairing unclocked early exports."""
     from pxr import Usd, UsdGeom
 
     path = source / "Theatre.usdc"
     original = Usd.Stage.Open(path.as_posix())
-    interval = (1.0, float(passante.FRAMES))
+    interval = (1.0, float(count))
     if original.HasAuthoredTimeCodeRange():
         if (original.GetStartTimeCode(), original.GetEndTimeCode()) != interval:
             raise ValueError("Unexpected bookshop timeline")
@@ -123,23 +156,52 @@ def publish(folder, source, modules):
     if source.parent != folder.parent:
         raise ValueError("Keep the rehearsal beside the take")
     info = verified_cast(source)
-    shot = measurements(timed_stage(folder, source), [info["width"], info["height"]])
-    sound = json.loads((source / "Sound.json").read_text(encoding="utf8"))
+    insert = info["study"] == "signet"
+    stage = timed_stage(folder, source, info["count"])
+    shot = measurements(stage, [info["width"], info["height"]], insert=insert)
+    if insert:
+        from . import tabletop
+
+        model = folder / "Le-Signet.glb"
+        shot["centreOffset"] = tabletop.export(stage, model)
+        marks = [
+            {"frame": f, "label": label}
+            for f, label in [
+                (8, "Approach"),
+                (25, "Insertion"),
+                (39, "Settle"),
+                (46, "Release"),
+                (52, "Reveal"),
+            ]
+        ]
+    else:
+        sound = json.loads((source / "Sound.json").read_text(encoding="utf8"))
+        marks = [{"frame": event["frame"], "side": event["side"]} for event in sound["landings"]]
     shot.update(
         take="../" + quote(source.name, safe="") + "/",
-        movie=MOVIE,
+        movie=info["movie"]["mp4_path"],
         styling=info["styling"],
-        landings=[{"frame": event["frame"], "side": event["side"]} for event in sound["landings"]],
+        landings=marks,
     )
     take.write(folder / "Camera.json", shot)
     template = muse_viewer.HERE / "muse_continuity.html.in"
     script = muse_viewer.bundle_script(modules, "muse_continuity.mjs")
-    page = template.read_text(encoding="utf8").replace("@@SCRIPT@@", script)
+    page = template.read_text(encoding="utf8")
+    for key, value in {
+        "TITLE": "Le signet" if insert else "La passante",
+        "MARKS": "Gesture" if insert else "Footfalls",
+        "COUNTER": f"{info['count']:03}",
+        "POSTER": "038" if insert else "061",
+        "TRACKED": "the hand and the card" if insert else "all 104 joints",
+    }.items():
+        page = page.replace(f"@@{key}@@", value)
+    page = page.replace("@@SCRIPT@@", script)
     encoded = json.dumps(shot, separators=(",", ":"), allow_nan=False).replace("<", r"\u003c")
     page = page.replace("@@CAMERA@@", encoded)
     with TemporaryDirectory(dir=folder) as tmp:
-        model = Path(tmp) / "Performer.glb"
-        muse_gltf.export(source / info["component"], model, info["styling"])
+        if not insert:
+            model = Path(tmp) / "Performer.glb"
+            muse_gltf.export(source / info["component"], model, info["styling"])
         model_digest = take.digest(model)
         page = page.replace("@@MODEL@@", muse_viewer.pack_model(model))
     (folder / PAGE).write_text(page, encoding="utf8", newline="\n")
