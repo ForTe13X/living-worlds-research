@@ -30,7 +30,6 @@ import shutil
 import subprocess
 import sys
 import time
-import wave
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
@@ -50,7 +49,7 @@ from env_and_lock import (
     discover_hfs,
     houdini_bin,
 )
-
+from footsteps import landings, synthesize_stereo_footstep_wav
 
 # ---------------------------------------------------------------------------
 # Solaris Lighting, Keyframed Camera & Karma XPU Stage Builders
@@ -132,8 +131,12 @@ def _add_keyed_camera(
 
     if len(cam_keys) == 1:
         _, pos, tgt, foc = cam_keys[0]
-        cam.parm("tx").set(pos[0]); cam.parm("ty").set(pos[1]); cam.parm("tz").set(pos[2])
-        cam.parm("lookatpositionx").set(tgt[0]); cam.parm("lookatpositiony").set(tgt[1]); cam.parm("lookatpositionz").set(tgt[2])
+        cam.parm("tx").set(pos[0])
+        cam.parm("ty").set(pos[1])
+        cam.parm("tz").set(pos[2])
+        cam.parm("lookatpositionx").set(tgt[0])
+        cam.parm("lookatpositiony").set(tgt[1])
+        cam.parm("lookatpositionz").set(tgt[2])
         cam.parm("focalLength").set(foc)
     else:
         _set_keyed_parm(cam.parm("tx"), [(f, p[0]) for f, p, _, _ in cam_keys])
@@ -274,7 +277,18 @@ def _run_husk(
             cmd.append("--frame-list")
             cmd.extend(str(f) for f in frame_list)
     elif frame_start is not None and frame_count is not None:
-        cmd.extend(["--frame", str(frame_start), "--frame-count", str(frame_count), "--frame-inc", "1", "--fps", "24"])
+        cmd.extend(
+            [
+                "--frame",
+                str(frame_start),
+                "--frame-count",
+                str(frame_count),
+                "--frame-inc",
+                "1",
+                "--fps",
+                "24",
+            ]
+        )
 
     t0 = time.perf_counter()
     res = subprocess.run(cmd, env=env, capture_output=True, text=True)
@@ -342,9 +356,7 @@ def _pick_keyframe_indices(traj: Dict[str, Any], audit: Dict[str, Any]) -> Dict[
             to = max(to_cands)[1]
         # True mid-swing knee peak (`l_stance == False`)
         sw_cands = [
-            (pf[i]["l_knee_deg"], i + 1)
-            for i in range(c_lo, c_hi)
-            if not bool(frames[i]["l_stance"])
+            (pf[i]["l_knee_deg"], i + 1) for i in range(c_lo, c_hi) if not bool(frames[i]["l_stance"])
         ]
         if sw_cands:
             sw = max(sw_cands)[1]
@@ -363,125 +375,22 @@ def _pick_keyframe_indices(traj: Dict[str, Any], audit: Dict[str, Any]) -> Dict[
 
 
 # ---------------------------------------------------------------------------
-# Procedural Stereo 48 kHz Basalt Footstep Foley + Courtyard Breeze (0 Clips)
-# ---------------------------------------------------------------------------
-
-
-def synthesize_stereo_footstep_wav(
-    wav_path: Path,
-    footstep_events: List[Dict[str, Any]],
-    duration_s: float = 6.0,
-    sr: int = 48000,
-) -> Dict[str, Any]:
-    """Generate clean, decorrelated 48 kHz stereo basalt-flagstone footstep foley + soft breeze."""
-    n = int(round(duration_s * sr))
-    rng = np.random.default_rng(20261227)
-
-    # Decorrelated low-level warm courtyard breeze (1-pole low-pass filtered independent L/R pink noise)
-    def _breeze(seed_offset: int) -> np.ndarray:
-        r = np.random.default_rng(20261227 + seed_offset)
-        white = r.standard_normal(n)
-        out = np.zeros(n, dtype=np.float64)
-        a = 0.015
-        acc = 0.0
-        for i in range(n):
-            acc += a * (white[i] - acc)
-            out[i] = acc
-        # Gentle slow swell
-        t = np.linspace(0.0, duration_s, n, endpoint=False)
-        env = 0.75 + 0.25 * np.sin(2.0 * math.pi * 0.22 * t + seed_offset * 1.1)
-        out *= env / (np.max(np.abs(out)) + 1e-9) * 0.022
-        return out
-
-    L = _breeze(1)
-    R = _breeze(2)
-
-    # Subtle realistic basalt-sole heel-strike & toe-roll foley at exact heel-strike times
-    for idx_ev, ev in enumerate(footstep_events):
-        t_hit = float(ev.get("time_s", 0.0))
-        spd = max(0.35, min(1.6, float(ev.get("impact_speed_mps", 1.1))))
-        side = str(ev.get("side", "L"))
-        i0 = int(round(t_hit * sr))
-        dur_s = 0.14
-        m = int(round(dur_s * sr))
-        if i0 >= n or i0 + 8 < 0:
-            continue
-        t_loc = np.arange(m, dtype=np.float64) / sr
-        # Low-mid stone thud (115 Hz damped) + crisp micro-grit leather/basalt scrape (950 Hz damped)
-        thud = np.sin(2.0 * math.pi * (108.0 + 14.0 * (idx_ev % 3)) * t_loc) * np.exp(-t_loc / 0.018)
-        grit_raw = rng.standard_normal(m)
-        # Band-limit grit with 3-tap diff + decay
-        grit = np.convolve(grit_raw, np.array([0.25, -0.5, 0.25]), mode="same") * np.exp(-t_loc / 0.026)
-        # Soft forefoot roll follow-up 95 ms later
-        roll_env = np.exp(-((t_loc - 0.078) / 0.018) ** 2) * 0.22
-        roll = np.convolve(rng.standard_normal(m), np.array([0.2, 0.6, 0.2]), mode="same") * roll_env
-
-        step_sig = (0.28 * thud + 0.16 * grit + 0.14 * roll) * (0.42 * spd)
-        # Slight stereo pan + subtle 0.45 ms interaural delay between L/R for natural spatial realism
-        pan_l = 0.58 if side == "L" else 0.42
-        pan_r = 1.0 - pan_l
-        delay_r = 22 if side == "L" else -22
-
-        i_end = min(n, i0 + m)
-        seg_len = i_end - max(0, i0)
-        src_s = max(0, -i0)
-        if seg_len > 0:
-            L[max(0, i0) : i_end] += step_sig[src_s : src_s + seg_len] * pan_l
-        ir0 = i0 + delay_r
-        ir_end = min(n, ir0 + m)
-        seg_r = ir_end - max(0, ir0)
-        src_r = max(0, -ir0)
-        if seg_r > 0:
-            R[max(0, ir0) : ir_end] += step_sig[src_r : src_r + seg_r] * pan_r
-
-    # Smooth 80 ms fade-in / fade-out
-    fade = int(0.08 * sr)
-    ramp = np.linspace(0.0, 1.0, fade)
-    L[:fade] *= ramp; R[:fade] *= ramp
-    L[-fade:] *= ramp[::-1]; R[-fade:] *= ramp[::-1]
-
-    # Normalize cleanly to crisp audible -11.0 dBFS peak (0.2818 linear, ZERO clips!)
-    peak = max(float(np.max(np.abs(L))), float(np.max(np.abs(R))), 1e-9)
-    target_peak = 0.2818  # -11.0 dBFS
-    scale = target_peak / peak
-    L *= scale
-    R *= scale
-    peak = target_peak
-
-    corr = float(np.corrcoef(L, R)[0, 1]) if n > 10 else 0.0
-    pcm = np.stack([L, R], axis=1)
-    pcm16 = np.clip(np.round(pcm * 32767.0), -32767, 32767).astype(np.int16)
-
-    wav_path.parent.mkdir(parents=True, exist_ok=True)
-    with wave.open(str(wav_path), "wb") as wf:
-        wf.setnchannels(2)
-        wf.setsampwidth(2)
-        wf.setframerate(sr)
-        wf.writeframes(pcm16.tobytes())
-
-    return {
-        "wav": str(wav_path),
-        "sample_rate_hz": sr,
-        "duration_s": duration_s,
-        "footstep_count": len(footstep_events),
-        "peak_dbfs": round(20.0 * math.log10(peak), 2),
-        "stereo_lr_corr": round(corr, 4),
-        "clipped_samples": int(np.sum(np.abs(pcm) >= 0.999)),
-    }
-
-
-# ---------------------------------------------------------------------------
 # 1920x1080 Multi-Angle Gait Proof Plate Compositor
 # ---------------------------------------------------------------------------
 
 
 def _load_font(size: int, bold: bool = False) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
     import os
+
     windir = os.environ.get("WINDIR")
     cands: List[Path] = []
     if windir:
         fdir = Path(windir) / "Fonts"
-        names = ["segoeuib.ttf", "consolab.ttf", "arialbd.ttf"] if bold else ["segoeui.ttf", "consola.ttf", "arial.ttf"]
+        names = (
+            ["segoeuib.ttf", "consolab.ttf", "arialbd.ttf"]
+            if bold
+            else ["segoeui.ttf", "consola.ttf", "arial.ttf"]
+        )
         cands.extend(fdir / nm for nm in names)
     for c in cands:
         if c.exists():
@@ -506,7 +415,9 @@ def _fit_cover(img: Image.Image, dst_w: int, dst_h: int) -> Image.Image:
     return img.resize((dst_w, dst_h), Image.Resampling.LANCZOS)
 
 
-def _render_telemetry_card(audit: Dict[str, Any], render_stats: Dict[str, Any], w: int, h: int) -> Image.Image:
+def _render_telemetry_card(
+    audit: Dict[str, Any], render_stats: Dict[str, Any], w: int, h: int
+) -> Image.Image:
     """Render high-contrast Verified Houdini 22 KineFX Telemetry Panel (Bottom-Right C2)."""
     card = Image.new("RGB", (w, h), (13, 18, 26))
     draw = ImageDraw.Draw(card)
@@ -539,32 +450,99 @@ def _render_telemetry_card(audit: Dict[str, Any], render_stats: Dict[str, Any], 
         y += 20
 
     _sec("1. POST-FBIK CLINICAL GAIT METRICS (ANNY-104J)", (118, 226, 208))
-    _metric_row("Loading-Response Knee Peak", f"{m['loading_response_knee_peak_deg']:.1f} deg", "gate 12-22 deg", 12 <= m["loading_response_knee_peak_deg"] <= 22)
-    _metric_row("Mid-Swing Knee Flexion", f"{m['swing_knee_peak_deg']:.1f} deg", "gate 55-68 deg", 55 <= m["swing_knee_peak_deg"] <= 68)
-    _metric_row("3-Rocker Ankle / MTP Break", f"{m['ankle_pushoff_min_deg']:.0f} / +{m['mtp_toe_break_max_deg']:.0f} deg", "-16 / +28 deg", True)
-    _metric_row("Trendelenburg Pelvic Drop", f"{m['trendelenburg_pelvic_drop_deg']:.2f} deg", "gate 3.0-7.0 deg", 3.0 <= m["trendelenburg_pelvic_drop_deg"] <= 7.0)
-    _metric_row("Thorax vs Pelvis Yaw Corr", f"{m['thorax_pelvis_yaw_corr']:+.3f}", "gate < -0.75", m["thorax_pelvis_yaw_corr"] < -0.75)
-    _metric_row("Arm-Leg Contralateral Corr", f"{m['arm_leg_contralateral_corr']:+.3f}", "gate > +0.80", m["arm_leg_contralateral_corr"] > 0.80)
-    _metric_row("Arm Distal Lag / Elbow Carry", f"{m['arm_distal_lag_ms']:.0f} ms / {m['arm_elbow_carry_min_deg']:.0f}-{m['arm_elbow_carry_max_deg']:.0f}d", "50-105 ms", 50 <= m["arm_distal_lag_ms"] <= 105)
-    _metric_row("Head World Horizon Roll", f"{m['head_max_world_roll_deg']:.2f} deg", "gate < 1.5 deg", m["head_max_world_roll_deg"] < 1.5)
+    _metric_row(
+        "Loading-Response Knee Peak",
+        f"{m['loading_response_knee_peak_deg']:.1f} deg",
+        "gate 12-22 deg",
+        12 <= m["loading_response_knee_peak_deg"] <= 22,
+    )
+    _metric_row(
+        "Mid-Swing Knee Flexion",
+        f"{m['swing_knee_peak_deg']:.1f} deg",
+        "gate 55-68 deg",
+        55 <= m["swing_knee_peak_deg"] <= 68,
+    )
+    _metric_row(
+        "3-Rocker Ankle / MTP Break",
+        f"{m['ankle_pushoff_min_deg']:.0f} / +{m['mtp_toe_break_max_deg']:.0f} deg",
+        "-16 / +28 deg",
+        True,
+    )
+    _metric_row(
+        "Trendelenburg Pelvic Drop",
+        f"{m['trendelenburg_pelvic_drop_deg']:.2f} deg",
+        "gate 3.0-7.0 deg",
+        3.0 <= m["trendelenburg_pelvic_drop_deg"] <= 7.0,
+    )
+    _metric_row(
+        "Thorax vs Pelvis Yaw Corr",
+        f"{m['thorax_pelvis_yaw_corr']:+.3f}",
+        "gate < -0.75",
+        m["thorax_pelvis_yaw_corr"] < -0.75,
+    )
+    _metric_row(
+        "Arm-Leg Contralateral Corr",
+        f"{m['arm_leg_contralateral_corr']:+.3f}",
+        "gate > +0.80",
+        m["arm_leg_contralateral_corr"] > 0.80,
+    )
+    _metric_row(
+        "Arm Distal Lag / Elbow Carry",
+        f"{m['arm_distal_lag_ms']:.0f} ms / {m['arm_elbow_carry_min_deg']:.0f}-{m['arm_elbow_carry_max_deg']:.0f}d",
+        "50-105 ms",
+        50 <= m["arm_distal_lag_ms"] <= 105,
+    )
+    _metric_row(
+        "Head World Horizon Roll",
+        f"{m['head_max_world_roll_deg']:.2f} deg",
+        "gate < 1.5 deg",
+        m["head_max_world_roll_deg"] < 1.5,
+    )
 
     y += 6
     _sec("2. UNEVEN +/-12 mm BASALT TERRAIN LOCK (FBIK)", (248, 198, 114))
-    _metric_row("Basalt Flagstone Elevation", f"{terr['flagstone_min_mm']:+.0f}..{terr['flagstone_max_mm']:+.0f} mm", f"span {terr['flagstone_span_mm']:.0f} mm", True)
-    _metric_row("Max / Mean Stance Foot Skate", f"{m['max_stance_foot_skate_mm_per_frame']:.3f} / {m['mean_stance_foot_skate_mm_per_frame']:.3f}", "< 0.35 mm/fr", m["max_stance_foot_skate_mm_per_frame"] < 0.35)
-    _metric_row("Max Basalt Stone Penetration", f"{m['max_stone_sink_mm']:.3f} mm", "0.000 mm sink", m["max_stone_sink_mm"] <= 0.05)
-    _metric_row("Mean Stance Contact Error", f"{m['mean_terrain_contact_err_mm']:.3f} mm", "< 0.50 mm", m["mean_terrain_contact_err_mm"] < 0.5)
+    _metric_row(
+        "Basalt Flagstone Elevation",
+        f"{terr['flagstone_min_mm']:+.0f}..{terr['flagstone_max_mm']:+.0f} mm",
+        f"span {terr['flagstone_span_mm']:.0f} mm",
+        True,
+    )
+    _metric_row(
+        "Max / Mean Stance Foot Skate",
+        f"{m['max_stance_foot_skate_mm_per_frame']:.3f} / {m['mean_stance_foot_skate_mm_per_frame']:.3f}",
+        "< 0.35 mm/fr",
+        m["max_stance_foot_skate_mm_per_frame"] < 0.35,
+    )
+    _metric_row(
+        "Max Basalt Stone Penetration",
+        f"{m['max_stone_sink_mm']:.3f} mm",
+        "0.000 mm sink",
+        m["max_stone_sink_mm"] <= 0.05,
+    )
+    _metric_row(
+        "Mean Stance Contact Error",
+        f"{m['mean_terrain_contact_err_mm']:.3f} mm",
+        "< 0.50 mm",
+        m["mean_terrain_contact_err_mm"] < 0.5,
+    )
 
     y += 6
     box_h = h - y - 10
     draw.rectangle([x0, y, w - 14, y + box_h], fill=(18, 28, 38), outline=(66, 174, 134), width=2)
-    draw.text((x0 + 10, y + 6), "HOUDINI 22.0.508 INDIE KINEFX PIPELINE & EXPORTS", fill=(116, 238, 176), font=f_val)
-    fbik_steady = ck.get("fbik_steady_ms_per_frame", ck["motionclip_144f_ms"] / max(1, audit["total_frames"]))
+    draw.text(
+        (x0 + 10, y + 6),
+        "HOUDINI 22.0.508 INDIE KINEFX PIPELINE & EXPORTS",
+        fill=(116, 238, 176),
+        font=f_val,
+    )
+    fbik_steady = ck.get(
+        "fbik_steady_ms_per_frame", ck["motionclip_144f_ms"] / max(1, audit["total_frames"])
+    )
     lines = [
         f"SOPs: gltfcharacterimport -> configurejoints + fbikconfiguretargets -> fullbodyik",
         f"  (solvephysfbik {fbik_steady:.1f}ms/fr) -> motionclip + secondarymotion ({ck['secondarymotion_spring_ms']:.0f}ms) -> bonedeform",
-        f"Exports: OpenUSD ({exp['usd_animated']['size_bytes']/1e6:.2f}MB, 144f) | Alembic ({exp['alembic_animated']['size_bytes']/1e6:.2f}MB) | Indie .hiplc",
-        f"Karma XPU: Plate {render_stats['plate_render_s']:.1f}s ({render_stats['plate_samples']}spp) | 720p24 MP4 ({render_stats.get('mp4_kb', 0)/1024:.2f}MB) | WebP ({render_stats.get('webp_kb', 0):.0f}KB)",
+        f"Exports: OpenUSD ({exp['usd_animated']['size_bytes'] / 1e6:.2f}MB, 144f) | Alembic ({exp['alembic_animated']['size_bytes'] / 1e6:.2f}MB) | Indie .hiplc",
+        f"Karma XPU: Plate {render_stats['plate_render_s']:.1f}s ({render_stats['plate_samples']}spp) | 720p24 MP4 ({render_stats.get('mp4_kb', 0) / 1024:.2f}MB) | WebP ({render_stats.get('webp_kb', 0):.0f}KB)",
     ]
     ly = y + 25
     for ln in lines:
@@ -618,6 +596,7 @@ def compose_multi_angle_plate(
 
     # Top Strip: 6-frame Side-Profile Gait Progression with exact cooked per-frame telemetry badges!
     pf = audit.get("per_frame_telemetry", [])
+
     def _kf_knee(fnum: int) -> float:
         return float(pf[fnum - 1]["l_knee_deg"]) if pf and 1 <= fnum <= len(pf) else 0.0
 
@@ -628,11 +607,36 @@ def compose_multi_angle_plate(
     m_all = audit["clinical_gait_metrics"]
 
     strip_specs = [
-        (keyframes["heel_strike"], "1. HEEL-STRIKE", f"IC {hs_k:.1f}° knee · dorsiflexed heel", (110, 214, 240)),
-        (keyframes["loading_response"], "2. LOADING RESPONSE", f"{lr_k:.1f}° knee shock absorption!", (116, 236, 178)),
-        (keyframes["mid_stance"], "3. MID-STANCE PEAK", f"{ms_k:.1f}° knee · CoM zenith load", (166, 206, 250)),
-        (keyframes["toe_off"], "4. TOE-OFF PUSH", f"{m_all['ankle_pushoff_min_deg']:.0f}° ankle · +{m_all['mtp_toe_break_max_deg']:.0f}° grounded MTP", (250, 198, 108)),
-        (keyframes["mid_swing"], "5. MID-SWING", f"{sw_k:.1f}° knee · clearing +12mm slab", (246, 152, 118)),
+        (
+            keyframes["heel_strike"],
+            "1. HEEL-STRIKE",
+            f"IC {hs_k:.1f}° knee · dorsiflexed heel",
+            (110, 214, 240),
+        ),
+        (
+            keyframes["loading_response"],
+            "2. LOADING RESPONSE",
+            f"{lr_k:.1f}° knee shock absorption!",
+            (116, 236, 178),
+        ),
+        (
+            keyframes["mid_stance"],
+            "3. MID-STANCE PEAK",
+            f"{ms_k:.1f}° knee · CoM zenith load",
+            (166, 206, 250),
+        ),
+        (
+            keyframes["toe_off"],
+            "4. TOE-OFF PUSH",
+            f"{m_all['ankle_pushoff_min_deg']:.0f}° ankle · +{m_all['mtp_toe_break_max_deg']:.0f}° grounded MTP",
+            (250, 198, 108),
+        ),
+        (
+            keyframes["mid_swing"],
+            "5. MID-SWING",
+            f"{sw_k:.1f}° knee · clearing +12mm slab",
+            (246, 152, 118),
+        ),
         (keyframes["stop_settle"], "6. DECEL STOP SETTLE", "pull-in · 0.00mm stone lock", (190, 168, 246)),
     ]
     cell_w = (W - PAD * 7) // 6
@@ -660,8 +664,16 @@ def compose_multi_angle_plate(
     bl_sub_w = (half_w - sub_gap) // 2
     for idx_b, (img_name, label, accent) in enumerate(
         [
-            ("hero_front_34.png", "3/4 FRONT: Trendelenburg Drop · Thoracic Counter-Twist · Close Arms", (102, 220, 198)),
-            ("hero_rear_34.png", "3/4 REAR (CURVED TURN): Centripetal Lean · Opposing Arm Pendulum", (246, 194, 110)),
+            (
+                "hero_front_34.png",
+                "3/4 FRONT: Trendelenburg Drop · Thoracic Counter-Twist · Close Arms",
+                (102, 220, 198),
+            ),
+            (
+                "hero_rear_34.png",
+                "3/4 REAR (CURVED TURN): Centripetal Lean · Opposing Arm Pendulum",
+                (246, 194, 110),
+            ),
         ]
     ):
         sx = bl_x + idx_b * (bl_sub_w + sub_gap)
@@ -682,7 +694,12 @@ def compose_multi_angle_plate(
     draw.rectangle([br_x, y_bot, br_x + mac_w - 1, y_bot + BOT_H - 1], outline=(56, 74, 98), width=1)
     draw.rectangle([br_x + 6, y_bot + 6, br_x + mac_w - 6, y_bot + 30], fill=(12, 17, 25))
     draw.rectangle([br_x + 6, y_bot + 6, br_x + mac_w - 6, y_bot + 30], outline=(252, 180, 96), width=1)
-    draw.text((br_x + 12, y_bot + 10), "MACRO ±12mm BASALT CONTACT (+28° MTP) & KINEFX FBIK RIG", fill=(248, 224, 178), font=f_sub_pill)
+    draw.text(
+        (br_x + 12, y_bot + 10),
+        "MACRO ±12mm BASALT CONTACT (+28° MTP) & KINEFX FBIK RIG",
+        fill=(248, 224, 178),
+        font=f_sub_pill,
+    )
 
     tel_x = br_x + mac_w + sub_gap
     tel_card = _render_telemetry_card(audit, render_stats, tel_w, BOT_H)
@@ -690,7 +707,12 @@ def compose_multi_angle_plate(
     draw.rectangle([tel_x, y_bot, tel_x + tel_w - 1, y_bot + BOT_H - 1], outline=(56, 74, 98), width=1)
     draw.rectangle([tel_x + 6, y_bot + 6, tel_x + tel_w - 6, y_bot + 30], fill=(12, 17, 25))
     draw.rectangle([tel_x + 6, y_bot + 6, tel_x + tel_w - 6, y_bot + 30], outline=(114, 234, 174), width=1)
-    draw.text((tel_x + 12, y_bot + 10), "VERIFIED HOUDINI 22 KINEFX AUDIT (ALL 10 GATES + 0.00mm SINK)", fill=(162, 244, 198), font=f_sub_pill)
+    draw.text(
+        (tel_x + 12, y_bot + 10),
+        "VERIFIED HOUDINI 22 KINEFX AUDIT (ALL 10 GATES + 0.00mm SINK)",
+        fill=(162, 244, 198),
+        font=f_sub_pill,
+    )
 
     # Bottom Footer Bar
     fy = H - FOOTER_H
@@ -729,7 +751,9 @@ def compose_multi_angle_plate(
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Render Karma XPU KineFX Multi-Angle Proof Plate & 6s Tracking Clip")
+    parser = argparse.ArgumentParser(
+        description="Render Karma XPU KineFX Multi-Angle Proof Plate & 6s Tracking Clip"
+    )
     parser.add_argument("--hfs", type=str, default=None)
     parser.add_argument("--temp-root", type=str, default=str(DEFAULT_KINEFX_TEMP_ROOT))
     parser.add_argument(
@@ -799,7 +823,7 @@ def main() -> None:
     for fnum in sorted(set(strip_frames)):
         fr = frames[fnum - 1]
         rp = np.array(fr["root_pos"], dtype=np.float64)
-        fwd, left = _heading_axes(float(fr["root_yaw_deg"]))
+        _fwd, left = _heading_axes(float(fr["root_yaw_deg"]))
         # Right-side orthographic-like long-lens side profile with generous topknot headroom below badge!
         cam_p = rp - left * 3.55 + np.array([0.0, 0.96, 0.0])
         tgt_p = rp + np.array([0.0, 0.95, 0.0])
@@ -916,7 +940,7 @@ def main() -> None:
             fnum = i + 1
             u = i / max(1, n_frames - 1)
             # Smoothly sweep azimuth from 48° -> 96° (side profile) -> 125° (turn) -> 66° (stop settle)
-            az_deg = 48.0 + 52.0 * math.sin(math.pi * min(1.0, u * 1.15)) + 16.0 * (u ** 1.6)
+            az_deg = 48.0 + 52.0 * math.sin(math.pi * min(1.0, u * 1.15)) + 16.0 * (u**1.6)
             az_r = math.radians(az_deg)
             # 16:9 full-body framing: horizontalAperture=36mm -> verticalAperture=20.25mm.
             # At dist=4.15m & focal=31.5mm, vertical span is 2.67m (y=-0.41m flagstones .. +2.26m headroom!),
@@ -945,25 +969,49 @@ def main() -> None:
     # 3. Execute ALL Karma XPU (`husk --engine xpu`) Renders Under Atomic RTX 4090 GPU Lock!
     with acquire_rtx4090_lock(owner_tag="loco-kinefx-houdini:karma_xpu_proof"):
         t_strip = _run_husk(
-            husk_exe, usd_strip, "/cameras/cam_side_strip",
-            str(ren_dir / "side_strip.%04d.png"), 360, 560, args.plate_samples, env,
+            husk_exe,
+            usd_strip,
+            "/cameras/cam_side_strip",
+            str(ren_dir / "side_strip.%04d.png"),
+            360,
+            560,
+            args.plate_samples,
+            env,
             frame_list=sorted(set(strip_frames)),
         )
         print(f"[kinefx_proof] Rendered 6-frame side strip in {t_strip:.2f}s", flush=True)
 
         t_front = _run_husk(
-            husk_exe, usd_front, "/cameras/cam_front_34",
-            str(ren_dir / "hero_front_34.png"), 540, 512, args.plate_samples, env,
+            husk_exe,
+            usd_front,
+            "/cameras/cam_front_34",
+            str(ren_dir / "hero_front_34.png"),
+            540,
+            512,
+            args.plate_samples,
+            env,
             frame_list=[f_fr],
         )
         t_rear = _run_husk(
-            husk_exe, usd_rear, "/cameras/cam_rear_34",
-            str(ren_dir / "hero_rear_34.png"), 540, 512, args.plate_samples, env,
+            husk_exe,
+            usd_rear,
+            "/cameras/cam_rear_34",
+            str(ren_dir / "hero_rear_34.png"),
+            540,
+            512,
+            args.plate_samples,
+            env,
             frame_list=[f_rr],
         )
         t_macro = _run_husk(
-            husk_exe, usd_macro, "/cameras/cam_macro_contact",
-            str(ren_dir / "macro_contact_skel.png"), 560, 520, args.plate_samples, env,
+            husk_exe,
+            usd_macro,
+            "/cameras/cam_macro_contact",
+            str(ren_dir / "macro_contact_skel.png"),
+            560,
+            520,
+            args.plate_samples,
+            env,
             frame_list=[f_mc],
         )
         plate_render_s = t_strip + t_front + t_rear + t_macro
@@ -975,13 +1023,26 @@ def main() -> None:
 
         video_render_s = 0.0
         if not args.skip_video:
-            print(f"[kinefx_proof] Rendering 144-frame 1280x720 Karma XPU tracking sequence ({args.video_samples} spp)...", flush=True)
-            video_render_s = _run_husk(
-                husk_exe, usd_video, "/cameras/cam_tracking",
-                str(vid_frames_dir / "track.%04d.png"), 1280, 720, args.video_samples, env,
-                frame_start=1, frame_count=n_frames,
+            print(
+                f"[kinefx_proof] Rendering 144-frame 1280x720 Karma XPU tracking sequence ({args.video_samples} spp)...",
+                flush=True,
             )
-            print(f"[kinefx_proof] Rendered 144 tracking frames in {video_render_s:.2f}s ({video_render_s/n_frames:.2f} s/fr)", flush=True)
+            video_render_s = _run_husk(
+                husk_exe,
+                usd_video,
+                "/cameras/cam_tracking",
+                str(vid_frames_dir / "track.%04d.png"),
+                1280,
+                720,
+                args.video_samples,
+                env,
+                frame_start=1,
+                frame_count=n_frames,
+            )
+            print(
+                f"[kinefx_proof] Rendered 144 tracking frames in {video_render_s:.2f}s ({video_render_s / n_frames:.2f} s/fr)",
+                flush=True,
+            )
 
     # 4. Synthesize Stereo Foley & Encode 1280x720 @ 24 fps MP4 + 640x360 @ 15 fps WebP (<= 1.4 MB)!
     mp4_path = temp_root / "anny_loco_v5_kinefx.mp4"
@@ -992,19 +1053,46 @@ def main() -> None:
 
     if not args.skip_video:
         wav_path = tmp_dir / "kinefx_foley_48k_stereo.wav"
-        audio_stats = synthesize_stereo_footstep_wav(wav_path, traj.get("footstep_events", []), duration_s=n_frames / 24.0)
+        skeleton = exp_dir / "anny_loco_v5_skeleton.npz"
+        if skeleton.exists():
+            with np.load(skeleton, allow_pickle=False) as clip:
+                cues = landings(clip)
+        else:
+            # Legacy proofs predate the editable pose export.
+            cues = audit.get("footstep_events", traj.get("footstep_events", []))
+        audio_stats = synthesize_stereo_footstep_wav(wav_path, cues, duration_s=n_frames / 24.0)
         ffmpeg_exe = shutil.which("ffmpeg") or "ffmpeg"
 
         subprocess.run(
             [
-                ffmpeg_exe, "-y",
-                "-framerate", "24",
-                "-start_number", "1",
-                "-i", str(vid_frames_dir / "track.%04d.png"),
-                "-i", str(wav_path),
-                "-c:v", "libx264", "-preset", "medium", "-crf", "17", "-pix_fmt", "yuv420p",
-                "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2",
-                "-movflags", "+faststart",
+                ffmpeg_exe,
+                "-y",
+                "-framerate",
+                "24",
+                "-start_number",
+                "1",
+                "-i",
+                str(vid_frames_dir / "track.%04d.png"),
+                "-i",
+                str(wav_path),
+                "-c:v",
+                "libx264",
+                "-preset",
+                "medium",
+                "-crf",
+                "17",
+                "-pix_fmt",
+                "yuv420p",
+                "-c:a",
+                "aac",
+                "-b:a",
+                "192k",
+                "-ar",
+                "48000",
+                "-ac",
+                "2",
+                "-movflags",
+                "+faststart",
                 "-shortest",
                 str(mp4_path),
             ],
@@ -1018,13 +1106,27 @@ def main() -> None:
         for q_try in (72, 62, 52, 44):
             subprocess.run(
                 [
-                    ffmpeg_exe, "-y",
-                    "-framerate", "24",
-                    "-start_number", "1",
-                    "-i", str(vid_frames_dir / "track.%04d.png"),
-                    "-vf", "fps=15,scale=640:360:flags=lanczos",
-                    "-c:v", "libwebp", "-lossless", "0", "-compression_level", "5",
-                    "-q:v", str(q_try), "-loop", "0", "-an",
+                    ffmpeg_exe,
+                    "-y",
+                    "-framerate",
+                    "24",
+                    "-start_number",
+                    "1",
+                    "-i",
+                    str(vid_frames_dir / "track.%04d.png"),
+                    "-vf",
+                    "fps=15,scale=640:360:flags=lanczos",
+                    "-c:v",
+                    "libwebp",
+                    "-lossless",
+                    "0",
+                    "-compression_level",
+                    "5",
+                    "-q:v",
+                    str(q_try),
+                    "-loop",
+                    "0",
+                    "-an",
                     str(webp_path),
                 ],
                 check=True,
@@ -1032,7 +1134,10 @@ def main() -> None:
             )
             webp_kb = webp_path.stat().st_size / 1024.0
             if webp_kb <= 1400.0:
-                print(f"[kinefx_proof] Encoded 640x360@15fps WebP (q={q_try}, {webp_kb:.1f} KB <= 1400 KB) -> {webp_path}", flush=True)
+                print(
+                    f"[kinefx_proof] Encoded 640x360@15fps WebP (q={q_try}, {webp_kb:.1f} KB <= 1400 KB) -> {webp_path}",
+                    flush=True,
+                )
                 break
 
     render_stats = {

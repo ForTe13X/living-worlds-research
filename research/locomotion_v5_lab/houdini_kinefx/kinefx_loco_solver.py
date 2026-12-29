@@ -57,15 +57,18 @@ from env_and_lock import (
     DEFAULT_HUMANOID_EXPORTS,
     DEFAULT_KINEFX_TEMP_ROOT,
     DEFAULT_TRAJECTORIES_DIR,
+    acquire_rtx4090_lock,
     apply_off_c_env,
     discover_hfs,
 )
+from footsteps import landings
+from sole_support import clearance
+from stride import Stride
 from terrain_courtyard import (
     build_flagstone_courtyard_sop,
     flagstone_height_at,
     flagstone_patch_support_height,
 )
-
 
 # ---------------------------------------------------------------------------
 # Pure 3D Rotation / SO(3) Linear Algebra Helpers (Right-Handed Y-Up)
@@ -316,7 +319,9 @@ def compute_terrain_adapted_foot_elevations(
     stats = {
         "flagstone_min_mm": round(min(min(stone_l), min(stone_r)) * 1000.0, 2),
         "flagstone_max_mm": round(max(max(stone_l), max(stone_r)) * 1000.0, 2),
-        "flagstone_span_mm": round((max(max(stone_l), max(stone_r)) - min(min(stone_l), min(stone_r))) * 1000.0, 2),
+        "flagstone_span_mm": round(
+            (max(max(stone_l), max(stone_r)) - min(min(stone_l), min(stone_r))) * 1000.0, 2
+        ),
         "pelvis_terrain_delta_range_mm": [
             round(min(dh_pelvis) * 1000.0, 2),
             round(max(dh_pelvis) * 1000.0, 2),
@@ -420,6 +425,12 @@ def prefilter_swing_ankles(
     return out
 
 
+def _stance_gap(ankle, foot, toe, hinge, contour):
+    """Follow the rocker across neighbouring stones, including toe break."""
+    prox, distal = contour
+    return clearance(np.vstack((ankle + prox @ foot.T, ankle + foot @ hinge + distal @ toe.T)))
+
+
 def compute_anny_fk_and_targets(
     rest: Dict[str, Any],
     traj_frames: List[Dict[str, Any]],
@@ -428,6 +439,8 @@ def compute_anny_fk_and_targets(
     dh_pelvis: List[float],
     sole_contours: Dict[str, Tuple[np.ndarray, np.ndarray]] | None = None,
     ry_override: List[float] | None = None,
+    stride: Stride | None = None,
+    flight: np.ndarray | None = None,
 ) -> Tuple[
     List[np.ndarray],
     List[np.ndarray],
@@ -549,21 +562,25 @@ def compute_anny_fk_and_targets(
                 foot_left_horiz,
             )
 
-            # Seat Anny's ACTUAL deformed skin sole contour flush onto the stepped basalt top surface
-            # on frame 1 of every heel-strike, flat-stance, and forefoot toe-off (max err < 1.0 mm)!
+            si = 0 if side == "l" else 1
+            # Spread the braking pitch over the heel rocker. Keep the heel
+            # anchor fixed in the horizontal plane, then recompute its height.
+            if stride is not None and in_stance and rocker == "heel":
+                change = stride.roll[fi, si]
+                if change > 0.0:
+                    axis = foot_left_horiz
+                    pivot = ankle_des + D_foot @ off_heel
+                    d = _axis_angle_rot(axis, -np.deg2rad(change))
+                    ankle_des = pivot + d @ (ankle_des - pivot)
+                    D_foot = d @ D_foot
+            # The stance-wide terrain estimate is only a prior. Seat the
+            # current contact patch where it actually overlaps a slab.
             if in_stance:
                 if sole_contours is not None and side in sole_contours:
-                    foot_rel, toe_rel = sole_contours[side]
                     mtp_deg_pre = float(fr[f"{side}_mtp_toe_deg"])
                     D_toe_pre = _axis_angle_rot(foot_left_horiz, -math.radians(mtp_deg_pre)) @ D_foot
                     toe_j_rel = P0[idx[f"toe2-1{sfx}"]] - P0[idx[f"foot{sfx}"]]
-                    y_foot = (ankle_des[1] + (foot_rel @ D_foot.T)[:, 1]) if len(foot_rel) else np.array([h_terr])
-                    y_toe = (
-                        (ankle_des[1] + float((D_foot @ toe_j_rel)[1]) + (toe_rel @ D_toe_pre.T)[:, 1])
-                        if len(toe_rel)
-                        else np.array([h_terr])
-                    )
-                    c_y = min(float(y_foot.min()), float(y_toe.min()))
+                    gap = _stance_gap(ankle_des, D_foot, D_toe_pre, toe_j_rel, sole_contours[side])
                 else:
                     heel_y = float((ankle_des + D_foot @ off_heel)[1])
                     ball_y = float((ankle_des + D_foot @ off_ball)[1])
@@ -573,10 +590,24 @@ def compute_anny_fk_and_targets(
                         c_y = ball_y
                     else:
                         c_y = min(heel_y, ball_y)
-                ankle_des = ankle_des + np.array([0.0, h_terr - c_y, 0.0])
+                    gap = c_y - h_terr
+                ankle_des[1] -= gap
 
             hip_idx = idx[f"upperleg01{sfx}"]
             h_off = D_root @ (P0[hip_idx] - P0[idx["root"]])
+            if stride is not None and flight is None:
+                offsets = None
+                if not in_stance and sole_contours is not None and side in sole_contours:
+                    fp, tp = sole_contours[side]
+                    pivot = P0[idx[f"toe2-1{sfx}"]] - P0[idx[f"foot{sfx}"]]
+                    toe = (
+                        _axis_angle_rot(foot_left_horiz, -math.radians(float(fr[f"{side}_mtp_toe_deg"])))
+                        @ D_foot
+                    )
+                    offsets = np.vstack((fp @ D_foot.T, D_foot @ pivot + tp @ toe.T))
+                stride.capture(fi, si, ankle_des, pelv_src, h_off, offsets)
+            if not in_stance and flight is not None:
+                ankle_des = flight[fi, si].copy()
             if in_stance:
                 k_src = float(fr[f"{side}_knee_flex_deg"])
                 # Smoothly stand poised upright (~7.5 deg soft knee) during calm idle & final stop settle
@@ -624,7 +655,7 @@ def compute_anny_fk_and_targets(
         max_d = L_sum * 0.9986
 
         # Source stance anchors sometimes sit slightly past leg reach on stepped +/-12mm stones.
-        # Pivot about the ground-locked contact feature, then re-seat exact skin contour to h_terr!
+        # Pivot about the ground-locked contact feature, then re-evaluate the contour.
         for side in ("l", "r"):
             lp = leg_prep[side]
             if not lp["in_stance"]:
@@ -661,20 +692,15 @@ def compute_anny_fk_and_targets(
             a_new, Rp = _ank(th)
             lp["ankle_des"] = a_new
             lp["D_foot"] = Rp @ lp["D_foot"]
-            # Re-seat exact deformed skin sole contour onto h_terr after pivot (guarantees < 1mm err!)
             if sole_contours is not None and side in sole_contours:
-                foot_rel, toe_rel = sole_contours[side]
                 mtp_deg_p = float(fr[f"{side}_mtp_toe_deg"])
-                D_toe_p = _axis_angle_rot(lp["foot_left_horiz"], -math.radians(mtp_deg_p)) @ lp["D_foot_orig"]
-                toe_j_rel = P0[idx[f"toe2-1{lp['sfx']}"]] - P0[idx[f"foot{lp['sfx']}"]]
-                y_ft = (lp["ankle_des"][1] + (foot_rel @ lp["D_foot"].T)[:, 1]) if len(foot_rel) else np.array([lp["h_terr"]])
-                y_tt = (
-                    (lp["ankle_des"][1] + float((lp["D_foot"] @ toe_j_rel)[1]) + (toe_rel @ D_toe_p.T)[:, 1])
-                    if len(toe_rel)
-                    else np.array([lp["h_terr"]])
+                D_toe_p = (
+                    _axis_angle_rot(lp["foot_left_horiz"], -math.radians(mtp_deg_p)) @ lp["D_foot_orig"]
                 )
-                c_y_post = min(float(y_ft.min()), float(y_tt.min()))
-                lp["ankle_des"] = lp["ankle_des"] + np.array([0.0, lp["h_terr"] - c_y_post, 0.0])
+                toe_j_rel = P0[idx[f"toe2-1{lp['sfx']}"]] - P0[idx[f"foot{lp['sfx']}"]]
+                lp["ankle_des"][1] -= _stance_gap(
+                    lp["ankle_des"], lp["D_foot"], D_toe_p, toe_j_rel, sole_contours[side]
+                )
             if sgn > 0:
                 fix_stats["heel_rise_frames"] += 1
                 fix_stats["heel_rise_max_deg"] = max(fix_stats["heel_rise_max_deg"], th)
@@ -709,7 +735,9 @@ def compute_anny_fk_and_targets(
         shift_mm = float(np.linalg.norm(root_P - root_P_before)) * 1000.0
         if shift_mm > 0.05:
             fix_stats["pelvis_reach_projection_frames"] += 1
-            fix_stats["pelvis_reach_projection_max_mm"] = max(fix_stats["pelvis_reach_projection_max_mm"], shift_mm)
+            fix_stats["pelvis_reach_projection_max_mm"] = max(
+                fix_stats["pelvis_reach_projection_max_mm"], shift_mm
+            )
 
         # 2. Solve Exact 2-Bone Leg Pre-Pose & FBIK Targets for Left and Right legs!
         leg_D: Dict[str, np.ndarray] = {}
@@ -732,14 +760,18 @@ def compute_anny_fk_and_targets(
             else:
                 pole_v = _norm(0.65 * _norm(pole_v) + 0.35 * foot_fwd_horiz)
 
-            knee_P, ankle_P = _solve_2bone_ik_np(hip_P, ankle_des, l_thigh_rest, l_shin_rest, pole_v, max_stretch=0.9990)
+            knee_P, ankle_P = _solve_2bone_ik_np(
+                hip_P, ankle_des, l_thigh_rest, l_shin_rest, pole_v, max_stretch=0.9990
+            )
             if lp["in_stance"]:
                 ankle_P = ankle_des.copy()
 
             rest_th = rest_vec_thigh_l if side == "l" else rest_vec_thigh_r
             rest_sh = rest_vec_shin_l if side == "l" else rest_vec_shin_r
             D_thigh = _align_bone_with_pole(rest_th, np.array([0.0, 0.0, 1.0]), knee_P - hip_P, pole_v)
-            D_shin = _align_bone_with_pole(rest_sh, np.array([0.0, 0.0, 1.0]), ankle_P - knee_P, foot_fwd_horiz)
+            D_shin = _align_bone_with_pole(
+                rest_sh, np.array([0.0, 0.0, 1.0]), ankle_P - knee_P, foot_fwd_horiz
+            )
 
             # Toes keep their pre-pivot world orientation so they stay flush on the stone during heel rise
             mtp_deg = float(fr[f"{side}_mtp_toe_deg"])
@@ -787,7 +819,9 @@ def compute_anny_fk_and_targets(
             # Clavicle rotates slightly downward/forward with arm swing
             sh_pitch_deg = float(fr[f"{side}_shoulder_pitch_deg"])
             clav_drop = _axis_angle_rot(D_thorax @ np.array([0.0, 0.0, 1.0]), -sign * math.radians(5.5))
-            clav_yaw = _axis_angle_rot(D_thorax @ np.array([0.0, 1.0, 0.0]), -sign * math.radians(sh_pitch_deg * 0.16))
+            clav_yaw = _axis_angle_rot(
+                D_thorax @ np.array([0.0, 1.0, 0.0]), -sign * math.radians(sh_pitch_deg * 0.16)
+            )
             D_clav = clav_yaw @ clav_drop @ D_thorax
             arm_D[f"clavicle{sfx}"] = D_clav
             arm_D[f"shoulder01{sfx}"] = D_clav
@@ -906,7 +940,9 @@ def _pearson(xs: List[float], ys: List[float]) -> float:
     return float(np.dot(a, b) / denom) if denom > 1e-9 else 0.0
 
 
-def _cross_corr_lag_ms(driver: List[float], follower: List[float], fps: float, max_lag_ms: float = 150.0) -> Tuple[float, float]:
+def _cross_corr_lag_ms(
+    driver: List[float], follower: List[float], fps: float, max_lag_ms: float = 150.0
+) -> Tuple[float, float]:
     a = np.asarray(driver, dtype=np.float64)
     b = np.asarray(follower, dtype=np.float64)
     if len(a) < 8:
@@ -941,9 +977,11 @@ def audit_kinefx_output(
     h_r: List[float],
     foot_l_pts: List[int],
     foot_r_pts: List[int],
+    foot_faces: Dict[str, np.ndarray],
     fps: float,
     terrain_stats: Dict[str, Any],
     cook_timings: Dict[str, float],
+    cooked: Dict[str, np.ndarray] | None = None,
 ) -> Dict[str, Any]:
     """Measure ALL 10 clinical gait metrics + uneven-flagstone terrain accuracy directly from
     Houdini 22's post-FBIK + post-SecondaryMotion skeleton & BoneDeform skin mesh!"""
@@ -1116,26 +1154,27 @@ def audit_kinefx_output(
 
         # 4. Exact Deformed Skin Vertex Stone-Contact & Zero-Skate Verification on +/-12 mm Flagstones!
         skin_pts = np.asarray(skin_geo.pointFloatAttribValues("P"), dtype=np.float64).reshape(-1, 3)
+        if cooked is not None:
+            # Save the transforms we actually measured. MotionClip,
+            # FBIK and secondary motion all happen after the FK file.
+            cooked["joint_P"][fi] = P
+            cooked["joint_R"][fi] = R
+            # anny_lookdev appends the proof sash after the body. The
+            # garment driver keeps only the original indexed body mesh.
+            cooked["skin"][fi] = skin_pts[: len(cooked["rest_skin"])]
 
         frame_skate = {"l": 0.0, "r": 0.0}
         frame_err = {"l": 0.0, "r": 0.0}
-        for side, sfx, f_indices, h_terr in (
-            ("l", ".L", foot_l_pts, h_l[fi]),
-            ("r", ".R", foot_r_pts, h_r[fi]),
-        ):
+        for side, sfx, f_indices in (("l", ".L", foot_l_pts), ("r", ".R", foot_r_pts)):
             in_stance = bool(fr[f"{side}_stance"])
             rocker = str(fr[f"{side}_rocker"])
             f_pos = skin_pts[f_indices]
-            min_y_skin = float(f_pos[:, 1].min())
-            # Check stone sink against exact basalt surface under lowest foot vertices!
-            low_mask = f_pos[:, 1] <= min_y_skin + 0.008
-            low_pts = f_pos[low_mask]
-            # Evaluate basalt height at each low vertex (and support height h_terr)
-            sink_mm = max(0.0, (h_terr - min_y_skin) * 1000.0)
+            gap = clearance(f_pos, foot_faces[side])
+            sink_mm = max(0.0, -gap * 1000.0)
             max_stone_sink_mm = max(max_stone_sink_mm, sink_mm)
 
             if in_stance:
-                err_mm = abs(min_y_skin - h_terr) * 1000.0
+                err_mm = abs(gap) * 1000.0
                 stance_contact_errs_mm.append(err_mm)
                 frame_err[side] = round(err_mm, 3)
 
@@ -1162,6 +1201,12 @@ def audit_kinefx_output(
                 "frame": frame_num,
                 "l_knee_deg": round(lk, 2),
                 "r_knee_deg": round(rk, 2),
+                "l_skin_shift_mm": round(
+                    deformed_skin_node.geometry().attribValue("l_skin_dy") * 1000.0, 5
+                ),
+                "r_skin_shift_mm": round(
+                    deformed_skin_node.geometry().attribValue("r_skin_dy") * 1000.0, 5
+                ),
                 "l_stone_mm": round(h_l[fi] * 1000.0, 2),
                 "r_stone_mm": round(h_r[fi] * 1000.0, 2),
                 "l_contact_err_mm": frame_err["l"],
@@ -1255,15 +1300,24 @@ def audit_kinefx_output(
             "arm_elbow_carry_max_deg": round(elbow_max, 2),
             "arm_mean_abduction_deg": round(float(np.mean(arm_abd_list)) if arm_abd_list else 8.0, 2),
             "head_max_world_roll_deg": round(head_max_roll, 3),
-            "mtp_toe_break_max_deg": round(max(max(float(f["l_mtp_toe_deg"]), float(f["r_mtp_toe_deg"])) for f in traj_frames), 2),
-            "ankle_pushoff_min_deg": round(min(min(float(f["l_ankle_pitch_deg"]), float(f["r_ankle_pitch_deg"])) for f in traj_frames), 2),
+            "mtp_toe_break_max_deg": round(
+                max(max(float(f["l_mtp_toe_deg"]), float(f["r_mtp_toe_deg"])) for f in traj_frames), 2
+            ),
+            "ankle_pushoff_min_deg": round(
+                min(min(float(f["l_ankle_pitch_deg"]), float(f["r_ankle_pitch_deg"])) for f in traj_frames),
+                2,
+            ),
             "max_stance_foot_skate_mm_per_frame": round(max_skate_mm, 4),
             "mean_stance_foot_skate_mm_per_frame": round(mean_skate_mm, 4),
             "max_stone_sink_mm": round(max_stone_sink_mm, 4),
             "mean_terrain_contact_err_mm": round(mean_contact_err_mm, 4),
             "max_terrain_contact_err_mm": round(max_contact_err_mm, 4),
-            "thigh_len_std_mm": round(max(float(np.std(thigh_lens_l)), float(np.std(thigh_lens_r))) * 1000.0, 4),
-            "shin_len_std_mm": round(max(float(np.std(shin_lens_l)), float(np.std(shin_lens_r))) * 1000.0, 4),
+            "thigh_len_std_mm": round(
+                max(float(np.std(thigh_lens_l)), float(np.std(thigh_lens_r))) * 1000.0, 4
+            ),
+            "shin_len_std_mm": round(
+                max(float(np.std(shin_lens_l)), float(np.std(shin_lens_r))) * 1000.0, 4
+            ),
             "max_swing_ankle_step_mm": round(max_swing_ankle_step_mm, 2),
         },
         "passed_all_gates": len(failed) == 0,
@@ -1332,19 +1386,17 @@ def build_and_export_kinefx_locomotion(
     # Extract foot vertex index sets directly from segmentation JSON for exact skin-contact audit
     seg = json.loads(seg_path.read_text(encoding="utf-8"))
     sg_raw = skin_raw.geometry()
-    foot_l_pts_set, foot_r_pts_set = set(), set()
-    fl_prims = set(seg["seg_faces"]["foot.L"])
-    fr_prims = set(seg["seg_faces"]["foot.R"])
-    for pr in sg_raw.prims():
-        pn = pr.number()
-        if pn in fl_prims:
-            for v in pr.vertices():
-                foot_l_pts_set.add(v.point().number())
-        elif pn in fr_prims:
-            for v in pr.vertices():
-                foot_r_pts_set.add(v.point().number())
-    foot_l_pts = sorted(foot_l_pts_set)
-    foot_r_pts = sorted(foot_r_pts_set)
+    foot_faces = {}
+    foot_ids = {}
+    for side in ("l", "r"):
+        triangles = [
+            [v.point().number() for v in sg_raw.prim(i).vertices()]
+            for i in seg["seg_faces"]["foot." + side.upper()]
+        ]
+        ids, local = np.unique(np.asarray(triangles, dtype=np.int32), return_inverse=True)
+        foot_ids[side] = ids
+        foot_faces[side] = local.reshape(-1, 3)
+    foot_l_pts, foot_r_pts = foot_ids["l"].tolist(), foot_ids["r"].tolist()
 
     # Tag Anny-104J martial lookdev slots + fitted 3D vermilion sash & gold collar/cuffs
     skin_tagged, eye_l, eye_r, head_max_y = build_anny_material_slots_sop(geo, skin_raw, seg_path)
@@ -1366,17 +1418,24 @@ def build_and_export_kinefx_locomotion(
         sole_contours[side] = (foot_rel, toe_rel)
 
     t1 = time.perf_counter()
-    # Pass 1: per-frame pelvis heights reproducing the source knee curve on Anny's rigid bones.
-    _, _, _, ry_raw, _ = compute_anny_fk_and_targets(rest, traj_frames, h_l, h_r, dh_pelvis, sole_contours=sole_contours)
-    # Pass 2: Gaussian-smoothed (sigma = 1.6 fr) pelvis height -> no frame-to-frame bob jitter.
-    ry_arr = np.asarray(ry_raw, dtype=np.float64)
-    ry_s = np.zeros_like(ry_arr)
-    for i in range(n_frames):
-        lo_i, hi_i = max(0, i - 6), min(n_frames, i + 7)
-        ww = np.exp(-0.5 * ((np.arange(lo_i, hi_i) - i) / 1.6) ** 2)
-        ry_s[i] = float(np.sum(ww * ry_arr[lo_i:hi_i]) / np.sum(ww))
+    # Fit the path through both contact sets before the per-frame IK.
+    stride = Stride(traj_frames)
+    _, _, _, ry_raw, _ = compute_anny_fk_and_targets(
+        rest, traj_frames, h_l, h_r, dh_pelvis, sole_contours=sole_contours, stride=stride
+    )
+    leg = rest["P_rest"][[rest["name_to_idx"][name] for name in ("upperleg01.L", "lowerleg01.L", "foot.L")]]
+    length = np.linalg.norm(np.diff(leg, axis=0), axis=1).sum()
+    ry_s, flight = stride.solve(ry_raw, length, clearance)
     fk_P_all, fk_R_all, targets_all, _, fix_stats = compute_anny_fk_and_targets(
-        rest, traj_frames, h_l, h_r, dh_pelvis, sole_contours=sole_contours, ry_override=list(ry_s)
+        rest,
+        traj_frames,
+        h_l,
+        h_r,
+        dh_pelvis,
+        sole_contours=sole_contours,
+        ry_override=list(ry_s),
+        stride=stride,
+        flight=flight,
     )
     t_fk_ms = (time.perf_counter() - t1) * 1000.0
     print(f"[kinefx_solver] Source-trajectory reach fixes: {fix_stats}", flush=True)
@@ -1386,11 +1445,17 @@ def build_and_export_kinefx_locomotion(
     pose_cache_npz = temp_root / "tmp" / "kinefx_fk_and_targets_v5.npz"
     pose_cache_posix = str(pose_cache_npz).replace("\\", "/")
     target_names = [
-        "root", "spine01", "head",
-        "foot.L", "foot.R",
-        "lowerleg01.L", "lowerleg01.R",
-        "lowerarm01.L", "lowerarm01.R",
-        "wrist.L", "wrist.R",
+        "root",
+        "spine01",
+        "head",
+        "foot.L",
+        "foot.R",
+        "lowerleg01.L",
+        "lowerleg01.R",
+        "lowerarm01.L",
+        "lowerarm01.R",
+        "wrist.L",
+        "wrist.R",
     ]
     fk_P_arr = np.stack(fk_P_all, axis=0)  # (F, 104, 3)
     fk_M_arr = np.transpose(np.stack(fk_R_all, axis=0), (0, 1, 3, 2))  # row-major for Houdini!
@@ -1402,8 +1467,19 @@ def build_and_export_kinefx_locomotion(
             tgt_P_arr[fi, ti] = tp
             tgt_M_arr[fi, ti] = tr.T  # row-major for Houdini
 
+    # Transport the entire foot rigidly. Feather the tiny skinning residual
+    # up the calf in rest space so changing stance never changes membership.
+    support = {}
+    for side, sign in (("l", 1), ("r", -1)):
+        w = np.clip((0.27 - raw_skin_P[:, 1]) / 0.15, 0.0, 1.0)
+        w = (w * w * (3.0 - 2.0 * w)) * (sign * raw_skin_P[:, 0] > 0.0)
+        w[foot_ids[side]] = 1.0
+        support[side + "_foot"] = foot_ids[side]
+        support[side + "_faces"] = foot_faces[side]
+        support[side + "_weights"] = w
     np.savez(
         pose_cache_npz,
+        **support,
         fk_P=fk_P_arr,
         fk_M=fk_M_arr,
         tgt_P=tgt_P_arr,
@@ -1428,8 +1504,9 @@ f_idx = max(0, min({n_frames - 1}, int(round(hou.frame())) - 1))
 cache_path = {pose_cache_posix!r}
 data = hou.session.__dict__.get("_kinefx_v5_cache")
 if data is None or data.get("path") != cache_path:
-    npz = np.load(cache_path, allow_pickle=False)
-    data = {{"path": cache_path, "fk_P": npz["fk_P"], "fk_M": npz["fk_M"], "tgt_P": npz["tgt_P"], "tgt_M": npz["tgt_M"], "tgt_names": list(npz["tgt_names"]), "h_l": npz["h_l"], "h_r": npz["h_r"], "l_stance": npz["l_stance"], "r_stance": npz["r_stance"]}}
+    with np.load(cache_path, allow_pickle=False) as npz:
+        data = dict(npz)
+    data["path"] = cache_path
     hou.session._kinefx_v5_cache = data
 
 P = data["fk_P"][f_idx]
@@ -1456,7 +1533,11 @@ geo.setPointFloatAttribValues("transform", tuple(M.reshape(-1).tolist()))
         # Ankles: full 3-rocker pitch/roll compliance
         ("@name=foot.L @name=foot.R", (1.0, 0.65, 0.75), (0.0, 0.0, 0.0)),
         # Spine: smooth damped coupling preserving counter-rotation
-        ("@name=spine05 @name=spine04 @name=spine03 @name=spine02 @name=spine01", (0.45, 0.55, 0.45), (0.0, 0.0, 0.0)),
+        (
+            "@name=spine05 @name=spine04 @name=spine03 @name=spine02 @name=spine01",
+            (0.45, 0.55, 0.45),
+            (0.0, 0.0, 0.0),
+        ),
         # Root: translation + rotation permitted to adapt smoothly to uneven +/-12mm terrain!
         ("@name=root", (0.85, 0.85, 0.85), (0.50, 0.85, 0.50)),
     ]
@@ -1484,8 +1565,9 @@ f_idx = max(0, min({n_frames - 1}, int(round(hou.frame())) - 1))
 cache_path = {pose_cache_posix!r}
 data = hou.session.__dict__.get("_kinefx_v5_cache")
 if data is None or data.get("path") != cache_path:
-    npz = np.load(cache_path, allow_pickle=False)
-    data = {{"path": cache_path, "fk_P": npz["fk_P"], "fk_M": npz["fk_M"], "tgt_P": npz["tgt_P"], "tgt_M": npz["tgt_M"], "tgt_names": list(npz["tgt_names"]), "h_l": npz["h_l"], "h_r": npz["h_r"], "l_stance": npz["l_stance"], "r_stance": npz["r_stance"]}}
+    with np.load(cache_path, allow_pickle=False) as npz:
+        data = dict(npz)
+    data["path"] = cache_path
     hou.session._kinefx_v5_cache = data
 
 name_attr = geo.addAttrib(hou.attribType.Point, "name", "")
@@ -1540,7 +1622,10 @@ for ti, tn in enumerate(data["tgt_names"]):
     t_fbik0 = time.perf_counter()
     fbik.cook(force=True)
     t_fbik_single_ms = (time.perf_counter() - t_fbik0) * 1000.0
-    print(f"[kinefx_solver] Physical Full-Body IK cooked cleanly (1 frame: {t_fbik_single_ms:.2f} ms)", flush=True)
+    print(
+        f"[kinefx_solver] Physical Full-Body IK cooked cleanly (1 frame: {t_fbik_single_ms:.2f} ms)",
+        flush=True,
+    )
 
     # 4g. REAL Houdini 22 KineFX MotionClip + `kinefx::secondarymotion` Spring-Damper Follow-Through!
     # Two crisp tuned passes:
@@ -1577,10 +1662,7 @@ for ti, tn in enumerate(data["tgt_names"]):
     sec.setInput(1, sec_thorax, 1)
     # Crisp 2nd-order lag/overshoot follow-through on distal forearms & wrists (`lag=15ms`, `overshoot=0.08`):
     # preserves proximal contralateral coupling > +0.93 AND lands cooked distal lag ~85-95 ms!
-    sec.parm("jointgroup").set(
-        "@name=lowerarm01.L @name=wrist.L "
-        "@name=lowerarm01.R @name=wrist.R"
-    )
+    sec.parm("jointgroup").set("@name=lowerarm01.L @name=wrist.L @name=lowerarm01.R @name=wrist.R")
     sec.parm("usejointgroupsource").set(0)
     sec.parm("mode").set("local")
     sec.parm("effect").set("lagovershoot")
@@ -1664,8 +1746,8 @@ geo.setPointFloatAttribValues("transform", tuple(M.reshape(-1).tolist()))
     bd.parm("useopencl").set(1)
     bd.parm("donormal").set(1)
 
-    # Exact post-BoneDeform skin-to-flagstone zero-sink micro-clamp on foot sole vertices (< 1.5 mm)
-    # guarantees 0.000 mm stone penetration even across deformed skin-weight interpolation around MTP!
+    # A rigid residual translation accounts for skin-weight interpolation
+    # around the toe hinges. Leave the local sole shape and XZ anchors intact.
     sole_clamp = geo.createNode("python", "sole_zero_sink_verify")
     sole_clamp.setInput(0, bd)
     sole_clamp.parm("python").set(
@@ -1677,19 +1759,18 @@ f_idx = max(0, min({n_frames - 1}, int(round(hou.frame())) - 1))
 data = hou.session._kinefx_v5_cache
 P = np.asarray(geo.pointFloatAttribValues("P"), dtype=np.float64).reshape(-1, 3)
 
-fl_idx = {foot_l_pts!r}
-fr_idx = {foot_r_pts!r}
-for idxs, h_arr in ((fl_idx, data["h_l"]), (fr_idx, data["h_r"])):
-    h_floor = float(h_arr[f_idx])
-    sub_y = P[idxs, 1]
-    min_y = float(sub_y.min())
-    if min_y < h_floor:
-        # Clamp only vertices that dip below exact stepped basalt stone top (preserves upper foot & knee!)
-        dip = np.maximum(0.0, h_floor - sub_y)
-        P[idxs, 1] = sub_y + dip
-    elif min_y > h_floor and min_y - h_floor < 0.004:
-        # Gentle seat when within 4mm numerical skin-blend offset during stance
-        pass
+import sys
+if {SCRIPT_DIR.as_posix()!r} not in sys.path:
+    sys.path.insert(0, {SCRIPT_DIR.as_posix()!r})
+from sole_support import clearance
+for side in ("l","r"):
+    gap = clearance(P[data[side+"_foot"]], data[side+"_faces"])
+    dy = -gap if data[side+"_stance"][f_idx] else max(0., .001-gap)
+    weights = data[side+"_weights"]
+    P[:len(weights), 1] += dy * weights
+    name = side + "_skin_dy"
+    geo.addAttrib(hou.attribType.Global, name, 0.)
+    geo.setGlobalAttribValue(name, float(dy))
 
 geo.setPointFloatAttribValues("P", tuple(P.reshape(-1).tolist()))
 """
@@ -1732,6 +1813,28 @@ geo.setPointFloatAttribValues("P", tuple(P.reshape(-1).tolist()))
 
     # 5. Run exact 144-frame clinical & uneven-terrain audit directly on Houdini 22's cooked outputs!
     print("[kinefx_solver] Auditing all 144 post-FBIK + post-SecondaryMotion frames...", flush=True)
+    # Downstream wardrobe and contact checks use named bones and
+    # identical skin topology, independent of the debug rig overlay.
+    skin_triangles = np.array(
+        [[v.point().number() for v in prim.vertices()] for prim in sg_raw.prims()], np.int32
+    )
+    if skin_triangles.ndim != 2 or skin_triangles.shape[1] != 3:
+        raise ValueError("Expected triangulated body from the Anny import")
+    cooked = {
+        "names": np.array(rest["names"]),
+        "parents": np.asarray(rest["parents"], np.int32),
+        "bind_P": np.asarray(rest["P_rest"], np.float64),
+        "bind_R": np.asarray(rest["R_rest"], np.float64),
+        "joint_P": np.empty((n_frames, rest["n"], 3), np.float64),
+        "joint_R": np.empty((n_frames, rest["n"], 3, 3), np.float64),
+        "rest_skin": raw_skin_P.astype("f4"),
+        "triangles": skin_triangles,
+        "skin": np.empty((n_frames, len(raw_skin_P), 3), np.float32),
+        "fps": np.array(fps),
+        "stance": np.asarray([[f["l_stance"], f["r_stance"]] for f in traj_frames], bool),
+        "root": np.array([f["root_pos"] for f in traj_frames], np.float64),
+        "time_s": np.array([f["time_s"] for f in traj_frames], np.float64),
+    }
     audit = audit_kinefx_output(
         final_skel_node=final_skel,
         deformed_skin_node=skin_norm,
@@ -1741,9 +1844,11 @@ geo.setPointFloatAttribValues("P", tuple(P.reshape(-1).tolist()))
         h_r=h_r,
         foot_l_pts=foot_l_pts,
         foot_r_pts=foot_r_pts,
+        foot_faces=foot_faces,
         fps=fps,
         terrain_stats=terrain_stats,
         cook_timings=cook_timings,
+        cooked=cooked,
     )
 
     # 6. Export Animated Blender-Ready Alembic (`anny_loco_v5_kinefx.abc`, 144f @ 24fps)!
@@ -1763,7 +1868,10 @@ geo.setPointFloatAttribValues("P", tuple(P.reshape(-1).tolist()))
     t_abc0 = time.perf_counter()
     rop_abc.parm("execute").pressButton()
     t_abc_s = time.perf_counter() - t_abc0
-    print(f"[kinefx_solver] Exported Alembic ({abc_path.stat().st_size / 1e6:.2f} MB in {t_abc_s:.2f}s) -> {abc_path}", flush=True)
+    print(
+        f"[kinefx_solver] Exported Alembic ({abc_path.stat().st_size / 1e6:.2f} MB in {t_abc_s:.2f}s) -> {abc_path}",
+        flush=True,
+    )
 
     # 7. Assemble Animated Solaris OpenUSD Stage (`anny_loco_v5_kinefx.usd`, 144f @ 24fps) + MaterialX OpenPBR!
     # Keep the stepped +/-12mm basalt courtyard as a STATIC prim (`/World/BasaltCourtyard`) so USD
@@ -1812,7 +1920,13 @@ geo.setPointFloatAttribValues("P", tuple(P.reshape(-1).tolist()))
     matlib.setInput(0, imp_skel)
     populate_loco_materials(matlib, tex_dir)
 
-    courtyard_slots = {"basalt_flagstone", "basalt_flagstone_alt", "basalt_bevel", "mortar_bed", "studio_floor"}
+    courtyard_slots = {
+        "basalt_flagstone",
+        "basalt_flagstone_alt",
+        "basalt_bevel",
+        "mortar_bed",
+        "studio_floor",
+    }
     bindings: List[Tuple[str, str]] = []
     for slot, shader in MAT_SLOT_TO_SHADER.items():
         if slot.startswith("kinefx_"):
@@ -1843,16 +1957,29 @@ geo.setPointFloatAttribValues("P", tuple(P.reshape(-1).tolist()))
     t_usd0 = time.perf_counter()
     usd_rop.parm("execute").pressButton()
     t_usd_s = time.perf_counter() - t_usd0
-    print(f"[kinefx_solver] Exported OpenUSD ({usd_path.stat().st_size / 1e6:.2f} MB in {t_usd_s:.2f}s) -> {usd_path}", flush=True)
+    print(
+        f"[kinefx_solver] Exported OpenUSD ({usd_path.stat().st_size / 1e6:.2f} MB in {t_usd_s:.2f}s) -> {usd_path}",
+        flush=True,
+    )
 
     # Save live Houdini 22 Indie `.hiplc` scene!
     hip_path = hip_dir / "anny_loco_v5_kinefx.hiplc"
     hou.hipFile.save(str(hip_path))
     print(f"[kinefx_solver] Saved Houdini 22 Indie scene -> {hip_path}", flush=True)
 
+    clip = exp_dir / "anny_loco_v5_skeleton.npz"
+    np.savez_compressed(clip, **cooked)
     # Record export sizes & showcase keyframes inside audit JSON
     audit["exports"] = {
         "hiplc": {"path": str(hip_path), "size_bytes": hip_path.stat().st_size},
+        "skeleton": {
+            "path": str(clip),
+            "size_bytes": clip.stat().st_size,
+            "frames": n_frames,
+            "fps": fps,
+            "joints": rest["n"],
+            "space": "world Y up, metres, column vectors",
+        },
         "usd_animated": {
             "path": str(usd_path),
             "frames": n_frames,
@@ -1870,7 +1997,8 @@ geo.setPointFloatAttribValues("P", tuple(P.reshape(-1).tolist()))
     }
     audit["showcase_keyframes"] = traj.get("showcase_keyframes", {})
     audit["source_trajectory_fixes"] = fix_stats
-    audit["footstep_events"] = traj.get("footstep_events", [])
+    audit["source_footstep_events"] = traj.get("footstep_events", [])
+    audit["footstep_events"] = landings(cooked)
 
     audit_path = temp_root / "kinefx_gait_audit.json"
     audit_path.write_text(json.dumps(audit, indent=2), encoding="utf-8")
@@ -1884,7 +2012,9 @@ geo.setPointFloatAttribValues("P", tuple(P.reshape(-1).tolist()))
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Houdini 22 KineFX FBIK + SecondaryMotion Locomotion v5 Solver")
+    parser = argparse.ArgumentParser(
+        description="Houdini 22 KineFX FBIK + SecondaryMotion Locomotion v5 Solver"
+    )
     parser.add_argument("--hfs", type=str, default=None)
     parser.add_argument("--temp-root", type=str, default=str(DEFAULT_KINEFX_TEMP_ROOT))
     parser.add_argument(
@@ -1904,12 +2034,15 @@ def main() -> None:
     if not traj_path.is_file():
         raise FileNotFoundError(f"Trajectory JSON not found: {traj_path}")
 
-    build_and_export_kinefx_locomotion(
-        traj_path=traj_path,
-        exports_dir=Path(args.exports_dir),
-        tex_dir=Path(args.tex_dir),
-        temp_root=temp_root,
-    )
+    with acquire_rtx4090_lock(owner_tag="kinefx:solve"):
+        audit = build_and_export_kinefx_locomotion(
+            traj_path=traj_path,
+            exports_dir=Path(args.exports_dir),
+            tex_dir=Path(args.tex_dir),
+            temp_root=temp_root,
+        )
+    if not audit["passed_all_gates"]:
+        raise SystemExit("KineFX audit failed: " + ", ".join(audit["failed_gates"]))
 
 
 if __name__ == "__main__":
