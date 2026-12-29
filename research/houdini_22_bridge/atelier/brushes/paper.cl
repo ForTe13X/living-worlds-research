@@ -2,7 +2,7 @@
 @KERNEL
 {
     float4 beauty = @src;
-    float scale = (float)@src.yres / 1024.f;
+    float scale = (float)@src.yres / BRUSH_ROWS;
     float2 p = convert_float2(@ixy) / scale;
     float2 uv = p/(float2)(768.f,1024.f);
     p.x+=SHEET_OFFSET;

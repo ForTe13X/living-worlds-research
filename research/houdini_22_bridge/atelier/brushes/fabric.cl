@@ -6,7 +6,7 @@
     // the light side and the scrapes for the whole drag of the brush.
     float4 src=@src;
     float3 fabric=@weave;
-    float scale=(float)@src.yres/1024.f;
+    float scale=(float)@src.yres/BRUSH_ROWS;
     float2 xy=convert_float2(@ixy)+.5f;
     float2 limit=convert_float2(@src.res)-1.51f;
     float2 cell=xy/scale;

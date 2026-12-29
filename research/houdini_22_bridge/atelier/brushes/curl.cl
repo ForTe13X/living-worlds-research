@@ -9,7 +9,7 @@ inline float2 direction_of(float3 moment) {
 @KERNEL
 {
     float4 c=@src;
-    float scale=(float)@src.yres/1024.f;
+    float scale=(float)@src.yres/BRUSH_ROWS;
     float2 pixel=convert_float2(@ixy)+.5f;
     float3 brush=@tuft;
     float2 axis=direction_of(brush);

@@ -41,14 +41,47 @@ def kernel(net, node, name, code, medium=None, weave=None, tuft=None, lay=None, 
         k.setParms({prefix + "name": layer, prefix + "type": "float3", prefix + "optional": 0})
         k.setInput(i - 1, data)
         body += f"#bind layer {layer} float3\n"
+    if "BRUSH_ROWS" in code:
+        if net.parm("print_rows") is None:
+            # Preserve kernel source and caches for the registered diptych
+            # and existing films, including proofs of their old exposures.
+            code = code.replace("BRUSH_ROWS", "1024.f")
+        else:
+            body += "#bind parm stroke_rows float\n"
+            code = code.replace("BRUSH_ROWS", "@stroke_rows")
+            k.parm("bindings").set(1)
+            k.setParms({"bindings1_name": "stroke_rows", "bindings1_type": "float"})
+            k.parm("bindings1_fval").setExpression('ch("../print_rows")', hou.exprLanguage.Hscript)
     k.parm("kernelcode").set(body + "\n" + code)
     k.setColor(hou.Color((0.45, 0.28, 0.18)))
     return k
 
 
-def make_painting(beauty="$HIP/underpainting.exr", output="$HIP/Portrait.png", *, turn=False, film=False):
+def make_painting(
+    beauty="$HIP/underpainting.exr", output="$HIP/Portrait.png", *, turn=False, film=False, brush_rows=None
+):
+    if brush_rows is not None and (not film or not 512 <= brush_rows <= 4096):
+        raise ValueError("For a full frame, choose a brush grid between 512 and 4096 rows")
     container = hou.node("/obj").createNode("geo", "Atelier")
     net = container.createNode("copnet", "Paint")
+    if brush_rows is not None:
+        # The pose and camera have already been photographed. Vary the
+        # brush across all painting layers without recompiling a kernel.
+        parms = net.parmTemplateGroup()
+        parms.append(
+            hou.FloatParmTemplate(
+                "print_rows",
+                "Brush grid height",
+                1,
+                default_value=(float(brush_rows),),
+                min=512.0,
+                max=4096.0,
+                min_is_strict=True,
+                max_is_strict=True,
+                help="Fewer rows make broader strokes. The reference portrait uses 1024.",
+            )
+        )
+        net.setParmTemplateGroup(parms)
     file = net.createNode("file", "Karma")
     file.parm("filename").set(beauty)
     file.parm("keepdisplaywindow").set(1)

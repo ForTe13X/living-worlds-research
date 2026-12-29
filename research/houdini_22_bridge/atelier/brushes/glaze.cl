@@ -4,7 +4,7 @@
     // Work in the palette of the print. A soft glaze gathers colour across
     // quiet cheek planes without bleeding from the lashes into the sclera.
     float4 sample=@src;
-    float scale=(float)@src.yres/1024.f;
+    float scale=(float)@src.yres/BRUSH_ROWS;
     float2 xy=convert_float2(@ixy)+.5f;
     float2 p=xy/scale;
     float2 lim=convert_float2(@src.res)-1.51f;

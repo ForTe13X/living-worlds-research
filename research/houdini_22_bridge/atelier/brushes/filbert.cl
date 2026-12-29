@@ -15,7 +15,7 @@ inline float2 filbert_axis(float3 premultiplied)
     // The tangent pass covers the face. Plain skin beneath it receives
     // bounced light, while dark hair, cloth and facial accents reject it.
     float3 response=@medium;
-    float scale=(float)@src.yres/1024.f;
+    float scale=(float)@src.yres/BRUSH_ROWS;
     float2 here=convert_float2(@ixy)+.5f;
     float2 lim=convert_float2(@src.res)-1.51f;
     if(response.x>.72f && response.y<.062f){

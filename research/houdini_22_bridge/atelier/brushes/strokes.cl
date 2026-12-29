@@ -4,7 +4,7 @@
     // Gather overlapping, displaced bristle marks in display space. Direction is
     // taken from the local value gradient, so each mark follows the form.
     float4 sample = @src;
-    float scale = (float)@src.yres / 1024.f;
+    float scale = (float)@src.yres / BRUSH_ROWS;
     float2 xy = convert_float2(@ixy)+.5f;
     float2 p = xy/scale;
     float pitch = BRUSH_SIZE;

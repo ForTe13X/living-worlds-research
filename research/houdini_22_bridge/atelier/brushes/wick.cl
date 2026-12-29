@@ -24,7 +24,7 @@ inline float drag_pigment(float2 p, float phase)
     float4 src=@src;
     float2 xy=convert_float2(@ixy)+.5f;
     float2 lim=convert_float2(@src.res)-1.51f;
-    float scale=(float)@src.yres/1024.f;
+    float scale=(float)@src.yres/BRUSH_ROWS;
     float2 p=xy/scale;
     float2 dx=(float2)(.97f*scale,0.f);
     float3 energy=(float3)(0.f);

@@ -4,7 +4,7 @@
     // Directional diffusion through a thin film of oil. Work in original
     // paper units, preserving the scale of the brush at different resolutions.
     float4 src=@src;
-    float scale=(float)@src.yres/1024.f;
+    float scale=(float)@src.yres/BRUSH_ROWS;
     float2 xy=convert_float2(@ixy)+.5f;
     float2 lim=convert_float2(@src.res)-1.51f;
     float2 pos=xy/scale;

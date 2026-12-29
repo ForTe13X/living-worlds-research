@@ -5,7 +5,7 @@
     // Compare neighbouring wet values before picking up paint. This keeps
     // the sclera and highlights intact when a stroke crosses an eyelash.
     float4 src = @src;
-    float scale = (float)@src.yres/1024.f;
+    float scale = (float)@src.yres/BRUSH_ROWS;
     float2 xy = convert_float2(@ixy)+.5f;
     float2 p = xy/scale;
     float2 stop = convert_float2(@src.res)-1.51f;

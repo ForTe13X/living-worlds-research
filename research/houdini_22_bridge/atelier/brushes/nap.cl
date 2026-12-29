@@ -21,7 +21,7 @@ inline float2 weft_pole(float3 f)
     float linen=@weave.y;
     float tweed=@weave.x;
     float confidence=smoothstep(.082f,.686f,norm)*field.z;
-    float scale=(float)@src.yres/1024.f;
+    float scale=(float)@src.yres/BRUSH_ROWS;
     float2 limit=convert_float2(@src.res)-1.51f;
     float2 xy=convert_float2(@ixy)+.5f;
     float2 p=xy/scale;

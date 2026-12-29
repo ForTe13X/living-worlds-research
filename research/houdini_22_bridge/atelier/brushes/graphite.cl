@@ -5,7 +5,7 @@
     // Use the real outlines and a loosely spaced pencil field. The arcs
     // travel into the ground a little farther than the dry brush.
     float4 src = @src;
-    float scale = (float)@src.yres/1024.f;
+    float scale = (float)@src.yres/BRUSH_ROWS;
     float2 xy = convert_float2(@ixy)+.5f;
     float2 p = xy/scale;
     float2 offset=(float2)(SHEET_OFFSET,0.f);
