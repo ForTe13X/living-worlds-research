@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' blob:; style-src 'unsafe-inline'; img-src 'self' file: data: blob:; media-src 'self' file:; connect-src data: blob:; worker-src blob:">
-<title>@@TITLE@@ · On set</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' blob:; style-src 'unsafe-inline'; img-src 'self' file: data: blob:; media-src 'self' file: data:; connect-src data: blob:; worker-src blob:">
+<title>@@TITLE@@ · @@EDITION@@</title>
 <style>
 :root{
   color-scheme:dark;--paper:#f5ead7;--honey:#ebba79;--smoke:#b0aea5;--rule:#ffffff29;
@@ -153,32 +153,29 @@ select{border:0;background:#292926;border-radius:4px;padding:6px;max-width:46vw;
 <header>
   <div class="heading">
     <svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 0 25 15 40 20 25 25 20 40 15 25 0 20 15 15Z" fill="none" stroke="currentColor" stroke-width="1.2"/><circle cx="20" cy="20" r="5"/></svg>
-    <div><div class="small">On set · Rebel Muse</div><h1>@@TITLE@@</h1></div>
+    <div><div class="small">@@EDITION@@ · Rebel Muse</div><h1>@@TITLE@@</h1></div>
   </div>
   <button id="framing">Full width</button>
-  <nav aria-label="Compare the frame">
-    <button data-mode="film">Film</button>
-    <button data-mode="split" aria-pressed="true">Wipe</button>
-    <button data-mode="blend">Overlay</button>
+  <nav aria-label="Views">
+    @@MODES@@
     <button data-mode="orbit">Orbit 3D</button>
     @@OUTSIDE@@
   </nav>
 </header>
-<div id="frameBox" data-mode="split" data-crop>
+<div id="frameBox" data-mode="@@HOME@@" data-crop>
   <div id="picture">
-  <video id="film" muted playsinline preload="metadata" aria-label="Film playback"></video>
-  <img id="still" alt="Numbered print of @@TITLE@@">
+  @@PLAYER@@
   <div id="stage" aria-label="Animated costume and rig"></div>
   </div>
-  <div id="divider"></div>
-  <input id="wipe" aria-label="Wipe between film on the left and 3D on the right" type="range" min="0" max="1000" value="480">
+  <div id="divider" hidden></div>
+  <input id="wipe" hidden aria-label="Wipe between film on the left and 3D on the right" type="range" min="0" max="1000" value="480">
   <svg id="mark" hidden aria-hidden="true"><g stroke="#0a201a" stroke-width="3" fill="none"><circle r="7"/><circle r="7" stroke-width="1.4" stroke="#a0ffcf"/><circle r="1.6" stroke="none" fill="#a0ffcf"/></g></svg>
   <div role="status" id="status">Fitting the 3D performance…</div>
 </div>
 <div class="caption">
   <span id="lens"></span>
   <label hidden id="opacity">3D opacity &nbsp;<input id="blend" type="range" min="0" max="100" value="50"></label>
-  <span id="hint">Drag across the frame to compare.</span>
+  <span id="hint"></span>
 </div>
 <div class="transport">
   <button id="play" aria-label="Play" title="Play (Space)" disabled><svg viewBox="0 0 24 24"><path d="M7 3 21 12 7 21Z"/></svg></button>
@@ -190,7 +187,7 @@ select{border:0;background:#292926;border-radius:4px;padding:6px;max-width:46vw;
     <input id="scrub" type="range" aria-label="Film frame" min="1" max="@@COUNTER@@" step="1" value="@@POSTER@@">
     <div id="landings" role="group" aria-label="@@MARKS@@"></div>
   </div>
-  <button id="sound" aria-label="Enable sound" title="Enable sound" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9H6L12 4V20L6 15H2Z"/><g fill="none" stroke="currentColor" stroke-width="1.6"><path class="off" d="m15 9 6 6m0-6-6 6"/><path class="on" d="M15 8Q19 12 15 16M18 5Q25 12 18 19"/></g></svg></button>
+  <button id="sound" aria-label="Enable sound" aria-keyshortcuts="m" title="Enable sound (M)" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9H6L12 4V20L6 15H2Z"/><g fill="none" stroke="currentColor" stroke-width="1.6"><path class="off" d="m15 9 6 6m0-6-6 6"/><path class="on" d="M15 8Q19 12 15 16M18 5Q25 12 18 19"/></g></svg></button>
   <div class="numbers"><output id="frame" for="scrub">@@POSTER@@</output><span>/ @@COUNTER@@</span></div>
 </div>
 <div class="readout">

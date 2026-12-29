@@ -62,6 +62,11 @@ function paint(object,cache){
   if(name==='Chestnut'){
     m.roughness=.68;
     m.color.setRGB(...(visitor?[.92,1.02,1.30]:[1.48,1.47,1.48]));
+  }else if(name==='Skin_Mask'){
+    // The face texture has its own painted highlights. Keep the window
+    // reflection broad across the cheek and the bridge of the nose.
+    m.roughness=.72;
+    if(!visitor)m.color.setRGB(1.13,1.115,1);
   }else if(name==='Skin'){
     m.roughness=.75;
     if(hand)m.color.setRGB(...(visitor?[1.25,1.34,1.39]:[1.65,1.63,1.50]));

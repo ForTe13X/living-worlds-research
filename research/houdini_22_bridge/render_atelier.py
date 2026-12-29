@@ -150,6 +150,14 @@ def arguments(argv=None):
     mirror = studies.add_parser(
         "miroir", help="Le miroir. Two performances of the same figure at a looking glass."
     )
+    for command in (walk, insert, mirror, poste):
+        command.add_argument(
+            "--layout",
+            dest="modules",
+            type=Path,
+            metavar="NODE_MODULES",
+            help="Build a playable camera and sound preview instead of exposing plates. Use --resume later.",
+        )
     for shot in (walk, insert, mirror):
         cast = shot.add_mutually_exclusive_group(required=True)
         cast.add_argument("--avatar", type=Path, help="A published Rebel Muse folder with its receipt")
@@ -178,7 +186,7 @@ def arguments(argv=None):
         command.add_argument("--frames", default="all", help="Proof subset, e.g. 1,45-53,139")
     args = root.parse_args(argv)
     args.out_dir = args.out_dir.resolve()
-    if args.study in ("avatar", "continuity", "deliver") and args.modules is not None:
+    if getattr(args, "modules", None) is not None:
         args.modules = args.modules.resolve()
         if not all((args.modules / k / "package.json").is_file() for k in ("three", "esbuild")):
             root.error("The viewer requires three and esbuild in --modules")
@@ -569,12 +577,14 @@ def solve(args):
 
 
 def shoot(args):
-    if len(args.frames) == take.FILMS[args.study][1]:
+    layout = getattr(args, "modules", None) is not None
+    if not layout and len(args.frames) == take.FILMS[args.study][1]:
         take.requirements()
     folder = args.out_dir if args.resume else unique_folder(args.out_dir)
-    print(f"Shooting in {folder}", flush=True)
+    print(f"Preparing {folder}" if layout else f"Shooting in {folder}", flush=True)
     if args.resume:
-        info = take.resume(folder, args.study)
+        if not layout:
+            info = take.resume(folder, args.study)
     elif args.study in take.BOOKSHOP:
         from atelier import passante
 
@@ -602,6 +612,16 @@ def shoot(args):
         from atelier import basalt
 
         info = basalt.prepare(folder, args.motion, args.width, args.samples, args.shutter)
+    if layout:
+        from atelier import continuity
+
+        # A sibling output keeps even a live, unfinished shoot read-only.
+        preview = unique_folder(folder.with_name(folder.name + "-Layout"))
+        details = continuity.publish(preview, folder, args.modules, layout=args.study)
+        record(preview, details)
+        print(f"Open {preview / details['page']}", flush=True)
+        print(f'Expose with --out-dir "{folder}" {args.study} --resume', flush=True)
+        return
     with take.shoot_session(info, args.frames, acquire_rtx4090_lock, args.batch) as (lease, batch):
         frames = take.plates(
             folder, info, houdini_bin(args.hfs, "husk"), args.frames, lease, args.threads, batch
@@ -651,7 +671,7 @@ def main():
         if args.study == "proof":
             folder = unique_folder(args.out_dir)
             env["ATELIER_PROOF_FOLDER"] = str(folder)
-        if args.study in ("avatar", "continuity", "dame", "deliver"):
+        if args.study in ("avatar", "continuity", "dame", "deliver") or getattr(args, "modules", None):
             env.update(HOUDINI_MAXTHREADS="10", OPENBLAS_NUM_THREADS="2")
         if args.study in ("workshop", "proof") or (args.study == "fittings" and args.cpu):
             env.update(

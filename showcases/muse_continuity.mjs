@@ -14,13 +14,16 @@ const q=new URLSearchParams(location.hash.slice(1));
 const requested=Number(q.get('frame'));
 const insert=!!table,ensemble=!!(roles||mirror);
 const initial=clip(requested,1,frames.length)?requested:Number($('scrub').value);
-video.src=take+movie;
-still.src=source(initial);
+const home=box.dataset.mode;
+if(still){
+  video.src=take+movie;
+  still.src=source(initial);
+}
 const buttons=Array.from(document.querySelectorAll('nav button'));
 const status=$('status');
 const problem=message=>{status.textContent=message; status.hidden=false};
 const missing='The print is missing. Keep this study beside its Houdini take.';
-still.onerror=()=>problem(missing);
+if(still)still.onerror=()=>problem(missing);
 
 async function start(){
   const world=mirror?await openMirror(stage,mirror,centreOffset)
@@ -45,7 +48,7 @@ async function start(){
   const orbit=new T.PerspectiveCamera(26,W/H,.01,50);
   const probe=vec(),center=vec(),canvas=renderer.domElement;
   const rootNode=nodes?.get('root');
-  let n=initial,mode='split',running=false,inspect=false;
+  let n=initial,mode=home,running=false,inspect=false;
   let yaw=-62,pitch=1,zoom=1,wipePinned=false;
   let focus=mirror?mirror.length/2:names.indexOf(roles?'Nose':insert?'card':'head');
   const joint=$('joint'),follow=$('follow');
@@ -77,7 +80,7 @@ async function start(){
     const i=Number(joint.value);
     const [x,y,z]=frames[n-1].marks.slice(3*i,3*i+3);
     const label=inGate(frames[n-1],i)
-      ? 'Film ('+x.toFixed(1)+', '+y.toFixed(1)+') px' : 'Outside film';
+      ? (still?'Film (':'Camera (')+x.toFixed(1)+', '+y.toFixed(1)+') px' : 'Outside frame';
     $('pixel').textContent=roles&&!marks[i].visible?'Out of shot':label+' · '+z.toFixed(3)+' m';
     const marker=$('mark');
     const viewport=free()?orbit:shot;
@@ -155,6 +158,7 @@ async function start(){
 
   function hint(){
     const note={
+      camera:'USD camera · F follows a point · M toggles sound',
       film:'Original film · Left and right arrows step a frame',
       outside:mirror?'Visitor and answer · The dotted line marks the glass':'The dotted line follows the card past the camera · Drag to turn',
       split:ensemble?'Drag between the finished frame and its 3D set':insert?'Drag to compare the fingertip contact':'Film on the left · Drag to reveal the 3D figure',
@@ -279,7 +283,7 @@ async function start(){
     video.muted=!video.muted;
     $('sound').setAttribute('aria-pressed',String(!video.muted));
     $('sound').setAttribute('aria-label',video.muted?'Enable sound':'Mute');
-    $('sound').title=video.muted?'Enable sound':'Mute';
+    $('sound').title=video.muted?'Enable sound (M)':'Mute (M)';
   };
   function transport(on){
     running=on;
@@ -289,41 +293,45 @@ async function start(){
   }
   function hold(frame){
     ++revision;
-    if(callback!==undefined)video.cancelVideoFrameCallback(callback);
+    if(callback!==undefined){
+      if(video.requestVideoFrameCallback)video.cancelVideoFrameCallback(callback);
+      else cancelAnimationFrame(callback);
+    }
     callback=undefined;
     transport(false);
     video.pause();
     pose(clamp(frame,1,frames.length));
-    const file=source(n);
-    if(still.getAttribute('src')!==file)still.src=file;
-    still.hidden=false;
+    if(still){
+      const file=source(n);
+      if(still.getAttribute('src')!==file)still.src=file;
+      still.hidden=false;
+    }
   }
   function play(){
     if(running)return hold(n);
     if(n===frames.length)hold(1);
     const token=++revision;
     transport(true);
-    const tick=t=>{const f=clamp(Math.round(24*t)+1,1,frames.length);if(f!==n)pose(f);still.hidden=true;};
-    if(video.requestVideoFrameCallback){
-      function present(_,info){
-        if(token!==revision)return;
-        tick(info.mediaTime);
-        callback=video.requestVideoFrameCallback(present);
-      }
-      callback=video.requestVideoFrameCallback(present);
+    // A film follows presented video frames. A pre-render layout uses the
+    // mixed WAV itself as the clock. Both return to exact poses on pause.
+    function present(_,data){
+      if(token!==revision)return;
+      const index=data?Math.round(24*data.mediaTime):Math.floor(24*video.currentTime);
+      const frame=clamp(index+1,1,frames.length);
+      if(frame!==n)pose(frame);
+      if(still)still.hidden=true;
+      schedule();
     }
+    function schedule(){
+      callback=video.requestVideoFrameCallback
+        ?video.requestVideoFrameCallback(present):requestAnimationFrame(present);
+    }
+    schedule();
     video.currentTime=Math.ceil((n-1)*1000/24)/1000;
     video.play().catch(()=>{
       if(token===revision){hold(n);problem('Playback unavailable. Use the frame slider.');}
     });
   }
-  video.ontimeupdate=()=>{
-    if(running&&!video.requestVideoFrameCallback){
-      const f=clamp(Math.floor(video.currentTime*24)+1,1,frames.length);
-      if(n!==f)pose(f);
-      still.hidden=true;
-    }
-  };
   video.onpause=()=>{if(running&&video.paused)hold(video.ended?frames.length:n)};
   video.onended=()=>{if(running)hold(frames.length)};
   $('play').onclick=play;
@@ -339,8 +347,9 @@ async function start(){
       case 'Home':hold(1);break;
       case 'End':hold(frames.length);break;
       case 'j':showRig(!inspect);break;
+      case 'm':if(!e.repeat)$('sound').click();break;
       case 'f':if(!e.repeat)follow.click();break;
-      case 'Escape':if(running)hold(n);select('split');break;
+      case 'Escape':if(running)hold(n);select(home);break;
       default:return;
     }
     e.preventDefault();
@@ -367,16 +376,16 @@ async function start(){
   canvas.ondblclick=()=>{resetOrbit();render()};
   pose(initial);
   const entry=q.get('mode');
-  select(buttons.some(b=>b.dataset.mode===entry)?entry:'split');
+  select(buttons.some(b=>b.dataset.mode===entry)?entry:home);
   size();
   const layout=new ResizeObserver(size);
   layout.observe(box);layout.observe(stage);
-  if(still.complete&&!still.naturalWidth)problem(missing);
+  if(still?.complete&&!still.naturalWidth)problem(missing);
   else status.hidden=true;
   $('play').disabled=false;
   stage.dataset.ready='yes';
 }
 start().catch(error=>{
-  problem('Cannot open the 3D study. Use a browser with WebGL 2 and keep the film beside this page.');
+  problem('Cannot open the 3D study. Use a browser with WebGL 2.');
   console.error(error);
 });

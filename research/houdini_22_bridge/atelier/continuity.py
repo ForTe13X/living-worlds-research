@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import base64
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -13,6 +14,7 @@ import numpy as np
 from . import passante, take
 
 PAGE = "On-Set.html"
+LAYOUT = "Layout.html"
 # Title, scrub cue label, first displayed frame and overlay description.
 VIEWS = {
     "poste": ("Poste restante", "Action", 179, "in-frame card and face points"),
@@ -22,17 +24,18 @@ VIEWS = {
 }
 
 
-def verified_cast(source):
+def verified_cast(source, *, layout=None):
     """Only read the filmed cast and projection. The light plates stay on disk."""
-    data = json.loads((source / "manifest.json").read_text(encoding="utf8"))
+    receipt = "shoot.json" if layout else "manifest.json"
+    data = json.loads((source / receipt).read_text(encoding="utf8"))
     key = data.get("study")
-    if key not in VIEWS:
+    if key not in VIEWS or (layout and layout != key):
         raise ValueError("Expected a Rebel Muse take")
     stem, count = take.FILMS[key]
     movie = stem + ".mp4"
-    files = data["files"]
-    needed = {movie, "Theatre.usdc"}
-    if data.get("count") != count or data["movie"]["mp4_path"] != movie:
+    files = data["inputs" if layout else "files"]
+    needed = {"Foley.wav" if layout else movie, "Theatre.usdc"}
+    if data.get("count") != count or (not layout and data["movie"]["mp4_path"] != movie):
         raise ValueError(f"Expected a complete {stem} take")
     if key == "poste":
         from . import mise
@@ -58,9 +61,10 @@ def verified_cast(source):
             raise ValueError(f"Expected a complete {stem} take with {shot.clip}")
         needed.update({"Cast/Source.json", "Sound.json"})
         needed.update("Cast/" + name for name in passante.cast_files())
-    needed.update(f"frames/shot.{frame:04d}.png" for frame in range(1, count + 1))
+    if not layout:
+        needed.update(f"frames/shot.{frame:04d}.png" for frame in range(1, count + 1))
     if not needed.issubset(files) or not take.match(source, {k: files[k] for k in sorted(needed)}):
-        raise ValueError("Missing or changed camera, cast or film")
+        raise ValueError("Missing or changed camera, cast or film inputs")
     if key == "poste":
         return data
     origin = json.loads((source / "Cast/Source.json").read_text(encoding="utf8"))
@@ -172,13 +176,15 @@ def timed_stage(folder, source, count=passante.FRAMES):
     return stage
 
 
-def publish(folder, source, modules):
+def publish(folder, source, modules, *, layout=None):
     """Keep every cast member and the measured camera beside the finished film."""
     from . import muse_gltf
 
     if source.parent != folder.parent:
         raise ValueError("Keep the rehearsal beside the take")
-    info = verified_cast(source)
+    receipt = source / ("shoot.json" if layout else "manifest.json")
+    digest = take.digest(receipt)
+    info = verified_cast(source, layout=layout)
     study = info["study"]
     insert = study == "signet"
     garden = study == "poste"
@@ -213,24 +219,26 @@ def publish(folder, source, modules):
         marks = [{"frame": event["frame"], "side": event["side"]} for event in sound["landings"]]
     else:
         marks = [{"frame": frame, "label": label} for frame, label in cues]
-    shot.update(
-        take="../" + quote(source.name, safe="") + "/",
-        movie=info["movie"]["mp4_path"],
-        styling=info.get("styling", "Loose / Fedora"),
-        landings=marks,
-    )
+    shot.update(styling=info.get("styling", "Loose / Fedora"), landings=marks)
+    if layout:
+        shot.update(layout=True, foley_sha256=info["inputs"]["Foley.wav"])
+    else:
+        shot.update(take="../" + quote(source.name, safe="") + "/", movie=info["movie"]["mp4_path"])
     take.write(folder / "Camera.json", shot)
     with TemporaryDirectory(dir=folder) as tmp:
         if not models:
             model = Path(tmp) / "Performer.glb"
             muse_gltf.export(source / info["component"], model, info["styling"])
             models = {"model": model}
-        digests = write_page(folder, study, shot, models, modules)
+        audio = source / "Foley.wav" if layout else None
+        digests = write_page(folder, study, shot, models, modules, audio=audio)
+    if digest != take.digest(receipt):
+        raise ValueError("Source changed during rehearsal export")
     return {
-        "study": "continuity",
-        "source_manifest_sha256": take.digest(source / "manifest.json"),
+        "study": "layout" if layout else "continuity",
+        "source_shoot_sha256" if layout else "source_manifest_sha256": digest,
         "take": source.name,
-        "page": PAGE,
+        "page": LAYOUT if layout else PAGE,
         "count": len(shot["frames"]),
         "points" if garden or mirror else "joints": len(shot["names"]),
         "styling": shot["styling"],
@@ -238,7 +246,7 @@ def publish(folder, source, modules):
     }
 
 
-def write_page(folder, study, shot, models, modules):
+def write_page(folder, study, shot, models, modules, *, audio=None):
     import muse_viewer
 
     title, group, poster, tracked = VIEWS[study]
@@ -247,8 +255,29 @@ def write_page(folder, study, shot, models, modules):
     template = muse_viewer.HERE / "muse_continuity.html.in"
     script = muse_viewer.bundle_script(modules, "muse_continuity.mjs")
     page = template.read_text(encoding="utf8")
+    # A layout is fully offline even before any numbered print exists.
+    if audio:
+        track = base64.b64encode(audio.read_bytes()).decode("ascii")
+        player = (
+            f'<audio id="film" hidden muted preload="metadata" src="data:audio/wav;base64,{track}"></audio>'
+        )
+        views = '<button data-mode="camera" aria-pressed="true">Camera</button>'
+    else:
+        player = (
+            '<video id="film" muted playsinline preload="metadata" aria-label="Film playback"></video>'
+            f'<img id="still" alt="Numbered print of {title}">'
+        )
+        views = (
+            '<button data-mode="film">Film</button>'
+            '<button data-mode="split" aria-pressed="true">Wipe</button>'
+            '<button data-mode="blend">Overlay</button>'
+        )
     for key, value in {
         "TITLE": title,
+        "EDITION": "3D layout" if audio else "On set",
+        "HOME": "camera" if audio else "split",
+        "MODES": views,
+        "PLAYER": player,
         "MARKS": group,
         "COUNTER": f"{len(shot['frames']):03}",
         "POSTER": f"{poster:03}",
@@ -262,4 +291,4 @@ def write_page(folder, study, shot, models, modules):
     page = page.replace("@@SCRIPT@@", script)
     encoded = json.dumps(shot, separators=(",", ":"), allow_nan=False).replace("<", r"\u003c")
     page = page.replace("@@CAMERA@@", encoded)
-    return muse_viewer.embed(page, folder / PAGE, models)
+    return muse_viewer.embed(page, folder / (LAYOUT if audio else PAGE), models)

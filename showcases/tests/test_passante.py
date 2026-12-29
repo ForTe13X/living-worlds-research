@@ -232,6 +232,26 @@ class Passage(unittest.TestCase):
             for module in ("three", "esbuild"):
                 (root / module).mkdir()
                 (root / module / "package.json").touch()
+            # The live shoot can be inspected before a single PNG exists.
+            preview = {k: v for k, v in pair.items() if k not in ("movie", "files")}
+            mix = source / "Foley.wav"
+            mix.write_bytes(b"clock")
+            preview["inputs"] = {
+                key: value
+                for key, value in take.sealed(source).items()
+                if key.startswith("Cast/") or key in ("Theatre.usdc", "Foley.wav", "Sound.json")
+            }
+            take.write(source / "shoot.json", preview)
+            self.assertEqual(continuity.verified_cast(source, layout="miroir"), preview)
+            with self.assertRaisesRegex(ValueError, "Muse"):
+                continuity.verified_cast(source, layout="signet")
+            mix.write_bytes(b"another track")
+            with self.assertRaisesRegex(ValueError, "changed"):
+                continuity.verified_cast(source, layout="miroir")
+            layout = render_atelier.arguments(
+                ["--out-dir", str(source), "miroir", "--resume", "--layout", d]
+            )
+            self.assertEqual(layout.modules, root.resolve())
             argv = ["continuity", "--take", str(source), "--modules", d]
             parsed = render_atelier.arguments(["--out-dir", str(root / "Set"), *argv])
             self.assertEqual(parsed.take, source.resolve())
