@@ -54,6 +54,16 @@ class Montage(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "aperture"):
             montage.plan(sources)
 
+    def test_mirror_continues_at_the_next_exposure_without_slipping_a_sample(self):
+        sources = programme()
+        mirror = dict(sources[-1], study="miroir", stem="Le-Miroir", count=120)
+        _, shots = montage.plan([*sources, mirror])
+        self.assertEqual((shots[-1]["first"], shots[-1]["last"]), (433, 552))
+        self.assertEqual(shots[-1]["last"], houdini_master.CUTS["reprise"][1])
+        self.assertEqual(shots[-1]["tops"], [[433, 0]])
+        with self.assertRaisesRegex(ValueError, "bookmark"):
+            montage.plan([sources[0], mirror, *sources[1:]])
+
     def test_room_tone_covers_only_the_fades_and_respects_the_sample_offset(self):
         track = np.zeros((600, 2))
         garden = np.arange(1800).reshape(900, 2)

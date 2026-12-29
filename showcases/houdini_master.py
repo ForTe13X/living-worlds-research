@@ -35,7 +35,7 @@ PRINTS = {
     "signet": ("Le-Signet", 72),
     "miroir": ("Le-Miroir", 120),
 }
-CUTS = {"dame": ("La-Dame-de-Coeur", 432)}
+CUTS = {"dame": ("La-Dame-de-Coeur", 432), "reprise": ("La-Dame-de-Coeur", 552)}
 AUDIO = "Foley.wav"
 RATE = 48000
 

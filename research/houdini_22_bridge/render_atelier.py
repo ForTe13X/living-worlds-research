@@ -84,7 +84,10 @@ def arguments(argv=None):
     dame = studies.add_parser("dame", help="Cut the park, bookmark and walk on one native timeline")
     for name in ("poste", "signet", "passante"):
         dame.add_argument("--" + name, type=Path, required=True, help="Directory of the complete take")
-    dame.add_argument("--foley", type=Path, help="Bridge the two edits with the same Parc.wav")
+    dame.add_argument(
+        "--miroir", type=Path, help="Finish on the delayed reflection, extending the cut to 23 seconds"
+    )
+    dame.add_argument("--foley", type=Path, help="Bridge the edits with the same Parc.wav")
     proof = studies.add_parser(
         "proof", help="Try current Copernicus finishes on existing exposures using CPU OpenCL"
     )
@@ -202,7 +205,9 @@ def arguments(argv=None):
                 root.error("Supply a local --painting together with --modules for the comparison")
         return args
     if args.study == "dame":
-        args.sources = [p.resolve() for p in (args.poste, args.signet, args.passante)]
+        args.sources = [
+            p.resolve() for p in (args.poste, args.signet, args.passante, args.miroir) if p is not None
+        ]
         for path in args.sources:
             if args.out_dir.is_relative_to(path) or args.out_dir.anchor != path.anchor:
                 root.error("Put the edit beside the takes on the same volume")

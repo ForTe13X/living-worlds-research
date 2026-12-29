@@ -108,9 +108,9 @@ class PremiereTests(unittest.TestCase):
             frame += n
         entries["passante"].update(rehearsal="On-Set.html", avatar="Fitting-Room.html")
 
-        def assemble():
+        def assemble(study="dame"):
             roll = {"size": [720, 400], "fps": 24, "shots": shots}
-            record(folder, {"Cuts.json": json.dumps(roll).encode()})
+            record(folder, {"Cuts.json": json.dumps(roll).encode()}, study=study)
             work = {"size": (720, 400), "files": []}
             with patch.object(self.programme, "film", return_value=work):
                 return self.programme.edit(Path("Screen"), sources, entries)
@@ -131,6 +131,26 @@ class PremiereTests(unittest.TestCase):
                 self.assertRaisesRegex(ValueError, "signet"),
             ):
                 assemble()
+        sources["miroir"] = Path("Window") / "Houdini"
+        self.assertEqual(assemble()["reels"], ["poste", "signet", "passante"])
+        shots.append(
+            {
+                "first": 433,
+                "last": 552,
+                "study": "miroir",
+                "directory": "../../Window/Houdini",
+                "manifest_sha256": record(self.root / sources["miroir"], {"Theatre.usdc": b"mirror"}),
+            }
+        )
+        with self.assertRaisesRegex(ValueError, "miroir"):
+            assemble("reprise")
+        entries["miroir"] = {"frames": [None] * 120, "rehearsal": "Window/On-Set.html"}
+        edition = assemble("reprise")
+        self.assertEqual(edition["reels"], list(sources))
+        self.assertEqual(edition["stages"][-1], {"key": "miroir", "first": 433, "last": 552})
+        with self.assertRaisesRegex(ValueError, "number of shots"):
+            assemble()
+        shots.pop()
         record(self.root / sources["passante"], {"Theatre.usdc": b"later"})
         with self.assertRaisesRegex(ValueError, "passante"):
             assemble()

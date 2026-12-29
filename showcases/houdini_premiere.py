@@ -3,7 +3,7 @@
 
     python -B showcases/houdini_premiere.py E:/Review
 
-La dame de cœur leads the programme when its three sources and cut are present.
+La dame de cœur leads the programme when the cut and all its sources are present.
 Select an individual take to inspect the original framing. Use --without-poste
 to omit the opening and the combined cut.
 The film directories each contain a Houdini take. The portrait directory
@@ -256,9 +256,20 @@ class Programme:
 
     def edit(self, package: Path, sources: dict, entries: dict) -> dict:
         """The timeline references these exact sister stages, even after relocation."""
-        entry = self.film(package, "dame", "La-Dame-de-Coeur", (9, 5), frame_count=432)
+        if __package__:
+            from .houdini_master import CUTS
+        else:
+            from houdini_master import CUTS
+
         archive = take_folder(self.root / package)
         data = manifest(archive / "manifest.json")
+        study = "reprise" if data.get("study") == "reprise" else "dame"
+        stem, count = CUTS[study]
+        entry = self.film(package, study, stem, (9, 5), frame_count=count)
+        if study == "dame":
+            sources = {k: p for k, p in sources.items() if k != "miroir"}
+        elif "miroir" not in sources:
+            raise ValueError("Missing source for the edit: miroir")
         path = self.asset(archive, data, "Cuts.json")
         cuts = json.loads(path.read_text(encoding="utf8"))
         if tuple(cuts["size"]) != entry["size"] or cuts["fps"] != FPS or len(cuts["shots"]) != len(sources):
@@ -279,7 +290,10 @@ class Programme:
             ):
                 raise ValueError(f"Different take or cut point in the edit: {study}")
             start += length
+        if start != count + 1:
+            raise ValueError("Incomplete cut list")
         entry["files"].append(["Cut list", self.url(path)])
+        entry["reels"] = list(sources)
         walk = entries["passante"]
         entry["stages"] = [
             {"key": s["study"], "first": s["first"], "last": s["last"]}
@@ -609,14 +623,14 @@ def build(
     if passante is not None or (take_folder(root / walk) / "manifest.json").is_file():
         entries["passante"] = programme.film(walk, "passante", "La-Passante", (37, 20))
         programme.performance(walk, entries["passante"], actor)
-    edit = dame or Path("La-Dame-de-Coeur")
-    if not without_poste and (dame is not None or (take_folder(root / edit) / "manifest.json").is_file()):
-        sources = {"poste": first, "signet": insert, "passante": walk}
-        entries = {"dame": programme.edit(edit, sources, entries), **entries}
     reflection = miroir or Path("Le-Miroir")
     if miroir is not None or (take_folder(root / reflection) / "manifest.json").is_file():
         entries["miroir"] = programme.film(reflection, "miroir", "Le-Miroir", (37, 20), frame_count=120)
         programme.performance(reflection, entries["miroir"], actor, clip="Touch")
+    edit = dame or Path("La-Dame-de-Coeur")
+    if not without_poste and (dame is not None or (take_folder(root / edit) / "manifest.json").is_file()):
+        sources = {"poste": first, "signet": insert, "passante": walk, "miroir": reflection}
+        entries = {"dame": programme.edit(edit, sources, entries), **entries}
     entries["basalt"] = programme.film(basalt, "courtyard", "Basalt-Steps", (16, 9))
     entries["crosswind"] = programme.film(crosswind, "crosswind", "Crosswind", (12, 5))
     entries["muse"] = programme.portrait(portrait)
@@ -628,6 +642,20 @@ def build(
         programme.fittings(studio, actor, entries["muse"])
     for key, work in entries.items():
         work.update(NOTES[key])
+        if "miroir" in work.get("reels", ()):
+            work["synopsis"] = (
+                "A playing card predicts her hat. In the bookshop mirror, a stranger knows her next move."
+            )
+            work["cues"] = [
+                (1, "The calling card"),
+                (49, "The reader"),
+                (131, "A gust of red"),
+                (217, "The bookmark"),
+                (289, "Past the bookshop"),
+                (433, "A familiar face"),
+                (508, "One hand stays"),
+                (545, "A knowing smile"),
+            ]
     template = Path(__file__).with_suffix(".html.in").read_text(encoding="utf8")
     # Keep even unusual filenames inert inside the JSON data block.
     payload = json.dumps(entries, ensure_ascii=True, separators=(",", ":"), allow_nan=False)

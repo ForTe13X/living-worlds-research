@@ -698,8 +698,8 @@ dialog p { color: var(--stone); font-size: 15px; margin: 18px 0 24px; }
 const byId = id => document.getElementById(id);
 const programme = JSON.parse(byId("programme").textContent);
 const edition = byId("edition"), nav = document.querySelector("nav");
-const reels = programme.dame || programme.signet
-  ? ["dame", "poste", "signet", "passante"].filter(key => key in programme) : [];
+const reels = programme.dame ? ["dame", ...programme.dame.reels]
+  : programme.signet ? ["poste", "signet", "passante"].filter(key => key in programme) : [];
 const order = Object.keys(programme).filter(key => !reels.slice(1).includes(key));
 const offsets = {};
 let lengthFrames = 0;
@@ -760,7 +760,7 @@ function count(n) {
     const segment = entry.stages?.find(s => frame >= s.first && frame <= s.last);
     const key = segment?.key || entry.stages?.[0]?.key || id;
     const local = segment ? frame - segment.first + 1 : entry.stages ? 0 : frame;
-    const subject = key === "poste" ? "garden" : key === "signet" ? "hand" : "walk";
+    const subject = {poste:"garden", signet:"hand", passante:"walk", miroir:"mirror"}[key];
     byId("inspect").textContent = !local ? "Inspect the " + subject
       : entry.stages ? "Inspect " + subject + " frame " : "Inspect frame ";
     byId("pose").textContent = local ? pad(local) : "";

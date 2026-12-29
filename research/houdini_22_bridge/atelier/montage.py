@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-"""Assemble the three signed Rebel Muse takes in native time at 24 fps."""
+"""Assemble the signed Rebel Muse takes in native time at 24 fps."""
 
 from __future__ import annotations
 
@@ -12,12 +12,13 @@ from . import dame, take
 from .park_sound import RATE, bandpass, recording
 
 ORDER = ("poste", "signet", "passante")
+REPRISE = (*ORDER, "miroir")
 
 
 def plan(takes):
     """A 9:5 gate, integral crops, square pixels, no enlargements."""
-    if tuple(t["study"] for t in takes) != ORDER:
-        raise ValueError("Expected the park, the bookmark, then the walk")
+    if tuple(t["study"] for t in takes) not in (ORDER, REPRISE):
+        raise ValueError("Expected the park, bookmark and walk, optionally followed by the mirror")
     garden, *shop = takes
     if garden["width"] * 3 != garden["height"] * 5 or any(
         t["width"] * 20 != t["height"] * 37 for t in shop
@@ -105,7 +106,7 @@ def carry(track, centre, garden, origin, left, right, levels):
 
 
 def soundtrack(folder, sources, takes, foley):
-    """An L cut carries the park into the close-up. Keep the second join sample-aligned."""
+    """Carry the park into the close-up, align the walk and let the arcade recede indoors."""
     raw = np.frombuffer(b"".join(sources), "<i2").reshape(-1, 2)
     track = raw.astype(float) / 32767.0
     joins = np.cumsum([len(data) // 4 for data in sources[:-1]])
@@ -122,10 +123,16 @@ def soundtrack(folder, sources, takes, foley):
         entrance = takes[2]["sound"]["offset_samples"]
         if takes[1]["sound"]["offset_samples"] + joins[1] - joins[0] != entrance:
             raise ValueError("Bookmark and walk have different ambience clocks")
-        for centre, origin, left, right, levels in [
+        fades = [
             (joins[0], min(round(0.69 * RATE) + joins[0], len(air)), 0.49, 0.31, (0.025, 0.024, 0.018)),
             (joins[1], entrance, 0.135, 0.206, (0.016, 0.0112, 0.014)),
-        ]:
+        ]
+        if len(joins) == 3:
+            # The last heel is still ringing. Extend the walk's original
+            # ambience under the softer interior, leaving both clocks alone.
+            exit_point = entrance + joins[2] - joins[1]
+            fades.append((joins[2], exit_point, 0.49, 0.34, (0.010, 0.010, 0.004)))
+        for centre, origin, left, right, levels in fades:
             carry(track, centre, air, origin, left, right, levels)
             bridges.append(
                 {"join": int(centre), "offset_samples": int(origin), "left_s": left, "right_s": right}
@@ -162,7 +169,10 @@ def assemble(folder, sources, foley):
     for path, shot in zip(sources, shots):
         print(f"Conforming {shot['stem']}", flush=True)
         conform(path, folder, shot, size)
-    stem, count = CUTS["dame"]
+    study = "reprise" if shots[-1]["study"] == "miroir" else "dame"
+    stem, count = CUTS[study]
+    if shots[-1]["last"] != count:
+        raise ValueError("Source durations no longer match the edit")
     frames = range(1, count + 1)
     take.measure_frames(folder, size, frames)
     scene = dame.build(folder, shots, size)
@@ -170,7 +180,7 @@ def assemble(folder, sources, foley):
         raise ValueError("Source manifests changed during assembly")
     take.write(folder / "Cuts.json", {"fps": 24, "size": size, "shots": shots})
     return {
-        "study": "dame",
+        "study": study,
         "stem": stem,
         "count": count,
         "width": size[0],

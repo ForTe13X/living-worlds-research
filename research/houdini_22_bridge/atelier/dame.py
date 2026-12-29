@@ -47,7 +47,7 @@ def project(stage, shot, size):
 
 
 def relative(source, folder):
-    """All three sources must travel with the edit."""
+    """All source stages must travel with the edit."""
     return Path(os.path.relpath(source, folder)).as_posix()
 
 
