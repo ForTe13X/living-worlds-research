@@ -339,7 +339,7 @@ def tasse(a, centre):
         (0.034, 0.009),
         (0.001, 0.009),
     ]
-    spun(a, "Faience", centre, profile, "eae2c5", n=67)
+    spun(a, "Saucer", centre, profile, "eae2c5", n=67)
     spun(
         a,
         "Faience",
@@ -374,7 +374,7 @@ def tasse(a, centre):
     a.patch(
         "Coffee", centre + v3(x, 0.069 + 0.00087 * (r / 0.04215) ** 14, z), colour, wrap=True, flip=True
     )
-    spun(a, "Faience", centre, [(0.071, 0.019), (0.074, 0.0195), (0.074, 0.02015)], GLAZE, n=67)
+    spun(a, "Saucer", centre, [(0.071, 0.019), (0.074, 0.0195), (0.074, 0.02015)], GLAZE, n=67)
     t = np.linspace(0.0, 3.73, 42)
     path = centre + v3(0.041 + 0.031 * np.sin(t), 0.045 + 0.023 * np.cos(t), 0.006 + 0.004 * np.sin(t))
     a.rod("Faience", path[:-1], path[1:], 0.0067, "f4e3c3", n=10, caps=False)
@@ -592,6 +592,8 @@ def street(stage, p):
         "Card": (0.73, 0.14, 0.0, 0.0),
         "Windows": (0.286, 0.272, 0.08, 1.062 * p.shop),
         "Mirror": (0.181, 0.504, 0.143, 0.055 * p.shop),
+        # Worn glaze scatters the raking sun across the dish below the cup.
+        "Saucer": (0.407, 0.305, 0.0, 0.0),
         "Faience": (0.244, 0.37, 0.033, 0.0),
         "Coffee": (0.134, 0.357, 0.0, 0.0),
         "Marble": (0.409, 0.39, 0.09, 0.0),
