@@ -10,6 +10,8 @@ import numpy as np
 
 from . import take
 
+ENTRANCE = 3.074
+
 
 def camera_pan(camera, position):
     """Horizontal screen position, clamped to the field of the lens."""
@@ -43,6 +45,50 @@ def write(folder, camera, performance, *, ambience=None):
     return stats
 
 
+def lead_in(folder, frames, ambience=None):
+    """An earlier stretch of the same recording as the walking shot."""
+    import wave
+
+    from .park_sound import RATE, bandpass, recording
+
+    n = frames * RATE // 24
+    track = np.zeros((n, 2))
+    sources = {}
+    start = 0
+    if ambience is not None:
+        source = ambience / "Parc.wav"
+        garden = recording(source)
+        if len(garden) < n:
+            raise ValueError("Supply ambience as long as the insert")
+        start = max(0, min(round(ENTRANCE * RATE), len(garden)) - n)
+        air = bandpass(garden[start : start + n], 105.0, 7150.0)
+        if air.std() < 1.0e-5:
+            raise ValueError("Empty garden recording")
+        # Leave the lip of the book in relative quiet. Match the level
+        # of the passage as the glass and shopfront come into view.
+        t = np.arange(n) / RATE
+        level = np.interp(t, [0.0, 0.7, 1.52, 2.25, 3.0], [0.019, 0.013, 0.008, 0.014, 0.0176])
+        ramp = np.sin(np.clip(np.minimum(t, t[::-1]) / 0.135, 0.0, 1.0) * np.pi * 0.5) ** 2
+        track = air * (level * ramp / air.std())[:, None]
+        track *= min(1.0, 0.72 / np.max(abs(track)))
+        sources[source.name] = take.digest(source)
+    path = folder / "Foley.wav"
+    with wave.open(str(path), "wb") as out:
+        out.setparams((2, 2, RATE, n, "NONE", "not compressed"))
+        out.writeframes(np.rint(track * 32767.0).astype("<i2").tobytes())
+    stats = {
+        "wav": path.name,
+        "source_sha256": sources,
+        "offset_samples": start,
+        "sample_rate": RATE,
+        "pairs": n,
+        "rms": float(track.std()),
+        "peak": float(abs(track).max()),
+    }
+    take.write(folder / "Sound.json", stats)
+    return stats
+
+
 def mix(path, stats, source):
     """A low bed from the same garden, receding under the final push-in."""
     import wave
@@ -54,7 +100,7 @@ def mix(path, stats, source):
     n = len(steps)
     if len(garden) < n:
         raise ValueError("Supply ambience as long as the performance")
-    start = min(round(3.074 * RATE), len(garden) - n)
+    start = min(round(ENTRANCE * RATE), len(garden) - n)
     air = bandpass(garden[start : start + n], 105.0, 7150.0)
     if air.std() < 1.0e-5:
         raise ValueError("Empty garden recording")

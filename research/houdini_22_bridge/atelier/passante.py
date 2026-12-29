@@ -62,6 +62,12 @@ DIALS = [
 ]
 
 
+SET_AND_LIGHT = [
+    ("Librairie", "passage", "street", "shop bloom"),
+    ("Late_light", "passante", "light_passage", "sun bounce"),
+]
+
+
 def select(stage, p):
     pairs = (
         ("detail", "Hero" if p.hero else "Stage"),
@@ -152,6 +158,13 @@ def block(path):
     return body, head, path[:, 1]
 
 
+def tabletop(t):
+    """The same opening move can be run in pre-roll at the end of the insert."""
+    mark = TABLE + np.array([-0.022, 0.051, 0.061])
+    small = TABLE + np.array([-0.601 - 0.004 * t, 0.513 - 0.005 * t, 0.651 + 0.004 * t])
+    return small, mark
+
+
 def lens(t, rail, p):
     def point(values):
         x = np.clip(t - 1.0, 0.0, len(values) - 1)
@@ -172,8 +185,7 @@ def lens(t, rail, p):
     # view directions (not targets several metres apart) to give the
     # operator an even pan while the focus travels in dioptres.
     opening = p.prelude * (1.0 - fade(6.0, 30.0, t))
-    mark = TABLE + np.array([-0.022, 0.051, 0.061])
-    small = TABLE + np.array([-0.601 - 0.004 * t, 0.513 - 0.005 * t, 0.651 + 0.004 * t])
+    small, mark = tabletop(t)
     forward = unit((1.0 - opening) * unit(aim - eye) + opening * unit(mark - small))
     eye = eye + opening * (small - eye)
     aim = eye + forward
@@ -226,21 +238,27 @@ def light_passage(stage, p):
         beam.CreateShapingConeSoftnessAttr(0.51)
 
 
-def graph(folder, width, samples, shutter, hero=True):
+def graph(folder, width, samples, shutter, hero=True, *, insert=False):
     from . import live, solaris
 
-    net = live.begin(folder / "Stage.hiplc", FRAMES)
+    if insert:
+        from . import signet
+
+        values, dials, layers, count = signet.VALUES, signet.DIALS, signet.LAYERS, signet.grip.FRAMES
+    else:
+        values, dials, count = VALUES, DIALS, FRAMES
+        layers = [
+            ("Fit", "passante", "select", "hero fedora"),
+            *SET_AND_LIGHT,
+            ("Follow", "passante", "photograph", "iris lead shutter prelude"),
+        ]
+    net = live.begin(folder / "Stage.hiplc", count)
     ref = net.createNode("reference", "Rebel_Muse")
     ref.setParms({"filepath1": "$HIP/Cast/Rebel-Muse.usda", "primpath1": ACTOR})
-    direction = live.controls(net, "Direction", dict(VALUES, hero=hero, shutter=shutter), DIALS)
+    direction = live.controls(net, "Direction", dict(values, hero=hero, shutter=shutter), dials)
     direction.setInput(0, ref)
     node = direction
-    for name, module, action, keys in [
-        ("Fit", "passante", "select", "hero fedora"),
-        ("Librairie", "passage", "street", "shop bloom"),
-        ("Late_light", "passante", "light_passage", "sun bounce"),
-        ("Follow", "passante", "photograph", "iris lead shutter prelude"),
-    ]:
+    for name, module, action, keys in layers:
         node = live.layer(node, name, action, keys, "Direction", module)
     render = solaris.settings(
         node, CAMERA, "$HIP/light/shot.$F4.exr", width, width * 20 // 37, samples, bristles=True
@@ -276,10 +294,11 @@ def using(folder, source):
     )
 
 
-def build(folder, source, width, samples, shutter, hero):
+def build(folder, source, width, samples, shutter, hero, *, insert=False):
     from . import live, solaris
 
     using(folder, source)
+    additional = ["signet", "grip", "fittings", "muse_hands", "muse_motion"] if insert else []
     live.package_sources(
         folder,
         [
@@ -292,32 +311,39 @@ def build(folder, source, width, samples, shutter, hero):
             "take",
             "muse_fit",
             "mannequin",
+            *additional,
         ],
     )
     print("Opening the bookshop", flush=True)
-    node = graph(folder, width, samples, shutter, hero)
-    solaris.save_stage(node, folder / "Theatre.usdc")
+    node = graph(folder, width, samples, shutter, hero, insert=insert)
+    duration = take.FILMS["signet" if insert else "passante"][1]
+    solaris.save_stage(node, folder / "Theatre.usdc", end_frame=duration)
     print("Camera and cast ready", flush=True)
 
 
-def prepare(folder, source, sounds, width, samples, shutter, hero):
+def prepare(folder, source, sounds, width, samples, shutter, hero, *, insert=False):
     from pxr import Usd, UsdGeom
 
     from . import stepsound
 
-    build(folder, source, width, samples, shutter, hero)
-    stage = Usd.Stage.Open((folder / "Theatre.usdc").as_posix())
-    audio = stepsound.write(
-        folder, UsdGeom.Camera.Get(stage, CAMERA), performance(stage, source), ambience=sounds
-    )
+    build(folder, source, width, samples, shutter, hero, insert=insert)
+    study = "signet" if insert else "passante"
+    stem, count = take.FILMS[study]
+    if insert:
+        audio = stepsound.lead_in(folder, count, sounds)
+    else:
+        stage = Usd.Stage.Open((folder / "Theatre.usdc").as_posix())
+        audio = stepsound.write(
+            folder, UsdGeom.Camera.Get(stage, CAMERA), performance(stage, source), ambience=sounds
+        )
     shutil.copyfile(folder / "Cast/LICENSE", folder / "LICENSE")
-    shutil.copyfile(Path(__file__).with_name("Passante.md"), folder / "Notes.md")
+    shutil.copyfile(Path(__file__).with_name(study.capitalize() + ".md"), folder / "Notes.md")
     return take.fixed(
         folder,
         {
-            "study": "passante",
-            "stem": take.FILMS["passante"][0],
-            "count": FRAMES,
+            "study": study,
+            "stem": stem,
+            "count": count,
             "width": width,
             "height": width * 20 // 37,
             "samples": samples,
@@ -326,7 +352,7 @@ def prepare(folder, source, sounds, width, samples, shutter, hero):
             "fields": take.painted_fields(),
             "sound": audio,
             "component": "Cast/Rebel-Muse.usda",
-            "clip": "Promenade",
+            "clip": "Bookmark" if insert else "Promenade",
             "detail": "Hero" if hero else "Stage",
             "styling": "Fedora",
         },

@@ -32,6 +32,7 @@ PRINTS = {
     "courtyard": ("Basalt-Steps", 144),
     "poste": ("Poste-Restante", 216),
     "passante": ("La-Passante", 144),
+    "signet": ("Le-Signet", 72),
 }
 AUDIO = "Foley.wav"
 RATE = 48000

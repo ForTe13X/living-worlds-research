@@ -91,19 +91,39 @@ def measurements(stage, size):
     return {"names": names, "frames": frames, "size": size}
 
 
+def timed_stage(folder, source):
+    """Preserve the sealed shoot while repairing unclocked early exports."""
+    from pxr import Usd, UsdGeom
+
+    path = source / "Theatre.usdc"
+    original = Usd.Stage.Open(path.as_posix())
+    interval = (1.0, float(passante.FRAMES))
+    if original.HasAuthoredTimeCodeRange():
+        if (original.GetStartTimeCode(), original.GetEndTimeCode()) != interval:
+            raise ValueError("Unexpected bookshop timeline")
+        return original
+    stage = Usd.Stage.CreateNew((folder / "Playback.usda").as_posix())
+    stage.GetRootLayer().subLayerPaths.append(f"../{source.name}/Theatre.usdc")
+    stage.SetStartTimeCode(interval[0])
+    stage.SetEndTimeCode(interval[1])
+    stage.SetTimeCodesPerSecond(24.0)
+    stage.SetFramesPerSecond(24.0)
+    UsdGeom.SetStageMetersPerUnit(stage, UsdGeom.GetStageMetersPerUnit(original))
+    UsdGeom.SetStageUpAxis(stage, UsdGeom.GetStageUpAxis(original))
+    stage.GetRootLayer().Save()
+    return stage
+
+
 def publish(folder, source, modules):
     """Package one style from the take, with paths relative to its sibling film."""
     import muse_viewer
-    from pxr import Usd
 
     from . import muse_gltf
 
     if source.parent != folder.parent:
         raise ValueError("Keep the rehearsal beside the take")
     info = verified_cast(source)
-    shot = measurements(
-        Usd.Stage.Open((source / "Theatre.usdc").as_posix()), [info["width"], info["height"]]
-    )
+    shot = measurements(timed_stage(folder, source), [info["width"], info["height"]])
     sound = json.loads((source / "Sound.json").read_text(encoding="utf8"))
     shot.update(
         take="../" + quote(source.name, safe="") + "/",

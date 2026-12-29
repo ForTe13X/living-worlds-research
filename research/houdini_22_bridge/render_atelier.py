@@ -129,13 +129,20 @@ def arguments(argv=None):
     walk = studies.add_parser(
         "passante", help="La passante. A six-second tracking shot with a referenced Muse."
     )
-    cast = walk.add_mutually_exclusive_group(required=True)
-    cast.add_argument("--avatar", type=Path, help="A published Rebel Muse folder with its receipt")
-    cast.add_argument("--resume", action="store_true", help="Continue the sealed take at --out-dir")
-    walk.add_argument("--stage", action="store_true", help="Cast the lighter stage geometry for blocking")
-    walk.add_argument("--foley", type=Path, help="Optional ambience folder containing Parc.wav")
+    insert = studies.add_parser(
+        "signet", help="Le signet. A three-second insert with the same Muse, handbill and book."
+    )
+    for shot in (walk, insert):
+        cast = shot.add_mutually_exclusive_group(required=True)
+        cast.add_argument("--avatar", type=Path, help="A published Rebel Muse folder with its receipt")
+        cast.add_argument("--resume", action="store_true", help="Continue the sealed take at --out-dir")
+        shot.add_argument(
+            "--stage", action="store_true", help="Cast the lighter stage geometry for blocking"
+        )
+        shot.add_argument("--foley", type=Path, help="Optional ambience folder containing Parc.wav")
     for command, format, width, count, angle in [
         (walk, "37:20", 2220, 168, 135),
+        (insert, "37:20", 2220, 168, 135),
         (poste, "5:3", 1920, 128, 128),
         (court, "16:9", 1920, 192, 135),
         (wind, "12:5", 2304, 216, 123.75),
@@ -200,7 +207,7 @@ def arguments(argv=None):
         if not (args.take / "manifest.json").is_file():
             root.error("Supply a finished shoot directory with a manifest")
         return args
-    if args.study == "fittings" or (args.study == "passante" and not args.resume):
+    if args.study == "fittings" or (args.study in take.BOOKSHOP and not args.resume):
         args.avatar = args.avatar.resolve()
         if not (args.avatar / "manifest.json").is_file():
             root.error("Supply the avatar directory containing manifest.json")
@@ -240,7 +247,7 @@ def arguments(argv=None):
                 root.error("A resumed take keeps its original resolution, exposure and samples")
             if not (args.out_dir / "shoot.json").is_file():
                 root.error("Supply an unfinished take with shoot.json as --out-dir")
-        elif args.study == "passante":
+        elif args.study in take.BOOKSHOP:
             if args.foley is not None:
                 args.foley = args.foley.resolve()
                 if not (args.foley / "Parc.wav").is_file():
@@ -251,7 +258,7 @@ def arguments(argv=None):
             if args.width < 74 or args.width % 74:
                 root.error("A 37:20 film needs a positive width divisible by 74")
             if not 0.0 <= args.shutter <= 180.0:
-                root.error("Keep the exposure between 0 and 180 degrees for the quarter-frame walk")
+                root.error("Keep the bookshop exposure between 0 and 180 degrees")
         elif args.study == "poste":
             args.foley = args.foley.resolve()
             if not (args.foley / "Parc.wav").is_file():
@@ -534,11 +541,18 @@ def shoot(args):
     print(f"Shooting in {folder}", flush=True)
     if args.resume:
         info = take.resume(folder, args.study)
-    elif args.study == "passante":
+    elif args.study in take.BOOKSHOP:
         from atelier import passante
 
         info = passante.prepare(
-            folder, args.avatar, args.foley, args.width, args.samples, args.shutter, not args.stage
+            folder,
+            args.avatar,
+            args.foley,
+            args.width,
+            args.samples,
+            args.shutter,
+            not args.stage,
+            insert=args.study == "signet",
         )
     elif args.study == "poste":
         from atelier import poste

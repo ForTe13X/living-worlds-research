@@ -380,11 +380,23 @@ def tasse(a, centre):
     a.rod("Faience", path[:-1], path[1:], 0.0067, "f4e3c3", n=10, caps=False)
 
 
+BOOK = np.array([-0.063, 0.0, 0.091])
+BINDING = yaw_matrix(-0.31)
+ESPRESSO = yaw_matrix(-0.67)
+BOOKMARK = np.array([0.014, 0.0292, 0.148])
+
+
+def book_frame(table):
+    """Transform a row vector on the red book into the street's world."""
+    xf = np.eye(4)
+    xf[:3, :3] = BINDING @ ESPRESSO
+    xf[3, :3] = table + BOOK @ ESPRESSO
+    return xf
+
+
 def ficelle(a):
     """Four-point gilt device from the film, on a slim book of cards."""
-    angle = -0.31
-    rot = yaw_matrix(angle)
-    centre = np.array([-0.063, 0.0, 0.091])
+    rot, centre = BINDING, BOOK
 
     def board(x, y, z):
         return centre + np.stack(np.broadcast_arrays(x, y, z), axis=-1) @ rot
@@ -412,10 +424,12 @@ def ficelle(a):
 
     press = cartomancy._artwork(1.0)
     materials = {"Foil": "LeafGold", "Vellum": "Card", "Pigment": "Bindings"}
+    # Use scalar offsets in the stock's native precision, as in the walk.
+    x, y, z = BOOKMARK.tolist()
     for strip, ink, vertices, faces, colours in press.meshes():
         u, v, w = vertices.T
-        pts = board(0.014 + u, 0.0292 + w, 0.148 - v)
-        a.draw.mesh(f"Bookmark_{ink}_{strip}", pts, faces, materials[ink], colours)
+        pts = board(x + u, y + w, z - v)
+        a.draw.mesh(f"Bookmark/{ink}_{strip}", pts, faces, materials[ink], colours)
     for h in [0.009, 0.011, 0.016, 0.018, 0.021, 0.026, 0.032, 0.035]:
         a.box("Card", board(0.004, h, 0.1091), [0.158, 0.0006, 0.00043], "bc9466", rot)
 
@@ -629,7 +643,7 @@ def street(stage, p):
         cafe(a, [x, 0.0, z])
         chaise(a, np.array([x + 0.62 * np.cos(angle), 0.0, z + 0.62 * np.sin(angle)]), angle - np.pi / 2.0)
     a.flush()
-    a = layer("Espresso", TABLE, yaw_matrix(-0.67).T)
+    a = layer("Espresso", TABLE, ESPRESSO.T)
     ficelle(a)
     tasse(a, np.array([0.144, 0.0, 0.023]))
     a.flush()

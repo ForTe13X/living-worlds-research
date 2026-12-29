@@ -374,7 +374,7 @@ def _shell(rings, sides):
     )
 
 
-def _distal_frame(finger, thumb):
+def distal_frame(finger, thumb):
     # A thumbnail faces the radius, nearly a quarter turn from a fingernail.
     t = unit(finger[2] - finger[1])
     back = unit(np.cross(t, [0.0, 0.0, 1.0])) if thumb else [0.0, 0.0, 1.0]
@@ -399,7 +399,7 @@ class _Plate:
     def __init__(self, hand, finger):
         joints = hand.joints[finger]
         self.origin = joints[2]
-        self.frame = _distal_frame(joints, finger == 0)
+        self.frame = distal_frame(joints, finger == 0)
         self.ids = np.flatnonzero(hand.affinity[:, finger] > 0.98)
         self.w, length, self.x, self.drift, self.z, self.pitch, self.roll = self.dimensions[finger]
         self.h = length * 0.5
@@ -636,6 +636,18 @@ def _signet(hand, p, weights):
     )
 
 
+def local_frame(xyz, side):
+    """Wrist basis and phalanges shared by the sculpt and prop animators."""
+    sign = 1 if side == "L" else -1
+    origin = xyz["wrist." + side]
+    fingers = np.array([[xyz[f"finger{i}-{k}.{side}"] for k in (1, 2, 3)] for i in range(1, 6)])
+    long = unit(fingers[2, 0] - origin)
+    dorsal = sign * unit(np.cross(fingers[1, 0] - fingers[4, 0], long))
+    across = sign * np.cross(long, dorsal)
+    basis = np.column_stack((across, long, dorsal))
+    return origin, basis, (fingers - origin) @ basis * 1000.0
+
+
 class _Hand:
     def __init__(self, draw, bind, side, detail):
         self.draw = draw
@@ -644,13 +656,7 @@ class _Hand:
         self.sign = 1 if side == "L" else -1
         self.prefix = "Left" if side == "L" else "Right"
         xyz = bind["P"]
-        self.origin = xyz["wrist." + side]
-        phalanges = np.array([[xyz[f"finger{i}-{k}.{side}"] for k in (1, 2, 3)] for i in range(1, 6)])
-        long = unit(phalanges[2, 0] - self.origin)
-        dorsal = self.sign * unit(np.cross(phalanges[1, 0] - phalanges[4, 0], long))
-        across = self.sign * np.cross(long, dorsal)
-        self.frame = np.column_stack((across, long, dorsal))
-        self.joints = (phalanges - self.origin) @ self.frame * 1000.0
+        self.origin, self.frame, self.joints = local_frame(xyz, side)
         self.arm = unit(self.origin - xyz["lowerarm01." + side]) @ self.frame
 
         rest = (bind["rest_skin"] - self.origin) @ self.frame * 1000.0

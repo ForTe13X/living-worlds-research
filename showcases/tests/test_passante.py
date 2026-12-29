@@ -25,6 +25,47 @@ class Passage(unittest.TestCase):
         np.testing.assert_allclose(facing @ passage.X, passage.Z, atol=1.0e-12)
         self.assertAlmostEqual(np.linalg.det(facing), 1.0)
 
+    def test_bookmark_and_macro_lens_arrive_on_the_opening_mark(self):
+        from atelier import cues, grip, signet
+
+        self.assertEqual(take.FILMS["signet"][1], grip.FRAMES)
+        self.assertEqual(take.light_inputs("signet"), {"Theatre.usdc"})
+        # Outer paper bounds, including the hand-cut corners, in metres.
+        stock = np.array(
+            [
+                [x, y, z, 1.0]
+                for x in (-0.033, 0.033)
+                for z in (-0.048, 0.048)
+                for y in (-0.000285, 0.000285)
+            ]
+        )
+        stock[:, :3] += passage.BOOKMARK
+        basis = passage.book_frame(passante.TABLE)
+        margins = []
+        for t in cues.shutter_times(1, grip.FRAMES, 135.0):
+            sheet = stock @ grip.card(t, passage.BOOKMARK)
+            if np.min(sheet[:, 2]) < 0.109:
+                self.assertGreater(np.min(sheet[:, 1]), 0.0285)
+                self.assertLess(np.max(sheet[:, 1]), 0.0297)
+            eye, aim, focal, _, _ = signet.lens(t)
+            forward = (aim - eye) / np.linalg.norm(aim - eye)
+            right = np.cross(forward, passage.Y)
+            right /= np.linalg.norm(right)
+            ray = (sheet @ basis)[:, :3] - eye
+            scale = focal / (ray @ forward)
+            x = scale * (ray @ right) / 18.0
+            y = scale * (ray @ np.cross(right, forward)) * passante.ASPECT / 18.0
+            margins.append(1.0 - np.max(np.abs([x, y])))
+        self.assertGreater(min(margins), 0.085)
+        self.assertAlmostEqual(sheet[:, 2].min(), 0.1)
+        # Match on both sides of the last exposure, not only its centre.
+        for offset in (-0.1875, 0.0, 0.1875):
+            eye, aim, focal, focus, iris = signet.lens(grip.FRAMES + offset)
+            np.testing.assert_allclose([eye, aim], passante.tabletop(offset), atol=1.0e-12)
+            np.testing.assert_allclose(
+                [focal, focus, iris], [43.5, np.linalg.norm(aim - eye), 2.79], atol=1.0e-10
+            )
+
     def test_focus_glides_from_table_to_the_actual_eye_mark(self):
         # Track a small head bob on a walking root. The rail must
         # reject the bob while focus still follows its optical depth.
@@ -58,6 +99,8 @@ class Passage(unittest.TestCase):
             self.assertEqual(args.frames, [1, 61, 62, 144])
             self.assertEqual(take.light_inputs(args.study), {"Theatre.usdc"})
             self.assertEqual(houdini_master.PRINTS, take.FILMS)
+            insert = render_atelier.arguments(["--out-dir", d, "signet", "--avatar", d])
+            self.assertEqual(insert.frames, list(range(1, 73)))
             for flags in (
                 ["--avatar", d, "--shutter", "181"],
                 ["--avatar", d, "--width", "999"],

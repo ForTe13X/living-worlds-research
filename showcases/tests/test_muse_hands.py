@@ -2,6 +2,7 @@
 """A procedural glove exercises the entire builder without an actor cache."""
 
 import unittest
+from itertools import pairwise
 
 import numpy as np
 
@@ -70,6 +71,39 @@ def glove():
         "rest_skin": np.vstack(skin),
         "triangles": np.vstack((f, f[:, ::-1] + len(vertices))),
     }
+
+
+class InsertHand(unittest.TestCase):
+    def test_grip_follows_stock_then_leaves_it_without_stretch(self):
+        # Use the same rig fixture as the skinning tests, with arbitrary
+        # joint order so animation cannot depend on a particular exporter.
+        from atelier import grip, passage
+
+        joints = glove()["P"]
+        names = sorted(joints)
+        bind = np.tile(np.eye(4), (len(names), 1, 1))
+        bind[:, 3, :3] = [joints[n] for n in names]
+        pinch = grip.Pinch(names, bind)
+        chains = [["lowerarm01.R", "lowerarm02.R", "wrist.R"]]
+        for i in range(1, 6):
+            chains.append(["wrist.R", *(f"finger{i}-{k}.R" for k in range(1, 4))])
+        pairs = [(names.index(a), names.index(b)) for path in chains for a, b in pairwise(path)]
+        a, b = np.array(pairs).T
+
+        def lengths(m):
+            return np.linalg.norm(m[a, 3, :3] - m[b, 3, :3], axis=1)
+
+        held = pinch.pose(1.0)
+        for t in (1.0, 14.2, 30.0, 35.0, 39.0, 45.5, 54.0, 72.0):
+            move = grip.card(t, passage.BOOKMARK)
+            shot = pinch.pose(t) @ move
+            np.testing.assert_allclose(lengths(shot), lengths(bind), atol=1.0e-12)
+            np.testing.assert_allclose(np.linalg.det(shot[:, :3, :3]), 1.0, atol=1.0e-12)
+            if t <= 35.0:
+                np.testing.assert_allclose(held @ move, shot, atol=1.0e-12)
+            if t >= 35.0:
+                np.testing.assert_allclose(move, np.eye(4), atol=1.0e-12)
+        self.assertGreater(shot[names.index("wrist.R"), 3, 0] - held[names.index("wrist.R"), 3, 0], 0.4)
 
 
 class MuseHands(unittest.TestCase):

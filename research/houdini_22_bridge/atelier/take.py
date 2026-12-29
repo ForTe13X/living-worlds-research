@@ -11,13 +11,17 @@ from contextlib import contextmanager, nullcontext
 FILMS = {
     "poste": ("Poste-Restante", 216),
     "passante": ("La-Passante", 144),
+    "signet": ("Le-Signet", 72),
     "courtyard": ("Basalt-Steps", 144),
     "crosswind": ("Crosswind", 144),
 }
 
 
+BOOKSHOP = ("passante", "signet")
+
+
 def light_inputs(study):
-    if study == "passante":
+    if study in BOOKSHOP:
         return {"Theatre.usdc"}
     return (
         {"Theatre.usdc", "Reader.usdc", "Conjuror.usdc"}
@@ -27,7 +31,7 @@ def light_inputs(study):
 
 
 def painted_fields():
-    """Colour, coverage and the six material guides used by the two Muse films."""
+    """Colour, coverage and the six material guides used by the Muse films."""
     guides = ("medium", "weave", "tuft", "lay", "weft", "edges")
     return [["depth.z"], ["occupied.occupied"]] + [[name + "." + k for k in "RGB"] for name in guides]
 
@@ -301,7 +305,7 @@ def print_frames(folder, info, frames, *, source=None):
     rows = []
     last = None
     hou.setFrame(frames[0])
-    if info["study"] in ("poste", "passante"):
+    if info["study"] in ("poste", *BOOKSHOP):
         from .poste import gouter as grade
     elif info["study"] == "crosswind":
         from .crosswind import printlight as grade

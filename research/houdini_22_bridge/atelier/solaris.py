@@ -139,12 +139,18 @@ def local_outputs(layer, folder: Path):
                 raise ValueError(f"Could not set output on {name.GetPath()}")
 
 
-def save_stage(krs, outpath: Path, *, shutter_frames=()):
+def save_stage(krs, outpath: Path, *, shutter_frames=(), end_frame=None):
     """Flatten once after the final LOP cook, including authored time samples."""
     stage = krs.stage()
     if not stage or krs.errors():
         raise RuntimeError(krs.errors())
     layer = stage.Flatten(addSourceFileComment=False)
+    if end_frame is not None:
+        # A reference does not carry its layer's timeline onto the root.
+        # Author the shot duration on the exported layer, outside the LOP.
+        layer.startTimeCode = 1
+        layer.endTimeCode = end_frame
+        layer.framesPerSecond = layer.timeCodesPerSecond = 24.0
     if shutter_frames:
         exposure(Usd.Stage.Open(layer), krs.parm("camera").eval(), shutter_frames)
     local_outputs(layer, outpath.parent)
