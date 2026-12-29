@@ -24,7 +24,8 @@ _TYPES = {1: "SCALAR", 2: "VEC2", 3: "VEC3", 4: "VEC4", 16: "MAT4"}
 
 
 class Scene:
-    def __init__(self):
+    def __init__(self, *, pose_at_open=False):
+        self.pose_at_open = pose_at_open
         self.blob = bytearray()
         self.doc = {
             "asset": {"version": "2.0", "generator": "Living Worlds / Muse / UsdSkel"},
@@ -76,6 +77,8 @@ class Scene:
 
     def channel(self, node, path, times, values, *, reuse=None):
         anim = self.doc["animations"][0]
+        if self.pose_at_open and path in ("translation", "rotation"):
+            self.doc["nodes"][node][path] = values[0].tolist()
         if reuse is None:
             sampler = len(anim["samplers"])
             anim["samplers"].append(
@@ -139,10 +142,10 @@ class Scene:
             f.write(self.blob)
 
 
-def rig(scene, stage):
+def rig(scene, stage, *, actor="/Muse", player="Player", frames=None):
     from pxr import UsdSkel
 
-    skeleton = UsdSkel.Skeleton.Get(stage, "/Muse/Rig")
+    skeleton = UsdSkel.Skeleton.Get(stage, actor + "/Rig")
     labels = list(skeleton.GetJointNamesAttr().Get())
     order = list(skeleton.GetJointsAttr().Get())
     t, q, scale = UsdSkel.DecomposeTransforms(skeleton.GetRestTransformsAttr().Get())
@@ -176,13 +179,17 @@ def rig(scene, stage):
             "inverseBindMatrices": scene.accessor(matrices.reshape(len(bones), 16)),
         },
     )
-    source = UsdSkel.Animation.Get(stage, "/Muse/Player")
+    source = UsdSkel.Animation.Get(stage, actor + "/" + player)
     if list(source.GetJointsAttr().Get()) != order:
         raise ValueError("Clip and skeleton use different joint orders")
     tr, ro = source.GetTranslationsAttr(), source.GetRotationsAttr()
     times = ro.GetTimeSamples()
-    # Hold the final exposure until the end of the sixth second.
-    seconds = (np.r_[times, times[-1] + 1.0] - times[0]) / stage.GetTimeCodesPerSecond()
+    # The walking clip begins at centre shutter. A photographed insert
+    # includes the lead-in to exposure one, down to the shutter fraction.
+    end = times[-1] + 1.0 if frames is None else times[0] + frames
+    if not times[-1] < end:
+        raise ValueError("Animation extends beyond the shot")
+    seconds = (np.r_[times, end] - times[0]) / stage.GetTimeCodesPerSecond()
     scene.time = scene.accessor(seconds, limit=True)
 
     def sampled(attr):
@@ -197,8 +204,10 @@ def rig(scene, stage):
         if np.max(abs(positions[:, i] - t[i])) > 2.0e-6:
             scene.channel(k, "translation", scene.time, positions[:, i])
         scene.channel(k, "rotation", scene.time, rotations[:, i])
-    scene.channels = list(source.GetBlendShapesAttr().Get())
-    scene.curves = sampled(source.GetBlendShapeWeightsAttr())
+    scene.channels = list(source.GetBlendShapesAttr().Get() or [])
+    if scene.channels:
+        scene.curves = sampled(source.GetBlendShapeWeightsAttr())
+    return times
 
 
 def triangles(quads):
