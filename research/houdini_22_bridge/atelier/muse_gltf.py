@@ -218,21 +218,25 @@ def triangles(quads):
     return quads[:, [0, 1, 2, 0, 2, 3]].reshape(-1, 3)
 
 
-def strand_mesh(prim, points):
+def strand_mesh(prim, points, *, sampling=None, seed=None):
     counts = np.asarray(prim.GetAttribute("curveVertexCounts").Get())
     if len(np.unique(counts)) != 1 or counts[0] < 2:
         raise ValueError(prim.GetPath())
     length = int(counts[0])
     grid = np.arange(len(points)).reshape(len(counts), length)
-    # Retain the silhouette and the fine pencil marks at the mouth,
-    # eyes and brows. Reduce subpixel interior strokes in the bob.
-    if prim.GetName() in {"Brushwork", "Filaments", "DryTip"}:
-        grid = grid[::2]
-    if length > 19:
-        grid = grid[:, np.unique(np.r_[np.arange(0, length, 2), length - 1])]
+    if sampling is None:
+        # Retain the silhouette and the fine pencil marks at the mouth,
+        # eyes and brows. Reduce subpixel interior strokes in the bob.
+        skip = 2 if prim.GetName() in {"Brushwork", "Filaments", "DryTip"} else 1
+        step = 2 if length > 19 else 1
+    else:
+        skip, step = sampling
+    grid = grid[::skip]
+    if step > 1:
+        grid = grid[:, np.unique(np.r_[np.arange(0, length, step), length - 1])]
     q = points[grid]
     t = unit(np.gradient(q, axis=1))
-    direction = np.eye(3)[np.argmin(abs(t[:, 0]), axis=1)]
+    direction = np.eye(3)[np.argmin(abs(t[:, 0]), axis=1)] if seed is None else seed
     u = np.empty_like(t)
     for j in range(grid.shape[1]):
         axis = t[:, j]
