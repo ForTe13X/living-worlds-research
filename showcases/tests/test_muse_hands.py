@@ -94,13 +94,20 @@ class InsertHand(unittest.TestCase):
             return np.linalg.norm(m[a, 3, :3] - m[b, 3, :3], axis=1)
 
         held = pinch.pose(1.0)
+        locked = [names.index(key) for path in chains[:3] for key in path]
+        # The delayed ring and little fingers can flex without changing the pinch.
+        sync, offset = pinch.pose(15.0, 0.0), pinch.pose(15.0, 3.0)
+        np.testing.assert_array_equal(sync[locked], offset[locked])
+        for tip in ("finger4-3.R", "finger5-3.R"):
+            k = names.index(tip)
+            self.assertGreater(np.linalg.norm(offset[k, 3, :3] - sync[k, 3, :3]), 0.0005)
         for t in (1.0, 14.2, 30.0, 35.0, 39.0, 45.5, 54.0, 72.0):
             move = grip.card(t, passage.BOOKMARK)
             shot = pinch.pose(t) @ move
             np.testing.assert_allclose(lengths(shot), lengths(bind), atol=1.0e-12)
             np.testing.assert_allclose(np.linalg.det(shot[:, :3, :3]), 1.0, atol=1.0e-12)
             if t <= 35.0:
-                np.testing.assert_allclose(held @ move, shot, atol=1.0e-12)
+                np.testing.assert_allclose(held[locked] @ move, shot[locked], atol=1.0e-12)
             if t >= 35.0:
                 np.testing.assert_allclose(move, np.eye(4), atol=1.0e-12)
         self.assertGreater(shot[names.index("wrist.R"), 3, 0] - held[names.index("wrist.R"), 3, 0], 0.4)

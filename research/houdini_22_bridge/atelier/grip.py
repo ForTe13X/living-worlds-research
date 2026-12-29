@@ -20,10 +20,10 @@ FRAMES = 72
 # the tangent, with zero pitch and roll before the cover overhang.
 # Frame, translation in book space, pitch, yaw, roll about the card.
 ARRIVAL = (
-    (-8, 207.0, 158.0, 104.0, 35.0, -41.0, 19.0),
-    (1, 98.0, 94.0, 94.0, 22.0, -23.0, 12.0),
-    (9, 44.0, 52.0, 74.0, 14.0, -11.0, 6.0),
-    (15, 14.0, 21.0, 56.0, 4.0, -3.0, 3.0),
+    (-8, 207.0, 158.0, 104.0, 24.0, 37.0, 31.0),
+    (1, 123.0, 94.0, 96.0, 14.0, 20.0, 19.0),
+    (9, 54.0, 43.0, 72.0, 10.0, 7.0, 10.0),
+    (15, 14.0, 21.0, 56.0, 5.0, 2.0, 2.0),
     (21, 2.5, 2.5, 39.0, 0.75, 1.0, 0.4),
     (25, 0.4, 0.0, 26.0, 0.0, 0.4, 0.0),
     (30, 0.0, 0.0, 9.0, 0.0, 0.0, 0.0),
@@ -31,17 +31,32 @@ ARRIVAL = (
 )
 
 # Wait for the stock to settle. Slide the thumb out before the lift.
-# Frame, wrist retreat, thumb opposition, free fingers, wrist roll.
+# Frame, wrist retreat, thumb opposition, wrist roll.
 RELEASE = (
-    (35, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0),
-    (39, 2.0, 0.35, 2.0, 0.44, 0.18, 0.0),
-    (43, 12.0, 1.3, 8.0, 1.0, 0.47, 0.0),
-    (47, 35.0, 4.3, 14.0, 1.29, 0.75, 0.13),
-    (51, 86.0, 30.0, 19.0, 1.35, 1.0, 0.54),
-    (58, 235.0, 126.0, 15.0, 1.4, 1.0, 1.0),
-    (66, 436.0, 226.0, 37.0, 1.15, 1.0, 1.0),
-    (77, 590.0, 278.0, 68.0, 1.0, 1.0, 1.0),
+    (35, 0.0, 0.0, 0.0, 0.0, 0.0),
+    (39, 2.0, 0.35, 2.0, 0.44, 0.0),
+    (43, 12.0, 1.3, 8.0, 1.0, 0.0),
+    (47, 35.0, 4.3, 14.0, 1.29, 0.13),
+    (51, 86.0, 30.0, 19.0, 1.35, 0.54),
+    (58, 235.0, 126.0, 15.0, 1.4, 1.0),
+    (66, 436.0, 226.0, 37.0, 1.15, 1.0),
+    (77, 590.0, 278.0, 68.0, 1.0, 1.0),
 )
+
+# The free fingers gather on the way in, then unroll as the thumb
+# releases. Each set of four angles gives flexion, spread, PIP, DIP.
+DELAY = 1.85
+GESTURE = (
+    (0, (10, 9.1, 17, 8), (12, 16.5, 22, 10), (19, 25, 25, 13)),
+    (11, (6, 9, 14, 6), (8, 15, 17, 9), (14, 21, 21, 11)),
+    (22, (1, 5, 11, 5), (6, 6, 17, 8), (11, 12, 21, 12)),
+    (33, (6, 7, 14, 7), (10, 10, 19, 8), (15, 19, 23, 9)),
+    (42, (4, 7, 15, 7), (9, 14, 17, 8), (15, 21, 21, 10)),
+    (55, (13, 6, 21, 9), (20, 9, 27, 12), (30, 11, 34, 14)),
+    (72, (9, 2, 17, 8), (11, 7, 23, 10), (19, 8, 30, 12)),
+)
+FINGERS = tuple(tuple((row[0], *row[i]) for row in GESTURE) for i in (1, 2, 3))
+
 
 # Fitted at the *skinned* thumb pad and index base. The other digits
 # are free to curl independently even while the sheet is in the hand.
@@ -60,8 +75,8 @@ def card(t, centre):
     return xf
 
 
-def action(t):
-    x, y, z, s, v, u = cues.curve(t, RELEASE)
+def action(t, delay=DELAY):
+    x, y, z, s, u = cues.curve(t, RELEASE)
     wrist = WRIST + [x, y, z]
     hand = (
         axis_angle(Y, -15.57572 + 3.0 * u)
@@ -83,9 +98,7 @@ def action(t):
             27.38065 - 4.0 * u,
             17.76355 - 6.0 * u,
         ),
-        (2.0, -3.0 + v, 11.0 + 7.0 * v, 6.0 + 3.0 * v),
-        (11.0 - 2.0 * v, -2.0 + 2.0 * v, 22.0 + 4.0 * v, 12.0 + 2.0 * v),
-        (18.0 - 3.0 * v, 0.6 + 2.1 * v, 30.0 + 3.0 * v, 14.0 + v),
+        *(cues.curve(t - delay * i, keys) for i, keys in enumerate(FINGERS)),
     ):
         fingers.append((axis_angle(Y, spread) @ axis_angle(Z, bend), pip, dip))
     return wrist, hand, fingers
@@ -106,8 +119,8 @@ class Pinch:
         self.bones = [[names.index(f"finger{i}-{k}.R") for k in (1, 2, 3)] for i in range(1, 6)]
         self.hinges = [TO_BOOK.T @ muse_hands.distal_frame(j, i == 0)[:, 0] for i, j in enumerate(joints)]
 
-    def pose(self, t):
-        wrist, hand, curls = action(t)
+    def pose(self, t, delay=DELAY):
+        wrist, hand, curls = action(t, delay)
         # The cuff and sleeve follow the radius. Rotate around the
         # carpal joint, leaving no translation across the wrist seam.
         arm = align(hand @ unit(self.rest[self.elbow]), unit(np.array([0.82, 0.44, 0.36]))) @ hand

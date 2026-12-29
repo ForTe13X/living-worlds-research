@@ -11,9 +11,9 @@ from .forms import fade, unit
 # In millimetres at the book. Follow the pinch, ease off on contact
 # and leave the field as the eye finds the star again.
 TRACK = (
-    (-6, -156.0, 332.0, 740.0, 159.0, 162.0, 237.0, 64.0, 8.6),
-    (1, -209.0, 301.0, 686.0, 107.0, 126.0, 208.0, 61.0, 7.7),
-    (11, -277.0, 267.0, 627.0, 47.0, 80.0, 160.0, 60.0, 6.9),
+    (-6, -156.0, 332.0, 740.0, 123.0, 151.0, 178.0, 55.0, 8.6),
+    (1, -209.0, 301.0, 686.0, 76.0, 116.0, 146.0, 55.0, 7.7),
+    (11, -277.0, 267.0, 627.0, 40.0, 84.0, 139.0, 57.0, 6.9),
     (27, -324.0, 231.0, 580.0, 28.0, 50.0, 109.0, 59.0, 7.2),
     (36, -329.0, 228.0, 584.0, 27.0, 50.0, 107.0, 59.0, 7.3),
     (47, -299.0, 251.0, 612.0, 21.0, 48.0, 96.0, 58.0, 6.4),
@@ -55,9 +55,11 @@ VALUES = {
     "follow": 1.0,
     "edge": 1.0,
     "rouge": 0.86,
+    "delay": grip.DELAY,
 }
 DIALS = [
     ("Costume", [("hero", "Hero geometry", 0, 1), ("rouge", "Rose nail tint", 0.0, 1.0)]),
+    ("Acting", [("delay", "Finger delay in frames", 0.0, 3.0)]),
     *passante.DIALS[1:3],
     (
         "Lens",
@@ -72,7 +74,7 @@ DIALS = [
 LAYERS = [
     ("Sleeve", "signet", "sleeve", "hero rouge"),
     *passante.SET_AND_LIGHT,
-    ("Pinch", "signet", "insert", "shutter"),
+    ("Pinch", "signet", "insert", "shutter delay"),
     ("Macro", "signet", "photograph", "follow shutter iris edge"),
 ]
 
@@ -133,7 +135,7 @@ def insert(stage, p):
     for t in cues.shutter_times(1, grip.FRAMES, p.shutter):
         move = grip.card(t, passage.BOOKMARK) @ book
         stock.Set(Gf.Matrix4d((inverse @ move).tolist()), t)
-        joints = player.pose(t) @ move
+        joints = player.pose(t, p.delay) @ move
         relative = joints.copy()
         relative[1:] = joints[1:] @ np.linalg.inv(joints[parents[1:]])
         if not shot.SetTransforms(Vt.Matrix4dArray.FromNumpy(relative), t):
