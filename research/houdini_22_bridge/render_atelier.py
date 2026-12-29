@@ -41,6 +41,15 @@ def arguments(argv=None):
     avatar.add_argument(
         "--painting", type=Path, help="Optional 1024 by 1536 standing and stride study for the viewer"
     )
+    fittings = studies.add_parser("fittings", help="Photograph two independent poses of the published Muse")
+    fittings.add_argument("--avatar", type=Path, required=True, help="Released Rebel Muse directory")
+    fittings.add_argument("--painting", type=Path, help="Optional 1024 by 1536 study from that release")
+    fittings.add_argument("--width", type=int, default=1536, help="Width of the 2:3 print")
+    fittings.add_argument("--samples", type=int, default=176)
+    fittings.add_argument("--threads", type=int, help="Maximum husk threads")
+    fittings.add_argument("--stage", action="store_true", help="Use the lighter cast for blocking")
+    fittings.add_argument("--cpu", action="store_true", help="Use Karma CPU, CPU denoising and CPU OpenCL")
+    fittings.add_argument("--brush-rows", type=int, default=2048, help="Pitch of the adjustable brush grid")
     portrait = studies.add_parser("portrait", help="Sculpt, groom and paint the two sittings")
     portrait.add_argument("--view", choices=["both", "front", "turn"], default="both")
     portrait.add_argument("--samples", type=int, default=128)
@@ -191,6 +200,28 @@ def arguments(argv=None):
         if not (args.take / "manifest.json").is_file():
             root.error("Supply a finished shoot directory with a manifest")
         return args
+    if args.study == "fittings" or (args.study == "passante" and not args.resume):
+        args.avatar = args.avatar.resolve()
+        if not (args.avatar / "manifest.json").is_file():
+            root.error("Supply the avatar directory containing manifest.json")
+        # An identical path gets a new sibling from unique_folder().
+        if args.avatar in args.out_dir.parents:
+            root.error("Keep the new shot outside the released character")
+    if args.study == "fittings":
+        if args.width < 2 or args.width % 2:
+            root.error("A 2:3 print needs an even positive width")
+        if not 512 <= args.brush_rows <= 4096:
+            root.error("Brush grid must be between 512 and 4096")
+        if args.painting is not None:
+            args.painting = args.painting.resolve()
+            if not args.painting.is_file():
+                root.error("Supply a local figure study")
+    if (
+        (args.study in take.FILMS or args.study == "fittings")
+        and args.threads is not None
+        and args.threads < 1
+    ):
+        root.error("Thread count must be positive")
     if args.study in take.FILMS:
         from showcase_media import parse_frames
 
@@ -200,8 +231,6 @@ def arguments(argv=None):
             root.error(str(e))
         if args.batch is not None and args.batch < 1:
             root.error("Batch size must be positive")
-        if args.threads is not None and args.threads < 1:
-            root.error("Thread count must be positive")
         if args.resume:
             if getattr(args, "stage", False) or any(
                 getattr(args, k, None) is not None for k in ("garden", "foley", "actors")
@@ -212,9 +241,6 @@ def arguments(argv=None):
             if not (args.out_dir / "shoot.json").is_file():
                 root.error("Supply an unfinished take with shoot.json as --out-dir")
         elif args.study == "passante":
-            args.avatar = args.avatar.resolve()
-            if not (args.avatar / "manifest.json").is_file():
-                root.error("Supply the avatar directory containing manifest.json")
             if args.foley is not None:
                 args.foley = args.foley.resolve()
                 if not (args.foley / "Parc.wav").is_file():
@@ -579,7 +605,7 @@ def main():
             env["ATELIER_PROOF_FOLDER"] = str(folder)
         if args.study in ("avatar", "continuity"):
             env.update(HOUDINI_MAXTHREADS="10", OPENBLAS_NUM_THREADS="2")
-        if args.study in ("workshop", "proof"):
+        if args.study in ("workshop", "proof") or (args.study == "fittings" and args.cpu):
             env.update(
                 HOUDINI_OCL_DEVICETYPE="CPU",
                 HOUDINI_USE_HFS_OCL="2",
@@ -627,6 +653,14 @@ def main():
         measure(args)
     elif args.study == "workshop":
         solve(args)
+    elif args.study == "fittings":
+        from atelier import fitting_plate
+
+        if args.cpu and os.environ.get("HOUDINI_OCL_DEVICETYPE") != "CPU":
+            raise RuntimeError("Use the ordinary Python launcher for CPU fittings")
+        folder = unique_folder(args.out_dir)
+        details = fitting_plate.publish(folder, args, houdini_bin(args.hfs, "husk"), acquire_rtx4090_lock)
+        record(folder, details)
     elif args.study == "continuity":
         from atelier import continuity
 

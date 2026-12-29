@@ -170,6 +170,7 @@ def render(
     bristles=False,
     log=None,
     threads=None,
+    cpu=False,
 ):
     """Render from USD with an outer GPU lease. Check every frame individually."""
     out = Path(output)
@@ -178,7 +179,7 @@ def render(
         str(husk),
         *(["--threads", str(threads)] if threads else []),
         "--engine",
-        "xpu",
+        "cpu" if cpu else "xpu",
         "--camera",
         camera,
         "--res",
