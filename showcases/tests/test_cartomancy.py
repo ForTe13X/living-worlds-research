@@ -9,8 +9,8 @@ import numpy as np
 import showcases.tests  # noqa: F401 - shared Houdini import root
 
 # isort: split
+from atelier import billet, matinee, mise
 from atelier import cartomancy as card
-from atelier import matinee, mise
 from atelier.forms import unit
 
 GAUGE = 0.000279
@@ -64,6 +64,23 @@ def red_margins(pose, t, p):
 
 
 class CardFlight(unittest.TestCase):
+    def test_billet_morphs_preserve_sheared_edges_and_normals(self):
+        p = SimpleNamespace(flutter=1.5)
+        section = card.pose(127.25, p).section
+        normals = unit(np.array([[0.25, -0.3, 1.0], [-0.1, 0.18, -1.0]]))
+        for i, transform in enumerate(card._bend(section)):
+            points = np.column_stack((card.STATIONS[i : i + 2], [-0.048, 0.048], [0.0, 0.0]))
+            xyz, n = points.copy(), normals.copy()
+            weights = transform[0, [0, 2]] - [1.0, 0.0]
+            for w, (dp, dn) in zip(weights, billet.fold_vectors(points, normals)):
+                xyz += w * dp
+                n += w * dn
+            np.testing.assert_allclose(
+                (xyz + transform[3, :3])[:, [0, 2]], section[i : i + 2], atol=1.0e-14
+            )
+            expected = normals @ np.linalg.inv(transform[:3, :3]).T
+            np.testing.assert_allclose(unit(n), unit(expected), atol=1.0e-14)
+
     def test_turn_and_hold(self):
         for flutter in WINDS:
             p = SimpleNamespace(flutter=flutter)

@@ -24,7 +24,7 @@ def nearest_table(points, polys):
     return index, triangles.reshape(-1, 3)
 
 
-def item(scene, prim):
+def item(scene, prim, morph=None):
     from pxr import UsdGeom
 
     mesh = UsdGeom.Mesh(prim)
@@ -48,7 +48,7 @@ def item(scene, prim):
     n[np.linalg.norm(n, axis=1) < 0.9] = [0, 1, 0]
     rgb = np.asarray(prim.GetAttribute("primvars:displayColor").Get())[index]
     rgb = np.rint(np.column_stack((np.clip(rgb, 0.0, 1.0), np.ones(len(rgb)))) * 65535)
-    return {
+    surface = {
         "material": scene.material(prim),
         "indices": scene.accessor(poly.ravel(), "<u2" if len(p) < 65535 else "<u4", target=34963),
         "attributes": {
@@ -58,9 +58,12 @@ def item(scene, prim):
         },
         "extras": {"sourcePath": str(prim.GetPath())},
     }
+    if morph is not None:
+        surface["targets"] = morph(scene, p, n)
+    return surface
 
 
-def group(scene, stage, path):
+def group(scene, stage, path, *, parent=None, morph=None):
     from pxr import UsdGeom
 
     node = stage.GetPrimAtPath(path)
@@ -70,7 +73,7 @@ def group(scene, stage, path):
             continue
         if not np.array_equal(UsdGeom.Xformable(prim).GetLocalTransformation(), np.eye(4)):
             raise ValueError(f"Unexpected local pose at {prim.GetPath()}")
-        part = item(scene, prim)
+        part = item(scene, prim, morph)
         if part:
             items.append(part)
     if not items:
@@ -78,7 +81,10 @@ def group(scene, stage, path):
     name = node.GetName()
     mesh = scene.add("meshes", {"name": name, "primitives": items})
     index = scene.add("nodes", {"name": name, "mesh": mesh, "extras": {"sourcePath": path}})
-    scene.root(index)
+    if parent is None:
+        scene.root(index)
+    else:
+        scene.doc["nodes"][parent]["children"].append(index)
     return index
 
 
