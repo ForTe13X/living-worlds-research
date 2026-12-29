@@ -15,6 +15,7 @@ Use a Reference LOP pointed at `Rebel-Muse.usda`. Select the default prim and ch
 
 | Variant | Choices | Use |
 | --- | --- | --- |
+| `cut` when fitted | `Original` or `Studio` | Recall the original bound model or the studio fit with the same joints. |
 | `detail` | `Stage` or `Hero` | Block movement with the lighter geometry. Use Hero for the close shot. |
 | `styling` | `Loose` or `Fedora` | Change the groom, felt and necktie together. |
 | `motion` | `Rest` or `Promenade` | Rest leaves the skeleton available to a shot. Promenade plays frames 1 through 144 at 24 fps. |
@@ -41,6 +42,32 @@ stage.GetRootLayer().Save()
 `Fedora.glb` and `Loose.glb`, when requested, are separate skinned Stage exports. Each includes its own copy of the walk. The fitting room compensates for root travel while the exported animation moves across the ground. The real-time files approximate Karma's hair and skin with triangle meshes and painted colour maps. The three-dimensional clothing is patterned and posed procedurally. Directional folds and hair movement are art-directed. Large edits to the rig can cause new intersections.
 
 ## Refit
+
+### Adjust a published character
+
+For a wardrobe change, start with the existing folder. Keep the result in a separate directory. This reuses the rig, the walk and the bound meshes. It skips remodelling the face and hair.
+
+```powershell
+$atelier = "research/houdini_22_bridge/render_atelier.py"
+python -B $atelier --out-dir "E:/Takes/Studio" avatar --refit "E:/Takes/Muse" --fit study
+python -B $atelier --out-dir "E:/Takes/Room" fittings --avatar "E:/Takes/Studio" --fit study
+```
+
+`study` uses the proportions of the second full-figure painting. For the viewer and the painted comparison add `--modules E:/Tools/node_modules --painting E:/Art/Full-Figure-Study-II.png` to the avatar command, then give the same painting to `fittings`. The studio sheet also adjusts the two floor marks for the lens. Those marks stay in the studio.
+
+| Dial | Study | What moves |
+| --- | ---: | --- |
+| `headsize` | 97.69 | Scale in percent about the eye line, including the face, hair and felt |
+| `rise` | 3.5 | Vertical shift in millimetres, blended through the neck |
+| `waist` | −1.9 | Millimetres of ease on each side of the waistcoat |
+| `back` | 33 | Millimetres taken in at the back, carried down into the seat |
+| `longhem` | 1 | Lower the cuffs over the instep and carry the top of each stocking with the shin |
+
+Set one or more dials to change only those values, for example `--fit back=28 waist=-1`. Use `--fit original` for the original cut or `--fit study longhem=0` for the study with the short hem. The published controls are absolute. Repeating a preset leaves the shape unchanged. Treat an older release without a `cut` variant as a new starting point.
+
+In a fitted release, **Studio fit** on `/stage/Director` switches back and forth while keeping the pose. In a reference, select `cut` on the character root. The changes live in `Parts/Cut.usdc` above the original detail and styling references. The GLBs and fitting room show the selected fit at publication. To change their proportions, export another fit.
+
+### Rebuild from the skeleton
 
 The editable input is `source/Skeleton.npz`. It contains the fitted source topology, bind, solved joints, contact flags and frame rate before tailoring. The per-frame baked skin is omitted. In this repository, run the following from the project root, substituting your paths.
 

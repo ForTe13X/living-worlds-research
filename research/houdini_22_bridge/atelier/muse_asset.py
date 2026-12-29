@@ -62,6 +62,8 @@ def inspect_component(component):
     """Exercise the published default prim as a reference in an unrelated shot."""
     from pxr import Usd, UsdGeom, UsdSkel
 
+    from . import muse_fit
+
     stage = Usd.Stage.CreateInMemory()
     UsdGeom.SetStageMetersPerUnit(stage, 1.0)
     stage.SetTimeCodesPerSecond(24.0)
@@ -75,6 +77,15 @@ def inspect_component(component):
         if selection not in available or not switches.SetSelection(name, selection):
             raise ValueError(f"No {name} variant {selection}")
 
+    available = {k: switches.GetVariantSet(k).GetVariantNames() for k in switches.GetNames()}
+    if (Path(component).parent / muse_fit.CUT).is_file():
+        if (
+            set(available.get("cut", [])) != {"Original", "Studio"}
+            or switches.GetVariantSelection("cut") != "Studio"
+        ):
+            raise ValueError("The referenced character must open on the Studio cut")
+        set_variant("cut", "Original")
+        set_variant("cut", "Studio")
     if switches.GetVariantSelection("motion") != "Rest" or actor.GetChild("Player"):
         raise ValueError("The default must leave the character ready for a shot's own animation")
     set_variant("motion", "Promenade")
@@ -138,7 +149,12 @@ def inspect_component(component):
     set_variant("motion", "Rest")
     if actor.GetChild("Player"):
         raise ValueError("The shot cannot release the walk")
-    return {"path": ROOT, "bound_surfaces": measurements, "skin_sample_frames": [1.0, 61.5, 107.0, 144.0]}
+    return {
+        "variants": available,
+        "path": ROOT,
+        "bound_surfaces": measurements,
+        "skin_sample_frames": [1.0, 61.5, 107.0, 144.0],
+    }
 
 
 def source_copy(folder):
@@ -297,7 +313,7 @@ def publish(folder, rig, cache, *, binary=True, modules=None, painting=None, ref
         "joints": 104,
         "clip": {"name": "Promenade", "start": 1, "end": 144, "fps": 24, "samples": 573},
         "controls": list(muse_performance.CHANNELS),
-        "variants": {"detail": list(LEVELS), "styling": list(LOOKS), "motion": ["Rest", "Promenade"]},
+        "variants": check.pop("variants"),
         "input_sha256": rig_sha,
         "fit": fit,
         "source_avatar_sha256": origin,

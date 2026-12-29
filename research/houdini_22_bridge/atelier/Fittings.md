@@ -6,6 +6,14 @@ Open `Fittings.hiplc` in Houdini. On `/stage/Direction`, change the lighting, le
 
 **Fingers and wrists** turns each cuff with the forearm and folds the thumb towards the index. Its effect follows **Ease arms**. **Cloth contrast** sets the strength of the studio layer on both references. The tweed, pocket lips and trouser stripe follow the original pattern coordinates. The fine lines along the fingers and sleeve folds come from the relief of the mesh in its rest pose. A value of zero restores the original pigments. Neither control changes the underlying character files.
 
+## Fit the figure
+
+On `/stage/Direction`, open **Proportions**. **Measure in camera** projects the posed, dressed character onto the reference grid at the current settings. Read the standing head against the crown of the hair and read the walking head against the top of the hat. The chin is the lowest projected vertex of the face. At the default studio lens the study aims for 198 pixels from crown to chin in the standing pose.
+
+Start with **Head scale (%)** and **Raise eye line (mm)**. Check the front view before adjusting **Waist ease per side (mm)**. Use **Take in at back (mm)** for the walking profile. **Full trouser break** drops the hem farther over the laces than at the heel. Check the raised heel and the toe of the planted boot in the second pose.
+
+Use **Copy character fit** to copy the five static dials as `--fit` arguments for the `avatar` command. The command uses the original character as its base, including when you reopen a previous studio fit. The two camera marks, pose corrections, lighting and studio cloth contrast stay here. Rebuild the studio print after changing the controls to update the saved measurements.
+
 For a new camera, wardrobe or lighting choice, render a new `Exposure.exr` from the Karma node. The existing exposure belongs to the original framing. The separate `Room.usdc` is a flattened snapshot of that setup. On `/obj/Atelier/Paint`, **Brush grid height** controls the fineness of the strokes without changing the lens or rendering the lighting again. Use the **Finish** node for a new `Tailoring.png`.
 
 ## Reading the figures
