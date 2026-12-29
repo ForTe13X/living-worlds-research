@@ -1,7 +1,10 @@
 # SPDX-License-Identifier: MIT
 """Strand continuity across cooks and paper visible through the locks."""
 
+import base64
 import unittest
+import zlib
+from unittest.mock import patch
 
 import numpy as np
 
@@ -15,6 +18,7 @@ from atelier import (
     fit_feather,
     flow,
     hairshade,
+    inspector,
     millinery,
     regions,
     sitting,
@@ -93,6 +97,19 @@ class LooseHairs(unittest.TestCase):
 
 
 class PressureTests(unittest.TestCase):
+    def test_inspector_round_trip_preserves_all_four_width_coefficients(self):
+        data = np.arange(24, dtype="<f4").reshape(2, 3, 4) / 50
+        with patch.multiple(inspector, HEIGHT=2, WIDTH=3):
+            field = inspector.pack_field(data, 4)
+            with self.assertRaises(ValueError):
+                inspector.pack_field(data, 1)
+            with self.assertRaises(ValueError):
+                inspector.pack_field(data.astype(">f4"), 4)
+        self.assertEqual((field["channels"], field["type"]), (4, "<f4"))
+        raw = zlib.decompress(base64.b64decode(field["data"]))
+        values = np.frombuffer(raw, field["type"]).reshape(2, 3, field["channels"])
+        np.testing.assert_array_equal(values, data)
+
     def test_diameter_is_blended_after_pressure(self):
         endpoints = np.array([[0.035, 0.09], [0.19, 0.0]])
         slopes = np.array([[0.48, -0.94], [0.73, 0.26]])

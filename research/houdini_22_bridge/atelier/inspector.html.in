@@ -88,6 +88,7 @@ kbd{border:1px solid #484239;padding:1px 6px;border-radius:4px;color:var(--paper
 #guide{margin:12px 0 10px;font-size:13px}
 .loupes{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 .loupes figure{min-width:0}
+.loupes button{max-width:100%;white-space:normal;text-wrap:balance}
 .loupes canvas{display:block;width:100%;height:auto;margin-inline:auto;background:#292929;border-radius:3px}
 figcaption{color:#ccc1b2;font-size:11px;font-family:var(--mono);padding:5px 0 0;letter-spacing:.04em}
 #alignment{font-size:12px;color:#d8cec2;margin-top:7px}
@@ -233,10 +234,10 @@ body.cinema #stage{width:min(100%,calc(max(362px,100svh - 170px)*var(--ratio)))}
       <div id="windowPanel" hidden>
         <div class="row between"><span class="kicker">Corneal pigment</span><label><input type="checkbox" id="windowRest"> Before</label></div>
         <div class="loupes">
-          <figure><canvas id="pane0" width="352" height="236"></canvas><figcaption><button id="window0" class="bare">Left reflection ↗</button></figcaption></figure>
-          <figure><canvas id="pane1" width="352" height="236"></canvas><figcaption><button id="window1" class="bare">Right reflection ↗</button></figcaption></figure>
+          <figure><canvas id="pane0" width="352" height="236"></canvas><figcaption><button id="window0" class="bare">Left eye ↗</button></figcaption></figure>
+          <figure><canvas id="pane1" width="352" height="236"></canvas><figcaption><button id="window1" class="bare">Right eye ↗</button></figcaption></figure>
         </div>
-        <p class="muted">Move the window across the eyes. Each square shows the pigment at one visible surface sample, before lighting. Select a reflection or click a square to read the change.</p>
+        <p class="muted">Move the window across the eyes. Each square shows the pigment at one visible surface sample, before lighting. Select an eye or click a square to read the change.</p>
       </div>
       <div id="browPanel" hidden>
         <div class="row between"><label for="browIndex" class="kicker">Paired brow</label><output id="browName" class="num"></output></div>
@@ -341,12 +342,15 @@ async function inflate(text,type=Uint8Array){
 
 function layers(i){const el=$('p'+i);return {el,photo:el.firstElementChild,proof:el.querySelector('.a img'),ink:el.querySelector('.ink'),heat:el.querySelector('.field')}}
 const stack=[layers(0),layers(1)]
-const types={tipWidth:Float32Array,brush:Uint16Array,brushT:Uint16Array,depth:Uint16Array,element:Int32Array,uv:Uint16Array,normal:Int8Array,de:Uint16Array,shift:Int16Array,scatter:Uint16Array,error:Uint16Array}
+const types={'|u1':Uint8Array,'|i1':Int8Array,'<u2':Uint16Array,'<i2':Int16Array,'<i4':Int32Array,'<f4':Float32Array}
 async function readFields(i){
  const f=views[i].fields
- for(const k in f) {
-    f[k]=await inflate(f[k],types[k])
-    if(f[k].length!==N*(['normal','best'].includes(k)?3:['uv','shift','anchor_flow','render_flow','tangent_flow','skinGold','skinFlow','skinRaw','skinPrint'].includes(k)?2:1))throw new Error('Invalid field '+k)
+ for(const k in f){
+    const {type,channels,data}=f[k]
+    if(!Object.hasOwn(types,type)||!Number.isInteger(channels)||channels<1)throw new Error('Invalid layout for '+k)
+    const values=await inflate(data,types[type])
+    if(values.length!==N*channels)throw new Error('Invalid field '+k)
+    f[k]=values
  }
 }
 let browOrder=[]

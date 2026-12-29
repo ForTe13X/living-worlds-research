@@ -34,6 +34,17 @@ def compress(data):
     return encode(zlib.compress(memoryview(np.ascontiguousarray(data)).cast("B"), level=6))
 
 
+def pack_field(grid, components=1):
+    """Keep each raster's storage type and pixel stride beside its payload."""
+    expected = (HEIGHT, WIDTH) if components == 1 else (HEIGHT, WIDTH, components)
+    if grid.shape != expected:
+        raise ValueError(f"Expected a {expected} field, got {grid.shape}")
+    kind = grid.dtype.str
+    if kind not in ("|u1", "|i1", "<u2", "<i2", "<i4", "<f4"):
+        raise ValueError(f"Unsupported field storage {kind}")
+    return {"type": kind, "channels": components, "data": compress(grid)}
+
+
 def fixed(data, scale, dtype):
     q = np.rint(np.asarray(data, dtype=float) * scale)
     span = np.iinfo(dtype)
@@ -157,31 +168,31 @@ def pack(folder, plate, bindings):
         depth = maps["depth_mm"]
         if depth.shape != (HEIGHT, WIDTH):
             raise ValueError("Unknown survey grid")
-        fields["depth"] = compress(fixed(np.where(depth > 0.0, depth - 1200.0, 0.0), 100, "<u2"))
-        fields["object"] = compress(fixed(maps["object_id"], 1, "u1"))
-        fields["element"] = compress(maps["element"].astype("<i4"))
-        fields["region"] = compress(maps["region"])
-        fields["coverage"] = compress(fixed(maps["coverage"], 255, "u1"))
-        fields["uv"] = compress(fixed(np.clip(maps["weights"], 0.0, 1.0), 65535, "<u2"))
-        fields["normal"] = compress(fixed(maps["normal"], 127, "i1"))
+        fields["depth"] = pack_field(fixed(np.where(depth > 0.0, depth - 1200.0, 0.0), 100, "<u2"))
+        fields["object"] = pack_field(fixed(maps["object_id"], 1, "u1"))
+        fields["element"] = pack_field(maps["element"].astype("<i4"))
+        fields["region"] = pack_field(maps["region"])
+        fields["coverage"] = pack_field(fixed(maps["coverage"], 255, "u1"))
+        fields["uv"] = pack_field(fixed(np.clip(maps["weights"], 0.0, 1.0), 65535, "<u2"), 2)
+        fields["normal"] = pack_field(fixed(maps["normal"], 127, "i1"), 3)
     with np.load(folder / "Comparison.npz", allow_pickle=False) as maps:
-        fields["de"] = compress(fixed(maps["deltaE00"], 100, "<u2"))
-        fields["support"] = compress(maps["support"])
-        fields["shift"] = compress(fixed(maps["anchor_to_render_px"], 256, "<i2"))
-        fields["scatter"] = compress(fixed(np.where(maps["support"], maps["scatter_px"], 0), 100, "<u2"))
-        fields["error"] = compress(fixed(maps["held_error_px"], 1000, "<u2"))
-        fields["angle"] = compress(fixed(maps["angle_deg"] + 1.0, 1, "u1"))
+        fields["de"] = pack_field(fixed(maps["deltaE00"], 100, "<u2"))
+        fields["support"] = pack_field(maps["support"])
+        fields["shift"] = pack_field(fixed(maps["anchor_to_render_px"], 256, "<i2"), 2)
+        fields["scatter"] = pack_field(fixed(np.where(maps["support"], maps["scatter_px"], 0), 100, "<u2"))
+        fields["error"] = pack_field(fixed(maps["held_error_px"], 1000, "<u2"))
+        fields["angle"] = pack_field(fixed(maps["angle_deg"] + 1.0, 1, "u1"))
         angles = ["render_flow", "anchor_flow"]
         if "tangent_flow" in maps:
             angles.append("tangent_flow")
-            fields["tangentGap"] = compress(fixed(maps["tangent_deg"] + 1.0, 1, "u1"))
-            fields["tangentCoverage"] = compress(
+            fields["tangentGap"] = pack_field(fixed(maps["tangent_deg"] + 1.0, 1, "u1"))
+            fields["tangentCoverage"] = pack_field(
                 fixed(np.minimum(maps["tangent_flow"][:, :, 3], 1.0), 255, "u1")
             )
         for key in angles:
             a = maps[key]
             theta = (np.arctan2(a[:, :, 1], a[:, :, 0]) / (2 * np.pi)) % 1.0
-            fields[key] = compress(fixed(np.stack([theta, a[:, :, 2]], axis=-1), 255, "u1"))
+            fields[key] = pack_field(fixed(np.stack([theta, a[:, :, 2]], axis=-1), 255, "u1"), 2)
     if summary.get("brush"):
         # The face and the pattern pieces are disjoint once coverage
         # exceeds 75%. Share one set of display fields and retain the
@@ -195,7 +206,7 @@ def pack(folder, plate, bindings):
                 use = lay["flow"][..., 3] > 0.75
                 if np.any(use & (maps["flow"][..., 3] > 0.75)):
                     raise ValueError("Overlapping face and costume axes")
-                fields["onWeft"] = compress(use.astype(np.uint8))
+                fields["onWeft"] = pack_field(use.astype(np.uint8))
                 for k in maps:
                     maps[k][use] = lay[k][use]
         for name, dst in (
@@ -206,10 +217,10 @@ def pack(folder, plate, bindings):
         ):
             a = maps[name]
             theta = (np.arctan2(a[:, :, 1], a[:, :, 0]) / (2 * np.pi)) % 1.0
-            fields[dst] = compress(fixed(np.stack([theta, a[:, :, 2]], axis=-1), 255, "u1"))
-        fields["skinCoverage"] = compress(fixed(np.clip(maps["flow"][:, :, 3], 0.0, 1.0), 255, "u1"))
+            fields[dst] = pack_field(fixed(np.stack([theta, a[:, :, 2]], axis=-1), 255, "u1"), 2)
+        fields["skinCoverage"] = pack_field(fixed(np.clip(maps["flow"][:, :, 3], 0.0, 1.0), 255, "u1"))
         for k, dst in (("axis", "skinGap"), ("raw", "rawGap"), ("print", "printGap")):
-            fields[dst] = compress(fixed(maps[k + "_deg"] + 1.0, 1, "u1"))
+            fields[dst] = pack_field(fixed(maps[k + "_deg"] + 1.0, 1, "u1"))
     if "guide_map" in summary["hair"]:
         info["brushes"] = [None]
         for r in rows(folder, "Hair.csv"):
@@ -229,12 +240,12 @@ def pack(folder, plate, bindings):
                 }
             )
         with np.load(folder / "Hair.npz", allow_pickle=False) as maps:
-            fields["brush"] = compress(fixed(maps["guide"], 1, "<u2"))
-            fields["brushT"] = compress(fixed(maps["t"], 65535, "<u2"))
+            fields["brush"] = pack_field(fixed(maps["guide"], 1, "<u2"))
+            fields["brushT"] = pack_field(fixed(maps["t"], 65535, "<u2"))
             if "coverage" in maps:
-                fields["hairSample"] = compress(fixed(np.clip(maps["coverage"], 0.0, 1.0), 255, "u1"))
+                fields["hairSample"] = pack_field(fixed(np.clip(maps["coverage"], 0.0, 1.0), 255, "u1"))
             if "width" in maps:
-                fields["tipWidth"] = compress(maps["width"].astype("<f4"))
+                fields["tipWidth"] = pack_field(maps["width"].astype("<f4"), 4)
     motions = {}
     with np.load(folder / "PixelMotion.npz", allow_pickle=False) as maps:
         # Local influences are ranked per one degree or mm, or 0.1 for
@@ -253,7 +264,7 @@ def pack(folder, plate, bindings):
                 take = (v > 0.01) & (v > rank[:, :, j])
                 rank[:, :, j][take], v[take] = v[take], rank[:, :, j][take]
                 best[:, :, j][take], code[take] = code[take], best[:, :, j][take]
-        fields["best"] = compress(best)
+        fields["best"] = pack_field(best, 3)
         info["keys"] = [""] + list(maps.files)
     with np.load(folder / "Lighting.npz", allow_pickle=False) as maps:
         info["lighting"] = {
@@ -275,7 +286,7 @@ def pack(folder, plate, bindings):
             peak = np.zeros((HEIGHT, WIDTH), "u1")
             rank = np.linalg.norm(gain, axis=2)
             peak[y, x] = np.where(rank.max(axis=0) > 0.0005, rank.argmax(axis=0) + 1, 0)
-            fields["zone"] = compress(peak)
+            fields["zone"] = pack_field(peak)
             for k, delta in zip(notes["keys"], gain):
                 grid = np.zeros((HEIGHT, WIDTH, 3), "f4")
                 grid[y, x] = delta
@@ -293,7 +304,7 @@ def pack(folder, plate, bindings):
             media = np.zeros((HEIGHT, WIDTH), "u1")
             media[y, x] = outfit["index"]
             info["materials"] = outfit["materials"].tolist()
-            fields["costume"] = compress(media)
+            fields["costume"] = pack_field(media)
             grid = np.zeros((HEIGHT, WIDTH, 3), "f4")
             grid[y, x] = outfit["derivative"]
             scale = float(min(256.0, 500.0 / max(0.01, np.max(abs(grid)))))
