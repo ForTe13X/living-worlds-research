@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MIT
 """Time, sightlines and sound checks that run without Houdini."""
 
+import itertools
 import tempfile
 import unittest
 import wave
@@ -20,7 +21,7 @@ class Direction(unittest.TestCase):
         for keys in (*mise.GLANCES, *mise.BROW):
             for f, *v in keys:
                 np.testing.assert_allclose(cues.curve(f, keys), v, atol=1.0e-11)
-            for (a, *start), (b, *end) in zip(keys, keys[1:]):
+            for (a, *start), (b, *end) in itertools.pairwise(keys):
                 interiors = np.array([cues.curve(a + (b - a) * x, keys) for x in (0.25, 0.5, 0.75)])
                 self.assertTrue((interiors >= np.minimum(start, end) - 1.0e-10).all())
                 self.assertTrue((interiors <= np.maximum(start, end) + 1.0e-10).all())

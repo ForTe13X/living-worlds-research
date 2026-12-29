@@ -820,6 +820,23 @@ class Jaw(unittest.TestCase):
             else:
                 np.testing.assert_array_equal(raw, fair)
 
+    def test_dental_field_matches_every_stamp_including_half_cell_ties(self):
+        rng = np.random.default_rng(39)
+        cloud = rng.uniform((-16.0, -80.0, -16.0), (18.0, -64.0, 20.0), (640, 3))
+        # A whole cluster in one cell, two half-cell ties and two border stamps.
+        cloud[150:260, :2] = [-1.5, -69.0] + rng.uniform(-0.245, 0.245, (110, 2))
+        cloud[:4, :2] = [[0.25, -70.25], [-0.25, -70.75], [-36.5, -89.5], [36.5, -40.5]]
+        wanted = np.full((113, 161), -37.0)
+        for x, y, z in cloud:
+            i, j = np.rint([2 * x, 2 * y]).astype(int) + [80, 186]
+            cols = i + np.arange(-7, 8)
+            rows = j + np.arange(-7, 8)[:, None]
+            layer = z - 0.164 * (cols - 80.0 - 2 * x) ** 2 - 0.164 * (rows - 186.0 - 2 * y) ** 2
+            wanted[rows, cols] = np.maximum(wanted[rows, cols], layer)
+        np.testing.assert_array_equal(face.arch_field(cloud), wanted)
+        with self.assertRaisesRegex(ValueError, "outside"):
+            face.arch_field(np.array([[38.0, -68.0, 1.0]]))
+
     def test_mandible_is_rigid_and_chin_follows(self):
         e = sitting.expression(pose())
         a = np.array([[4.0, -66.0, 5.0], [-12.0, -71.0, -9.0], [17.0, -62.0, -22.0]])

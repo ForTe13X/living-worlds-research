@@ -227,6 +227,59 @@ def support_sites(e):
     return jaw, used, unskin(jaw[used], e)
 
 
+def arch_field(points):
+    """Maximum of the dental stamps on the half-millimetre support grid."""
+    sheet = np.full((113, 161), -37.0)
+    centers = np.rint(points[:, :2] * 2.0).astype(int) + [80, 186]
+    radius, scale = 7, 0.164
+    if np.any(centers < radius) or np.any(centers + radius >= sheet.shape[::-1]):
+        raise ValueError("Dental cast outside the support chart")
+    offsets = np.arange(-radius, radius + 1)
+    col, row = centers.T
+    key = col + sheet.shape[1] * row
+    order = np.argsort(key, kind="stable")
+    key = key[order]
+    tx, ty, z = points[order].T
+    col, row = centers[order].T
+
+    # A site rounds at most half a cell in either direction. The farthest
+    # corner gives a lower bound for its contribution at every target.
+    # Maximise this bound along the two axes in turn. No occupied cell
+    # reaches across a rolled edge because the entire stamp fits above.
+    floor = np.full_like(sheet, -np.inf)
+    np.maximum.at(floor, (row, col), z)
+    for axis in (0, 1):
+        floor = np.maximum.reduce(
+            [np.roll(floor, d, axis=axis) - scale * (abs(d) + 0.5) ** 2 for d in offsets]
+        )
+    floor = np.maximum(floor, sheet)
+    # Even a site at the nearest edge loses at least this much height
+    # on the way to each row. Skip a column only if it cannot win on
+    # *any* row. Keep numerical ties for the exact reduction below.
+    threshold = (
+        np.minimum.reduce(
+            [np.roll(floor, -d, axis=0) + scale * max(0.0, abs(d) - 0.5) ** 2 for d in offsets]
+        )
+        - 1.0e-9
+    )
+
+    for du in offsets:
+        x = col + du
+        top = z - scale * (x - 80.0 - 2.0 * tx) ** 2
+        keep = top >= threshold[row, x]
+        if not np.any(keep):
+            continue
+        start = np.r_[0, np.flatnonzero(np.diff(key[keep])) + 1]
+        rows = row[keep] + offsets[:, None]
+        values = top[keep] - scale * (rows - 186.0 - 2.0 * ty[keep]) ** 2
+        winners = np.maximum.reduceat(values, start, axis=1)
+        # One value per distinct centre. Each scatter has unique indices.
+        cols = x[keep][start]
+        for targets, heights in zip(rows[:, start], winners, strict=True):
+            sheet[targets, cols] = np.maximum(sheet[targets, cols], heights)
+    return sheet
+
+
 @lru_cache(maxsize=8)
 def supporting_arch(e):
     """A smooth anterior envelope of both actual arcades in the skin chart.
@@ -238,26 +291,7 @@ def supporting_arch(e):
     in occlusion.py are independent of this soft displacement.
     """
     _, _, q = support_sites(e)
-    sheet = np.full((113, 161), -37.0)
-    centers = np.rint(q[:, :2] * 2.0).astype(int) + [80, 186]
-    nx, ny = centers.T
-    if np.any(centers < 7) or np.any(centers + 7 >= sheet.shape[::-1]):
-        raise ValueError("Dental cast outside the support chart")
-    # Sort sites into cells once. Every site in a cell shares the exact
-    # same 15x15 footprint. Reduce it before scattering to the lattice.
-    key = nx + sheet.shape[1] * ny
-    order = np.argsort(key)
-    base = np.r_[0, np.flatnonzero(np.diff(key[order])) + 1]
-    offsets = np.arange(-7, 8)
-    tx, ty, z = q[order].T
-    i, j = centers[order].T
-    cols = i[:, None] + offsets
-    top = z[:, None] - 0.164 * (cols - 80.0 - 2.0 * tx[:, None]) ** 2
-    for dv in offsets:
-        row = j + dv
-        value = top - 0.164 * (row - 186.0 - 2.0 * ty)[:, None] ** 2
-        reduced = np.maximum.reduceat(value, base, axis=0)
-        np.maximum.at(sheet, (row[base, None], cols[base]), reduced)
+    sheet = arch_field(q)
     for axis in (0, 1):
         sheet = (np.roll(sheet, 1, axis=axis) + 4.0 * sheet + np.roll(sheet, -1, axis=axis)) / 6.0
     return sheet
