@@ -297,13 +297,9 @@ def plates(folder, info, husk, frames, lock, threads=None, batch=None):
 def print_frames(folder, info, frames, *, source=None):
     """Cook only the requested frames. A proof reads its EXRs in place."""
     import hou
-    import numpy as np
-    from PIL import Image
 
     from .copernicus import paint
 
-    rows = []
-    last = None
     hou.setFrame(frames[0])
     if info["study"] in ("poste", *BOOKSHOP):
         from .poste import gouter as grade
@@ -332,12 +328,30 @@ def print_frames(folder, info, frames, *, source=None):
         },
     }
     write(folder / "Grade.json", recipe)
-    for f in frames:
+
+    def expose(f):
         hou.setFrame(f)
         paint(out)
+
+    try:
+        return measure_frames(folder, (info["width"], info["height"]), frames, expose)
+    finally:
+        hou.setFrame(frames[0])
+
+
+def measure_frames(folder, size, frames, expose=None):
+    """Check every print before advancing the camera, including across cuts."""
+    import numpy as np
+    from PIL import Image
+
+    rows = []
+    last = None
+    for f in frames:
+        if expose is not None:
+            expose(f)
         path = folder / f"frames/shot.{f:04d}.png"
         with Image.open(path) as im:
-            if im.size != (info["width"], info["height"]) or im.mode not in {"RGB", "RGBA"}:
+            if im.size != size or im.mode not in {"RGB", "RGBA"}:
                 raise ValueError(f"Invalid print at {f}")
             rgb = np.asarray(im, dtype="f")[:, :, :3]
         y = rgb @ np.array([0.2126, 0.7152, 0.0722], dtype="f")
@@ -348,7 +362,6 @@ def print_frames(folder, info, frames, *, source=None):
             raise ValueError(f"Duplicate frame at {f}")
         rows.append({"frame": f, "mean": float(y.mean()), "deviation": float(y.std()), "delta": delta})
         last = y
-    hou.setFrame(frames[0])
     write(folder / "print.json", rows)
     return rows
 

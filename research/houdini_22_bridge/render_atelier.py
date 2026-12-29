@@ -81,6 +81,10 @@ def arguments(argv=None):
     survey.add_argument("--anchor", required=True, type=Path, help="Unchanged 1536 x 1024 anchor PNG")
     survey.add_argument("--samples", type=int, default=84, help="Samples per light and material probe")
     survey.add_argument("--data-only", action="store_true", help="Skip the standalone HTML inspector")
+    dame = studies.add_parser("dame", help="Cut the park, bookmark and walk on one native timeline")
+    for name in ("poste", "signet", "passante"):
+        dame.add_argument("--" + name, type=Path, required=True, help="Directory of the complete take")
+    dame.add_argument("--foley", type=Path, help="Bridge the two edits with the same Parc.wav")
     proof = studies.add_parser(
         "proof", help="Try current Copernicus finishes on existing exposures using CPU OpenCL"
     )
@@ -173,6 +177,18 @@ def arguments(argv=None):
             args.painting = args.painting.resolve()
             if args.modules is None or not args.painting.is_file():
                 root.error("Supply a local --painting together with --modules for the comparison")
+        return args
+    if args.study == "dame":
+        args.sources = [p.resolve() for p in (args.poste, args.signet, args.passante)]
+        for path in args.sources:
+            if args.out_dir.is_relative_to(path) or args.out_dir.anchor != path.anchor:
+                root.error("Put the edit beside the takes on the same volume")
+            if not (path / "manifest.json").is_file():
+                root.error(f"Supply a complete take with manifest.json at {path}")
+        if args.foley is not None:
+            args.foley = args.foley.resolve()
+            if not (args.foley / "Parc.wav").is_file():
+                root.error("Provide the original Parc.wav")
         return args
     if args.study == "workshop":
         return args
@@ -617,7 +633,7 @@ def main():
         if args.study == "proof":
             folder = unique_folder(args.out_dir)
             env["ATELIER_PROOF_FOLDER"] = str(folder)
-        if args.study in ("avatar", "continuity"):
+        if args.study in ("avatar", "continuity", "dame"):
             env.update(HOUDINI_MAXTHREADS="10", OPENBLAS_NUM_THREADS="2")
         if args.study in ("workshop", "proof") or (args.study == "fittings" and args.cpu):
             env.update(
@@ -680,6 +696,12 @@ def main():
 
         folder = unique_folder(args.out_dir)
         record(folder, continuity.publish(folder, args.take, args.modules))
+    elif args.study == "dame":
+        from atelier import montage
+
+        folder = unique_folder(args.out_dir)
+        info = montage.assemble(folder, args.sources, args.foley)
+        finish_film(folder, info, range(1, info["count"] + 1))
     elif args.study == "reprint":
         reprint(args)
     elif args.study in take.FILMS:

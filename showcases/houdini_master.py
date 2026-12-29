@@ -34,6 +34,7 @@ PRINTS = {
     "passante": ("La-Passante", 144),
     "signet": ("Le-Signet", 72),
 }
+CUTS = {"dame": ("La-Dame-de-Coeur", 432)}
 AUDIO = "Foley.wav"
 RATE = 48000
 
@@ -47,7 +48,7 @@ def load_take(take):
     data = json.loads(manifest.read_text(encoding="utf8"))
     stem = data["stem"]
     count = data["count"]
-    if PRINTS.get(data["study"]) != (stem, count):
+    if (PRINTS | CUTS).get(data["study"]) != (stem, count):
         raise ValueError("Expected a complete studio film at its original length")
     pcm_frames = count * RATE // FPS
     for name in (AUDIO, *frame_paths(count)):
