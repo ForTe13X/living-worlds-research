@@ -97,10 +97,11 @@ class Passage(unittest.TestCase):
         self.assertEqual(take.light_inputs("miroir"), {"Theatre.usdc"})
         p = SimpleNamespace(**shot.values)
         for t in (1, 46, 62.25, 85, 120):
-            camera, aim, _, focus, _ = reflet.lens(t, p)
+            eyes = np.array([-0.018, 1.643, 0.43 + t * 0.0002])
+            camera, aim, _, focus, _ = reflet.lens(t, p, eyes)
             forward = passante.unit(aim - camera)
             glass_plane = np.array([-0.222, 1.546, 0.0])
-            mark = glass_plane if 46 <= t <= 62.25 else np.array([-0.018, 1.643, 0.43])
+            mark = glass_plane if 46 <= t <= 62.25 else eyes
             self.assertAlmostEqual(focus, (mark - camera) @ forward, places=9)
 
     def test_avatar_and_sealed_take_are_distinct_entry_points(self):

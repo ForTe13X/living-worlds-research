@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from . import cues, elbow, fittings, muse_performance
+from . import cues, elbow, fittings, muse_fit, muse_performance
 from . import looking_glass as glass
 from .forms import tint, unit, v3
 from .setpieces import SetPieces, yaw_matrix
@@ -120,22 +120,28 @@ def marks(stage, p):
         UsdGeom.Xformable(actor).AddTransformOp().Set(Gf.Matrix4d(m.tolist()))
 
 
-def sight(stage, p):
-    """Only override eye weights. Camera edits need no resampling of the sleeve."""
-    from pxr import Usd, UsdGeom, UsdSkel, Vt
+def head_path(stage, path, times):
+    from pxr import Usd, UsdSkel
 
     cache = UsdSkel.Cache()
+    actor = UsdSkel.Root.Get(stage, path)
+    cache.Populate(actor, Usd.PrimDefaultPredicate)
+    rig = UsdSkel.Skeleton.Get(stage, path + "/Rig")
+    index = list(rig.GetJointNamesAttr().Get()).index("head")
+    q = cache.GetSkelQuery(rig)
+    model = np.asarray(rig.ComputeLocalToWorldTransform(1))
+    return np.stack([np.asarray(q.ComputeSkinningTransforms(t)[index]) @ model for t in times])
+
+
+def sight(stage, p):
+    """Only override eye weights. Camera edits need no resampling of the sleeve."""
+    from pxr import UsdGeom, UsdSkel, Vt
+
     camera = UsdGeom.Camera.Get(stage, CAMERA)
     times = camera.GetFocalLengthAttr().GetTimeSamples()
     heads, clips = [], []
     for path in PLAYERS:
-        actor = UsdSkel.Root.Get(stage, path)
-        cache.Populate(actor, Usd.PrimDefaultPredicate)
-        rig = UsdSkel.Skeleton.Get(stage, path + "/Rig")
-        index = list(rig.GetJointNamesAttr().Get()).index("head")
-        q = cache.GetSkelQuery(rig)
-        model = np.asarray(rig.ComputeLocalToWorldTransform(1))
-        heads.append(np.stack([np.asarray(q.ComputeSkinningTransforms(t)[index]) @ model for t in times]))
+        heads.append(head_path(stage, path, times))
         clips.append(UsdSkel.Animation.Get(stage, path + "/Touch"))
         for name in glass.EYE_KEYS:
             api = UsdSkel.BindingAPI(stage.GetPrimAtPath(path + "/Face/" + name))
@@ -276,7 +282,7 @@ def room(stage, p):
         ("Brocatelle", 0.77, 0.03, 0.0),
     ]:
         surface(stage, material, roughness=rough, specular=0.32, metal=metal, glow=glow)
-    a = SetPieces(Drawing(stage, "/World/Room/Books", matrix=yaw_matrix(np.pi), offset=[0.28, 0.112, 2.45]))
+    a = SetPieces(Drawing(stage, "/World/Room/Books", matrix=yaw_matrix(np.pi), offset=[0.44, 0.208, 2.45]))
     passage.shelf(a, np.random.default_rng(318), 0.0, -1, p)
     a.box("Joinery", [0.0, 1.5, -0.62], [7.0, 3.5, 0.08], "513121")
     a.flush()
@@ -294,13 +300,21 @@ def illuminate(stage, p):
     skylight(stage, (0.81, 0.87, 1.0), 0.285 * p.fill)
     for name, pos, target, radius, power, rgb in [
         ("Casement", (0.68, 2.13, -0.26), (0.0, 1.54, 0.49), 0.48, 3.15 * p.fill, (1.0, 0.81, 0.63)),
-        ("Stair", (-0.74, 1.73, -0.5), (0.0, 1.59, 0.44), 0.34, 5.08 * p.fill, (1.0, 0.904, 0.839)),
+        ("Stair", (-0.74, 1.73, -0.5), (0.0, 1.59, 0.44), 0.34, 4.83 * p.fill, (1.0, 0.904, 0.839)),
+        (
+            "EyeLight",
+            (-0.218, 1.786, -0.926),
+            (-0.03, 1.642, 0.403),
+            0.142,
+            12.85 * p.fill,
+            (1.0, 0.94, 0.88),
+        ),
         ("Streak", (-0.65, 2.07, 1.14), (0.0, 1.55, 0.38), 0.19, 67.6 * p.sun, (1.0, 0.633, 0.28)),
         ("Copper", (0.42, 1.95, 0.12), (0.0, 1.58, -0.56), 0.23, 8.45 * p.sun, (1.0, 0.72, 0.41)),
         ("Ceiling", (0.23, 2.31, 1.45), (0.36, 1.56, 2.4), 0.54, 4.04 * p.shop, (1.0, 0.683, 0.421)),
     ]:
         disk = light(stage, name, pos, target, radius, power, rgb)
-        if name == "Stair":
+        if name in {"Stair", "EyeLight"}:
             UsdLux.LightAPI(disk.GetPrim()).GetLightLinkCollectionAPI().CreateExcludesRel().SetTargets(
                 [PLAYERS[0]]
             )
@@ -317,21 +331,26 @@ ARC = (
 RACK = ((0, 0.0), (17, 0.0), (39, 1.0), (65, 1.0), (82, 0.0), (121, 0.0))
 
 
-def lens(t, p):
+def lens(t, p, eyes):
     first = np.array(ARC[0][1:])
     values = first + p.dolly * (cues.curve(t, ARC) - first)
     eye = values[:3]
     aim = np.r_[values[3:5], 0.0]
     rack = cues.curve(t, RACK)[0]
-    focus = np.array([-0.018, 1.643, 0.43]) * (1 - rack) + glass.CONTACT_POINT * rack
-    return eye, aim, values[-1], float((focus - eye) @ unit(aim - eye)), (7.8 + 1.76 * rack) * p.iris
+    focus = eyes * (1 - rack) + glass.CONTACT_POINT * rack
+    return eye, aim, values[-1], float((focus - eye) @ unit(aim - eye)), (5.18 + 2.96 * rack) * p.iris
 
 
 def photograph(stage, p):
     from .stage import camera
 
-    for t in cues.shutter_times(1, glass.FRAMES, p.shutter):
-        eye, aim, f, distance, iris = lens(t, p)
+    times = tuple(cues.shutter_times(1, glass.FRAMES, p.shutter))
+    heads = head_path(stage, PLAYERS[1], times)
+    # The eyes travel as she leans in. Pull to the visible corneal plane.
+    centre = glass.EYES_LOCAL.mean(axis=0) + [0.0, 0.0, 0.0133 * muse_fit.HEAD_SCALE]
+    eyes = (np.r_[centre, 1.0] @ heads)[:, :3]
+    for t, target in zip(times, eyes, strict=True):
+        eye, aim, f, distance, iris = lens(t, p, target)
         cam = camera(stage, "Glass", eye, aim, lens=f, aspect=1.85, focus=distance, fstop=iris, frame=t)
     cam.CreateShutterOpenAttr(-p.shutter / 720.0)
     cam.CreateShutterCloseAttr(p.shutter / 720.0)
