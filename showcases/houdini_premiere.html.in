@@ -1,0 +1,932 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' file:; media-src 'self' file:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Houdini Showcase · Living Worlds Research</title>
+<style>
+* { box-sizing: border-box; }
+:root {
+  color-scheme: dark;
+  --stock: #131412;
+  --cream: #f3eddf;
+  --stone: #c6c2b9;
+  --smoke: #a4a59b;
+  --rule: #363731;
+  --gold: #deba7d;
+  --serif: Georgia, "Times New Roman", serif;
+  --mono: "Cascadia Mono", Consolas, "Courier New", monospace;
+  --pad: clamp(28px, 4.3vw, 92px);
+  --bar: 62px;
+  --aspect: 1.77777778;
+  background: var(--stock);
+  color: var(--cream);
+  font: 16px/1.5 "Segoe UI", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+body {
+  margin: 0 auto;
+  min-height: 100vh;
+  min-height: 100svh;
+  max-width: 2110px;
+  padding: 0 var(--pad);
+  display: flex;
+  flex-direction: column;
+}
+[hidden] { display: none !important; }
+a, button {
+  color: inherit;
+  font: inherit;
+  background: none;
+  border: none;
+  padding: 0;
+  text-decoration: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+button:disabled { opacity: .32; cursor: default; }
+button:not(:disabled):hover, a:hover { color: var(--gold); }
+:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
+svg {
+  display: inline-block;
+  width: 21px;
+  height: 21px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.7;
+  pointer-events: none;
+  flex-shrink: 0;
+}
+.icons { position: absolute; width: 0; height: 0; }
+h1, h2, p { margin: 0; }
+.label {
+  font: 500 12px/1.5 var(--mono);
+  letter-spacing: .15em;
+  text-transform: uppercase;
+  color: var(--smoke);
+}
+header, footer, .identity, nav, nav a, .actions, .keys, .keys span {
+  display: flex;
+  align-items: center;
+}
+header, footer { justify-content: space-between; }
+header { min-height: 88px; border-bottom: 1px solid var(--rule); }
+.identity { gap: 11px; font: 24px/1 var(--serif); letter-spacing: -.04em; }
+.mark { color: var(--gold); width: 37px; height: 37px; }
+.identity .label { margin-left: 11px; padding-left: 22px; border-left: 1px solid var(--rule); }
+nav { align-self: stretch; gap: clamp(18px, 2.8vw, 54px); }
+nav a {
+  position: relative;
+  gap: 9px;
+  font-weight: 500;
+  font-size: 15px;
+  height: 100%;
+  white-space: nowrap;
+  color: var(--stone);
+}
+nav a::after {
+  content: "";
+  position: absolute;
+  bottom: -1px;
+  left: 0;
+  right: 0;
+  height: 2px;
+}
+nav span { font: 12px var(--mono); color: var(--smoke); }
+nav a[aria-current] { color: var(--cream); }
+nav a[aria-current] span { color: var(--gold); }
+nav a[aria-current]::after { background: var(--gold); }
+nav a:focus-visible { outline-offset: -2px; }
+main {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0,1fr) clamp(285px, 24vw, 405px);
+  gap: clamp(32px, 4.2vw, 80px);
+  padding: 30px 0;
+  align-items: center;
+}
+#viewer {
+  width: min(100%, calc(max(380px, 100svh - 285px) * var(--aspect)));
+  justify-self: center;
+  min-width: 0;
+}
+.stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: var(--aspect);
+  background: #090a09;
+  user-select: none;
+}
+#screen, #screen video, #screen img, #pair, .print, .reference, .plate input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: contain;
+}
+#screen:focus-visible { outline-offset: 3px; }
+#screen img, #screen video { pointer-events: none; }
+#pair { display: flex; justify-content: center; --split: 50%; }
+.plate { position: relative; width: 50%; }
+#pair[data-view="front"] .plate:last-child,
+#pair[data-view="turn"] .plate:first-child,
+#pair[data-mode="print"] .reference,
+#pair[data-mode="painting"] .print,
+#pair:not([data-mode="split"]) input { display: none; }
+.reference { overflow: hidden; }
+.reference img {
+  display: block;
+  width: 200%;
+  height: 100%;
+  max-width: none;
+}
+.plate:last-child .reference img { margin-left: -100%; }
+#pair[data-mode="split"] .reference { clip-path: inset(0 calc(100% - var(--split)) 0 0); }
+#pair[data-mode="split"] .plate::after {
+  content: "";
+  background: #fff3d0;
+  box-shadow: 0 0 2px #110e0c;
+  width: 1px;
+  height: 100%;
+  position: absolute;
+  pointer-events: none;
+  top: 0;
+  left: clamp(0px, var(--split), 100% - 1px);
+}
+.plate input { cursor: ew-resize; margin: 0; opacity: 0; touch-action: pan-y; appearance: none; }
+.plate input::-webkit-slider-thumb { appearance: none; width: 1px; }
+.plate input::-moz-range-thumb { width: 1px; border: 0; }
+#pair:has(input:focus-visible) { outline: 2px solid var(--gold); outline-offset: 3px; }
+#pair[data-mode="split"] .plate:has(input:focus-visible)::after {
+  background: var(--gold);
+  box-shadow: 0 0 2px 1px #241400;
+}
+#issue {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 1em;
+  color: var(--cream);
+  background: #171812f2;
+}
+.bar, #transport, #proof, #proof [role="group"] { display: flex; align-items: center; }
+.bar {
+  height: var(--bar);
+  background: #1b1c19;
+  padding: 0 12px;
+  justify-content: space-between;
+}
+#transport, #proof { flex: 1; min-width: 0; }
+.bar button, #dismiss {
+  display: grid;
+  place-items: center;
+  width: clamp(36px, 3.1vw, 50px);
+  height: 42px;
+  color: var(--stone);
+}
+.bar button[aria-pressed="true"] { color: var(--gold); }
+.bar button:focus-visible { outline-offset: -2px; }
+#toggle { color: var(--cream); }
+#toggle:hover { color: var(--gold); }
+.counter {
+  color: var(--smoke);
+  white-space: nowrap;
+  font: 13px var(--mono);
+  margin-left: 14px;
+  min-width: 10ch;
+}
+#number { color: var(--cream); }
+#transport.poster .extent, #transport:not(.poster) .posterLabel { display: none; }
+#seek {
+  flex: 1;
+  min-width: 24px;
+  margin: 0 clamp(14px, 1.5vw, 32px);
+  height: 38px;
+  background: transparent;
+  cursor: pointer;
+  appearance: none;
+  accent-color: var(--gold);
+  touch-action: pan-y;
+}
+#seek::-webkit-slider-runnable-track {
+  height: 3px;
+  background: linear-gradient(to right, var(--gold) var(--position), #585a52 var(--position));
+}
+#seek::-webkit-slider-thumb {
+  appearance: none;
+  width: 13px;
+  height: 13px;
+  margin-top: -5px;
+  border-radius: 50%;
+  background: var(--cream);
+}
+#seek:hover::-webkit-slider-thumb { background: var(--gold); }
+#transport.poster #seek::-webkit-slider-thumb { border: 2px solid var(--cream); background: #1b1c19; }
+#seek::-moz-range-track { background: #585a52; height: 3px; }
+#seek::-moz-range-progress { background: var(--gold); }
+#seek::-moz-range-thumb { background: var(--cream); border: none; }
+#transport.poster #seek::-moz-range-thumb { border: 2px solid var(--cream); background: #1b1c19; }
+#transport.poster #seek::-moz-range-progress { background: #585a52; }
+#proof { justify-content: space-between; margin-right: 16px; }
+#proof [role="group"] { gap: 2px; }
+#proof button { font-size: 14px; width: auto; padding: 0 clamp(7px, .85vw, 18px); }
+#proof [aria-pressed="true"] { background: #383329; }
+#proof [role="group"]:last-child { padding-right: 12px; border-right: 1px solid var(--rule); }
+#viewer:fullscreen, #viewer.theatre {
+  background: #070707;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+}
+#viewer.theatre { position: fixed; inset: 0; z-index: 2; }
+#viewer:is(:fullscreen,.theatre) .stage { width: min(100%, calc((100dvh - var(--bar)) * var(--aspect))); }
+#viewer:is(:fullscreen,.theatre) .bar { width: 100%; flex-shrink: 0; }
+#viewer:is(:fullscreen,.theatre) #proof { justify-content: center; gap: clamp(14px, 4vw, 80px); }
+#viewer:is(:fullscreen,.theatre) #proof [role="group"]:last-child { border-right: none; }
+.notes { min-width: 0; }
+#kind, #format { color: var(--gold); }
+h1 {
+  font: normal clamp(47px, 4.3vw, 76px)/1.07 var(--serif);
+  letter-spacing: -.045em;
+  margin: 11px 0 18px;
+}
+#synopsis {
+  max-width: 46ch;
+  color: var(--stone);
+  font-size: clamp(16px, 1.15vw, 19px);
+  line-height: 1.6;
+  text-wrap: pretty;
+}
+#format { font: 13px/1.6 var(--mono); margin-top: 16px; }
+#chapters, #studies { margin: clamp(28px, 4vh, 55px) 0; }
+.notes h2 { margin: 0 0 11px; }
+#cues { display: grid; }
+#cues button, #studies a, #resources a {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  gap: clamp(12px, 1vw, 18px);
+  padding: 9px 0;
+  font-size: 15px;
+  border-top: 1px solid var(--rule);
+}
+#cues button:last-child, #studies a:last-of-type { border-bottom: 1px solid var(--rule); }
+#cues button[aria-current] { color: var(--gold); }
+#cues button[aria-current] img { outline: 1px solid var(--gold); }
+#cues img { width: clamp(64px, 5.1vw, 92px); height: auto; aspect-ratio: var(--aspect); object-fit: contain; }
+#cues small { font: 13px var(--mono); color: var(--smoke); margin-left: auto; }
+.shots h1 { font-size: clamp(42px, 3.75vw, 66px); }
+.shots #chapters { margin: clamp(22px, 3vh, 36px) 0; }
+.shots #cues img { width: clamp(44px, 5.8vh, 72px); }
+.shots #cues button { padding: 5px 0; }
+.shots #cues button[aria-current] small { color: var(--gold); }
+#studies a, #resources a { justify-content: space-between; padding: 15px 0; }
+#splitHint { margin: 16px 0 0; color: var(--smoke); font-size: 14px; line-height: 1.6; }
+#measure { white-space: nowrap; margin-left: .25em; color: var(--gold); font: 13px var(--mono); }
+.actions { gap: clamp(22px, 2vw, 40px); }
+.actions a, .actions button { display: flex; align-items: center; gap: 9px; font-size: 15px; min-height: 46px; }
+.actions svg, .notes a svg, #resources svg { width: 18px; height: 18px; }
+#open {
+  background: var(--cream);
+  color: #21231f;
+  font-weight: 600;
+  padding: 0 clamp(12px, 1.25vw, 24px);
+}
+#open:hover { background: var(--gold); }
+footer {
+  min-height: 75px;
+  border-top: 1px solid var(--rule);
+  color: var(--smoke);
+  font-size: 13px;
+}
+.keys { gap: 1.6vw; }
+.keys span { gap: 8px; }
+kbd {
+  font: 12px/1.65 var(--mono);
+  color: var(--stone);
+  border: 1px solid #4a4c44;
+  border-radius: 3px;
+  padding: 0 6px;
+}
+kbd + kbd { margin-left: -5px; }
+dialog {
+  padding: clamp(18px, 4vw, 38px);
+  background: #1b1c19;
+  color: var(--cream);
+  border: 1px solid #41423a;
+  width: min(472px, 94vw);
+  max-height: 90svh;
+  overscroll-behavior: contain;
+}
+dialog::backdrop { background: #000b; }
+body:has(dialog[open]), body:has(.theatre) { overflow: hidden; }
+#dismiss { float: right; }
+#fileTitle { font: 34px/1.2 var(--serif); letter-spacing: -.04em; }
+dialog p { color: var(--stone); font-size: 15px; margin: 18px 0 24px; }
+#resources a { padding: 10px 0; font-size: 15px; overflow-wrap: anywhere; }
+#viewer:is(:fullscreen,.theatre):has(#pair:not([data-view="both"]):not([hidden])) .stage {
+  --aspect: .75;
+}
+#viewer:is(:fullscreen,.theatre) #pair:not([data-view="both"]) .plate { width: 100%; }
+
+@media (min-width: 901px) and (max-height: 840px) {
+  header { min-height: 72px; }
+  main { padding: 26px 0; }
+  footer { min-height: 58px; }
+  #viewer { width: min(100%, calc(max(330px, 100svh - 245px) * var(--aspect))); }
+  #chapters, #studies { margin: 23px 0; }
+  #cues img { width: 65px; }
+  #cues button { padding: 7px 0; }
+  #format { margin-top: 11px; }
+  h1 { margin: 9px 0 12px; font-size: clamp(45px, 4vw, 60px); }
+  #synopsis { font-size: 16px; }
+  .shots h1 { font-size: clamp(41px, 3.65vw, 56px); }
+  .shots #chapters { margin: 17px 0; }
+  .shots #cues img { width: 41px; }
+  .shots #cues button { padding: 4px 0; font-size: 14px; }
+}
+@media (max-width: 1100px) {
+  :root { --pad: 28px; }
+  .identity .research { display: none; }
+  .keys .programmeKey { display: none; }
+  .identity .label { margin-left: 2px; padding-left: 13px; font-size: 11px; }
+  .keys { gap: 15px; }
+  #proof { margin-right: 6px; }
+  #proof button { font-size: 13px; padding: 0 8px; }
+  #proof [role="group"]:last-child { padding-right: 6px; }
+  .counter { margin-left: 8px; }
+}
+@media (min-width: 701px) and (max-width: 850px) {
+  .identity .label span { display: none; }
+}
+@media (min-width: 701px) and (max-width: 1100px) {
+  nav:has(a:nth-child(4)) { gap: 2vw; }
+  nav:has(a:nth-child(4)) a { font-size: 14px; gap: 6px; }
+}
+@media (min-width: 701px) and (max-width: 985px) {
+  header:has(nav a:nth-child(4)) .identity .label { display: none; }
+}
+@media (min-width: 701px) and (max-width: 795px) {
+  nav:has(a:nth-child(4)) span { display: none; }
+}
+@media (max-width: 900px) {
+  :root { --pad: clamp(18px, 5vw, 40px); }
+  header { min-height: 76px; }
+  main { display: block; padding: 28px 0 48px; }
+  #viewer { width: 100%; }
+  .notes { margin: 32px auto 0; }
+  h1 { font-size: clamp(45px, 7.2vw, 60px); margin: 10px 0 14px; }
+  #synopsis { max-width: 58ch; }
+  #chapters, #studies { margin: 28px 0; }
+  #cues img { width: 81px; }
+  #cues button, #studies a { font-size: 16px; }
+  .shots h1 { font-size: clamp(39px, 7.2vw, 57px); }
+  .shots #cues img { width: 62px; }
+  .shots #cues button { padding: 7px 0; }
+  .actions { gap: 30px; }
+  #open { padding: 0 19px; }
+  footer { padding: 20px 0; min-height: 0; }
+  .keys { display: none; }
+}
+@media (max-width: 700px) {
+  header { display: block; border: 0; }
+  .identity { min-height: 66px; font-size: 21px; border-bottom: 1px solid var(--rule); }
+  .identity .label { margin-left: auto; padding: 0; border: 0; display: inline; font-size: 11px; }
+  .mark { width: 31px; height: 31px; }
+  nav { justify-content: space-between; gap: 12px; }
+  nav a { height: 49px; font-size: 14px; gap: 6px; }
+  nav a::after { bottom: 0; }
+  main { padding-top: 0; }
+  #viewer { margin: 0 calc(-1 * var(--pad)); width: calc(100% + 2 * var(--pad)); }
+  #viewer:is(:fullscreen,.theatre) { margin: 0; width: 100%; }
+  #viewer:not(:fullscreen,.theatre):has(#pair:not([data-view="both"]):not([hidden])) .stage {
+    --aspect: .75;
+    width: min(100%, calc(max(350px, 100svh - 240px) * .75));
+    margin-inline: auto;
+  }
+  #pair:not([data-view="both"]) .plate { width: 100%; }
+  #viewer:is(:fullscreen,.theatre) #proof { gap: 5px; }
+  .actions a, .actions button { font-size: 14px; }
+  #proof button { height: 38px; }
+}
+@media (max-width: 550px) {
+  :root { --bar: 91px; }
+  .bar { position: relative; padding: 0 9px 6px; align-items: flex-end; }
+  #seek { position: absolute; top: 3px; left: 15px; width: calc(100% - 30px); margin: 0; }
+  #transport { justify-content: space-around; }
+  .bar button { width: clamp(34px, 11vw, 50px); height: 44px; }
+  .counter { font-size: 12px; margin: 0; }
+  #proof, #viewer:is(:fullscreen,.theatre) #proof {
+    display: grid;
+    grid-template-columns: minmax(0,1fr);
+    justify-items: stretch;
+    gap: 4px;
+    margin: 0 6px;
+  }
+  #proof button { font-size: 14px; flex: 1; padding: 0 3px; }
+  #proof [role="group"]:last-child { padding-right: 0; border-right: none; }
+  #proof:not([hidden]) + #full { align-self: center; }
+  #viewer:has(#pair:not([hidden])) .bar { padding-top: 6px; }
+  .notes { margin-top: 26px; }
+  .identity { gap: 7px; }
+  .identity .label { font-size: 10px; letter-spacing: .11em; }
+  nav span { font-size: 10px; }
+  nav a { font-size: 13px; }
+  nav:has(a:nth-child(4)) { gap: 7px; }
+  nav:has(a:nth-child(4)) span { display: none; }
+  .label { font-size: 11px; }
+  .actions { gap: 20px; }
+  #open { padding: 0 13px; }
+}
+@media (max-width: 365px) {
+  nav:has(a:nth-child(4)) { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
+  nav:has(a:nth-child(4)) a { height: 40px; }
+  nav:has(a:nth-child(4)) span { display: inline; }
+}
+@media (max-width: 390px) {
+  nav span { display: none; }
+  .identity > span:first-of-type { font-size: 20px; }
+}
+@media (max-width: 350px) {
+  .identity .label span { display: none; }
+  .actions { gap: 15px; }
+  nav a, .actions a, .actions button { font-size: 13px; }
+  .counter { font-size: 11px; }
+}
+@media (max-height: 440px) and (min-width: 551px) {
+  :root { --bar: 48px; }
+  #viewer:is(:fullscreen,.theatre) #proof { gap: 8px; }
+}
+@media (forced-colors: active) {
+  .bar button[aria-pressed="true"], nav a[aria-current] { outline: 1px solid; }
+  #seek { appearance: auto; }
+}
+</style>
+</head>
+<body>
+<svg class="icons" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="ginkgo" viewBox="0 0 48 48">
+    <path fill="currentColor" stroke="none" d="M22 32C16 27 6 27 1 21c1-4 5-6 5-9 4 0 5-5 9-4 2-3 6-4 9-3l-2 12L29 5c5-1 8 3 10 7 3 1 3 6 6 8l-3 5c-6 1-11 3-16 7l-2-1-2 1Z"/>
+    <path d="M12 14c4 4 8 10 11 17M6 20c6 2 13 7 17 11m-4-21 5 20c3-9 7-16 10-19m-9 20c4-6 9-12 14-14m-14 14c4-3 9-6 13-7" stroke="#181815" stroke-width="1.3"/>
+    <path d="M24 29c-1 7-4 12-10 16" stroke-width="2.1"/>
+  </symbol>
+  <symbol id="play" viewBox="0 0 24 24"><path d="M6 4.5v15l13-7.5Z" fill="currentColor"/></symbol>
+  <symbol id="pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="3.5" stroke-linecap="square"/></symbol>
+  <symbol id="next" viewBox="0 0 24 24"><path d="M5 5.5v13l10-6.5ZM19 5v14"/></symbol>
+  <symbol id="prev" viewBox="0 0 24 24"><path d="M19 5.5v13L9 12ZM5 5v14"/></symbol>
+  <symbol id="silent" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3Zm13 1 5 5m-5 0 5-5"/></symbol>
+  <symbol id="speaker" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3Zm13 0a5.4 5.4 0 0 1 0 6m3-9a9.3 9.3 0 0 1 0 12"/></symbol>
+  <symbol id="repeat" viewBox="0 0 24 24"><path d="M3 12V9a3 3 0 0 1 3-3h13m-3-3 3 3-3 3m5 3v3a3 3 0 0 1-3 3H5m3 3-3-3 3-3"/></symbol>
+  <symbol id="expand" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></symbol>
+  <symbol id="contract" viewBox="0 0 24 24"><path d="M4 9h5V4m6 0v5h5m0 6h-5v5m-6 0v-5H4"/></symbol>
+  <symbol id="external" viewBox="0 0 24 24"><path d="M5 19 18 6M6.5 6H18v11.5" stroke-width="1.9"/></symbol>
+  <symbol id="folder" viewBox="0 0 24 24"><path d="M2.5 6c0-1 .5-1.5 1.5-1.5h5L12 8h8c1 0 1.5.5 1.5 1.5V18c0 1-.5 1.5-1.5 1.5H4c-1 0-1.5-.5-1.5-1.5Z"/></symbol>
+  <symbol id="close" viewBox="0 0 24 24"><path d="m5 5 14 14m0-14L5 19"/></symbol>
+</svg>
+<header>
+  <div class="identity">
+    <svg class="mark" aria-hidden="true"><use href="#ginkgo"/></svg>
+    <span>Living Worlds<span class="research"> Research</span></span>
+    <span class="label">Houdini <span>showcase</span></span>
+  </div>
+  <nav aria-label="Programme"></nav>
+</header>
+<noscript>Open this local file with JavaScript enabled to use the film controls and portrait comparison.</noscript>
+<main>
+  <section id="viewer" aria-label="Film and portrait viewer">
+    <div class="stage">
+      <button id="screen" aria-label="Play film" type="button">
+        <video id="movie" playsinline muted preload="metadata" aria-hidden="true"></video>
+        <img id="still" alt="" decoding="async" fetchpriority="high">
+      </button>
+      <div id="pair" data-view="both" data-mode="print" hidden>
+        <div class="plate">
+          <img class="print" alt="Front portrait with softly waved hair, a shirt, waistcoat and loose tie">
+          <div class="reference"><img alt="Front portrait in the reference painting"></div>
+          <input type="range" min="0" max="100" value="50" aria-label="Front portrait comparison" aria-describedby="splitHint">
+        </div>
+        <div class="plate">
+          <img class="print" alt="The same sitter in a brimmed hat, turning with a smile">
+          <div class="reference"><img alt="Smiling portrait in the reference painting"></div>
+          <input type="range" min="0" max="100" value="50" aria-label="Smiling portrait comparison" aria-describedby="splitHint">
+        </div>
+      </div>
+      <p id="issue" role="alert" hidden></p>
+    </div>
+    <div class="bar">
+      <div id="transport" role="group" aria-label="Film playback">
+        <button id="toggle" title="Play (Space)" aria-label="Play"><svg aria-hidden="true"><use href="#play"/></svg></button>
+        <button id="back" title="Previous frame (Left arrow)" aria-label="Previous frame"><svg aria-hidden="true"><use href="#prev"/></svg></button>
+        <button id="step" title="Next frame (Right arrow)" aria-label="Next frame"><svg aria-hidden="true"><use href="#next"/></svg></button>
+        <span class="counter"><span class="posterLabel">Poster </span><span id="number"></span><span class="extent"> / <span id="total"></span></span></span>
+        <input type="range" id="seek" min="1" value="1" aria-label="Current frame">
+        <button id="loop" title="Loop film" aria-label="Loop film" aria-pressed="false"><svg aria-hidden="true"><use href="#repeat"/></svg></button>
+        <button id="sound" title="Turn on sound (M)" aria-label="Sound" aria-pressed="false"><svg aria-hidden="true"><use href="#silent"/></svg></button>
+      </div>
+      <div id="proof" hidden>
+        <div role="group" aria-label="Portrait view">
+          <button data-view="both" aria-pressed="true">Pair</button>
+          <button data-view="front" aria-pressed="false">Front</button>
+          <button data-view="turn" aria-pressed="false">Smile</button>
+        </div>
+        <div role="group" aria-label="Comparison">
+          <button data-mode="print" aria-pressed="true">Print</button>
+          <button data-mode="painting" aria-pressed="false">Painting</button>
+          <button data-mode="split" aria-pressed="false">Split</button>
+        </div>
+      </div>
+      <button id="full" title="Full screen (F)" aria-label="Full screen"><svg aria-hidden="true"><use href="#expand"/></svg></button>
+    </div>
+  </section>
+  <section class="notes" aria-labelledby="title">
+    <div id="kind" class="label"></div>
+    <h1 id="title" aria-live="polite"></h1>
+    <p id="synopsis"></p>
+    <p id="format"></p>
+    <div id="chapters">
+      <h2 id="cueTitle" class="label"></h2>
+      <div id="cues"></div>
+    </div>
+    <div id="studies" hidden>
+      <h2 class="label">Studio notes</h2>
+      <a id="survey" target="_blank" rel="noopener">Portrait survey<svg aria-hidden="true"><use href="#external"/></svg></a>
+      <a id="smile" target="_blank" rel="noopener">Anatomy of the smile<svg aria-hidden="true"><use href="#external"/></svg></a>
+      <p id="splitHint">In Split, drag or use the arrow keys. The painting is on the left and the print is on the right. <span id="measure" hidden></span></p>
+    </div>
+    <div class="actions">
+      <a id="open" target="_blank" rel="noopener"><span>Open film</span><svg aria-hidden="true"><use href="#external"/></svg></a>
+      <button id="files" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#folder"/></svg>Source files</button>
+    </div>
+  </section>
+</main>
+<footer>
+  <div id="tech"></div>
+  <div class="keys">
+    <span class="programmeKey"><kbd id="programmeRange"></kbd> Select</span>
+    <span class="filmKeys"><kbd>Space</kbd> Play / pause</span>
+    <span class="filmKeys"><kbd>←</kbd><kbd>→</kbd> Step</span>
+    <span class="filmKeys"><kbd>[</kbd><kbd>]</kbd> Cues</span>
+    <span class="filmKeys"><kbd>M</kbd> Sound</span>
+    <span class="fullKey"><kbd>F</kbd> Full screen</span>
+  </div>
+</footer>
+<dialog id="archive" aria-labelledby="fileTitle">
+  <button id="dismiss" title="Close" aria-label="Close"><svg aria-hidden="true"><use href="#close"/></svg></button>
+  <h2 id="fileTitle"></h2>
+  <p>Keep each Houdini scene with its neighbouring folders. Open the scene in place so it can find its materials and caches.</p>
+  <div id="resources"></div>
+</dialog>
+<script type="application/json" id="programme">__PROGRAMME__</script>
+<script>
+"use strict";
+const byId = id => document.getElementById(id);
+const programme = JSON.parse(byId("programme").textContent);
+const order = Object.keys(programme), nav = document.querySelector("nav");
+const viewer = byId("viewer"), movie = byId("movie"), still = byId("still");
+const seek = byId("seek"), pair = byId("pair"), proof = byId("proof");
+const archive = byId("archive");
+const positions = {}, posters = new Set();
+byId("programmeRange").textContent = "1–" + order.length;
+for (const [i, key] of order.entries()) {
+  const work = programme[key];
+  const link = document.createElement("a");
+  const number = document.createElement("span");
+  number.textContent = String(i + 1).padStart(2, "0");
+  link.href = "#" + key;
+  link.setAttribute("aria-keyshortcuts", i + 1);
+  link.setAttribute("aria-label", work.title);
+  link.append(number, work.title);
+  nav.append(link);
+  if (work.movie) positions[key] = work.poster || 1;
+  if (work.poster > 1) posters.add(key);
+}
+let id, entry, running = false, revision = 0, callback;
+const pad = value => String(value).padStart(3, "0");
+function icon(button, name) {
+  button.querySelector("use").setAttribute("href", "#" + name);
+}
+function report(message) {
+  byId("issue").hidden = !message;
+  byId("issue").textContent = message;
+}
+function current(button, selected) {
+  if (button.hasAttribute("aria-current") === selected) return;
+  if (selected) button.setAttribute("aria-current", "true");
+  else button.removeAttribute("aria-current");
+}
+
+// During playback the counter follows the frames presented by the decoder.
+// On every pause or jog we load the actual numbered PNG, including the last one.
+function count(n) {
+  positions[id] = Math.min(entry.frames.length, Math.max(1, n));
+  const frame = positions[id];
+  seek.value = frame;
+  const label = posters.has(id) ? "Poster, frame " : "Frame ";
+  seek.setAttribute("aria-valuetext", label + frame + " of " + entry.frames.length);
+  const progress = posters.has(id) ? 0 : (frame - 1) / (entry.frames.length - 1);
+  seek.style.setProperty("--position", progress * 100 + "%");
+  byId("number").textContent = pad(frame);
+  byId("back").disabled = frame === 1;
+  byId("step").disabled = frame === entry.frames.length;
+  const buttons = byId("cues").children;
+  for (const [i, [start]] of entry.cues.entries()) {
+    const end = entry.shots ? (entry.cues[i + 1]?.[0] ?? entry.frames.length + 1) : start + 1;
+    current(buttons[i], start <= frame && frame < end);
+  }
+}
+function transport(playing) {
+  running = playing;
+  const action = playing ? "Pause" : "Play";
+  const suffix = posters.has(id) ? " from start" : "";
+  byId("transport").classList.toggle("poster", posters.has(id));
+  const toggle = byId("toggle");
+  toggle.title = action + suffix + " (Space)";
+  toggle.setAttribute("aria-label", action + suffix);
+  byId("screen").setAttribute("aria-label", action + " film" + suffix);
+  icon(toggle, playing ? "pause" : "play");
+}
+function stop() {
+  ++revision;
+  if (callback !== undefined) movie.cancelVideoFrameCallback(callback);
+  callback = undefined;
+  transport(false);
+  movie.pause();
+}
+function hold(frame = positions[id], keepPoster = false) {
+  if (!entry.movie) return;
+  if (!keepPoster) posters.delete(id);
+  stop();
+  report("");
+  count(frame);
+  const source = entry.frames[positions[id] - 1];
+  if (still.getAttribute("src") !== source) still.src = source;
+  still.hidden = false;
+}
+function play() {
+  if (!entry.movie) return;
+  if (running) return hold();
+  // A fresh poster opens the film at the beginning. Jogging from the poster
+  // or choosing a shot instead pins that exact frame for the next play.
+  if (posters.has(id) || positions[id] === entry.frames.length) hold(1);
+  report("");
+  const token = ++revision;
+  const frame = positions[id];
+  // At 24 fps, truncating a fractional timestamp can present the prior
+  // frame first. Round up to the first millisecond inside the target frame.
+  movie.currentTime = Math.ceil((frame - 1) * 1000 / entry.fps) / 1000;
+  transport(true);
+  if (movie.requestVideoFrameCallback) {
+    const present = (now, info) => {
+      if (token !== revision) return;
+      count(Math.round(info.mediaTime * entry.fps) + 1);
+      still.hidden = true;
+      callback = movie.requestVideoFrameCallback(present);
+    };
+    callback = movie.requestVideoFrameCallback(present);
+  }
+  movie.play().catch(() => {
+    if (token !== revision) return;
+    hold();
+    report("Playback unavailable. Use Open film or step through the original frames.");
+  });
+}
+movie.addEventListener("timeupdate", () => {
+  if (!running || movie.requestVideoFrameCallback) return;
+  count(Math.floor(movie.currentTime * entry.fps) + 1);
+  still.hidden = true;
+});
+movie.addEventListener("pause", () => {
+  if (running && movie.paused) hold(movie.ended ? entry.frames.length : positions[id]);
+});
+movie.addEventListener("ended", () => {
+  if (running && movie.ended) hold(entry.frames.length);
+});
+movie.addEventListener("error", () => {
+  if (!running || !movie.error) return;
+  hold();
+  report("Playback interrupted. Use Open film or step through the original frames.");
+});
+document.addEventListener("visibilitychange", () => {
+  if (running && document.hidden) hold();
+});
+window.addEventListener("pagehide", () => { if (running) hold(); });
+byId("toggle").onclick = byId("screen").onclick = play;
+byId("step").onclick = () => hold(positions[id] + 1);
+byId("back").onclick = () => hold(positions[id] - 1);
+seek.oninput = () => hold(seek.valueAsNumber);
+byId("loop").onclick = () => {
+  movie.loop = !movie.loop;
+  byId("loop").setAttribute("aria-pressed", movie.loop);
+};
+function sound(enabled) {
+  movie.muted = !enabled;
+  const button = byId("sound");
+  button.setAttribute("aria-pressed", enabled);
+  button.title = (enabled ? "Mute" : "Turn on sound") + " (M)";
+  icon(button, enabled ? "speaker" : "silent");
+}
+byId("sound").onclick = () => sound(movie.muted);
+
+function cues(points) {
+  byId("cueTitle").textContent = entry.shots ? "Shot list" : "Key frames";
+  byId("cues").replaceChildren();
+  for (const [n, title] of points) {
+    const button = document.createElement("button");
+    const image = document.createElement("img");
+    const number = document.createElement("small");
+    button.dataset.frame = n;
+    button.setAttribute("aria-label", title + ", frame " + n);
+    image.alt = "";
+    image.fetchPriority = "low";
+    image.src = entry.frames[n - 1];
+    number.textContent = pad(n);
+    button.append(image, title, number);
+    button.onclick = event => {
+      hold(n);
+      const box = viewer.getBoundingClientRect();
+      const outside = box.top < 0 || box.bottom > innerHeight;
+      if (event.detail || outside) byId("screen").focus({preventScroll: true});
+      if (outside) viewer.scrollIntoView({block: "start"});
+    };
+    byId("cues").append(button);
+  }
+}
+
+// Both static comparisons share the measured coordinate system of one painting.
+const sliders = pair.querySelectorAll("input");
+function comparison(column) {
+  const width = entry.grid[0];
+  const x = Math.min(width, Math.max(0, column));
+  pair.style.setProperty("--split", 100 * x / width + "%");
+  byId("measure").textContent = x + " / " + width + " px";
+  for (const slider of sliders) {
+    slider.value = x;
+    slider.setAttribute("aria-valuetext", x + " of " + width + " painting pixels visible");
+  }
+}
+for (const slider of sliders) slider.oninput = () => comparison(slider.valueAsNumber);
+for (const key of ["mode", "view"]) {
+  const group = proof.querySelectorAll("[data-" + key + "]");
+  for (const button of group) button.onclick = () => {
+    pair.dataset[key] = button.dataset[key];
+    for (const item of group) item.setAttribute("aria-pressed", item === button);
+    byId("measure").hidden = pair.dataset.mode !== "split";
+  };
+}
+function prints() {
+  if (!pair.querySelector(".print").hasAttribute("src")) {
+    for (const slider of sliders) slider.max = entry.grid[0];
+    comparison(Math.round(entry.grid[0] / 2));
+  }
+  pair.querySelectorAll(".print").forEach((image, i) => image.src = entry.prints[i]);
+  for (const image of pair.querySelectorAll(".reference img")) image.src = entry.anchor;
+  byId("survey").href = entry.survey;
+  byId("smile").href = entry.smile;
+}
+function select() {
+  const key = location.hash.slice(1);
+  const next = Object.hasOwn(programme, key) ? key : order[0];
+  if (id === next) return;
+  if (archive.open) archive.close();
+  stop();
+  id = next;
+  entry = programme[id];
+  report("");
+  const film = !!entry.movie;
+  const [width, height] = entry.size;
+  document.title = entry.title + " · Houdini Showcase · Living Worlds Research";
+  document.body.classList.toggle("shots", !!entry.shots);
+  for (const link of nav.children) current(link, link.hash === "#" + id);
+  for (const label of ["title", "synopsis", "tech"]) byId(label).textContent = entry[label];
+  const number = nav.querySelector("[aria-current] span").textContent;
+  byId("kind").textContent = number + " / " + (film ? "Short film" : "Portrait diptych");
+  byId("format").textContent = width + " × " + height + (film
+    ? "  ·  " + entry.frames.length / entry.fps + " s  ·  " + entry.fps + " fps"
+    : "  ·  per print");
+  byId("open").href = film ? entry.movie : entry.anchor;
+  byId("open").querySelector("span").textContent = film ? "Open film" : "Open painting";
+  pair.hidden = proof.hidden = byId("studies").hidden = film;
+  byId("screen").hidden = byId("transport").hidden = byId("chapters").hidden = !film;
+  document.querySelectorAll(".filmKeys").forEach(item => item.hidden = !film);
+  document.documentElement.style.setProperty("--aspect", (film ? 1 : 2) * width / height);
+  if (film) {
+    sound(false);
+    still.removeAttribute("src");
+    movie.poster = entry.frames[positions[id] - 1];
+    movie.src = entry.movie;
+    seek.max = byId("total").textContent = entry.frames.length;
+    cues(entry.cues);
+    hold(positions[id], true);
+  } else {
+    movie.removeAttribute("src");
+    movie.removeAttribute("poster");
+    movie.load();
+    prints();
+  }
+}
+for (const image of viewer.querySelectorAll("img")) image.onerror = () => {
+  if ((image === still) === !!entry.movie) report("Image unavailable. Keep the review folders together.");
+};
+window.addEventListener("hashchange", select);
+select();
+
+function enlarged() {
+  return document.fullscreenElement === viewer || viewer.classList.contains("theatre");
+}
+function fullButton() {
+  const label = enlarged() ? "Exit full screen" : "Full screen";
+  byId("full").title = label + " (F)";
+  byId("full").setAttribute("aria-label", label);
+  icon(byId("full"), enlarged() ? "contract" : "expand");
+}
+function theatre(enabled) {
+  viewer.classList.toggle("theatre", enabled);
+  for (const region of document.querySelectorAll("header, .notes, footer")) region.inert = enabled;
+  byId("full").focus({preventScroll: true});
+  fullButton();
+}
+async function full() {
+  if (viewer.classList.contains("theatre")) return theatre(false);
+  if (document.fullscreenElement) return document.exitFullscreen();
+  try { await viewer.requestFullscreen(); }
+  catch { theatre(true); }
+}
+byId("full").onclick = full;
+document.addEventListener("fullscreenchange", fullButton);
+
+byId("files").onclick = () => {
+  if (running) hold();
+  byId("fileTitle").textContent = entry.title;
+  const list = byId("resources");
+  list.replaceChildren();
+  const files = [...entry.files];
+  if (entry.movie) files.unshift(["Frame " + pad(positions[id]) + " · PNG", entry.frames[positions[id] - 1]]);
+  for (const [label, path] of files) {
+    const link = document.createElement("a");
+    link.href = path;
+    link.target = "_blank";
+    link.rel = "noopener";
+    link.append(label, byId("open").querySelector("svg").cloneNode(true));
+    list.append(link);
+  }
+  archive.showModal();
+};
+byId("dismiss").onclick = () => archive.close();
+archive.onclick = event => {
+  if (event.target !== archive) return;
+  const box = archive.getBoundingClientRect();
+  if (event.clientX < box.left || event.clientX > box.right ||
+      event.clientY < box.top || event.clientY > box.bottom) archive.close();
+};
+document.addEventListener("keydown", event => {
+  if (archive.open || event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey) return;
+  const key = event.key.toLowerCase();
+  if (key === "escape" && viewer.classList.contains("theatre")) return theatre(false);
+  if (key === "f" && !event.repeat) return full();
+  if (/^[1-9]$/.test(key) && order[Number(key) - 1]) {
+    event.preventDefault();
+    location.hash = order[Number(key) - 1];
+    return;
+  }
+  const direction = key === "arrowleft" ? -1 : key === "arrowright" ? 1 : 0;
+  if (!entry.movie) {
+    if (direction && pair.dataset.mode === "split" && !event.target.matches("input")) {
+      event.preventDefault();
+      comparison(sliders[0].valueAsNumber + direction);
+    }
+    return;
+  }
+  if (key === "m" && !event.repeat) return sound(movie.muted);
+  if (key === "[" || key === "]") {
+    event.preventDefault();
+    const starts = entry.cues.map(([n]) => n);
+    const previous = key === "[";
+    if (previous) starts.reverse();
+    const frame = starts.find(n => previous ? n < positions[id] : n > positions[id]);
+    if (frame !== undefined) hold(frame);
+    return;
+  }
+  if ((key === "home" || key === "end") && event.target !== seek) {
+    event.preventDefault();
+    return hold(key === "home" ? 1 : entry.frames.length);
+  }
+  if (key === " " && !event.target.closest("button")) {
+    event.preventDefault();
+    if (!event.repeat) play();
+  }
+  if (direction && event.target !== seek) {
+    event.preventDefault();
+    hold(positions[id] + direction);
+  }
+});
+</script>
+</body>
+</html>

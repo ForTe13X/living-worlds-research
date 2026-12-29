@@ -1,0 +1,465 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Screening Room · Living Worlds Research</title>
+<style>
+:root {
+  --bg:#121311; --fg:#f6f1e6; --muted:#bbb9b0; --line:#383933; --gold:#e4b882;
+  --mono:"Cascadia Mono",Consolas,monospace;
+  font:16px/1.5 "Segoe UI",system-ui,sans-serif;
+  color:var(--fg); background:var(--bg);
+}
+* {box-sizing:border-box}
+body,h1,h2,p {margin:0}
+body {padding:0 clamp(20px,4vw,74px)}
+button,input {font:inherit; color:inherit; cursor:pointer; accent-color:var(--gold)}
+button {display:inline-flex; align-items:center; justify-content:center; gap:.55em; padding:0;
+  border:none; background:none; min-height:36px; line-height:1.25}
+button:hover {color:var(--gold)}
+:focus-visible {outline:2px solid var(--gold); outline-offset:4px}
+[hidden] {display:none!important}
+svg {width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.6;
+  stroke-linecap:round; stroke-linejoin:round; flex:none}
+main,header,footer {width:min(100%,1440px); margin:auto}
+header,footer,.row,.transport,.cue,.shelf,.label,dialog nav {display:flex; align-items:center}
+header {height:78px; border-bottom:1px solid var(--line); gap:20px}
+.mark {width:31px; height:31px; color:var(--gold)}
+.brand {display:flex; align-items:center; gap:12px; font-weight:600; font-size:17px; letter-spacing:-.35px}
+.tag,.label,.shelf h2 {font:12px var(--mono); letter-spacing:.12em; text-transform:uppercase}
+.tag {color:var(--muted); padding-left:20px; border-left:1px solid var(--line)}
+header button,.link {font-size:14px; font-weight:500}
+header button {margin-left:auto}
+article {display:grid; grid-template-columns:minmax(0,2.4fr) minmax(286px,1fr);
+  align-items:center; gap:clamp(28px,4vw,72px); margin:clamp(26px,4vh,52px) 0}
+.player {min-width:0; background:#0a0b0a; overflow:hidden; box-shadow:0 10px 34px #0002}
+.player:fullscreen {background:#050505; display:flex; flex-direction:column; justify-content:center}
+.player:fullscreen .screen {max-height:calc(100vh - 62px)}
+.screen {position:relative; width:100%; aspect-ratio:16/9; background:black; cursor:pointer}
+.screen canvas,.screen img {display:block; width:100%; height:100%; object-fit:contain}
+.transport {min-height:54px; gap:10px; padding:0 12px; background:#1d1f1c}
+.transport button {min-width:30px}
+#play {color:var(--gold)}
+#play svg {fill:currentColor; stroke:none; width:23px; height:23px}
+#seek {flex:1; min-width:42px; appearance:none; height:28px; margin:0 8px;
+  background:linear-gradient(to right,var(--gold) var(--pct,0%),#4d4e48 var(--pct,0%)) center / 100% 3px no-repeat}
+#seek::-webkit-slider-thumb {appearance:none; width:11px; height:11px; border-radius:50%; background:var(--fg)}
+#seek::-moz-range-thumb {width:11px; height:11px; border:none; border-radius:50%; background:var(--fg)}
+#clock,#speed,#frame {font:13px var(--mono); white-space:nowrap}
+#speed {color:var(--muted); min-width:44px}
+#clock {min-width:8.4em}
+#frame {color:var(--muted); padding-left:14px; border-left:1px solid var(--line)}
+#full {margin-left:auto}
+aside {padding:4px 0}
+.label {color:var(--gold); gap:12px; white-space:pre}
+.label::before {content:""; width:24px; border-top:1px solid}
+h1 {font:normal clamp(40px,4vw,68px)/1.03 Georgia,serif; letter-spacing:-.045em; margin:18px 0}
+#notes {font-size:clamp(15px,1.12vw,18px); line-height:1.62; color:#cecdc5; max-width:43ch}
+#cues {margin:clamp(18px,2.3vh,30px) 0}
+.cue {width:100%; text-align:left; border-top:1px solid var(--line); min-height:43px;
+  gap:16px; font-size:14px; justify-content:start}
+.cue:last-child {border-bottom:1px solid var(--line)}
+.cue time {font:13px var(--mono); color:var(--gold)}
+.cue svg {margin-left:auto; color:#9a9a91; width:16px}
+.cue:hover svg {color:var(--gold)}
+.link {color:var(--gold); gap:8px}
+.link svg {width:17px}
+.link:hover {color:var(--fg)}
+.shelf {gap:18px; margin-bottom:15px}
+.shelf h2 {color:var(--muted); white-space:nowrap; font-weight:normal}
+.shelf::after {content:""; flex:1; border-top:1px solid var(--line)}
+#choices {display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:clamp(10px,1.4vw,26px)}
+.film {display:block; text-align:left; min-width:0; color:var(--muted); font-size:14px}
+.film canvas {display:block; width:100%; aspect-ratio:16/9; background:#222; margin-bottom:10px;
+  opacity:.74; transition:opacity .18s}
+.film:hover canvas,.film[aria-current] canvas {opacity:1}
+.film[aria-current] canvas {outline:2px solid var(--gold); outline-offset:3px}
+.film[aria-current] {color:var(--fg)}
+.idx {color:#a09f97; font:12px var(--mono); margin-right:9px}
+.film[aria-current] .idx {color:var(--gold)}
+footer {font-size:12px; color:#aba99f; gap:24px; justify-content:space-between;
+  border-top:1px solid var(--line); margin-top:30px; padding:18px 0 24px}
+dialog {color:var(--fg); background:#10110f; border:1px solid var(--line); padding:0;
+  width:min(1640px,97vw); max-width:97vw; max-height:96dvh}
+dialog::backdrop {background:#040504ef}
+dialog nav {padding:8px 14px; gap:12px; min-height:54px}
+dialog button {min-width:32px}
+#plateName {font-size:15px; font-weight:500}
+#plateCount {color:var(--gold); font:13px var(--mono)}
+#zoom {margin-left:auto; font:13px var(--mono); padding:0 8px}
+#plateBox {max-height:calc(96dvh - 60px); background:#090a09; overflow:auto}
+#plate {display:block; margin:auto; width:100%; max-height:calc(96dvh - 60px);
+  object-fit:contain; cursor:zoom-in}
+#plateBox.zoomed img {max-height:none; width:1600px; cursor:zoom-out}
+@media(min-width:881px) and (max-height:930px) {
+  main,header,footer {max-width:clamp(940px,154vh,1440px)}
+  header {height:64px}
+  article {margin:22px 0}
+  h1 {font-size:clamp(39px,5.6vh,54px); margin:14px 0}
+  #cues {margin:15px 0}
+  .transport {min-height:48px}
+  .shelf {margin-bottom:12px}
+  footer {margin-top:20px}
+}
+@media(max-width:1100px) {
+  #frame {display:none}
+  .transport {gap:5px}
+  .cue {min-height:38px}
+  h1 {margin:12px 0}
+  #cues {margin:12px 0}
+}
+@media(max-width:880px) {
+  article {grid-template-columns:1fr; gap:24px}
+  aside {display:grid; grid-template-columns:1fr 1fr; gap:0 32px; align-items:start}
+  #cues {grid-column:2; grid-row:1/4; margin:0}
+  .link {justify-self:start; margin-top:8px}
+  #choices {grid-template-columns:repeat(3,minmax(0,1fr)); gap:22px 15px}
+  .tag {display:none}
+}
+@media(max-width:600px) {
+  body {padding:0 16px}
+  header {height:62px; gap:4px}
+  .brand {font-size:14px; gap:7px}
+  .mark {width:23px}
+  header button {font-size:13px}
+  .transport {padding:0 5px; gap:2px; min-height:48px}
+  #seek {margin:0 5px}
+  #clock {min-width:4em; font-size:12px}
+  #speed {min-width:37px; font-size:12px}
+  aside {display:block}
+  article {margin:20px 0 26px}
+  .cue {min-height:44px}
+  .film {font-size:13px}
+  .idx {display:none}
+  .transport button {min-width:34px; min-height:44px}
+  footer {display:block; margin-top:20px}
+  #keys {display:none}
+  dialog nav {gap:5px; padding:6px}
+  #plateName {font-size:13px}
+  #plateCount {display:none}
+}
+@media(prefers-reduced-motion:reduce) {.film canvas {transition:none}}
+</style>
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
+  <symbol id="i-start" viewBox="0 0 24 24"><path d="M6 4 20 12 6 20Z"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><path d="M5 4h5v16H5zM14 4h5v16h-5z"/></symbol>
+  <symbol id="i-prev" viewBox="0 0 24 24"><path d="M5 5v14M19 5 8 12l11 7Z"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="M19 5v14M5 5l11 7-11 7Z"/></symbol>
+  <symbol id="i-full" viewBox="0 0 24 24"><path d="M4 10V4h6M14 4h6v6M20 14v6h-6M10 20H4v-6"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M6 18 18 6M6 6h12v12"/></symbol>
+  <symbol id="i-plates" viewBox="0 0 24 24"><path d="M6 4h15v12H6zM3 8v12h14M6 13l4-4 4 4 3-3 4 4"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M5 5l14 14M5 19 19 5"/></symbol>
+</svg>
+<header>
+  <div class="brand">
+    <svg class="mark" viewBox="0 0 32 32" aria-hidden="true">
+      <circle cx="16" cy="16" r="14"/><path d="m3 21 8-12 7 11 4-6 6 9M7 27l7-11 6 9M4 21h24"/>
+    </svg>Living Worlds Research
+  </div>
+  <span class="tag">Screening room</span>
+  <button id="library"><svg aria-hidden="true"><use href="#i-plates"/></svg>All plates</button>
+</header>
+<main>
+  <article>
+    <section class="player" id="player" aria-label="Silent WebP preview">
+      <div class="screen" id="screen">
+        <canvas id="picture" width="640" height="360" role="img" aria-label="Selected film"></canvas>
+        <img id="native" alt="" hidden>
+      </div>
+      <div class="transport" role="group" aria-label="Playback">
+        <button id="play" aria-label="Play" title="Play or pause (Space)"><svg aria-hidden="true"><use href="#i-start"/></svg></button>
+        <button id="prev" aria-label="Previous frame" title="Previous frame (Left)"><svg aria-hidden="true"><use href="#i-prev"/></svg></button>
+        <button id="next" aria-label="Next frame" title="Next frame (Right)"><svg aria-hidden="true"><use href="#i-next"/></svg></button>
+        <input type="range" id="seek" aria-label="Preview frame" min="1" max="75" value="1">
+        <output id="clock" aria-live="off"></output>
+        <output id="frame" aria-live="off"></output>
+        <button id="speed" title="Playback speed">1×</button>
+        <button id="full" aria-label="Full screen" title="Full screen (F)"><svg aria-hidden="true"><use href="#i-full"/></svg></button>
+      </div>
+    </section>
+    <aside aria-live="polite">
+      <div id="edition" class="label"></div>
+      <h1 id="name">Screening room</h1>
+      <p id="notes"></p>
+      <div id="cues"></div>
+      <button id="inspect" class="link">View comparison plate <svg aria-hidden="true"><use href="#i-up"/></svg></button>
+    </aside>
+  </article>
+  <section aria-labelledby="programme">
+    <div class="shelf"><h2 id="programme">Programme</h2></div>
+    <div id="choices"></div>
+  </section>
+</main>
+<footer>
+  <span>December 2026 &nbsp; / &nbsp; Silent gallery previews · Display only</span>
+  <span id="keys">1–6 &nbsp; Select film &nbsp;&nbsp; Space &nbsp; Play or pause &nbsp;&nbsp; ← → &nbsp; Step</span>
+</footer>
+<dialog id="viewer" aria-label="Comparison plates">
+  <nav>
+    <button id="left" aria-label="Previous plate"><svg style="transform:rotate(180deg)" aria-hidden="true"><use href="#i-arrow"/></svg></button>
+    <button id="right" aria-label="Next plate"><svg aria-hidden="true"><use href="#i-arrow"/></svg></button>
+    <span id="plateCount"></span><h2 id="plateName"></h2>
+    <button id="zoom">1:1</button>
+    <button id="close" aria-label="Close plate"><svg aria-hidden="true"><use href="#i-close"/></svg></button>
+  </nav>
+  <div id="plateBox" tabindex="0"><img id="plate" alt=""></div>
+</dialog>
+<noscript>Enable JavaScript to browse the six local previews and ten plates.</noscript>
+<script type="application/json" id="data">{{PROGRAMME}}</script>
+<script>
+"use strict";
+const el = id => document.getElementById(id);
+const {films, assets, supplements} = JSON.parse(el("data").textContent);
+el("data").remove();
+const plates = [...films.map(f => [f.name, f.plate]), ...Object.entries(supplements)];
+const pad = n => String(n).padStart(2,"0");
+const stamp = ms => pad(Math.floor(ms / 60000)) + ":" + ((ms % 60000) / 1000).toFixed(2).padStart(5,"0");
+const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+const choices = el("choices"), picture = el("picture"), viewer = el("viewer"), seek = el("seek");
+const ctx = picture.getContext("2d", {alpha:false});
+const controls = ["prev","next","seek","speed","frame","cues","keys"];
+let current = 0, frame = 0, plateIndex = 0, rate = 1, decoder = null;
+let playing = false, wasPlaying = false, started = 0, raf = 0, serial = 0, decoding = false;
+let precise = "ImageDecoder" in window;
+for (const film of films) {
+  film.total = 0;
+  film.times = film.times.map(ms => {
+    const start = film.total;
+    film.total += ms;
+    return start;
+  });
+}
+function getDecoder(film) {
+  const data = Uint8Array.from(atob(assets[film.preview]), c => c.charCodeAt(0));
+  return new ImageDecoder({data, type:"image/webp", preferAnimation:true});
+}
+function clock() {
+  const film = films[current];
+  el("clock").textContent = precise
+    ? stamp(film.times[frame]) + (innerWidth > 600 ? " / " + stamp(film.total) : "")
+    : "Loop · " + stamp(film.total);
+  el("frame").textContent = String(frame + 1).padStart(3,"0") + " / " + film.times.length;
+  seek.value = frame + 1;
+  seek.style.setProperty("--pct", (100 * frame / (film.times.length - 1)) + "%");
+  seek.setAttribute("aria-valuetext", "Frame " + (frame + 1) + " of " + film.times.length);
+}
+function setPlaying(on) {
+  playing = on;
+  el("play").setAttribute("aria-label", on ? (precise ? "Pause" : "Show still") : "Play");
+  el("play").querySelector("use").setAttribute("href", on ? "#i-stop" : "#i-start");
+  cancelAnimationFrame(raf);
+  if (!precise) {
+    el("native").hidden = !on;
+    picture.hidden = on;
+    return;
+  }
+  if (on) {
+    started = performance.now() - films[current].times[frame] / rate;
+    raf = requestAnimationFrame(tick);
+  }
+}
+function tick(now) {
+  if (!playing || !precise) return;
+  const film = films[current];
+  const time = Math.max(0, (now - started) * rate) % film.total;
+  const index = film.times.findIndex(t => t > time);
+  const target = (index < 0 ? film.times.length : index) - 1;
+  if (!decoding && target !== frame) showFrame(target);
+  raf = requestAnimationFrame(tick);
+}
+function nativePlayback() {
+  precise = false;
+  decoder?.close();
+  decoder = null;
+  for (const id of controls) el(id).hidden = true;
+  const native = el("native");
+  native.onload = () => ctx.drawImage(native, 0, 0);
+  native.src = "data:image/webp;base64," + assets[films[current].preview];
+  native.alt = films[current].name;
+  el("play").title = "Switch between the native loop and opening still";
+  setPlaying(playing);
+  clock();
+}
+async function showFrame(index) {
+  frame = index;
+  const request = ++serial;
+  if (decoding) decoder.reset();
+  decoding = true;
+  clock();
+  try {
+    const result = await decoder.decode({frameIndex:index});
+    try {
+      if (serial === request) ctx.drawImage(result.image, 0, 0);
+    } finally {
+      result.image.close();
+    }
+  } catch (error) {
+    if (serial === request) nativePlayback();
+  } finally {
+    if (serial === request) decoding = false;
+  }
+}
+function jump(index) {
+  if (!precise) return;
+  setPlaying(false);
+  const length = films[current].times.length;
+  showFrame((index + length) % length);
+}
+function select(index) {
+  const film = films[index];
+  serial++;
+  decoding = false;
+  setPlaying(false);
+  current = index;
+  frame = 0;
+  decoder?.close();
+  for (const [i, button] of Array.from(choices.children).entries()) {
+    if (i === index) button.setAttribute("aria-current","true");
+    else button.removeAttribute("aria-current");
+  }
+  el("name").textContent = film.name;
+  el("edition").textContent = film.edition;
+  el("notes").textContent = film.notes;
+  picture.setAttribute("aria-label", film.name);
+  document.title = film.name + " · Living Worlds Screening Room";
+  seek.max = film.times.length;
+  el("cues").replaceChildren();
+  for (const [number, label] of film.cues) {
+    const cue = document.createElement("button");
+    cue.className = "cue";
+    cue.innerHTML = '<time></time><span></span><svg aria-hidden="true"><use href="#i-arrow"/></svg>';
+    cue.querySelector("time").textContent = stamp(film.times[number - 1]);
+    cue.querySelector("span").textContent = label;
+    cue.title = "Pause at preview frame " + number;
+    cue.onclick = () => {
+      jump(number - 1);
+      el("play").focus({preventScroll:true});
+    };
+    el("cues").append(cue);
+  }
+  if (precise) {
+    try {
+      decoder = getDecoder(film);
+      showFrame(0);
+    } catch (error) { nativePlayback(); }
+  } else nativePlayback();
+  setPlaying(!reduced.matches && !document.hidden);
+}
+async function thumbnails() {
+  for (const [i, film] of films.entries()) {
+    const canvas = choices.children[i].querySelector("canvas");
+    const draw = source => canvas.getContext("2d").drawImage(source,0,0,canvas.width,canvas.height);
+    let source;
+    try {
+      source = getDecoder(film);
+      const result = await source.decode({frameIndex:film.cues[i === 0 ? 1 : 0][0] - 1});
+      draw(result.image);
+      result.image.close();
+    } catch (error) {
+      const img = new Image();
+      img.src = "data:image/webp;base64," + assets[film.preview];
+      await img.decode();
+      draw(img);
+    } finally { source?.close(); }
+  }
+}
+for (const [i, film] of films.entries()) {
+  const button = document.createElement("button");
+  button.className = "film";
+  button.innerHTML = '<canvas width="384" height="216" aria-hidden="true"></canvas><span class="idx"></span>';
+  button.querySelector("span").textContent = pad(i + 1);
+  button.append(film.short);
+  button.title = film.name;
+  button.onclick = () => {
+    select(i);
+    el("play").focus({preventScroll:true});
+    if (el("player").getBoundingClientRect().top < 0) {
+      el("player").scrollIntoView({block:"start", behavior:reduced.matches ? "instant" : "smooth"});
+    }
+  };
+  choices.append(button);
+}
+function zoom(on) {
+  el("plateBox").classList.toggle("zoomed", on);
+  el("zoom").textContent = on ? "Fit" : "1:1";
+  el("zoom").setAttribute("aria-label", on ? "Fit plate" : "Actual size");
+}
+function openPlate(index) {
+  if (!viewer.open) {
+    wasPlaying = playing;
+    setPlaying(false);
+    viewer.showModal();
+  }
+  plateIndex = (index + plates.length) % plates.length;
+  const [name, id] = plates[plateIndex];
+  el("plateName").textContent = name;
+  el("plateCount").textContent = pad(plateIndex + 1) + " / " + plates.length;
+  el("plate").alt = name + " comparison plate";
+  el("plate").src = "data:image/jpeg;base64," + assets[id];
+  zoom(false);
+  el("plateBox").scrollTo(0,0);
+}
+el("plate").onclick = event => {
+  const x = event.offsetX / event.target.clientWidth;
+  const y = event.offsetY / event.target.clientHeight;
+  const box = el("plateBox");
+  zoom(!box.classList.contains("zoomed"));
+  box.scrollTo(x * box.scrollWidth - box.clientWidth/2, y * box.scrollHeight - box.clientHeight/2);
+};
+el("zoom").onclick = () => zoom(!el("plateBox").classList.contains("zoomed"));
+el("inspect").onclick = () => openPlate(current);
+el("library").onclick = () => openPlate(0);
+el("left").onclick = () => openPlate(plateIndex - 1);
+el("right").onclick = () => openPlate(plateIndex + 1);
+el("close").onclick = () => viewer.close();
+viewer.onclose = () => setPlaying(wasPlaying && !document.hidden);
+el("play").onclick = el("screen").onclick = () => setPlaying(!playing);
+el("prev").onclick = () => jump(frame - 1);
+el("next").onclick = () => jump(frame + 1);
+seek.oninput = () => jump(Number(seek.value) - 1);
+el("speed").onclick = () => {
+  rate = rate === 1 ? 0.5 : rate === 0.5 ? 0.25 : 1;
+  el("speed").textContent = rate + "×";
+  if (playing) setPlaying(true);
+};
+el("full").hidden = !document.fullscreenEnabled;
+el("full").onclick = async () => {
+  if (document.fullscreenElement) await document.exitFullscreen();
+  else await el("player").requestFullscreen();
+};
+document.addEventListener("fullscreenchange", () => {
+  el("full").setAttribute("aria-label", document.fullscreenElement ? "Exit full screen" : "Full screen");
+});
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) setPlaying(false);
+});
+window.addEventListener("resize", clock);
+document.addEventListener("keydown", event => {
+  if (event.ctrlKey || event.metaKey || event.altKey) return;
+  const key = event.key;
+  const direction = key === "ArrowLeft" ? -1 : key === "ArrowRight" ? 1 : 0;
+  if (viewer.open) {
+    if (direction && !el("plateBox").classList.contains("zoomed")) {
+      event.preventDefault();
+      openPlate(plateIndex + direction);
+    }
+    return;
+  }
+  if (/^[1-6]$/.test(key)) select(Number(key)-1);
+  else if (key === " " && event.target.tagName !== "BUTTON") setPlaying(!playing);
+  else if (direction && event.target !== seek) jump(frame + direction);
+  else if (key.toLowerCase() === "f" && !el("full").hidden) el("full").click();
+  else return;
+  event.preventDefault();
+});
+select(0);
+thumbnails();
+</script>
+</body>
+</html>

@@ -1,0 +1,276 @@
+# SPDX-License-Identifier: MIT
+"""Exercise portable review packages without a Houdini installation or media encoders."""
+
+import hashlib
+import io
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import call, patch
+from urllib.parse import unquote
+
+from PIL import Image
+
+from showcases import houdini_premiere as premiere
+from showcases.tests import review
+
+
+def png(size, value=0):
+    buffer = io.BytesIO()
+    Image.new("RGB", size, (value, 0, 0)).save(buffer, format="PNG")
+    return buffer.getvalue()
+
+
+def record(folder, assets, *, manifest="manifest.json", **fields):
+    files = {}
+    for name, data in assets.items():
+        path = folder / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+        files[name] = hashlib.sha256(data).hexdigest()
+    receipt = folder / manifest
+    receipt.write_text(json.dumps(dict(fields, files=files)), encoding="utf8")
+    return premiere.file_digest(receipt)
+
+
+def film(folder, stem="Basalt-Steps", study="courtyard", size=(32, 18), *, count=144):
+    scene = "Stage.hiplc" if study == "poste" else f"{stem}-02.hiplc"
+    clip = f"{stem}.mp4"
+    assets = {
+        clip: b"test movie",
+        scene: b"selected native scene",
+        f"{stem}.hiplc": b"superseded print",
+        "Exposure.csv": b"exposure log",
+    }
+    if study == "poste":
+        assets.update({"Foley.wav": b"stereo mix", "Theatre.usdc": b"stage"})
+    assets.update({f"frames/shot.{n:04d}.png": png(size, n) for n in range(1, count + 1)})
+    record(
+        folder,
+        assets,
+        width=size[0],
+        height=size[1],
+        study=study,
+        stem=stem,
+        scene=scene,
+        count=count,
+        movie={"mp4_path": clip},
+    )
+
+
+def portrait(folder):
+    studies = {}
+    for index, view in enumerate(("front", "turn")):
+        assets = {"Portrait.png": png((9, 12), index), "Portrait.hiplc": b"scene", "Clay.png": png((9, 12))}
+        studies[view] = record(folder / view, assets, study=view, width=9, height=12)
+    survey = folder / "Survey"
+    record(
+        survey,
+        {"Anchor.png": png((6, 4))},
+        manifest="survey_manifest.json",
+        studies=studies,
+        reference_rgb_sha256=hashlib.sha256(bytes(6 * 4 * 3)).hexdigest(),
+        grid=[3, 4],
+    )
+    for name in ("Survey.html", "Smile.html"):
+        (folder / name).write_text("<!doctype html>", encoding="utf8")
+
+
+class PremiereTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name).resolve()
+        self.programme = premiere.Programme(self.root, "ffprobe")
+        media = patch.object(premiere, "inspect_master")
+        self.probe = media.start()
+        self.addCleanup(media.stop)
+
+    @review
+    def test_editing_master_must_come_from_the_selected_plates(self):
+        folder = self.root / "Basalt-Steps"
+        film(folder / "Houdini")
+        source = folder / "Houdini/manifest.json"
+
+        def user_view():
+            return self.programme.film(folder, "courtyard", "Basalt-Steps", (16, 9))["files"]
+
+        record(
+            folder / "Edit",
+            {"Basalt-Steps.mov": b"native editor export"},
+            manifest="Delivery.json",
+            source_manifest_sha256=premiere.file_digest(source),
+            source_stem="Basalt-Steps",
+            fps=24,
+            count=144,
+        )
+        with patch("showcases.houdini_master.streams") as inspect:
+            links = dict(user_view())
+            self.assertEqual(links["ProRes 4444 XQ · MOV"], "Basalt-Steps/Edit/Basalt-Steps.mov")
+            self.assertEqual(links["Editing checks"], "Basalt-Steps/Edit/Delivery.json")
+            inspect.assert_called_once()
+            body = source.read_bytes()
+            source.write_bytes(body + b" ")
+            with self.assertRaisesRegex(ValueError, "does not belong"):
+                user_view()
+            source.write_bytes(body)
+            (folder / "Edit/Basalt-Steps.mov").write_bytes(b"other take")
+            with self.assertRaisesRegex(ValueError, "changed"):
+                user_view()
+
+    @review
+    def test_poste_leads_with_its_own_duration_poster_and_shot_boundaries(self):
+        film(self.root / "Basalt-Steps")
+        film(self.root / "Crosswind", "Crosswind", "crosswind", (24, 10))
+        portrait(self.root / "Rebel-Muse-V")
+        package = self.root / "Poste-Restante"
+        take = package / "Houdini"
+        film(take, "Poste-Restante", "poste", (30, 18), count=216)
+        record(
+            package / "Edit",
+            {"Poste-Restante.mov": b"editor export"},
+            manifest="Delivery.json",
+            source_manifest_sha256=premiere.file_digest(take / "manifest.json"),
+            source_stem="Poste-Restante",
+            fps=24,
+            count=216,
+        )
+        with patch("showcases.houdini_master.streams") as streams:
+            page = premiere.build(self.root)
+            streams.assert_called_once_with(
+                package / "Edit/Poste-Restante.mov", (30, 18), "ffprobe", frame_count=216
+            )
+        self.probe.assert_any_call(take / "Poste-Restante.mp4", (30, 18), 0.0, "ffprobe", frame_count=216)
+        html = page.read_text(encoding="utf8")
+        programme = json.loads(html.split('id="programme">', 1)[1].split("</script>", 1)[0])
+        self.assertEqual(list(programme), ["poste", "basalt", "crosswind", "muse"])
+        first = programme["poste"]
+        self.assertEqual(first["title"], "Poste restante")
+        self.assertEqual(first["poster"], 179)
+        self.assertEqual([n for n, _ in first["cues"]], [1, 33, 49, 94, 131, 145, 180])
+        self.assertEqual(len(first["frames"]), 216)
+        self.assertEqual(first["frames"][-1], "Poste-Restante/Houdini/frames/shot.0216.png")
+        self.assertEqual(dict(first["files"])["Stage.hiplc"], "Poste-Restante/Houdini/Stage.hiplc")
+        self.assertNotIn("autoplay", html)
+        (take / "frames/shot.0216.png").write_bytes(b"")
+        with self.assertRaisesRegex(ValueError, "shot.0216.png"):
+            premiere.build(self.root, poste=package)
+        self.assertEqual(page.read_text(encoding="utf8"), html)
+
+    @review
+    def test_all_links_portable_and_numbered_from_the_same_take(self):
+        basalt = self.root / "Basalt-Steps"
+        crosswind = self.root / "Crosswind"
+        muse = Path("Atelier #3") / "Musée 50% & prints"
+        film(basalt / "Houdini")
+        (basalt / "Basalt-Steps.mp4").write_bytes(b"test movie")
+        film(crosswind / "Houdini", "Crosswind", "crosswind", (24, 10))
+        portrait(self.root / muse)
+        # An in-progress optional render must not block the earlier programme.
+        (self.root / "Poste-Restante/Houdini/frames").mkdir(parents=True)
+        page = premiere.build(self.root, portrait=muse, ffprobe="local-probe")
+        self.assertEqual(page, self.root / "Houdini-Premiere.html")
+        self.assertEqual(
+            self.probe.call_args_list,
+            [
+                call(basalt / "Basalt-Steps.mp4", (32, 18), 0.0, "local-probe", frame_count=144),
+                call(
+                    crosswind / "Houdini" / "Crosswind.mp4", (24, 10), 0.0, "local-probe", frame_count=144
+                ),
+            ],
+        )
+        html = page.read_text(encoding="utf8")
+        self.assertNotIn(self.root.as_posix(), html)
+        self.assertNotIn("autoplay", html)
+        self.assertIn("playsinline muted", html)
+        programme = json.loads(html.split('id="programme">', 1)[1].split("</script>", 1)[0])
+        self.assertEqual(list(programme), ["basalt", "crosswind", "muse"])
+        links = [url for work in programme.values() for _, url in work["files"]]
+        for key, stem in (("basalt", "Basalt-Steps"), ("crosswind", "Crosswind")):
+            work = programme[key]
+            self.assertEqual(work["fps"], 24)
+            self.assertEqual(
+                work["frames"], [f"{stem}/Houdini/frames/shot.{n:04d}.png" for n in range(1, 145)]
+            )
+            self.assertIn(f"{stem}/Houdini/{stem}-02.hiplc", links)
+            self.assertNotIn(f"{stem}/Houdini/{stem}.hiplc", links)
+            self.assertIn(f"{stem}/Houdini/Exposure.csv", links)
+            links.extend([work["movie"], *work["frames"]])
+        work = programme["muse"]
+        prefix = "Atelier%20%233/Mus%C3%A9e%2050%25%20%26%20prints/"
+        self.assertEqual(work["prints"], [prefix + view + "/Portrait.png" for view in ("front", "turn")])
+        self.assertEqual(work["grid"], [3, 4])
+        self.assertEqual(work["size"], [9, 12])
+        self.assertEqual(work["anchor"], prefix + "Survey/Anchor.png")
+        self.assertEqual(work["survey"], prefix + "Survey.html")
+        self.assertEqual(work["smile"], prefix + "Smile.html")
+        self.assertNotIn("movie", work)
+        links.extend([work["anchor"], work["survey"], work["smile"], *work["prints"]])
+        for url in links:
+            self.assertTrue((self.root / unquote(url)).resolve(strict=True).is_relative_to(self.root))
+            self.assertNotRegex(url, r"[#: ?\\]")
+        self.assertEqual(premiere.build(self.root, portrait=muse).read_text(encoding="utf8"), html)
+
+    @review
+    def test_stale_movie_and_missing_last_png_preserve_the_previous_room(self):
+        page = self.root / premiere.PAGE
+        page.write_bytes(b"previous")
+        folder = self.root / "Basalt-Steps"
+        archive = folder / "Houdini"
+        film(archive)
+        duplicate = folder / "Basalt-Steps.mp4"
+        duplicate.write_bytes(b"other edit")
+        with self.assertRaisesRegex(ValueError, "Missing or changed file"):
+            premiere.build(self.root)
+        self.probe.assert_not_called()
+        duplicate.write_bytes(b"test movie")
+        (archive / "frames/shot.0144.png").write_bytes(b"")
+        with self.assertRaisesRegex(ValueError, "shot.0144.png"):
+            premiere.build(self.root)
+        self.assertEqual(page.read_bytes(), b"previous")
+
+    def test_manifest_cannot_substitute_wrong_geometry_or_an_incomplete_clip(self):
+        folder = self.root / "Basalt-Steps"
+        film(folder)
+        with self.assertRaisesRegex(ValueError, "Unexpected frame shape"):
+            self.programme.film(folder, "courtyard", "Basalt-Steps", (12, 5))
+        self.probe.side_effect = ValueError("failed master checks for frame count")
+        with self.assertRaisesRegex(ValueError, "frame count"):
+            premiere.build(self.root)
+        self.probe.side_effect = None
+        frame = "frames/shot.0002.png"
+        (folder / frame).write_bytes(png((16, 9)))
+        receipt = folder / "manifest.json"
+        data = premiere.manifest(receipt)
+        data["files"][frame] = premiere.file_digest(folder / frame)
+        receipt.write_text(json.dumps(data), encoding="utf8")
+        with self.assertRaisesRegex(ValueError, "frame 2"):
+            premiere.build(self.root)
+
+    def test_portrait_receipts_are_bound_to_the_painting_and_both_sittings(self):
+        folder = self.root / "Rebel-Muse-V"
+        portrait(folder)
+        receipt = folder / "Survey/survey_manifest.json"
+        data = premiere.manifest(receipt)
+        original = data["reference_rgb_sha256"]
+        data["reference_rgb_sha256"] = "0" * 64
+        receipt.write_text(json.dumps(data), encoding="utf8")
+        with self.assertRaisesRegex(ValueError, "Reference differs"):
+            self.programme.portrait(folder)
+        data["reference_rgb_sha256"] = original
+        receipt.write_text(json.dumps(data), encoding="utf8")
+        (folder / "turn/manifest.json").write_text("{}", encoding="utf8")
+        with self.assertRaisesRegex(ValueError, "Missing or changed file"):
+            self.programme.portrait(folder)
+
+    def test_unsafe_scene_links_are_rejected_even_with_a_valid_digest(self):
+        folder = self.root / "Houdini"
+        folder.mkdir()
+        foreign = self.root / "outside.hiplc"
+        foreign.write_bytes(b"scene")
+        name = "../outside.hiplc"
+        with self.assertRaisesRegex(ValueError, "Unsafe take asset"):
+            self.programme.asset(folder, {"files": {name: premiere.file_digest(foreign)}}, name)
+        with self.assertRaises(ValueError):
+            self.programme.url(self.root.parent)

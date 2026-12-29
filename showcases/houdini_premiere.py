@@ -1,0 +1,294 @@
+# SPDX-License-Identifier: MIT
+"""Build the offline companion to the completed Houdini studies.
+
+    python -B showcases/houdini_premiere.py E:/Review
+
+Poste restante leads the programme when its take has a manifest. Use
+--poste DIR to require a particular take, or --without-poste to omit it.
+The film directories each contain a Houdini take. The portrait directory
+contains two sittings, their Survey and the two browser studies. After a
+move, keep the HTML and these directories together. No server is needed.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import tempfile
+from pathlib import Path
+from urllib.parse import quote
+
+from PIL import Image
+
+if __package__:
+    from .showcase_media import FPS, file_digest, inspect_master
+else:
+    from showcase_media import FPS, file_digest, inspect_master
+
+PAGE = "Houdini-Premiere.html"
+
+# Keep the shot list beside the poster selection. Every frame number is one-based,
+# just like the source sequence, including the first frame after a cut.
+NOTES = {
+    "poste": {
+        "title": "Poste restante",
+        "synopsis": "A playing card on a garden bench predicts a stranger’s hat.",
+        "tech": "Houdini  ·  5:3  ·  Stereo foley",
+        "poster": 179,
+        "shots": True,
+        "cues": [
+            (1, "Wind at the bench"),
+            (33, "Hat emblem"),
+            (49, "The reader"),
+            (94, "A gust"),
+            (131, "Red card at the lens"),
+            (145, "A hat appears"),
+            (180, "She laughs"),
+        ],
+    },
+    "basalt": {
+        "title": "Basalt Steps",
+        "synopsis": "A courier crosses the courtyard after rain. His gaze drifts from the lanterns to a shower of ginkgo leaves.",
+        "tech": "KineFX  ·  Solaris  ·  Karma  ·  Copernicus",
+        "cues": [(31, "First footfall"), (111, "A glance"), (139, "Last step")],
+    },
+    "crosswind": {
+        "title": "Crosswind",
+        "synopsis": "A crane escapes a fold of silk and reappears in the glaze of a falling vase. Step from frame 48 to 49 to catch the cut.",
+        "tech": "Vellum  ·  Bullet  ·  Solaris  ·  Karma  ·  Copernicus",
+        "cues": [(48, "Silk"), (49, "Glaze"), (101, "Shards")],
+    },
+    "muse": {
+        "title": "Rebel Muse",
+        "synopsis": "A level gaze, then a flash of mischief beneath the brim. Look at the lower eyelid where the cheek rises to meet it.",
+        "tech": "Houdini  ·  Two still portraits after the reference painting",
+    },
+}
+
+
+def take_folder(package: Path) -> Path:
+    return package / "Houdini" if (package / "Houdini").is_dir() else package
+
+
+def manifest(path: Path) -> dict:
+    data = json.loads(path.read_text(encoding="utf-8-sig"))
+    if not isinstance(data, dict) or not isinstance(data.get("files"), dict):
+        raise TypeError(f"Expected a completed take at {path}")
+    return data
+
+
+def checked(path: Path, expected: str) -> Path:
+    if not path.is_file() or path.stat().st_size == 0 or file_digest(path) != expected:
+        raise ValueError(f"Missing or changed file {path}")
+    return path
+
+
+def image_size(path: Path) -> tuple[int, int]:
+    with Image.open(path) as image:
+        if image.format != "PNG" or image.n_frames != 1 or image.mode not in ("RGB", "RGBA"):
+            raise ValueError(f"Expected a still RGB or RGBA print at {path}")
+        size = image.size
+        image.verify()
+    return size
+
+
+class Programme:
+    """Resolve local assets without embedding machine paths or copying artwork."""
+
+    def __init__(self, root: Path, ffprobe: str):
+        self.root = root.resolve(strict=True)
+        self.ffprobe = ffprobe
+
+    def url(self, path: Path) -> str:
+        path = path.resolve(strict=True)
+        relative = path.relative_to(self.root)
+        if not path.is_dir() and (not path.is_file() or path.stat().st_size == 0):
+            raise ValueError(f"Empty or unavailable file {path}")
+        return quote(relative.as_posix(), safe="/") + ("/" if path.is_dir() else "")
+
+    @staticmethod
+    def asset(folder: Path, data: dict, name: str) -> Path:
+        if not isinstance(name, str) or name not in data["files"]:
+            raise ValueError(f"Unrecorded take asset {name!r} in {folder}")
+        folder = folder.resolve()
+        path = (folder / name).resolve()
+        if not path.is_relative_to(folder) or path.relative_to(folder).as_posix() != name:
+            raise ValueError(f"Unsafe take asset {name!r}")
+        return checked(path, data["files"][name])
+
+    def film(
+        self, folder: Path, study: str, stem: str, aspect: tuple[int, int], *, frame_count: int = 144
+    ) -> dict:
+        package = self.root / folder
+        archive = take_folder(package)
+        archive_url = self.url(archive)
+        path = archive / "manifest.json"
+        data = manifest(path)
+        if (data.get("study"), data.get("stem"), data.get("count")) != (study, stem, frame_count):
+            raise ValueError(f"Expected the complete {stem} film in {archive}")
+        size = (data["width"], data["height"])
+        if size[0] * aspect[1] != size[1] * aspect[0]:
+            raise ValueError(f"Unexpected frame shape in {path}")
+        scene = self.asset(archive, data, data["scene"])
+        if scene.suffix.lower() not in (".hip", ".hiplc", ".hipnc"):
+            raise ValueError(f"Expected a Houdini scene in {path}")
+        name = data["movie"]["mp4_path"]
+        if name != f"{stem}.mp4":
+            raise ValueError(f"Unexpected movie name in {path}")
+        movie = self.asset(archive, data, name)
+        # A presentation copy must belong to precisely the same set of prints.
+        if package != archive and (package / name).exists():
+            movie = checked(package / name, data["files"][name])
+        inspect_master(movie, size, 0.0, self.ffprobe, frame_count=frame_count)
+        frames = []
+        for i in range(1, frame_count + 1):
+            frame = self.asset(archive, data, f"frames/shot.{i:04d}.png")
+            if image_size(frame) != size:
+                raise ValueError(f"Unexpected dimensions at frame {i} of {stem}")
+            frames.append(self.url(frame))
+        files = [
+            ["Take folder", archive_url],
+            [scene.name, self.url(scene)],
+            ["Take manifest", self.url(path)],
+        ]
+        editorial = package / "Edit"
+        if editorial.exists():
+            if __package__:
+                from .houdini_master import streams
+            else:
+                from houdini_master import streams
+
+            receipt = editorial / "Delivery.json"
+            record = manifest(receipt)
+            if (
+                record.get("source_stem") != stem
+                or record.get("source_manifest_sha256") != file_digest(path)
+                or record.get("count") != frame_count
+                or record.get("fps") != FPS
+            ):
+                raise ValueError(f"Editing master does not belong to {stem}")
+            edit = self.asset(editorial, record, f"{stem}.mov")
+            streams(edit, size, self.ffprobe, frame_count=frame_count)
+            files.extend(
+                [
+                    ["ProRes 4444 XQ · MOV", self.url(edit)],
+                    ["Editing checks", self.url(receipt)],
+                ]
+            )
+        for label, item in (
+            ("Direction notes", "Notes.md"),
+            ("Ground contact", "Contact.csv"),
+            ("Exposure log", "Exposure.csv"),
+            ("Silk simulation", "Brocade/Brocade.hiplc"),
+            ("Porcelain simulation", "Kiln/Kiln.hiplc"),
+            ("Foley mix", "Foley.wav"),
+            ("Render stage · USD", "Theatre.usdc"),
+        ):
+            if item in data["files"]:
+                files.append([label, self.url(self.asset(archive, data, item))])
+        return {"size": size, "movie": self.url(movie), "frames": frames, "fps": FPS, "files": files}
+
+    def portrait(self, folder: Path) -> dict:
+        folder = self.root / folder
+        files = [["Portrait folder", self.url(folder)]]
+        survey = folder / "Survey"
+        metadata = survey / "survey_manifest.json"
+        data = manifest(metadata)
+        anchor = self.asset(survey, data, "Anchor.png")
+        width, height = data["grid"]
+        if image_size(anchor) != (2 * width, height) or width * 4 != height * 3:
+            raise ValueError(f"Expected a registered diptych at {anchor}")
+        with Image.open(anchor) as image:
+            rgb = hashlib.sha256(image.convert("RGB").tobytes()).hexdigest()
+            if rgb != data["reference_rgb_sha256"]:
+                raise ValueError(f"Reference differs from the survey at {anchor}")
+
+        prints, sizes = [], []
+        for key, title in (("front", "Front"), ("turn", "Smile")):
+            view = folder / key
+            path = checked(view / "manifest.json", data["studies"][key])
+            sitting = manifest(path)
+            picture = self.asset(view, sitting, "Portrait.png")
+            size = image_size(picture)
+            if (
+                sitting["study"] != key
+                or size != (sitting["width"], sitting["height"])
+                or size[0] * height != width * size[1]
+            ):
+                raise ValueError(f"Unexpected portrait dimensions or view at {path}")
+            prints.append(self.url(picture))
+            sizes.append(size)
+            files.append([title + " print", self.url(picture)])
+            files.append([title + " scene", self.url(self.asset(view, sitting, "Portrait.hiplc"))])
+            if "Clay.png" in sitting["files"]:
+                files.append([title + " clay study", self.url(self.asset(view, sitting, "Clay.png"))])
+        if sizes[0] != sizes[1]:
+            raise ValueError("The two prints must share one resolution")
+        files += [["Reference painting", self.url(anchor)], ["Survey manifest", self.url(metadata)]]
+        return {
+            "size": sizes[0],
+            "grid": (width, height),
+            "prints": prints,
+            "anchor": self.url(anchor),
+            "survey": self.url(folder / "Survey.html"),
+            "smile": self.url(folder / "Smile.html"),
+            "files": files,
+        }
+
+
+def build(
+    root: Path,
+    *,
+    poste: Path | None = None,
+    without_poste=False,
+    basalt=Path("Basalt-Steps"),
+    crosswind=Path("Crosswind"),
+    portrait=Path("Rebel-Muse-V"),
+    ffprobe="ffprobe",
+) -> Path:
+    programme = Programme(root, ffprobe)
+    entries = {}
+    first = poste or Path("Poste-Restante")
+    if not without_poste and (poste is not None or (take_folder(root / first) / "manifest.json").is_file()):
+        entries["poste"] = programme.film(first, "poste", "Poste-Restante", (5, 3), frame_count=216)
+    entries["basalt"] = programme.film(basalt, "courtyard", "Basalt-Steps", (16, 9))
+    entries["crosswind"] = programme.film(crosswind, "crosswind", "Crosswind", (12, 5))
+    entries["muse"] = programme.portrait(portrait)
+    for key, work in entries.items():
+        work.update(NOTES[key])
+    template = Path(__file__).with_suffix(".html.in").read_text(encoding="utf8")
+    # Keep even unusual filenames inert inside the JSON data block.
+    payload = json.dumps(entries, ensure_ascii=True, separators=(",", ":"), allow_nan=False)
+    page = template.replace("__PROGRAMME__", payload.replace("<", r"\u003c"))
+    destination = root / PAGE
+    with tempfile.TemporaryDirectory(dir=root) as scratch:
+        tmp = Path(scratch) / PAGE
+        tmp.write_text(page, encoding="utf8", newline="\n")
+        tmp.replace(destination)
+    return destination
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("root", type=Path, help="Review folder containing the take and portrait packages")
+    feature = parser.add_mutually_exclusive_group()
+    feature.add_argument(
+        "--poste", type=Path, help="Require a specific Poste restante directory under root"
+    )
+    feature.add_argument("--without-poste", action="store_true", help="Omit Poste restante")
+    parser.add_argument(
+        "--basalt", type=Path, default=Path("Basalt-Steps"), help="Film directory under root"
+    )
+    parser.add_argument(
+        "--crosswind", type=Path, default=Path("Crosswind"), help="Film directory under root"
+    )
+    parser.add_argument(
+        "--portrait", type=Path, default=Path("Rebel-Muse-V"), help="Diptych directory under root"
+    )
+    parser.add_argument("--ffprobe", default="ffprobe")
+    print(build(**vars(parser.parse_args())))
+
+
+if __name__ == "__main__":
+    main()
