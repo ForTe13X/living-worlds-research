@@ -1,0 +1,102 @@
+# SPDX-License-Identifier: MIT
+"""Exercise a throwaway process tree, without opening Houdini or the GPU."""
+
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+BRIDGE = Path(__file__).resolve().parents[2] / "research" / "houdini_22_bridge"
+
+# The intermediate child waits on the grandchild, just like the renderer.
+CHILD = """
+import subprocess, sys, os
+from pathlib import Path
+child=subprocess.Popen([sys.executable, '-c', 'import time;time.sleep(24)'])
+ready=Path(sys.argv[1])
+staging=ready.with_suffix('.tmp')
+staging.write_text(f'{os.getpid()} {child.pid}',encoding='ascii')
+staging.rename(ready)
+child.wait()
+"""
+OWNER = """
+from render_job import own_render_tree
+import subprocess,sys
+own_render_tree()
+own_render_tree()
+worker=subprocess.Popen([sys.executable,'-c',sys.argv[2],sys.argv[1]])
+worker.wait()
+"""
+
+
+class ShortProof(unittest.TestCase):
+    def test_one_wait_for_a_pair_and_separate_turns_for_long_jobs(self):
+        from unittest.mock import patch
+
+        import render_atelier as render
+
+        with tempfile.TemporaryDirectory() as tmp:
+            command = ["--out-dir", tmp, "portrait"]
+            args = render.arguments(command)
+            with (
+                patch.object(render, "acquire_rtx4090_lock") as queue,
+                patch.object(render, "prepare_panel", return_value=(None, None, 0)) as build,
+                patch.object(render, "print_panel") as paint,
+            ):
+                render.portrait(args)
+            queue.assert_called_once()
+            self.assertEqual([c.args[1:] for c in build.call_args_list], [("turn", True), ("front", False)])
+            self.assertEqual([c.args[1] for c in paint.call_args_list], ["front", "turn"])
+            self.assertEqual(paint.call_args.args[-1], 0)
+            single = render.arguments([*command, "--view", "turn"])
+            self.assertEqual(render.portfolio(single), [("turn",)])
+            for extra in [["--cast"], ["--clay"], ["--width", "2304", "--samples", "320"]]:
+                long = render.arguments([*command, *extra])
+                self.assertEqual(render.portfolio(long), [("front",), ("turn",)])
+
+
+@unittest.skipUnless(sys.platform == "win32", "Windows job object")
+class RenderJobTests(unittest.TestCase):
+    def test_launcher_keeps_its_exit_code(self):
+        command = "from render_job import own_render_tree;own_render_tree();raise SystemExit(23)"
+        result = subprocess.run([sys.executable, "-B", "-c", command], cwd=BRIDGE, check=False, timeout=15)
+        self.assertEqual(result.returncode, 23)
+
+    def test_forced_stop_reaps_both_generations(self):
+        import _winapi as api
+
+        # Acquire handles while the two disposable helpers are alive. Keep
+        # them until the test completes so a recycled PID cannot be signalled.
+        with tempfile.TemporaryDirectory() as d:
+            signal = Path(d) / "started"
+            handles = []
+            command = [sys.executable, "-B", "-c", OWNER, str(signal), CHILD]
+            with subprocess.Popen(command, cwd=BRIDGE) as launcher:
+                try:
+                    deadline = time.monotonic() + 15
+                    while not signal.is_file() and time.monotonic() < deadline:
+                        self.assertIsNone(launcher.poll())
+                        time.sleep(0.025)
+                    pids = signal.read_text(encoding="ascii").split()
+                    self.assertEqual(len(set(pids)), 2)
+                    for pid in pids:
+                        handle = api.OpenProcess(0x00100001, False, int(pid))
+                        handles.append(handle)
+                        self.assertEqual(api.WaitForSingleObject(handle, 0), api.WAIT_TIMEOUT)
+                    launcher.terminate()
+                    launcher.wait(timeout=6)
+                    for handle in handles:
+                        self.assertEqual(api.WaitForSingleObject(handle, 5000), api.WAIT_OBJECT_0)
+                finally:
+                    if launcher.poll() is None:
+                        launcher.kill()
+                        launcher.wait(timeout=5)
+                    for handle in handles:
+                        try:
+                            if api.WaitForSingleObject(handle, 1000) == api.WAIT_TIMEOUT:
+                                api.TerminateProcess(handle, 1)
+                                api.WaitForSingleObject(handle, 2000)
+                        finally:
+                            api.CloseHandle(handle)
