@@ -1,14 +1,86 @@
 # SPDX-License-Identifier: MIT
 """A new grade keeps identification and exposure data from the finished shoot."""
 
+import io
+import json
 import tempfile
 import unittest
+from contextlib import redirect_stderr
 from pathlib import Path
+from unittest.mock import patch
 
 from showcases.tests import review
 
 # isort: split
-from atelier import take
+import render_atelier
+from atelier import retake, take
+
+
+class Retake(unittest.TestCase):
+    def test_subframe_interpolation_motion_window_and_held_ends(self):
+        grid = [5.25, 7.0, 9.75, 12.5, 18.25]
+        self.assertEqual(retake.affected(grid, [2], 24), set(range(6, 14)))
+        self.assertEqual(retake.affected(grid, [0, 4], 24), set(range(1, 9)) | set(range(12, 25)))
+        self.assertEqual(retake.affected([2.5], [0], 24), set(range(1, 25)))
+        self.assertEqual(retake.affected(grid, [], 24), set())
+
+    def test_one_pass_reuses_selected_exposures_but_no_print_or_old_hip(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source, dest = Path(tmp) / "first", Path(tmp) / "second"
+            source.mkdir()
+            dest.mkdir()
+            for name in ("Theatre.usdc", "Stage.hiplc", "Foley.wav"):
+                (source / name).write_bytes(name.encode())
+            old = {
+                "study": "signet",
+                "stem": "Le-Signet",
+                "count": 72,
+                "houdini": "test",
+                "width": 888,
+                "height": 480,
+                "shutter": 135,
+                "samples": 44,
+                "fields": [],
+                "camera": "/Cam",
+                "inputs": take.sealed(source),
+            }
+            take.write(source / "shoot.json", old)
+            (source / "light").mkdir()
+            plates = {f"light/shot.{f:04d}.exr": "unused" for f in range(1, 73)}
+            key = "light/shot.0024.exr"
+            (source / key).write_bytes(b"light")
+            plates[key] = take.digest(source / key)
+            take.write(source / "plates.json", plates)
+            take.write(source / "manifest.json", old | {"files": take.sealed(source) | plates})
+            cli = ["--out-dir", str(dest), "signet", "--avatar", str(source), "--reuse", str(source)]
+            args = render_atelier.arguments(cli)
+            self.assertEqual((args.width, args.samples, args.shutter), (888, 44, 135))
+            for bad in (["--samples", "45"], ["--shutter", "160"], ["--width", "740"]):
+                with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                    render_atelier.arguments(cli + bad)
+            with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                render_atelier.arguments(cli[:3] + ["--resume"] + cli[-2:])
+
+            (dest / "Theatre.usdc").write_bytes(b"revised")
+            new = old | {"inputs": take.sealed(dest)}
+            with (
+                patch.object(retake, "compare", return_value=({24}, {})) as diff,
+                patch("atelier.retake.print"),
+            ):
+                with self.assertRaisesRegex(ValueError, "camera"):
+                    retake.reuse(source, dest, new | {"camera": "/Other"})
+                (source / "Theatre.usdc").write_bytes(b"changed")
+                with self.assertRaisesRegex(ValueError, "Modified USD"):
+                    retake.reuse(source, dest, new)
+                (source / "Theatre.usdc").write_bytes(b"Theatre.usdc")
+                retake.reuse(source, dest, new)
+                diff.assert_called_once_with(source.resolve(), dest.resolve(), 72)
+                with self.assertRaisesRegex(ValueError, "fresh take"):
+                    retake.reuse(source, dest, new)
+            self.assertEqual(json.loads((dest / "plates.json").read_text()), {key: plates[key]})
+            self.assertFalse((source / key).samefile(dest / key))
+            self.assertFalse((dest / "Stage.hiplc").exists())
+            self.assertTrue(take.match(dest, {key: plates[key]}))
 
 
 @review

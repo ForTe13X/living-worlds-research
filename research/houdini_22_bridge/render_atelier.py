@@ -167,6 +167,12 @@ def arguments(argv=None):
             help="Apply static /stage/Direction settings to a new take, e.g. --direct iris=1.1",
         )
         command.add_argument(
+            "--reuse",
+            type=Path,
+            metavar="TAKE",
+            help="Start a fresh take at this film's width, samples and shutter. Keep unchanged exposures.",
+        )
+        command.add_argument(
             "--layout",
             dest="modules",
             type=Path,
@@ -296,6 +302,22 @@ def arguments(argv=None):
             root.error(str(e))
         if args.batch is not None and args.batch < 1:
             root.error("Batch size must be positive")
+        if getattr(args, "reuse", None) is not None:
+            if args.resume:
+                root.error("Use --reuse when starting a new take")
+            args.reuse = args.reuse.resolve()
+            if args.out_dir.is_relative_to(args.reuse):
+                root.error("Choose an output outside the original take")
+            try:
+                film = json.loads((args.reuse / "manifest.json").read_text(encoding="utf8"))
+                if film["study"] != args.study or "plates.json" not in film["files"]:
+                    raise ValueError
+                for key in ("width", "samples", "shutter"):
+                    if getattr(args, key) not in (None, film[key]):
+                        root.error(f"Keep the original {key} to reuse plates")
+                    setattr(args, key, film[key])
+            except (KeyError, TypeError, OSError, ValueError):
+                root.error("Supply a completed take of the same shot with --reuse")
         if getattr(args, "direct", None):
             if args.resume:
                 root.error("A resumed take keeps its original direction")
@@ -639,6 +661,10 @@ def shoot(args):
         from atelier import basalt
 
         info = basalt.prepare(folder, args.motion, args.width, args.samples, args.shutter)
+    if getattr(args, "reuse", None) is not None:
+        from atelier import retake
+
+        retake.reuse(args.reuse, folder, info)
     if layout:
         from atelier import continuity
 

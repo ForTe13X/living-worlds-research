@@ -207,21 +207,13 @@ def copy_verified(source, destination, files):
             raise ValueError(f"Input changed: {name}")
 
 
-def reprint_source(source, destination, version):
-    """Copy a sealed shoot and the original light plates to a new print.
-
-    No rendering or writing in the original take. Check every file in
-    the new location before opening its HIP. Changes to old PNGs or the
-    movie have no bearing on these inputs.
-    """
-    source, destination = source.resolve(), destination.resolve()
-    if any(destination.iterdir()) or destination.is_relative_to(source):
-        raise ValueError("Reprint destination must be empty and outside the source")
+def original_roll(source, destination, version):
+    """Check the two indexes against a complete roll before selecting what to copy."""
     receipt = source / "manifest.json"
     complete = json.loads(receipt.read_text(encoding="utf8"))
     recorded = complete["files"]
     index = {k: recorded[k] for k in ("shoot.json", "plates.json")}
-    if not match(source, index):
+    if not all(local_entry(source, destination, k) for k in index) or not match(source, index):
         raise ValueError("Damaged shoot or plate index")
     shoot = json.loads((source / "shoot.json").read_text(encoding="utf8"))
     plates = json.loads((source / "plates.json").read_text(encoding="utf8"))
@@ -236,23 +228,38 @@ def reprint_source(source, destination, version):
     count = FILMS[study][1]
     if shoot["count"] != count or set(plates) != {f"light/shot.{i:04d}.exr" for i in range(1, count + 1)}:
         raise ValueError(f"Reprinting requires {count} original Karma plates")
-    keep = dict(index)
+    seen = set(index)
     for files in (shoot["inputs"], plates):
         for name, expected in files.items():
-            if name in keep or recorded.get(name) != expected or not local_entry(source, destination, name):
+            if name in seen or recorded.get(name) != expected or not local_entry(source, destination, name):
                 raise ValueError(f"Invalid reprint entry {name}")
-            keep[name] = expected
+            seen.add(name)
+    return shoot, index, plates
+
+
+def reprint_source(source, destination, version):
+    """Copy a sealed shoot and the original light plates to a new print.
+
+    No rendering or writing in the original take. Check every file in
+    the new location before opening its HIP. Changes to old PNGs or the
+    movie have no bearing on these inputs.
+    """
+    source, destination = source.resolve(), destination.resolve()
+    if any(destination.iterdir()) or destination.is_relative_to(source):
+        raise ValueError("Reprint destination must be empty and outside the source")
+    shoot, index, plates = original_roll(source, destination, version)
+    keep = index | shoot["inputs"] | plates
     copy_verified(source, destination, keep)
     write(
         destination / "Reprint.json",
         {
-            "source_manifest_sha256": digest(receipt),
+            "source_manifest_sha256": digest(source / "manifest.json"),
             "input_files": len(keep),
             "shoot_sha256": index["shoot.json"],
             "plates_sha256": index["plates.json"],
         },
     )
-    return study
+    return shoot["study"]
 
 
 @contextmanager
