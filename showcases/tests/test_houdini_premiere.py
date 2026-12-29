@@ -264,6 +264,86 @@ class PremiereTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Missing or changed file"):
             self.programme.portrait(folder)
 
+    def test_film_rehearsal_and_fitting_room_share_the_same_cast(self):
+        # Only the seam between packages needs a fixture. Frame decoding is
+        # already covered by the film tests.
+        avatar = self.root / "Muse #1"
+        scene, model = "Rebel-Muse.hiplc", "Rebel-Muse.usda"
+        viewer, movement = "Fitting-Room.html", "Parts/Promenade.usdc"
+        clip = {"name": "Promenade", "start": 1, "end": 144, "fps": 24, "samples": 573}
+        parts = {model: b"actor", movement: b"walk"}
+        actor_digest = record(
+            avatar,
+            {**parts, scene: b"scene", viewer: b"viewer", "Loose.glb": b"loose", "Fedora.glb": b"hat"},
+            study="avatar",
+            hip=scene,
+            component=model,
+            viewer=viewer,
+            clip=clip,
+            joints=104,
+        )
+        cast = self.programme.actor(avatar)
+        package = self.root / "La-Passante"
+        take = package / "Houdini"
+        source = {
+            "receipt_sha256": actor_digest,
+            "component_sha256": premiere.file_digest(avatar / model),
+            "clip": clip,
+        }
+        assets = {"Cast/" + name: data for name, data in parts.items()}
+        assets["Cast/Source.json"] = json.dumps(source).encode()
+        movie = "La-Passante.mp4"
+        film_digest = record(
+            take,
+            assets,
+            component="Cast/" + model,
+            styling="Fedora",
+            camera="/Cameras/Passage",
+            clip="Promenade",
+            movie={"mp4_path": movie},
+        )
+        rehearsal = package / "Rehearsal"
+        shot = {
+            "take": "../Houdini/",
+            "movie": movie,
+            "styling": "Fedora",
+            "size": [888, 480],
+            "frames": [{}] * 144,
+            "names": [str(n) for n in range(104)],
+        }
+        info = {
+            "study": "continuity",
+            "source_manifest_sha256": film_digest,
+            "take": "Houdini",
+            "page": "On-Set.html",
+            "styling": "Fedora",
+            "count": 144,
+            "joints": 104,
+            "glb_sha256": premiere.file_digest(avatar / "Fedora.glb"),
+        }
+
+        def load():
+            record(rehearsal, {"Camera.json": json.dumps(shot).encode(), "On-Set.html": b"3D"}, **info)
+            view = {"frames": [None] * 144, "size": (888, 480), "files": []}
+            self.programme.performance(package, view, cast)
+            return view
+
+        entry = load()
+        self.assertEqual(entry["rehearsal"], "La-Passante/Rehearsal/On-Set.html")
+        self.assertEqual(entry["avatar"], "Muse%20%231/Fitting-Room.html")
+        for field in ("source_manifest_sha256", "glb_sha256"):
+            with (
+                self.subTest(field=field),
+                patch.dict(info, {field: "older"}),
+                self.assertRaisesRegex(ValueError, "Rehearsal"),
+            ):
+                load()
+        with patch.dict(shot, {"size": [2220, 1200]}), self.assertRaisesRegex(ValueError, "camera"):
+            load()
+        (take / "Cast" / movement).write_bytes(b"other walk")
+        with self.assertRaisesRegex(ValueError, "Promenade"):
+            load()
+
     def test_unsafe_scene_links_are_rejected_even_with_a_valid_digest(self):
         folder = self.root / "Houdini"
         folder.mkdir()

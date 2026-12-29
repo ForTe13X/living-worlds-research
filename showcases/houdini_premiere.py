@@ -5,6 +5,7 @@
 
 Poste restante leads the programme when its take has a manifest. Use
 --poste DIR to require a particular take, or --without-poste to omit it.
+La passante and the fitting room join it when their manifests are present.
 The film directories each contain a Houdini take. The portrait directory
 contains two sittings, their Survey and the two browser studies. After a
 move, keep the HTML and these directories together. No server is needed.
@@ -45,6 +46,21 @@ NOTES = {
             (131, "Red card at the lens"),
             (145, "A hat appears"),
             (180, "She laughs"),
+        ],
+    },
+    "passante": {
+        "title": "La passante",
+        "synopsis": "She leaves a card between the pages. Halfway past the bookshop, she catches you looking.",
+        "tech": "KineFX  ·  USD  ·  Karma  ·  Copernicus",
+        "poster": 61,
+        "shots": True,
+        "cues": [
+            (1, "A card for a bookmark"),
+            (31, "Past the bookshop"),
+            (61, "In stride"),
+            (91, "A second look"),
+            (120, "Under the brim"),
+            (144, "A smile"),
         ],
     },
     "basalt": {
@@ -189,6 +205,105 @@ class Programme:
                 files.append([label, self.url(self.asset(archive, data, item))])
         return {"size": size, "movie": self.url(movie), "frames": frames, "fps": FPS, "files": files}
 
+    def actor(self, folder: Path) -> dict:
+        folder = self.root / folder
+        receipt = folder / "manifest.json"
+        data = manifest(receipt)
+        if (
+            data.get("study") != "avatar"
+            or data.get("component") != "Rebel-Muse.usda"
+            or data.get("hip") != "Rebel-Muse.hiplc"
+            or data.get("viewer") != "Fitting-Room.html"
+            or data.get("joints") != 104
+            or data.get("clip") != {"name": "Promenade", "start": 1, "end": 144, "fps": FPS, "samples": 573}
+        ):
+            raise ValueError(f"Expected the walking Muse at {receipt}")
+        files = [["Character folder", self.url(folder)], ["Character manifest", self.url(receipt)]]
+        for label, name in (
+            ("Character scene", data["hip"]),
+            ("Character · USD", data["component"]),
+            ("Fedora · GLB", "Fedora.glb"),
+            ("Loose hair · GLB", "Loose.glb"),
+        ):
+            files.append([label, self.url(self.asset(folder, data, name))])
+        viewer = self.url(self.asset(folder, data, data["viewer"]))
+        return {
+            "viewer": viewer,
+            "files": files,
+            "receipt": file_digest(receipt),
+            "data": data,
+            "folder": folder,
+        }
+
+    def performance(self, package: Path, entry: dict, actor: dict | None) -> None:
+        """Check the cast and its optional links against the take that will actually play."""
+        package = self.root / package
+        archive = take_folder(package)
+        path = archive / "manifest.json"
+        data = manifest(path)
+        style = data.get("styling")
+        if (
+            style not in ("Fedora", "Loose")
+            or data.get("component") != "Cast/Rebel-Muse.usda"
+            or data.get("camera") != "/Cameras/Passage"
+            or data.get("clip") != "Promenade"
+        ):
+            raise ValueError(f"Unexpected cast or camera in {path}")
+        cast = self.asset(archive, data, "Cast/Source.json")
+        source = json.loads(cast.read_text(encoding="utf8"))
+        if source["component_sha256"] != data["files"][data["component"]]:
+            raise ValueError("Cast receipt differs from the film")
+        files = entry["files"]
+        files.append(["Cast manifest", self.url(cast)])
+        if actor:
+            original = actor["data"]
+            if source["receipt_sha256"] != actor["receipt"] or source["clip"] != original["clip"]:
+                raise ValueError("Character release differs from the cast")
+            parts = {name for name in original["files"] if name.startswith("Parts/")}
+            used = {name.removeprefix("Cast/") for name in data["files"] if name.startswith("Cast/Parts/")}
+            if parts != used or "Parts/Promenade.usdc" not in parts:
+                raise ValueError("Character layers differ from the cast")
+            for name in sorted(parts | {original["component"]}):
+                item = "Cast/" + name
+                if data["files"][item] != original["files"][name]:
+                    raise ValueError(f"Character and cast differ at {name}")
+                self.asset(archive, data, item)
+                self.asset(actor["folder"], original, name)
+            entry["avatar"] = actor["viewer"]
+            files.extend(actor["files"])
+
+        rehearsal = package / "Rehearsal"
+        if not rehearsal.exists():
+            return
+        receipt = rehearsal / "manifest.json"
+        record = manifest(receipt)
+        if (
+            record.get("study") != "continuity"
+            or record.get("source_manifest_sha256") != file_digest(path)
+            or record.get("take") != archive.name
+            or record.get("page") != "On-Set.html"
+            or record.get("count") != len(entry["frames"])
+            or record.get("styling") != style
+            or record.get("joints") != 104
+            or (actor and record.get("glb_sha256") != actor["data"]["files"][style + ".glb"])
+        ):
+            raise ValueError("Rehearsal differs from the film or character")
+        camera = self.asset(rehearsal, record, "Camera.json")
+        shot = json.loads(camera.read_text(encoding="utf8"))
+        if (
+            shot.get("take") != "../" + quote(archive.name, safe="") + "/"
+            or shot.get("movie") != data["movie"]["mp4_path"]
+            or shot.get("styling") != style
+            or tuple(shot.get("size", ())) != entry["size"]
+            or len(set(shot["names"])) != record["joints"]
+            or len(shot["frames"]) != record["count"]
+        ):
+            raise ValueError("Rehearsal camera or frame range differs from the film")
+        entry["rehearsal"] = self.url(self.asset(rehearsal, record, record["page"]))
+        files.extend(
+            [["Camera and joint marks", self.url(camera)], ["Rehearsal manifest", self.url(receipt)]]
+        )
+
     def portrait(self, folder: Path) -> dict:
         folder = self.root / folder
         files = [["Portrait folder", self.url(folder)]]
@@ -242,6 +357,8 @@ def build(
     *,
     poste: Path | None = None,
     without_poste=False,
+    passante: Path | None = None,
+    avatar: Path | None = None,
     basalt=Path("Basalt-Steps"),
     crosswind=Path("Crosswind"),
     portrait=Path("Rebel-Muse-V"),
@@ -252,9 +369,20 @@ def build(
     first = poste or Path("Poste-Restante")
     if not without_poste and (poste is not None or (take_folder(root / first) / "manifest.json").is_file()):
         entries["poste"] = programme.film(first, "poste", "Poste-Restante", (5, 3), frame_count=216)
+    cast = avatar or Path("Rebel-Muse-Avatar")
+    actor = None
+    if avatar is not None or (root / cast / "manifest.json").is_file():
+        actor = programme.actor(cast)
+    walk = passante or Path("La-Passante")
+    if passante is not None or (take_folder(root / walk) / "manifest.json").is_file():
+        entries["passante"] = programme.film(walk, "passante", "La-Passante", (37, 20))
+        programme.performance(walk, entries["passante"], actor)
     entries["basalt"] = programme.film(basalt, "courtyard", "Basalt-Steps", (16, 9))
     entries["crosswind"] = programme.film(crosswind, "crosswind", "Crosswind", (12, 5))
     entries["muse"] = programme.portrait(portrait)
+    if actor:
+        entries["muse"]["avatar"] = actor["viewer"]
+        entries["muse"]["files"].extend(actor["files"])
     for key, work in entries.items():
         work.update(NOTES[key])
     template = Path(__file__).with_suffix(".html.in").read_text(encoding="utf8")
@@ -286,6 +414,8 @@ def main() -> None:
     parser.add_argument(
         "--portrait", type=Path, default=Path("Rebel-Muse-V"), help="Diptych directory under root"
     )
+    parser.add_argument("--passante", type=Path, help="Require a specific La passante package under root")
+    parser.add_argument("--avatar", type=Path, help="Require the filmed Muse release and its fitting room")
     parser.add_argument("--ffprobe", default="ffprobe")
     print(build(**vars(parser.parse_args())))
 

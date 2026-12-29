@@ -266,7 +266,19 @@ h1 {
   text-wrap: pretty;
 }
 #format { font: 13px/1.6 var(--mono); margin-top: 16px; }
+#onSet {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--cream);
+  min-height: 44px;
+  font-size: 15px;
+}
+#onSet span span { color: var(--gold); font-family: var(--mono); }
+#onSet:hover { color: var(--gold); }
+#onSet svg { width: 16px; height: 16px; }
 #chapters, #studies { margin: clamp(28px, 4vh, 55px) 0; }
+.shots #onSet:not([hidden]) + #chapters { margin-top: 7px; }
 .notes h2 { margin: 0 0 11px; }
 #cues { display: grid; }
 #cues button, #studies a, #resources a {
@@ -278,7 +290,7 @@ h1 {
   font-size: 15px;
   border-top: 1px solid var(--rule);
 }
-#cues button:last-child, #studies a:last-of-type { border-bottom: 1px solid var(--rule); }
+#cues button:last-child, #studies a:not([hidden]):not(:has(~ a:not([hidden]))) { border-bottom: 1px solid var(--rule); }
 #cues button[aria-current] { color: var(--gold); }
 #cues button[aria-current] img { outline: 1px solid var(--gold); }
 #cues img { width: clamp(64px, 5.1vw, 92px); height: auto; aspect-ratio: var(--aspect); object-fit: contain; }
@@ -461,6 +473,22 @@ dialog p { color: var(--stone); font-size: 15px; margin: 18px 0 24px; }
   nav a, .actions a, .actions button { font-size: 13px; }
   .counter { font-size: 11px; }
 }
+@media (min-width: 701px) and (max-width: 1260px) {
+  header:has(nav a:nth-child(5)) .identity .label { display: none; }
+  nav:has(a:nth-child(5)) { gap: 2vw; }
+}
+@media (min-width: 701px) and (max-width: 896px), (max-width: 610px) {
+  nav:has(a:nth-child(5)) span { display: none; }
+}
+@media (max-width: 479px) {
+  nav:has(a:nth-child(5)) {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 0;
+  }
+  nav:has(a:nth-child(5)) a { grid-column: span 2; justify-content: center; height: 42px; }
+  nav:has(a:nth-child(5)) a:nth-child(-n+2) { grid-column: span 3; }
+}
 @media (max-height: 440px) and (min-width: 551px) {
   :root { --bar: 48px; }
   #viewer:is(:fullscreen,.theatre) #proof { gap: 8px; }
@@ -551,6 +579,7 @@ dialog p { color: var(--stone); font-size: 15px; margin: 18px 0 24px; }
     <h1 id="title" aria-live="polite"></h1>
     <p id="synopsis"></p>
     <p id="format"></p>
+    <a id="onSet" target="_blank" rel="noopener" hidden><span>Inspect frame <span id="pose"></span> in 3D</span><svg aria-hidden="true"><use href="#external"/></svg></a>
     <div id="chapters">
       <h2 id="cueTitle" class="label"></h2>
       <div id="cues"></div>
@@ -559,6 +588,7 @@ dialog p { color: var(--stone); font-size: 15px; margin: 18px 0 24px; }
       <h2 class="label">Studio notes</h2>
       <a id="survey" target="_blank" rel="noopener">Portrait survey<svg aria-hidden="true"><use href="#external"/></svg></a>
       <a id="smile" target="_blank" rel="noopener">Anatomy of the smile<svg aria-hidden="true"><use href="#external"/></svg></a>
+      <a id="fitting" target="_blank" rel="noopener" hidden>Fitting room · 3D<svg aria-hidden="true"><use href="#external"/></svg></a>
       <p id="splitHint">In Split, drag or use the arrow keys. The painting is on the left and the print is on the right. <span id="measure" hidden></span></p>
     </div>
     <div class="actions">
@@ -634,6 +664,10 @@ function count(n) {
   const progress = posters.has(id) ? 0 : (frame - 1) / (entry.frames.length - 1);
   seek.style.setProperty("--position", progress * 100 + "%");
   byId("number").textContent = pad(frame);
+  if (entry.rehearsal) {
+    byId("pose").textContent = pad(frame);
+    byId("onSet").href = entry.rehearsal + "#frame=" + frame;
+  }
   byId("back").disabled = frame === 1;
   byId("step").disabled = frame === entry.frames.length;
   const buttons = byId("cues").children;
@@ -670,6 +704,9 @@ function hold(frame = positions[id], keepPoster = false) {
   if (still.getAttribute("src") !== source) still.src = source;
   still.hidden = false;
 }
+byId("onSet").addEventListener("click", () => {
+  if (running) hold();
+});
 function play() {
   if (!entry.movie) return;
   if (running) return hold();
@@ -811,6 +848,9 @@ function select() {
   byId("format").textContent = width + " × " + height + (film
     ? "  ·  " + entry.frames.length / entry.fps + " s  ·  " + entry.fps + " fps"
     : "  ·  per print");
+  byId("onSet").hidden = !entry.rehearsal;
+  byId("fitting").hidden = !entry.avatar;
+  if (entry.avatar) byId("fitting").href = entry.avatar;
   byId("open").href = film ? entry.movie : entry.anchor;
   byId("open").querySelector("span").textContent = film ? "Open film" : "Open painting";
   pair.hidden = proof.hidden = byId("studies").hidden = film;
@@ -868,6 +908,8 @@ byId("files").onclick = () => {
   const list = byId("resources");
   list.replaceChildren();
   const files = [...entry.files];
+  if (entry.avatar) files.unshift(["Fitting room · 3D", entry.avatar]);
+  if (entry.rehearsal) files.unshift(["Inspect this frame in 3D", byId("onSet").getAttribute("href")]);
   if (entry.movie) files.unshift(["Frame " + pad(positions[id]) + " · PNG", entry.frames[positions[id] - 1]]);
   for (const [label, path] of files) {
     const link = document.createElement("a");
