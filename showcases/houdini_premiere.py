@@ -235,26 +235,11 @@ class Programme:
             "folder": folder,
         }
 
-    def performance(self, package: Path, entry: dict, actor: dict | None) -> None:
-        """Check the cast and its optional links against the take that will actually play."""
-        package = self.root / package
-        archive = take_folder(package)
-        path = archive / "manifest.json"
-        data = manifest(path)
-        style = data.get("styling")
-        if (
-            style not in ("Fedora", "Loose")
-            or data.get("component") != "Cast/Rebel-Muse.usda"
-            or data.get("camera") != "/Cameras/Passage"
-            or data.get("clip") != "Promenade"
-        ):
-            raise ValueError(f"Unexpected cast or camera in {path}")
+    def cast(self, archive: Path, data: dict, actor: dict | None) -> Path:
         cast = self.asset(archive, data, "Cast/Source.json")
         source = json.loads(cast.read_text(encoding="utf8"))
-        if source["component_sha256"] != data["files"][data["component"]]:
-            raise ValueError("Cast receipt differs from the film")
-        files = entry["files"]
-        files.append(["Cast manifest", self.url(cast)])
+        if source["component_sha256"] != data["files"]["Cast/Rebel-Muse.usda"]:
+            raise ValueError("Cast receipt differs from the USD component")
         if actor:
             original = actor["data"]
             if source["receipt_sha256"] != actor["receipt"] or source["clip"] != original["clip"]:
@@ -269,6 +254,88 @@ class Programme:
                     raise ValueError(f"Character and cast differ at {name}")
                 self.asset(archive, data, item)
                 self.asset(actor["folder"], original, name)
+        return cast
+
+    def fittings(self, folder: Path, actor: dict | None, entry: dict) -> None:
+        """Attach the full-figure plate only to the character and study that were fitted."""
+        if not actor:
+            raise ValueError("The figure study needs its Muse character release")
+        folder = self.root / folder
+        receipt = folder / "manifest.json"
+        data = manifest(receipt)
+        if (
+            data.get("study") != "fittings"
+            or data.get("scene") != "Fittings.hiplc"
+            or data.get("camera") != "/Cameras/Portrait"
+            or data.get("cast") != actor["receipt"]
+        ):
+            raise ValueError(f"Unexpected fittings camera or cast at {receipt}")
+        self.cast(folder, data, actor)
+        image = self.asset(folder, data, "Tailoring.png")
+        study = self.asset(folder, data, "Study.png")
+        guide = self.asset(folder, data, "Registration.json")
+        grid = image_size(study)
+        size = image_size(image)
+        if (
+            grid != (1024, 1536)
+            or size != (data["width"], data["height"])
+            or size[0] * 3 != size[1] * 2
+            or data["files"]["Study.png"] != actor["data"].get("study_sha256")
+        ):
+            raise ValueError("Print and painted figure study do not match the fitting")
+        record = json.loads(guide.read_text(encoding="utf8"))
+        figures = record["figures"]
+        if record["grid"] != list(grid) or set(figures) != {"Standing", "Walking"}:
+            raise ValueError("Expected both sittings on the figure study grid")
+        guides = []
+        for name, figure in figures.items():
+            if len(figure["joints"]) != actor["data"]["joints"]:
+                raise ValueError(f"Incomplete skeleton for {name}")
+            for mark in ("waist", "hip"):
+                sample = figure["garment"][mark]
+                left, right = sample["edges"]
+                y = sample["row"]
+                if not (
+                    0 <= left < right <= grid[0]
+                    and 0 <= y < grid[1]
+                    and abs(right - left - sample["width"]) < 0.002
+                ):
+                    raise ValueError(f"Invalid {name} garment section at {mark}")
+                guides.append([name, mark, y, left, right])
+        entry["figure"] = {
+            "anchor": self.url(study),
+            "print": self.url(image),
+            "size": size,
+            "grid": grid,
+            "guides": guides,
+        }
+        for title, path in (
+            ("Figure print", image),
+            ("Figure painting", study),
+            ("Garment measurements", guide),
+            ("Studio scene", self.asset(folder, data, data["scene"])),
+            ("Studio notes", self.asset(folder, data, "Notes.md")),
+        ):
+            entry["files"].append([title, self.url(path)])
+
+    def performance(self, package: Path, entry: dict, actor: dict | None) -> None:
+        """Check the cast and its optional links against the take that will actually play."""
+        package = self.root / package
+        archive = take_folder(package)
+        path = archive / "manifest.json"
+        data = manifest(path)
+        style = data.get("styling")
+        if (
+            style not in ("Fedora", "Loose")
+            or data.get("component") != "Cast/Rebel-Muse.usda"
+            or data.get("camera") != "/Cameras/Passage"
+            or data.get("clip") != "Promenade"
+        ):
+            raise ValueError(f"Unexpected cast or camera in {path}")
+        cast = self.cast(archive, data, actor)
+        files = entry["files"]
+        files.append(["Cast manifest", self.url(cast)])
+        if actor:
             entry["avatar"] = actor["viewer"]
             files.extend(actor["files"])
 
@@ -359,6 +426,7 @@ def build(
     without_poste=False,
     passante: Path | None = None,
     avatar: Path | None = None,
+    fittings: Path | None = None,
     basalt=Path("Basalt-Steps"),
     crosswind=Path("Crosswind"),
     portrait=Path("Rebel-Muse-V"),
@@ -383,6 +451,9 @@ def build(
     if actor:
         entries["muse"]["avatar"] = actor["viewer"]
         entries["muse"]["files"].extend(actor["files"])
+    studio = fittings or Path("Fittings")
+    if fittings is not None or (root / studio / "manifest.json").is_file():
+        programme.fittings(studio, actor, entries["muse"])
     for key, work in entries.items():
         work.update(NOTES[key])
     template = Path(__file__).with_suffix(".html.in").read_text(encoding="utf8")
@@ -416,6 +487,7 @@ def main() -> None:
     )
     parser.add_argument("--passante", type=Path, help="Require a specific La passante package under root")
     parser.add_argument("--avatar", type=Path, help="Require the filmed Muse release and its fitting room")
+    parser.add_argument("--fittings", type=Path, help="Require the two-pose studio and figure study")
     parser.add_argument("--ffprobe", default="ffprobe")
     print(build(**vars(parser.parse_args())))
 

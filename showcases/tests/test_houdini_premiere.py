@@ -272,10 +272,12 @@ class PremiereTests(unittest.TestCase):
         viewer, movement = "Fitting-Room.html", "Parts/Promenade.usdc"
         clip = {"name": "Promenade", "start": 1, "end": 144, "fps": 24, "samples": 573}
         parts = {model: b"actor", movement: b"walk"}
+        study = png((1024, 1536))
         actor_digest = record(
             avatar,
             {**parts, scene: b"scene", viewer: b"viewer", "Loose.glb": b"loose", "Fedora.glb": b"hat"},
             study="avatar",
+            study_sha256=hashlib.sha256(study).hexdigest(),
             hip=scene,
             component=model,
             viewer=viewer,
@@ -340,6 +342,48 @@ class PremiereTests(unittest.TestCase):
                 load()
         with patch.dict(shot, {"size": [2220, 1200]}), self.assertRaisesRegex(ValueError, "camera"):
             load()
+        studio = self.root / "Fittings"
+        coords = {"row": 22, "edges": [80.0, 264.4], "width": 184.4}
+        pose = {
+            "joints": dict.fromkeys(shot["names"], (0.0, 0.0)),
+            "garment": {"waist": coords, "hip": coords},
+        }
+        registration = {"grid": [1024, 1536], "figures": {"Standing": pose, "Walking": pose}}
+        assets.update(
+            {
+                "Study.png": study,
+                "Tailoring.png": png((64, 96)),
+                "Fittings.hiplc": b"studio",
+                "Notes.md": b"notes",
+            }
+        )
+
+        def fitting():
+            assets["Registration.json"] = json.dumps(registration).encode()
+            record(
+                studio,
+                assets,
+                study="fittings",
+                width=64,
+                height=96,
+                camera="/Cameras/Portrait",
+                scene="Fittings.hiplc",
+                cast=actor_digest,
+            )
+            out = {"files": []}
+            self.programme.fittings(studio, cast, out)
+            return out["figure"]
+
+        guide = fitting()
+        self.assertEqual(guide["print"], "Fittings/Tailoring.png")
+        self.assertEqual(guide["guides"][0], ["Standing", "waist", 22, 80.0, 264.4])
+        with patch.dict(coords, {"width": 220}), self.assertRaisesRegex(ValueError, "section"):
+            fitting()
+        with (
+            patch.dict(assets, {"Study.png": png((1024, 1536), 5)}),
+            self.assertRaisesRegex(ValueError, "painting|painted"),
+        ):
+            fitting()
         (take / "Cast" / movement).write_bytes(b"other walk")
         with self.assertRaisesRegex(ValueError, "Promenade"):
             load()
