@@ -5,20 +5,41 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 const clamp=T.MathUtils.clamp, vec=(...a)=>new T.Vector3(...a);
 
-export async function readModel(id='model'){
-  const el=document.getElementById(id);
-  const contents=el.textContent.trim();
-  const parts=[];
-  for(let i=0;i<contents.length;i+=32768){
-    const s=atob(contents.slice(i,i+32768));
-    const a=new Uint8Array(s.length);
-    for(let j=0;j<s.length;j++)a[j]=s.charCodeAt(j);
-    parts.push(a);
-  }
+function unpack(text){
+  if(Uint8Array.fromBase64)return Uint8Array.fromBase64(text);
+  const s=atob(text),data=new Uint8Array(s.length);
+  for(let i=0;i<s.length;i++)data[i]=s.charCodeAt(i);
+  return data;
+}
+
+async function modelBytes(id){
+  const el=document.getElementById(id),blocks=el.content;
   el.remove();
-  const zipped=new Blob(parts).stream();
-  const raw=await new Response(zipped.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
-  return new GLTFLoader().parseAsync(raw,'');
+  const raw=new Uint8Array(Number(el.dataset.size));
+  const zipped=new ReadableStream({
+    pull(controller){
+      const block=blocks.firstElementChild;
+      if(!block){controller.close();return;}
+      block.remove();
+      controller.enqueue(unpack(block.textContent));
+    }
+  });
+  // Both the fitting room and the rehearsal declare the original GLB size.
+  // Inflate one block at a time into the buffer that goes to GLTFLoader.
+  const reader=zipped.pipeThrough(new DecompressionStream('gzip')).getReader();
+  let offset=0;
+  for(;;){
+    const {done,value}=await reader.read();
+    if(done)break;
+    raw.set(value,offset);
+    offset+=value.length;
+  }
+  if(offset!==raw.byteLength)throw Error('Incomplete 3D model');
+  return raw.buffer;
+}
+
+export async function readModel(id='model'){
+  return new GLTFLoader().parseAsync(await modelBytes(id),'');
 }
 
 function illumination(world,insert=false){

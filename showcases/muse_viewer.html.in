@@ -119,6 +119,6 @@ aside{top:3.1%;right:5%;width:auto;align-items:flex-end}#studio{display:block}.c
   <section id="labels" class="small"><span id="paperLabel">Painted study</span><span id="modelLabel">Houdini · 001</span></section>
 </section>
 </main>
-<script type="application/octet-stream" id="model">@@MODEL@@</script>
+@@MODELS@@
 <script>@@SCRIPT@@</script>
 </body></html>

@@ -10,9 +10,11 @@ from __future__ import annotations
 
 import argparse
 import base64
-import gzip
+import hashlib
 import json
 import subprocess
+import tempfile
+import zlib
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -37,8 +39,46 @@ def bundle_script(modules, name):
     return ("/*! Three.js\n" + notice + "*/\n" + bundle).replace("</script", "<\\/script")
 
 
-def pack_model(source):
-    return base64.b64encode(gzip.compress(source.read_bytes(), compresslevel=4, mtime=0)).decode("ascii")
+def write_model(output, key, source):
+    """Embed one gzip stream as independently decodable blocks.
+
+    Accumulate the receipt while reading the GLB. A second disk pass and
+    complete copies of the GLB, gzip and Base64 text can all be avoided.
+    """
+    signature = hashlib.sha256()
+    stream = zlib.compressobj(4, wbits=31)
+    with source.open("rb") as raw:
+        length = source.stat().st_size
+        output.write(f'<template id="{key}" data-size="{length}">')
+        while True:
+            block = raw.read(1 << 19)
+            signature.update(block)
+            compressed = stream.compress(block) if block else stream.flush()
+            if compressed:
+                output.write('<script type="application/octet-stream">')
+                output.write(base64.b64encode(compressed).decode("ascii"))
+                output.write("</script>")
+            if not block:
+                break
+        if raw.tell() != length:
+            raise ValueError(f"Model size changed during export: {source}")
+        output.write("</template>")
+    return signature.hexdigest()
+
+
+def embed(page, output, models):
+    """Finish the HTML in a sibling temporary file before making it visible."""
+    head, tail = page.split("@@MODELS@@")
+    if any(output.resolve() == model.resolve() for model in models.values()):
+        raise ValueError("Write the page outside the model files")
+    with tempfile.TemporaryDirectory(dir=output.parent) as scratch:
+        temporary = Path(scratch) / "viewer.html"
+        with temporary.open("w", encoding="utf8", newline="\n") as stream:
+            stream.write(head)
+            digests = {key: write_model(stream, key, path) for key, path in models.items()}
+            stream.write(tail)
+        temporary.replace(output)
+    return digests
 
 
 def build(source, output, modules, study=None):
@@ -77,9 +117,8 @@ def build(source, output, modules, study=None):
             f'<output id="{key}-v" for="{key}">0</output></div>'
             f'<input type="range" min="{low}" max="100" step="1" value="0" id="{key}"></div>'
         )
-    payload = pack_model(source)
     page = shell.replace("<!-- SLIDERS -->", "".join(sliders)).replace("@@SCRIPT@@", script)
-    output.write_text(page.replace("@@MODEL@@", payload), encoding="utf8", newline="\n")
+    embed(page, output, {"model": source})
     return output
 
 

@@ -262,14 +262,4 @@ def write_page(folder, study, shot, models, modules):
     page = page.replace("@@SCRIPT@@", script)
     encoded = json.dumps(shot, separators=(",", ":"), allow_nan=False).replace("<", r"\u003c")
     page = page.replace("@@CAMERA@@", encoded)
-    head, tail = page.split("@@MODELS@@")
-    digests = {}
-    with (folder / PAGE).open("w", encoding="utf8", newline="\n") as output:
-        output.write(head)
-        for name, file in models.items():
-            digests[name] = take.digest(file)
-            output.write(f'<script type="application/octet-stream" id="{name}">')
-            output.write(muse_viewer.pack_model(file))
-            output.write("</script>\n")
-        output.write(tail)
-    return digests
+    return muse_viewer.embed(page, folder / PAGE, models)
