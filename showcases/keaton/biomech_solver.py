@@ -26,7 +26,7 @@ import json
 import math
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 
@@ -173,7 +173,9 @@ def solve_swivel_sdf_ik(
     raw_d = max(float(np.linalg.norm(v_sw)), 1e-5)
     u_sw = v_sw / raw_d
 
-    d = soft_ik_compress(raw_d, l1, l2, soft_ratio=0.92, max_ratio=0.994)
+    # Preserve the planned elbow carry through the normal range. Compress
+    # only the last few degrees before full extension.
+    d = soft_ik_compress(raw_d, l1, l2, soft_ratio=0.978, max_ratio=0.994)
     cos_a = clamp((l1 * l1 + d * d - l2 * l2) / max(2.0 * l1 * d, 1e-6), -1.0, 1.0)
     ang_a = math.acos(cos_a)
     sin_a = math.sin(ang_a)
@@ -239,7 +241,7 @@ def solve_twostage_zeroclip_arm_ik(
     d_hat: float,
     max_wrist_slide_m: float,
     obstacles: Sequence[CapsuleSdf],
-    max_reach_ratio: float = 0.88,
+    max_reach_ratio: float = 0.995,
 ) -> SwivelIkResult:
     """Two-stage Zero-Clip Arm IK with reach-preserving manifold clamp."""
     w_cur = wrist_target.copy()
@@ -350,13 +352,15 @@ def ogc_resolve_points_against_capsules(
 # ---------------------------------------------------------------------------
 
 SHOT1_START, SHOT1_END = 1, 112    # Living park approach -> deceleration stop settle -> f84 eye-lead -> f94 head-turn
-SHOT2_START, SHOT2_END = 113, 240  # 82mm close-up: sustained hat-brim C-pinch (f120..f165) + blink + 48-FACS laugh
+SHOT2_START, SHOT2_END = 113, 240  # 82mm close-up: sustained hat-brim C-pinch (f120..f165) + blink + laugh
 SHOT3_START, SHOT3_END = 241, 288  # 200ms anticipation weight-shift -> curved centripetal departing stroll
 
 EYE_LEAD_START_FRAME = 84          # Eyes saccade (125 ms = 3 frames) at f84
 HEAD_FOLLOW_START_FRAME = 94       # Head follows exactly 10 frames later at f94!
 BRIM_HOLD_START_FRAME = 120        # Sustained physical hat-brim pinch starts f120
 BRIM_HOLD_END_FRAME = 165          # Sustained physical hat-brim pinch ends f165 (46 consecutive frames = 1.92 s!)
+BRIM_HOLD_FRAMES = BRIM_HOLD_END_FRAME - BRIM_HOLD_START_FRAME + 1
+BLINK_CENTERS = (34, 144, 226)
 
 
 @dataclass
@@ -426,10 +430,16 @@ class FrameMotionPlan:
     heading_yaw_deg: float = 0.0
     centripetal_roll_deg: float = 0.0
     head_world_roll_deg: float = 0.0
+    head_world_yaw_deg: float = 0.0
+    head_world_pitch_deg: float = 0.0
     grf_l_bw: float = 0.5
     grf_r_bw: float = 0.5
     gait_state: str = "walk"
     source_gait: str = "locomotion_v5_analytical"
+    l_cycle_phase: Optional[float] = None
+    r_cycle_phase: Optional[float] = None
+    l_pivot_offset_xy: Optional[np.ndarray] = None
+    r_pivot_offset_xy: Optional[np.ndarray] = None
 
 
 def _eval_periodic_spline(phase: float, knots: Sequence[Tuple[float, float]]) -> float:
@@ -455,6 +465,12 @@ def _eval_periodic_spline(phase: float, knots: Sequence[Tuple[float, float]]) ->
     s = clamp((u_eff - t_i) / dt, 0.0, 1.0)
     m0 = (y_ip1 - y_im1) / max(1e-6, t_ip1 - t_im1)
     m1 = (y_ip2 - y_i) / max(1e-6, t_ip2 - t_i)
+    # Repeated knots prescribe a true plateau. Slopes from the adjacent
+    # rockers otherwise lift the sole and alternate heel/ball pivots.
+    if y_im1 == y_i or y_i == y_ip1:
+        m0 = 0.0
+    if y_i == y_ip1 or y_ip1 == y_ip2:
+        m1 = 0.0
     s2, s3 = s * s, s * s * s
     return (
         (2.0 * s3 - 3.0 * s2 + 1.0) * y_i
@@ -471,7 +487,7 @@ FOOT_PITCH_KNOTS = (
     (0.11,   0.0),  # Foot-flat loading response
     (0.40,   0.0),  # Mid-stance flat ankle rocker
     (0.49,  +9.5),  # Terminal stance heel rise
-    (0.57, +21.5),  # Pre-swing forefoot rocker explosive push-off!
+    (0.59, +22.0),  # Peak exactly at toe-off, before the limb swings forward.
     (0.64,  +9.0),  # Toe-off transition
     (0.76,  -5.0),  # Mid-swing dorsiflexion clearance
     (0.91, -11.5),  # Terminal swing heel-strike prep
@@ -483,7 +499,7 @@ TOE_BEND_KNOTS = (
     (0.11,   0.0),
     (0.40,   0.0),
     (0.49, -10.5),
-    (0.57, -23.5),  # MTP dorsiflexion matches heel rise so toes stay glued to pavement!
+    (0.59, -24.0),  # Match the forefoot rocker through toe-off.
     (0.65,  -8.0),
     (0.78,  -1.5),
     (0.92,  -1.0),
@@ -656,19 +672,24 @@ def build_performance_plan(
     heel_dy: float = 0.06308,
     ball_dy: float = -0.11215,
     ball_z: float = 0.03652,
+    hip_half_width: float = 0.1018,
+    hip_back: float = 0.0,
+    sole_height: Optional[Callable[[str, float, float], float]] = None,
 ) -> List[FrameMotionPlan]:
     """Generate the complete 288-frame Locomotion v5 living-gait embodied performance trajectory.
 
-    - Shot 1 (`f001..f096`): Living autumn park stroll with clinical double-flexion knee wave,
+    - Shot 1 (`f001..f112`): Living autumn park stroll with clinical double-flexion knee wave,
       3-rocker zero-skate footprints, 3D pelvic figure-8 + 5 deg Trendelenburg drop, thoracic
       counter-rotation, relaxed spring-coupled arms, organic deceleration stride shortening +
       trailing-foot pull-in + critically-damped CoM settle, plus VOR eye-lead `f84 -> f94`!
-    - Shot 2 (`f097..f240`): 100% preserved iconic Annie Hall stand, sustained 46f hat-brim
-      C-pinch (`f120..f165`), blinks (`f144`, `f226`), and 48-FACS laugh (`f188..f236`).
+    - Shot 2 (`f113..f240`): 100% preserved iconic Annie Hall stand, sustained 46f hat-brim
+      C-pinch (`f120..f165`), blinks (`f144`, `f226`), and laugh (`f188..f236`).
     - Shot 3 (`f241..f288`): True `200 ms` (`f241..f245`) lateral weight-shift anticipation onto
       left stance leg -> eye-lead-head-shoulder-pelvis turn cascade -> curved centripetal
       departing stroll along the golden-hour avenue!
     """
+    if total_frames < 1 or not math.isfinite(fps) or fps <= 0:
+        raise ValueError("Expected a positive frame count and frame rate")
     dt = 1.0 / float(fps)
     n = total_frames + 1
 
@@ -680,54 +701,9 @@ def build_performance_plan(
     stand_l_xy = (+stance_half_w, -0.055)
     stand_r_xy = (-stance_half_w, +0.065)
 
-    # Define exact discrete half-step strike frames & world footprint positions for Shot 1 (f1..f90) & Shot 3 (f246..f288)
-    # Full stride cycle = 2 half-steps; each step spans ~14.5 frames (0.604 s) in steady walk, lengthening gently on decel.
-    # Shot 1 footprints going backward from final contrapposto stand (L at y=-0.055, R at y=+0.065):
-    #   Step 0 (R, pre-f1):  f=-16, y = +2.38
-    #   Step 1 (L):          f=-2,  y = +1.86  (stride 0.52 m)
-    #   Step 2 (R):          f=12,  y = +1.34  (stride 0.52 m)
-    #   Step 3 (L):          f=26,  y = +0.82  (stride 0.52 m)
-    #   Step 4 (R):          f=40,  y = +0.34  (stride 0.48 m — gentle decel begins!)
-    #   Step 5 (L):          f=55,  y = -0.055 (stride 0.395 m — final L contrapposto plant!)
-    #   Step 6 (R pull-in):  f=72,  y = +0.065 (trailing R pulls in to contrapposto +0.065 m — ZERO foot slide!)
-    # WAIT: Let's give Shot 1 TWO full steady stride cycles (f1..f60) BEFORE deceleration shortening (f60..f88),
-    # so `f001..f064` showcases rich full-speed living gait with 3+ complete heel-strikes!
+    # (heel-strike frame, side, world X, world Y, heading in degrees).
+    # The last two footprints stay planted until departure.
     s1_steps: List[Tuple[float, str, float, float, float]] = [
-        # (heel_strike_frame, side, x, y, heading_deg)
-        (-28.0, "L", +stance_half_w, +2.745, 0.0),
-        (-14.0, "R", -stance_half_w, +2.225, 0.0),
-        (  0.0, "L", +stance_half_w, +1.705, 0.0),
-        ( 14.0, "R", -stance_half_w, +1.185, 0.0),
-        ( 28.0, "L", +stance_half_w, +0.665, 0.0),
-        ( 42.0, "R", -stance_half_w, +0.185, 0.0),  # 0.48 m (subtle decel)
-        ( 57.0, "L", +stance_half_w, -0.055, 0.0),  # 0.24 m ahead of R -> lands on final L stand spot!
-        ( 74.0, "R", -stance_half_w, +0.065, 0.0),  # trailing R pulls in to final R stand spot at f74..f84!
-    ]
-    # Wait: let's keep full walk active through f74 and pull-in finish at f86 so walk spans f001..f086 (matching v13 & f84 eye-lead!)
-    s1_steps = [
-        (-28.0, "R", -stance_half_w, +3.105, 0.0),
-        (-14.0, "L", +stance_half_w, +2.585, 0.0),
-        (  0.0, "R", -stance_half_w, +2.065, 0.0),
-        ( 14.0, "L", +stance_half_w, +1.545, 0.0),
-        ( 28.0, "R", -stance_half_w, +1.025, 0.0),
-        ( 42.0, "L", +stance_half_w, +0.505, 0.0),
-        ( 56.0, "R", -stance_half_w, +0.065, 0.0),  # 0.44 m decel step -> lands on exact R stand spot (+0.065)!
-        ( 71.0, "L", +stance_half_w, -0.055, 0.0),  # 0.12 m ahead of R (0.56 m from prev L) -> lands on exact L stand spot!
-        ( 86.0, "R", -stance_half_w, +0.065, 0.0),  # wait: L already ahead of R at f71, so R stays planted at +0.065!
-    ]
-    # Even cleaner: alternating L/R with 2 full steady cycles + 2 organic shortening steps ending on exact (L=-0.055, R=+0.065)!
-    s1_steps = [
-        (-28.0, "L", +stance_half_w, +3.045, 0.0),
-        (-14.0, "R", -stance_half_w, +2.525, 0.0),
-        (  0.0, "L", +stance_half_w, +2.005, 0.0),   # stride = 0.52 m
-        ( 14.0, "R", -stance_half_w, +1.485, 0.0),   # stride = 0.52 m
-        ( 28.0, "L", +stance_half_w, +0.965, 0.0),   # stride = 0.52 m
-        ( 42.0, "R", -stance_half_w, +0.445, 0.0),   # stride = 0.52 m
-        ( 56.0, "L", +stance_half_w, -0.055, 0.0),   # stride = 0.50 m -> lands on exact L contrapposto (-0.055)!
-        ( 73.0, "R", -stance_half_w, +0.065, 0.0),   # trailing R pulls in 0.38 m to exact R contrapposto (+0.065)!
-    ]
-    # Wait: let's add 1 more steady step so the trailing pull-in finishes right around f84-f86 (perfect handoff into f84 eye-lead!)
-    s1_steps = [
         (-28.0, "R", -stance_half_w, +3.565, 0.0),
         (-14.0, "L", +stance_half_w, +3.045, 0.0),
         (  0.0, "R", -stance_half_w, +2.525, 0.0),   # stride 0.52 m
@@ -761,8 +737,7 @@ def build_performance_plan(
 
     # Build per-foot chronological step lists: (strike_f, lift_f, x, y, h_deg)
     # Note: During Shot 1 steady walk (14f half-step, 28f full cycle), a foot strikes at `t_k`,
-    # stays in stance for `0.58 * 28 = 16.24 frames` (true double-support overlap of ~10% GC!),
-    # lifts at `t_k + 16.2`, and swings smoothly to `t_{k+2}`!
+    # stays in stance for 59% of the cycle and swings to the next strike.
     def _build_foot_intervals(side: str) -> List[dict]:
         s1_side = [s for s in s1_steps if s[1] == side]
         s3_side = [s for s in s3_steps if s[1] == side]
@@ -803,6 +778,20 @@ def build_performance_plan(
 
     def _eval_foot(f: float, intervals: List[dict], side: str) -> dict:
         turnout = +4.5 if side == "L" else -4.5
+
+        def plant(iv: dict, pitch: float, toe_bend: float):
+            ankle, contact = _world_3rocker_ankle_and_contact(
+                (iv["x"], iv["y"]), math.radians(iv["h_deg"] + turnout), pitch,
+                rest_ankle_z, heel_dy, ball_dy, ball_z,
+            )
+            # Resolve each planted ankle before the bilateral reach and pelvis
+            # solve. The sculpted heel can differ from the skeletal pivot.
+            if sole_height is not None:
+                ankle[2] = sole_height(side, pitch, toe_bend)
+                if not math.isfinite(ankle[2]) or ankle[2] <= 0:
+                    raise ValueError(f"Invalid {side} shoe support height")
+            return ankle, contact
+
         # Find active interval (either in stance [strike_f, lift_f] or swinging [lift_f, next_strike_f])
         for i, iv in enumerate(intervals):
             nxt = intervals[i + 1] if i + 1 < len(intervals) else None
@@ -835,40 +824,43 @@ def build_performance_plan(
                     toe_b = _eval_periodic_spline(ph_loc, TOE_BEND_KNOTS)
                     grf = _eval_periodic_spline(ph_loc, GRF_M_CURVE_KNOTS)
 
-                ank, c_pt = _world_3rocker_ankle_and_contact(
-                    (iv["x"], iv["y"]), math.radians(iv["h_deg"]), pitch, rest_ankle_z, heel_dy, ball_dy, ball_z
-                )
+                yaw = iv["h_deg"] + turnout
+                heading = math.radians(yaw)
+                ank, c_pt = plant(iv, pitch, toe_b)
+                # Derive the nominal pivot from foot geometry independently
+                # of the contact sample, so a slipping rocker is observable.
+                pivot = -abs(heel_dy) if pitch < -1e-4 else abs(ball_dy) if pitch > 1e-4 else 0.0
                 return {
                     "ankle": ank,
                     "contact": c_pt,
+                    "pivot_offset_xy": pivot * np.array([math.sin(heading), -math.cos(heading)]),
                     "pitch": pitch,
                     "toe_bend": toe_b,
-                    "yaw": iv["h_deg"] + turnout,
+                    "yaw": yaw,
                     "stance": True,
                     "phase": ph_loc,
                     "grf": grf,
                 }
             if nxt is not None and iv["lift_f"] < f < nxt["strike_f"]:
-                # SWING PHASE: smooth C2 arc from forefoot-rocker toe-off to heel-rocker initial contact!
+                # Swing from the actual toe-off pivot to the next heel strike.
                 u = clamp((f - iv["lift_f"]) / max(1.0, nxt["strike_f"] - iv["lift_f"]), 0.0, 1.0)
                 ph_loc = 0.59 + 0.41 * u
                 # Start ankle at exact end-of-pushoff position, end ankle at exact start-of-heelstrike position!
                 p0_pitch = 17.5 if iv["is_stand_hold"] else _eval_periodic_spline(0.59, FOOT_PITCH_KNOTS)
                 p1_pitch = -9.5 if nxt["is_stand_hold"] else _eval_periodic_spline(0.00, FOOT_PITCH_KNOTS)
-                ank0, _ = _world_3rocker_ankle_and_contact(
-                    (iv["x"], iv["y"]), math.radians(iv["h_deg"]), p0_pitch, rest_ankle_z, heel_dy, ball_dy, ball_z
-                )
-                ank1, _ = _world_3rocker_ankle_and_contact(
-                    (nxt["x"], nxt["y"]), math.radians(nxt["h_deg"]), p1_pitch, rest_ankle_z, heel_dy, ball_dy, ball_z
-                )
-                # Smooth swing from push-off with live toe-off momentum (no dead-zone straightening blip at toe-off!)
-                # Blend linear-launch + C2 ease-in landing so trailing knee smoothly folds 16 -> 26 -> 42 -> 62 deg!
-                su_xy = clamp(0.35 * (u ** 1.35) + 0.65 * min_jerk(u), 0.0, 1.0)
+                toe0 = -19.5 if iv["is_stand_hold"] else _eval_periodic_spline(0.59, TOE_BEND_KNOTS)
+                toe1 = -0.8 if nxt["is_stand_hold"] else _eval_periodic_spline(0.0, TOE_BEND_KNOTS)
+                ank0, _ = plant(iv, p0_pitch, toe0)
+                ank1, _ = plant(nxt, p1_pitch, toe1)
+                # A cubic with a small forward velocity at both ends avoids
+                # a stall on release and a last-frame lunge at heel strike.
+                su_xy = 0.15 * u + 0.85 * u * u * (3.0 - 2.0 * u)
                 ank_xy = ank0[:2] * (1.0 - su_xy) + ank1[:2] * su_xy
                 step_d = float(np.linalg.norm(ank1[:2] - ank0[:2]))
                 lift_scale = clamp(step_d / 0.95, 0.52, 1.05)
-                # Peak swing ankle lift ~+0.095 m produces textbook ~61-63 deg mid-swing knee peak!
-                arch = (math.sin(math.pi * (u ** 0.72)) ** 1.20) * 0.095 * lift_scale
+                # Peak clearance at one third of swing (~74 mm at full stride),
+                # then a level tangent as the heel meets the floor.
+                arch = 0.50 * u * (1.0 - u) ** 2 * lift_scale
                 ank_z = ank0[2] * (1.0 - su_xy) + ank1[2] * su_xy + arch
                 pitch = _eval_periodic_spline(ph_loc, FOOT_PITCH_KNOTS)
                 # Smoothly blend endpoints to match push-off / landing pitch cleanly
@@ -890,7 +882,7 @@ def build_performance_plan(
                 }
         # Fallback
         iv = intervals[-1]
-        ank, c_pt = _world_3rocker_ankle_and_contact((iv["x"], iv["y"]), math.radians(iv["h_deg"]), 0.0, rest_ankle_z, heel_dy, ball_dy, ball_z)
+        ank, c_pt = plant(iv, 0.0, 0.0)
         return {"ankle": ank, "contact": c_pt, "pitch": 0.0, "toe_bend": 0.0, "yaw": iv["h_deg"] + turnout, "stance": True, "phase": 0.25, "grf": 0.5}
 
     # --- 2. Precompute Walk Envelope, Continuous Stride Phase, CoM Path & Heading ---
@@ -920,7 +912,7 @@ def build_performance_plan(
                 u_d = (f - 56.0) / 30.0
                 gait_sig[f] = 4.0 + 2.0 * (u_d - 0.18 * (u_d ** 2) + 0.18 * (u_d ** 3))
         elif f < 246:
-            gait_sig[f] = 6.0
+            gait_sig[f] = 6.0 + 1.18 * min_jerk_window(f, 239.0, 246.0)
         else:
             # Shot 3: R swings from f246..f257 -> strikes at f257 (sig=7.0 -> wait: R strikes at EVEN sig, so R strikes at 8.0!)
             # Start from sig=7.15 at f246 (L stance, R lifting) -> R strikes at f257 (sig=8.0), L strikes at f271 (sig=9.0), R at f285 (sig=10.0)
@@ -936,35 +928,26 @@ def build_performance_plan(
             heading_deg[f] = -16.5 * min_jerk_window(f, 243.0, 286.0)
 
         # Anchor CoM centerline smoothly between footprint corridor (zero drift, smooth C2 velocity!)
-        if f <= 86:
-            # At steady walk (f<=56), hip passes directly over planted foot around mid-stance (strike + 4.5f):
-            #   f=0: R at +2.525, L at +3.045 -> CoM y = +2.685 - (f/14)*0.52!
-            #   Verify: at f=14 (L strike at +2.005), CoM y = +2.165 (L heel is 16 cm ahead, R pushoff is 36 cm? Wait:
-            #   at f=14, R is at +2.525, L is at +2.005 -> midpoint is +2.265! So CoM y = +2.785 - (f/14)*0.52 puts CoM at exact midpoint +2.265 at f=14,
-            #   and at mid-stance f=19 (ph=0.35), CoM y = +2.08 -> ~7 cm behind L, or at f=20 (+2.04) right over L (+2.005)!)
+        if f <= 92:
             y_steady = 2.785 - (f / 14.0) * 0.52
-            if f <= 54:
+            if f <= 56:
                 com_y_path[f] = y_steady
             else:
-                # Smooth C2 deceleration from f54 (y=0.779, v=-0.89 m/s) to contrapposto center y=+0.005 at f92!
-                u_s = clamp((f - 54.0) / 38.0, 0.0, 1.0)
-                # Cubic Hermite matching exact position & velocity at f54 -> zero velocity at f92!
-                p0, p1 = 2.785 - (54.0 / 14.0) * 0.52, 0.005
-                m0 = -(0.52 / 14.0) * 38.0  # dy/du at u=0
-                h00 = 2 * u_s**3 - 3 * u_s**2 + 1
-                h10 = u_s**3 - 2 * u_s**2 + u_s
-                h01 = -2 * u_s**3 + 3 * u_s**2
-                com_y_path[f] = h00 * p0 + h10 * m0 + h01 * p1
+                # Quintic Hermite braking from the last full-speed strike
+                # to rest, matching velocity and acceleration at both ends.
+                u_s = clamp((f - 56.0) / 32.0, 0.0, 1.0)
+                p0, p1 = 2.785 - (56.0 / 14.0) * 0.52, 0.005
+                m0 = -(0.52 / 14.0) * 32.0
+                tangent = u_s * (1.0 - u_s) ** 3 * (1.0 + 3.0 * u_s)
+                com_y_path[f] = p0 + min_jerk(u_s) * (p1 - p0) + m0 * tangent
             com_x_path[f] = 0.0
         elif f < 246:
             com_x_path[f] = 0.0
             com_y_path[f] = 0.005
         else:
-            # Smooth accelerating curved path along Shot 3 footprints
-            u3 = clamp((f - 246.0) / 42.0, 0.0, 1.0)
-            # Ramp speed smoothly from 0 -> 0.89 m/s along heading_deg(f)
-            spd_u = min_jerk_window(f, 246.0, 260.0)
-            step_len_f = (0.51 / 14.0) * (0.28 + 0.72 * spd_u)
+            # Finish accelerating during double support after the first
+            # heel strike. The hips stay between the two curved placements.
+            step_len_f = (0.51 / 14.0) * min_jerk_window(f, 245.0, 258.5)
             hr = math.radians(heading_deg[f])
             com_x_path[f] = com_x_path[f - 1] + math.sin(hr) * step_len_f
             com_y_path[f] = com_y_path[f - 1] - math.cos(hr) * step_len_f
@@ -992,10 +975,8 @@ def build_performance_plan(
         c_roll = math.degrees(math.atan2(v_fwd * dh_rad, GRAVITY)) * 2.2  # subtly readable cinematic lean ~1.5-2.5 deg
         centripetal_arr[f] = clamp(c_roll, -3.5, 3.5)
 
-        # Pelvic transverse yaw (+ = L hip forward; at L strike phi=pi -> +4.8 deg; at R strike phi=0 -> -4.8 deg)
-        # Wait: let's match sign consistently: at phi=0 (R strike), R hip reaches forward -> pelvis_yaw < 0 (-4.8 deg);
-        # at phi=pi (L strike), L hip reaches forward -> pelvis_yaw > 0 (+4.8 deg)!
-        p_yaw_walk = -4.8 * math.cos(phi) * w_w
+        # +Z yaw carries the right (-X) hip forward (-Y) at right strike.
+        p_yaw_walk = 4.8 * math.cos(phi) * w_w
         # Smooth stand contrapposto yaw during Shot 2 (matches v13's exact `-6.5 deg`!)
         stand_pose_q = (1.0 - w_w) * min_jerk_window(f, 82.0, 112.0) * (1.0 - min_jerk_window(f, 240.0, 250.0))
         pelv_yaw_arr[f] = heading_deg[f] + p_yaw_walk - 6.5 * stand_pose_q
@@ -1013,7 +994,7 @@ def build_performance_plan(
         turn_in_q = min_jerk_window(f, 94.0, 116.0) * (1.0 - min_jerk_window(f, 238.0, 254.0))
         # Eye-lead -> head -> shoulder turn anticipation in Shot 3 (shoulders lead pelvis by ~3 frames!)
         s3_sh_lead = -14.0 * min_jerk_window(f, 244.0, 258.0) * (1.0 - min_jerk_window(f, 260.0, 276.0))
-        t_yaw_walk = +6.8 * math.cos(phi_thorax) * w_w  # Strictly ANTI-PHASE to pelvis `-4.8 * cos(phi)`!
+        t_yaw_walk = -6.8 * math.cos(phi_thorax) * w_w
         torso_yaw_arr[f] = (
             heading_deg[f]
             + t_yaw_walk
@@ -1035,6 +1016,16 @@ def build_performance_plan(
         pure_thorax_drive, walk_w, dt
     )
 
+    def knee_target(foot: dict, weight: float) -> float:
+        # The pull-in and first departing swing are shorter than a full
+        # stride. Blend toward the standing bend as the walk slows down.
+        flex = _eval_periodic_spline(foot["phase"], KNEE_CLINICAL_KNOTS)
+        return 7.5 + weight * (flex - 7.5)
+
+    def pelvis_pitch_at(frame: int) -> float:
+        lean = min_jerk_window(frame, 241.0, 250.0) * (1.0 - min_jerk_window(frame, 256.0, 270.0))
+        return 2.2 * walk_w[frame] + lean
+
     # --- 4. Precompute Smooth C2 3D Root Trajectory (Eliminating Double-Support Handoff Jerk!) ---
     d_stand_leg = leg_dist_for_knee_angle(7.5, thigh_len, shin_len)
     z_thigh_stand = rest_ankle_z + d_stand_leg
@@ -1055,8 +1046,11 @@ def build_performance_plan(
         lat_walk_local = -0.029 * math.sin(phi) * w_w
         settle_u = max(0.0, (f - 76.0) * dt)
         lat_settle = 0.0
-        if 76 <= f <= 104:
-            lat_settle, _ = bollo_spring_decay(0.022, -0.08, settle_u, half_life_s=0.14)
+        # Ease into the settling spring. Switching it on at frame 76
+        # would teleport the pelvis 22 mm sideways in one frame.
+        if 68 <= f <= 104:
+            lat_settle, _ = bollo_spring_decay(0.022, 0.0, settle_u, half_life_s=0.14)
+            lat_settle *= min_jerk_window(f, 68.0, 76.0)
         antic_shift = +0.036 * min_jerk_window(f, 240.5, 245.5) * (1.0 - min_jerk_window(f, 248.0, 258.0))
         stand_sway = (1.0 - w_w) * (0.016 * math.sin(math.tau * 0.16 * (t - 3.6)) + 0.010) * (1.0 - min_jerk_window(f, 240.0, 244.0))
         lat_local = lat_walk_local + lat_settle + antic_shift + stand_sway
@@ -1067,17 +1061,27 @@ def build_performance_plan(
         r_xy = np.array([com_x_path[f], com_y_path[f]], dtype=np.float64) + left_vec * lat_local
         root_x_arr[f], root_y_arr[f] = r_xy[0], r_xy[1]
 
-        l_k_clin = _eval_periodic_spline(lf["phase"], KNEE_CLINICAL_KNOTS) if w_w > 0.05 else 7.5
-        r_k_clin = _eval_periodic_spline(rf["phase"], KNEE_CLINICAL_KNOTS) if w_w > 0.05 else 7.5
+        l_k_clin = knee_target(lf, w_w)
+        r_k_clin = knee_target(rf, w_w)
+
+        # Rotate the actual rest offset with the same XYZ Euler order as the
+        # pose driver. A fixed, unrotated hip socket costs millimetres of
+        # reach at heel strike and makes the foot slide through a turn.
+        pitch = math.radians(pelvis_pitch_at(f))
+        roll = math.radians(pelv_roll_arr[f])
+        yaw = math.radians(pelv_yaw_arr[f])
+        hy = hip_back * math.cos(pitch) - hip_above_pelvis_z * math.sin(pitch)
+        hz = hip_back * math.sin(pitch) + hip_above_pelvis_z * math.cos(pitch)
 
         def _req_thigh_z(f_info: dict, k_deg: float, side_sgn: float) -> float:
-            hip_xy = r_xy + left_vec * (side_sgn * 0.1018)
+            hx = side_sgn * hip_half_width * math.cos(roll) + hz * math.sin(roll)
+            hip_xy = r_xy + (hx * math.cos(yaw) - hy * math.sin(yaw),
+                             hx * math.sin(yaw) + hy * math.cos(yaw))
             d_horiz = float(np.linalg.norm(hip_xy - f_info["ankle"][:2]))
             d_leg = leg_dist_for_knee_angle(k_deg, thigh_len, shin_len)
             dz = math.sqrt(max(0.25, d_leg * d_leg - d_horiz * d_horiz))
-            # Compensate 3D Trendelenburg pelvic roll lever arm on thigh joint (`+Y` world roll drops `+X` left hip!)
-            hip_roll_dz = -side_sgn * 0.1018 * math.sin(math.radians(pelv_roll_arr[f]))
-            return float(f_info["ankle"][2] + dz - hip_roll_dz)
+            hip_dz = hz * math.cos(roll) - side_sgn * hip_half_width * math.sin(roll)
+            return float(f_info["ankle"][2] + dz - hip_dz + hip_above_pelvis_z)
 
         z_th_l = _req_thigh_z(lf, l_k_clin, +1.0)
         z_th_r = _req_thigh_z(rf, r_k_clin, -1.0)
@@ -1095,21 +1099,24 @@ def build_performance_plan(
         antic_dip = -0.009 * min_jerk_window(f, 240.5, 245.0) * (1.0 - min_jerk_window(f, 246.0, 254.0))
         z_th_stand_cur = z_thigh_stand - 0.0025 * math.sin(math.tau * 0.24 * t) + antic_dip
         z_th_raw[f] = z_th_walk * w_w + z_th_stand_cur * (1.0 - w_w)
-        ceil = 2.0
-        if lf["stance"]:
-            ceil = min(ceil, _req_thigh_z(lf, 4.4, +1.0))
-        if rf["stance"]:
-            ceil = min(ceil, _req_thigh_z(rf, 4.4, -1.0))
-        z_th_ceil[f] = ceil
+        # The leading leg can run out of reach just BEFORE touchdown.
+        # Leave a small bend in both knees throughout the transfer.
+        z_th_ceil[f] = min(_req_thigh_z(lf, 5.5, +1.0), _req_thigh_z(rf, 5.5, -1.0))
 
-    # Zero-phase C2 Gaussian smoothing on vertical CoM (`4` passes) preserving double-peak knee absorption while achieving silky-smooth C2 root jerk!
+    # Smooth the *entire* trajectory, including the two frames at either end.
+    # Distribute a reach correction over neighboring frames so a newly planted
+    # foot cannot force the pelvis down and back up in a single tick.
     z_th_smooth = z_th_raw.copy()
     k_w = np.array([0.08, 0.22, 0.40, 0.22, 0.08], dtype=np.float64)
     for _ in range(4):
-        tmp = z_th_smooth.copy()
-        for f in range(3, n - 2):
-            tmp[f] = float(np.dot(k_w, z_th_smooth[f - 2 : f + 3]))
-        z_th_smooth = np.minimum(tmp, z_th_ceil)
+        z_th_smooth[1:] = np.convolve(np.pad(z_th_smooth[1:], 2, mode="edge"), k_w, mode="valid")
+    correction = np.zeros(n)
+    excess = z_th_smooth - z_th_ceil
+    for f in np.flatnonzero(excess > 0.0):
+        span = slice(max(1, f - 5), min(n, f + 6))
+        weights = np.exp(-0.5 * ((np.arange(span.start, span.stop) - f) / 1.8) ** 2)
+        correction[span] = np.maximum(correction[span], excess[f] * weights)
+    z_th_smooth -= correction
 
     # --- 5. Assemble Full 288-Frame Motion Plan ---
     plan: List[FrameMotionPlan] = []
@@ -1136,8 +1143,8 @@ def build_performance_plan(
 
         lat_walk_local = -0.029 * math.sin(phi) * w_w
         lat_local = float(lat_local_arr[f])
-        l_k_clin = _eval_periodic_spline(lf["phase"], KNEE_CLINICAL_KNOTS) if w_w > 0.05 else 7.5
-        r_k_clin = _eval_periodic_spline(rf["phase"], KNEE_CLINICAL_KNOTS) if w_w > 0.05 else 7.5
+        l_k_clin = knee_target(lf, w_w)
+        r_k_clin = knee_target(rf, w_w)
         z_th_final = float(z_th_smooth[f])
         pelv_z = z_th_final - hip_above_pelvis_z
         root_pos = np.array([root_x_arr[f], root_y_arr[f], pelv_z], dtype=np.float64)
@@ -1156,7 +1163,7 @@ def build_performance_plan(
         # --- Torso Pitch & Laugh Secondary Motion ---
         laugh_env = min_jerk_window(f, 188.0, 198.0) * (1.0 - min_jerk_window(f, 228.0, 240.0))
         laugh_pulse = laugh_env * (0.5 + 0.5 * math.sin(math.tau * 4.2 * (t - 7.8)))
-        pelv_pitch = 2.2 * w_w + 1.0 * min_jerk_window(f, 241.0, 250.0) * (1.0 - min_jerk_window(f, 256.0, 270.0))
+        pelv_pitch = pelvis_pitch_at(f)
         torso_pitch = 2.4 * w_w - 1.8 * laugh_pulse + 1.1 * math.sin(math.tau * 0.24 * t)
 
         # --- Euler('XYZ') VOR Eye-Lead-Head Gaze (10-frame eye lead f84 -> f94 + Shot 3 turn eye-lead f241!) ---
@@ -1216,9 +1223,13 @@ def build_performance_plan(
         brim_reach_blend = clamp(reach_up * (1.0 - release_dn), 0.0, 1.0)
         brim_contact_weight = 1.0 if (BRIM_HOLD_START_FRAME <= f <= BRIM_HOLD_END_FRAME) else 0.0
 
+        # Keep the physical contact interval binary. The expression and
+        # movement of the hat ease into it rather than changing on a cut.
+        response = min_jerk_window(f, 110, 120) * (1.0 - min_jerk_window(f, 165, 178))
+        touch = min_jerk_window(f, 120, 125) * (1.0 - min_jerk_window(f, 160, 165))
         hat_tilt_deg = (
             2.8 * min_jerk_window(f, 122.0, 134.0) * (1.0 - min_jerk_window(f, 158.0, 174.0))
-            + 0.4 * math.sin(math.tau * 1.1 * (t - 5.2)) * brim_contact_weight
+            + 0.4 * math.sin(math.tau * 1.1 * (t - 5.2)) * touch
         )
 
         # --- Codman's 2:1 Scapulohumeral Rhythm + 45-deg Deltoid Corrective ---
@@ -1231,11 +1242,10 @@ def build_performance_plan(
         _, deltoid_r = compute_shoulder_correctives_v21(r_arm_drop)
         _, deltoid_l = compute_shoulder_correctives_v21(l_arm_drop)
 
-        # --- Expressive Organic Diane Keaton 48-FACS Acting (100% Preserved from v13!) ---
+        # Facial channels supported by the CC0 rig.
         blink = max(
-            _blink_envelope(f, 34.0, 3.0),
-            _blink_envelope(f, 144.0, 3.2),
-            _blink_envelope(f, 226.0, 3.0),
+            _blink_envelope(f, center, width)
+            for center, width in zip(BLINK_CENTERS, (3.0, 3.2, 3.0))
         )
         depart_reset = min_jerk_window(f, 240.0, 256.0)
         wry_smile = min_jerk_window(f, 94.0, 114.0) * (1.0 - min_jerk_window(f, 244.0, 268.0))
@@ -1243,10 +1253,10 @@ def build_performance_plan(
         smile_r = clamp(0.15 + 0.25 * wry_smile + 0.30 * laugh_env + 0.03 * laugh_pulse, 0.0, 0.74)
         cheek_sq_l = clamp(0.04 + 0.14 * wry_smile + 0.26 * laugh_env + 0.04 * laugh_pulse, 0.0, 0.44)
         cheek_sq_r = clamp(0.03 + 0.11 * wry_smile + 0.22 * laugh_env + 0.03 * laugh_pulse, 0.0, 0.38)
-        jaw_open = clamp(0.015 + 0.03 * brim_contact_weight + 0.17 * laugh_env + 0.06 * laugh_pulse, 0.0, 0.24)
+        jaw_open = clamp(0.015 + 0.03 * response + 0.17 * laugh_env + 0.06 * laugh_pulse, 0.0, 0.24)
         brow_inner = clamp(0.06 + 0.14 * saccade_1 * (1.0 - depart_reset) + 0.22 * laugh_env, 0.0, 0.42)
-        brow_outer_l = clamp(0.08 + 0.28 * brim_contact_weight + 0.16 * laugh_env, 0.0, 0.48)
-        brow_outer_r = clamp(0.04 + 0.14 * brim_contact_weight + 0.12 * laugh_env, 0.0, 0.32)
+        brow_outer_l = clamp(0.08 + 0.28 * response + 0.16 * laugh_env, 0.0, 0.48)
+        brow_outer_r = clamp(0.04 + 0.14 * response + 0.12 * laugh_env, 0.0, 0.32)
         nose_sneer = clamp(0.12 * laugh_env + 0.04 * laugh_pulse, 0.0, 0.18)
         eye_wide = clamp(0.14 + 0.10 * saccade_1 * (1.0 - depart_reset) - 0.08 * laugh_env, 0.04, 0.26) * (1.0 - blink)
         look_up = clamp(eye_local_pitch / 18.0, 0.0, 0.5) * (1.0 - blink)
@@ -1271,8 +1281,6 @@ def build_performance_plan(
             "jawOpen": jaw_open,
             "mouthSmileLeft": smile_l,
             "mouthSmileRight": smile_r,
-            "mouthStretchLeft": 0.10 * laugh_env,
-            "mouthStretchRight": 0.08 * laugh_env,
             "mouthFunnel": 0.06 * laugh_env,
             "noseSneerLeft": nose_sneer,
         }
@@ -1331,9 +1339,15 @@ def build_performance_plan(
                 r_knee_target_deg=float(r_k_clin),
                 l_contact_world=lf["contact"],
                 r_contact_world=rf["contact"],
+                l_cycle_phase=float(lf["phase"]),
+                r_cycle_phase=float(rf["phase"]),
+                l_pivot_offset_xy=lf.get("pivot_offset_xy"),
+                r_pivot_offset_xy=rf.get("pivot_offset_xy"),
                 heading_yaw_deg=float(heading_deg[f]),
                 centripetal_roll_deg=float(centripetal_arr[f]),
                 head_world_roll_deg=float(head_world_roll),
+                head_world_yaw_deg=float(head_world_yaw),
+                head_world_pitch_deg=float(head_world_pitch),
                 grf_l_bw=float(lf["grf"]),
                 grf_r_bw=float(rf["grf"]),
                 gait_state=g_state,
@@ -1347,6 +1361,8 @@ def build_performance_plan(
 def extract_footstep_events(plan: Sequence[FrameMotionPlan]) -> List[dict]:
     """Identify exact heel-strike frames (with left/right side) for frame-locked 48 kHz Oxford foley."""
     events: List[dict] = []
+    if not plan:
+        return events
     prev_l = plan[0].l_stance
     prev_r = plan[0].r_stance
     for st in plan[1:]:
@@ -1409,9 +1425,21 @@ def compute_clinical_gait_metrics(
     fps: float = float(FPS),
 ) -> Dict[str, Any]:
     """Audit all 10 clinical Locomotion v5 living-gait metrics across active steady-walk frames."""
+    if not math.isfinite(fps) or fps <= 0 or len(plan) < 4:
+        raise ValueError("Gait audit requires at least four frames and a positive frame rate")
+    if any(b.frame != a.frame + 1 for a, b in zip(plan, plan[1:])):
+        raise ValueError("Gait audit requires consecutive frames")
+    if (measured_knee_l is None) != (measured_knee_r is None):
+        raise ValueError("Provide both knee traces or neither")
+    for trace in (measured_knee_l, measured_knee_r):
+        if trace is not None and (len(trace) != len(plan) or not np.isfinite(trace).all()):
+            raise ValueError("Expected one finite knee measurement per frame")
     steady = [st for st in plan if st.walk_weight >= 0.85 and st.frame <= 60]
     if len(steady) < 12:
         steady = [st for st in plan if st.walk_weight >= 0.50]
+
+    if not steady:
+        raise ValueError("No walking frames to audit")
 
     # 1-2. Loading-response double-flexion knee wave vs mid-stance trough vs swing peak
     if measured_knee_l is not None and measured_knee_r is not None:
@@ -1435,7 +1463,7 @@ def compute_clinical_gait_metrics(
             kv = kmap[st.frame]
             if is_st:
                 if not in_st:
-                    if len(seg_sw) >= 5:
+                    if 5 <= len(seg_sw) < idx_s:
                         swing_peaks.append(max(seg_sw))
                     seg_sw = []
                     seg_st = [kv]
@@ -1454,34 +1482,31 @@ def compute_clinical_gait_metrics(
                 had_strike = False
                 seg_sw.append(kv)
                 in_st = False
-        if in_st and had_strike and len(seg_st) >= 8:
-            i_lr_end = max(3, int(len(seg_st) * 0.42))
-            i_ms_end = max(i_lr_end + 2, int(len(seg_st) * 0.78))
-            stance_lr_peaks.append(max(seg_st[:i_lr_end]))
-            midstance_mins.append(min(seg_st[i_lr_end - 1 : i_ms_end]))
-        if len(seg_sw) >= 5:
-            swing_peaks.append(max(seg_sw))
 
     lr_peak = float(np.mean(stance_lr_peaks)) if stance_lr_peaks else 0.0
     ms_min = float(np.mean(midstance_mins)) if midstance_mins else 0.0
     sw_peak = float(np.mean(swing_peaks)) if swing_peaks else 0.0
 
     # 3. Stance Foot Skate (mm/frame) across ALL 288 frames (using locked world contact point during stance!)
-    max_skate_mm = 0.0
     skate_samples: List[float] = []
-    for i in range(1, len(plan)):
-        a, b = plan[i - 1], plan[i]
-        for st_a, st_b, pt_a, pt_b in (
-            (a.l_stance, b.l_stance, a.l_contact_world, b.l_contact_world),
-            (a.r_stance, b.r_stance, a.r_contact_world, b.r_contact_world),
-        ):
-            # Measure skate whenever foot stays in continuous flat/rocker stance on the same anchor
-            if st_a and st_b and pt_a is not None and pt_b is not None:
-                # Ignore discrete rocker pivot handoff (heel->flat or flat->ball) where pitch crosses zero
-                d_mm = float(np.linalg.norm(pt_b[:2] - pt_a[:2])) * 1000.0
-                if d_mm < 40.0:  # exclude 60-112 mm geometric heel-to-ball rocker center change
-                    skate_samples.append(d_mm)
-                    max_skate_mm = max(max_skate_mm, d_mm)
+    for side in ("l", "r"):
+        prev = None
+        for st in plan:
+            if not getattr(st, side + "_stance"):
+                prev = None
+                continue
+            pt = getattr(st, side + "_contact_world")
+            offset = getattr(st, side + "_pivot_offset_xy")
+            if pt is None or not np.isfinite(pt).all():
+                raise ValueError(f"Missing {side} stance contact at frame {st.frame}")
+            # Remove the geometric heel/ball offset, never the measured displacement.
+            # This also detects slips coincident with a rocker handoff.
+            origin = pt[:2] if offset is None else pt[:2] - offset
+            if not np.isfinite(origin).all():
+                raise ValueError(f"Invalid {side} pivot at frame {st.frame}")
+            if prev is not None:
+                skate_samples.append(float(np.linalg.norm(origin - prev)) * 1000.0)
+            prev = origin
 
     # 4. Thorax vs Pelvis yaw anti-phase correlation (must be < -0.75!)
     p_yaws = np.array([st.pelvis_yaw_deg - st.heading_yaw_deg for st in steady], dtype=np.float64)
@@ -1512,11 +1537,18 @@ def compute_clinical_gait_metrics(
     head_roll_walk_max = float(np.max(np.abs([st.head_world_roll_deg for st in steady])))
 
     # 9. Double-peak GRF M-curve verification & 3-rocker range
-    grf_peak = max(max(st.grf_l_bw, st.grf_r_bw) for st in steady)
-    grf_mid_troughs = [
-        st.grf_l_bw for st in steady if st.l_stance and 0.25 <= ((st.gait_phase * 0.5) % 1.0) <= 0.35
-    ]
-    grf_trough = min(grf_mid_troughs) if grf_mid_troughs else 0.78
+    # Each foot has its own strike-to-strike clock, especially during stops.
+    # The global half-step counter starts at a RIGHT strike, not a left one.
+    forces = []
+    for st in steady:
+        for stance, phase, fallback, force in (
+            (st.l_stance, st.l_cycle_phase, 0.5, st.grf_l_bw),
+            (st.r_stance, st.r_cycle_phase, 0.0, st.grf_r_bw),
+        ):
+            if stance:
+                forces.append((phase if phase is not None else (st.gait_phase * 0.5 + fallback) % 1.0, force))
+    grf_peak = max((force for _, force in forces), default=None)
+    grf_trough = min((force for phase, force in forces if 0.25 <= phase <= 0.35), default=None)
     foot_pitch_range = max(st.l_foot_pitch_deg for st in steady) - min(st.l_foot_pitch_deg for st in steady)
     mtp_toe_max = max(abs(st.l_toe_bend_deg) for st in steady)
 
@@ -1533,8 +1565,8 @@ def compute_clinical_gait_metrics(
         "mid_stance_knee_flex_min_deg": round(ms_min, 2),
         "knee_double_peak_rebound_deg": round(lr_peak - ms_min, 2),
         "swing_knee_flex_peak_deg": round(sw_peak, 2),
-        "max_stance_foot_skate_mm_per_frame": round(max_skate_mm, 4),
-        "mean_stance_foot_skate_mm_per_frame": round(float(np.mean(skate_samples)) if skate_samples else 0.0, 4),
+        "max_stance_foot_skate_mm_per_frame": round(max(skate_samples), 4) if skate_samples else None,
+        "mean_stance_foot_skate_mm_per_frame": round(float(np.mean(skate_samples)), 4) if skate_samples else None,
         "thorax_pelvis_yaw_corr": round(thorax_pelvis_corr, 4),
         "arm_leg_contralateral_corr": round(arm_leg_corr, 4),
         "arm_distal_lag_ms": round(arm_distal_lag_ms, 2),
@@ -1542,13 +1574,167 @@ def compute_clinical_gait_metrics(
         "pelvis_figure8_vertical_mm": round(pelv_z_mm, 2),
         "pelvis_figure8_lateral_mm": round(pelv_x_mm, 2),
         "head_world_roll_walk_max_deg": round(head_roll_walk_max, 3),
-        "grf_m_curve_peak_bw": round(grf_peak, 3),
-        "grf_m_curve_trough_bw": round(grf_trough, 3),
+        "grf_m_curve_peak_bw": round(grf_peak, 3) if grf_peak is not None else None,
+        "grf_m_curve_trough_bw": round(grf_trough, 3) if grf_trough is not None else None,
         "foot_3rocker_pitch_range_deg": round(foot_pitch_range, 2),
         "mtp_toe_break_max_deg": round(mtp_toe_max, 2),
         "com_rms_jerk_m_s3": round(rms_jerk, 3),
         "shot3_anticipation_shift_ms": round(antic_ms, 1),
     }
+
+
+COSTUME_CONTACTS = ("tie_body_overlaps", "tie_shirt_overlaps", "tie_waistcoat_overlaps")
+ORAL_CONTACTS = ("dental_body_overlaps", "dental_arch_overlaps", "dental_cavity_overlaps")
+
+
+BLINK_VIEWS = ((0, 0), (0, 15), (-32, -15), (32, -15), (-32, 15), (32, 15))
+
+
+def blink_coverage(poses: dict) -> dict:
+    """Require all directions in each eye. Do not infer missing rays from the centre sample."""
+    expected = {(side, *view) for side in ("L", "R") for view in BLINK_VIEWS}
+    samples = []
+    resolved = 0
+    for frame in BLINK_CENTERS:
+        rows = poses.get(frame, {}).get("blink_views", [])
+        if len(rows) != len(expected):
+            continue
+        seen = {(r.get("side"), r.get("yaw_deg"), r.get("tilt_deg")) for r in rows}
+        if seen != expected:
+            continue
+        if not all(
+            type(r.get("rays")) is int and r["rays"] > 0
+            and type(r.get("uncovered")) is int and 0 <= r["uncovered"] <= r["rays"]
+            and isinstance(r.get("min_depth_mm"), (int, float))
+            and math.isfinite(r["min_depth_mm"]) and r["min_depth_mm"] > 0
+            for r in rows
+        ):
+            continue
+        samples.extend(rows)
+        resolved += 1
+    return {
+        "sampled_blinks": resolved,
+        "eye_views": len(samples),
+        "rays": sum(r["rays"] for r in samples),
+        "uncovered": sum(r["uncovered"] for r in samples),
+        "min_occlusion_mm": min((r["min_depth_mm"] for r in samples), default=None),
+    }
+
+
+def summarize_pose_audit(rows: Sequence[dict]) -> Dict[str, Any]:
+    """Keep sparse preview observations distinct from a complete geometry audit."""
+    by_frame = {row["frame"]: row for row in rows}
+    if not rows or len(by_frame) != len(rows) or not all(1 <= f <= TOTAL_FRAMES for f in by_frame):
+        raise ValueError("Expected unique pose samples within the film")
+    complete = len(by_frame) == TOTAL_FRAMES
+    # A single nearest vertex on the hand can hide a thumb centimetres
+    # from the hat. Require two exterior pads on opposing sides of the brim.
+    pads = []
+    longest = current = 0
+    for f in range(BRIM_HOLD_START_FRAME, BRIM_HOLD_END_FRAME + 1):
+        row = by_frame.get(f, {})
+        index = row.get("brim_index_gap_mm")
+        thumb = row.get("brim_thumb_gap_mm")
+        top = row.get("brim_index_side")
+        bottom = row.get("brim_thumb_side")
+        if not row.get("brim_contact_active") or not all(
+            value is not None and math.isfinite(value) for value in (index, thumb, top, bottom)
+        ):
+            current = 0
+            continue
+        pads.append((index, thumb))
+        if (0 <= index <= 1.5 and 0 <= thumb <= 1.5 and top >= 0.5 and bottom <= -0.5
+                and row["brim_overlaps"] == 0):
+            current += 1
+            longest = max(current, longest)
+        else:
+            current = 0
+    gaps = [max(pair) for pair in pads]
+
+    def full_sum(key: str) -> Optional[int]:
+        if not complete:
+            return None
+        counts = [row.get(key) for row in rows]
+        if not all(type(n) is int and n >= 0 for n in counts):
+            return None
+        return sum(counts)
+
+    # The old totals did not include the tie or either dental arch. Absence
+    # of that evidence cannot count as a clean check when resuming a take.
+    counts = {k: full_sum(k) for k in (*COSTUME_CONTACTS, *ORAL_CONTACTS)}
+    pivots = [r.get("globe_drift_mm") for r in rows]
+    centres = [d for d in pivots if isinstance(d, (int, float)) and math.isfinite(d) and d >= 0.0]
+    sightlines = [row.get("gaze_error_deg") for row in rows]
+    observed = [value for value in sightlines if isinstance(value, (int, float))
+                and math.isfinite(value) and value >= 0.0]
+
+    def delta(key: str, start: int, end: int) -> Optional[float]:
+        if start not in by_frame or end not in by_frame:
+            return None
+        return round(by_frame[end][key] - by_frame[start][key], 2)
+
+    walk = [row for row in rows if row["walk_weight"] > 0.7]
+    symmetry = None
+    if complete and walk:
+        left = max(row["knee_flex_l_deg"] for row in walk)
+        right = max(row["knee_flex_r_deg"] for row in walk)
+        symmetry = round(abs(left - right) / max(0.5 * (left + right), 1e-4) * 100.0, 3)
+    stance_soles = [row[f"sole_{side}_z_mm"] for row in rows for side in ("l", "r") if row[f"{side}_stance"]]
+    lead = HEAD_FOLLOW_START_FRAME - EYE_LEAD_START_FRAME
+    return {
+        "sustained_brim_contact_frames": longest,
+        "sustained_brim_target_min_frames": BRIM_HOLD_FRAMES,
+        "brim_index_max_gap_mm": max((p[0] for p in pads), default=None),
+        "brim_thumb_max_gap_mm": max((p[1] for p in pads), default=None),
+        "brim_hold_window": [BRIM_HOLD_START_FRAME, BRIM_HOLD_END_FRAME],
+        "brim_max_gap_mm": round(max(gaps), 3) if gaps else None,
+        "brim_mean_gap_mm": round(float(np.mean(gaps)), 3) if gaps else None,
+        "brim_penetration_overlaps": sum(row["brim_overlaps"] for row in rows),
+        "sampled_bvh_overlaps": sum(row["exact_bvh_overlaps"] for row in rows),
+        "total_bvh_overlaps_all_288_frames": full_sum("exact_bvh_overlaps"),
+        "exact_bvh_overlaps_all_288": full_sum("exact_bvh_overlaps"),
+        "elbow_hip_torso_bvh_overlaps_all_288": full_sum("elbow_hip_torso_overlaps"),
+        "waistcoat_shirt_bvh_overlaps_all_288": full_sum("waistcoat_shirt_overlaps"),
+        "trousers_oxfords_bvh_overlaps_all_288": full_sum("trousers_oxfords_overlaps"),
+        "ccd_4x_tunnels_all_288": full_sum("ccd_tunnels"),
+        "tie_and_dental_contacts_all_288": counts,
+        "globe_samples": len(centres),
+        "max_globe_drift_mm": max(centres, default=None),
+        "blink_coverage": blink_coverage(by_frame),
+        "gaze_samples": len(observed),
+        "max_gaze_error_deg": max(observed, default=None),
+        "eye_lead_frames": lead,
+        "eye_lead_ms": round(1000.0 * lead / FPS, 2),
+        "eye_lead_saccade_ms": 1000.0 * 3 / FPS,
+        "eye_yaw_delta_f83_to_f87_deg": delta("eye_world_yaw_deg", 83, 87),
+        "head_yaw_delta_f93_to_f108_deg": delta("head_yaw_deg", 93, 108),
+        "bilateral_walk_si_pct": symmetry,
+        "zmp_max_outside_mm": max(row["zmp_outside_mm"] for row in rows),
+        "sole_min_z_mm": min(row["sole_min_z_mm"] for row in rows),
+        "stance_sole_samples": len(stance_soles),
+        "max_stance_sole_error_mm": max(map(abs, stance_soles), default=None),
+        "unsupported_frames": sum(not (row["l_stance"] or row["r_stance"]) for row in rows),
+        "blink_center_depth_mm": {
+            str(f): by_frame[f].get("blink_center_depth_mm") for f in BLINK_CENTERS if f in by_frame
+        },
+    }
+
+
+def require_pose_audit(gates: dict) -> None:
+    """Screen both support feet and all mesh contacts before committing a full render."""
+    contacts = gates.get("tie_and_dental_contacts_all_288", {})
+    gaze = gates.get("max_gaze_error_deg")
+    drift = gates.get("max_globe_drift_mm")
+    coverage = gates.get("blink_coverage", {})
+    if (gates["total_bvh_overlaps_all_288_frames"] != 0 or gates["ccd_4x_tunnels_all_288"] != 0
+            or any(contacts.get(k) != 0 for k in (*COSTUME_CONTACTS, *ORAL_CONTACTS))
+            or gates.get("globe_samples") != TOTAL_FRAMES or drift is None or not 0 <= drift <= 0.01
+            or coverage.get("sampled_blinks") != len(BLINK_CENTERS) or coverage.get("uncovered") != 0
+            or gates.get("gaze_samples") != TOTAL_FRAMES or gaze is None or not 0 <= gaze <= 0.01
+            or gates["unsupported_frames"] or gates["max_stance_sole_error_mm"] is None
+            or not 0 <= gates["max_stance_sole_error_mm"] <= 1.0 or not gates["sole_min_z_mm"] >= -1.0
+            or gates["brim_penetration_overlaps"] or gates["sustained_brim_contact_frames"] != BRIM_HOLD_FRAMES):
+        raise ValueError(f"Complete pose, support and contact checks required for full render: {gates}")
 
 
 def load_locomotion_v5_json_summary(json_path: Path) -> Dict[str, Any]:

@@ -3,29 +3,26 @@
 Outputs (in `$BLAKEY_OUT_DIR` or `<temp>/sota_showcases/blakey/`):
 - `blakey_v18.webp`: 640x360 @ 15 fps looping animated WebP (`<= 1.4 MB`, opening on bright establishing frame f001).
 - `blakey_v18_progression.jpg`: 1600x900 museum-grade before-vs-after progression plate comparing
-  archived `v13/v17` (`docs/media/screenings/blakey.webp`) against graduated SOTA Grade S `v18`
-  (`100% CC0`, `0/288` exact triangle-BVH overlaps, `+10.305 mm` bass clearance, 48 kHz Pure-Rust OBVHS acoustics).
+  archived v13/v17 footage with the audited v18 revision.
 """
 
 from __future__ import annotations
 
 import json
 import os
-import shutil
-import subprocess
+import sys
 import tempfile
 from pathlib import Path
 from typing import Tuple
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFont, ImageOps
 
-FFMPEG_EXE = Path(os.environ.get("FFMPEG_EXE", shutil.which("ffmpeg") or "ffmpeg"))
-FFPROBE_EXE = Path(os.environ.get("FFPROBE_EXE", shutil.which("ffprobe") or "ffprobe"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import showcase_media
+from blakey.validation import require_render
 
 OUT_DIR = Path(os.environ.get("BLAKEY_OUT_DIR", str(Path(tempfile.gettempdir()) / "sota_showcases" / "blakey")))
-FRAMES_DIR = OUT_DIR / "frames_r1"
 ARCHIVED_WEBP = Path(__file__).resolve().parents[2] / "docs" / "media" / "screenings" / "blakey.webp"
-TELEM_PATH = OUT_DIR / "telemetry.json"
 
 
 def _font(size: int, bold: bool = False):
@@ -47,64 +44,24 @@ def _mono_font(size: int):
     return ImageFont.load_default()
 
 
+def _verified_report() -> tuple[dict, Path]:
+    report = json.loads((OUT_DIR / "telemetry.json").read_text(encoding="utf-8"))
+    if (not report.get("mp4_audit")
+            or report["mp4_audit"]["nb_frames"] != showcase_media.FRAME_COUNT
+            or not report["mp4_audit"]["bitrate_gate_ge_14mbps_pass"]):
+        raise ValueError("Gallery export requires a complete, verified master")
+    frames = require_render(OUT_DIR, report)
+    return report, frames
+
+
 def export_animated_webp(out_path: Path, max_bytes: int = 1_400_000) -> dict:
-    """Encode razor-sharp 640x360 @ 15 fps looping animated WebP (`<= 1.4 MB`) spanning the complete
-    288-frame Steadicam arc (opening on bright crisp 5-piece establishing frame f001 -> trumpet ->
-    Blakey press-roll -> sax solo -> 5-piece finale) with high visual quality (q >= 54)."""
-    # 96 frames @ 15 fps = 6.4s crisp full-arc gallery preview (matches docs/media/screenings/*.webp standard!)
-    n_out = 96
-    idxs = [min(288, max(1, int(round(1 + i * (287.0 / (n_out - 1)))))) for i in range(n_out)]
-    frames = [
-        Image.open(FRAMES_DIR / f"frame_{fid:04d}.png").convert("RGB").resize((640, 360), Image.Resampling.LANCZOS)
-        for fid in idxs
-    ]
-    chosen_q = None
-    for q in (74, 68, 62, 56, 50, 44):
-        frames[0].save(
-            out_path,
-            format="WEBP",
-            save_all=True,
-            append_images=frames[1:],
-            duration=67,  # 15 fps (66.7 ms/frame)
-            loop=0,
-            quality=q,
-            method=6,
-            minimize_size=True,
-        )
-        sz = out_path.stat().st_size
-        chosen_q = q
-        print(f"[webp] {n_out}f @ 15fps q={q} -> {sz:,} bytes ({sz / 1048576:.3f} MiB)", flush=True)
-        if sz <= max_bytes:
-            break
-
-    sz = out_path.stat().st_size
-    if sz > max_bytes:
-        raise RuntimeError(f"WebP still exceeds {max_bytes} bytes: {sz}")
-
-    im = Image.open(out_path)
-    n_frames = getattr(im, "n_frames", 1)
-    w, h = im.size
-    im.seek(1)
-    dur_ms = im.info.get("duration", 67)
-    im.close()
-    meta = {
-        "path": str(out_path),
-        "width": w,
-        "height": h,
-        "frames": n_frames,
-        "fps": round(1000.0 / max(1, dur_ms), 2),
-        "duration_s": round((n_frames * dur_ms) / 1000.0, 2),
-        "quality": chosen_q,
-        "size_bytes": sz,
-        "size_mb": round(sz / (1024.0 * 1024.0), 3),
-        "under_1_4mb_pass": sz <= max_bytes,
-    }
-    print(f"[webp] VERIFIED: {meta}", flush=True)
-    return meta
+    """Sample the full camera arc into the existing 96-frame gallery format."""
+    _, frames = _verified_report()
+    return showcase_media.export_webp(frames, (1920, 1080), out_path, 96, max_bytes=max_bytes)
 
 
 def _rounded_image(im: Image.Image, size: Tuple[int, int], radius: int = 10) -> Image.Image:
-    im_r = im.convert("RGB").resize(size, Image.Resampling.LANCZOS)
+    im_r = ImageOps.pad(im.convert("RGB"), size, method=Image.Resampling.LANCZOS, color="#0d1117")
     mask = Image.new("L", size, 0)
     md = ImageDraw.Draw(mask)
     md.rounded_rectangle([0, 0, size[0] - 1, size[1] - 1], radius=radius, fill=255)
@@ -155,8 +112,9 @@ def _draw_card(
 
 
 def build_progression_plate(out_path: Path):
-    """Build crisp 1600x900 before-vs-after progression plate (`v13/v17` archived vs `v18` Grade S)."""
-    telem = json.loads(TELEM_PATH.read_text(encoding="utf-8"))
+    """Build crisp 1600x900 before-vs-after progression plate (`v13/v17` archived vs `v18`)."""
+    telem, frames = _verified_report()
+    revision = telem["revision"]
     zc = telem["zeroclip_288_frame_audit"]
     gc = telem["groove_clock"]
     ac = telem["acoustics_obvhs_48khz"]
@@ -167,10 +125,10 @@ def build_progression_plate(out_path: Path):
     draw = ImageDraw.Draw(canvas)
 
     # Header
-    draw.text((28, 18), "Art Blakey & the Jazz Messengers — v13/v17 Archived  ->  v18 SOTA Grade S Progression", fill=(242, 246, 252), font=_font(25, bold=True))
+    draw.text((28, 18), "ART BLAKEY   /   THE JAZZ MESSENGERS     ·     V18", fill=(242, 246, 252), font=_font(25, bold=True))
     draw.text(
         (28, 52),
-        "100% CC0 Blender 5.2.2 LTS Cycles OptiX (AgX) · Continuous 288/288 Exact Triangle-BVH Zero-Clip · 162 BPM Swing · Live 48 kHz Pure-Rust OBVHS Acoustics",
+        f"{telem['musicians_count']} musicians   ·   {gc['bpm']:.0f} BPM   ·   {ac['sample_rate_hz'] // 1000} kHz stereo   ·   Cycles OptiX   ·   {telem['samples']} samples",
         fill=(139, 148, 158),
         font=_font(14),
     )
@@ -180,7 +138,7 @@ def build_progression_plate(out_path: Path):
     arch_im = Image.open(ARCHIVED_WEBP)
     arch_im.seek(0)
     arch_frame = arch_im.convert("RGB")
-    v18_wide = Image.open(FRAMES_DIR / "frame_0001.png").convert("RGB")
+    v18_wide = Image.open(frames / "frame_0001.png").convert("RGB")
 
     _draw_card(
         canvas,
@@ -188,8 +146,8 @@ def build_progression_plate(out_path: Path):
         (28, 92, 788, 514),
         arch_frame,
         accent_rgb=(210, 120, 62),
-        title="BEFORE — Archived v13–v17 Baseline (blakey.webp)",
-        subtitle="Flat lighting · sax missing tie · cropped bass/piano · f108-only BVH · no OBVHS audio",
+        title="Archive   /   The original stage",
+        subtitle="The earlier framing crops the instruments at the edges of the stage.",
         badge="ARCHIVED v13–v17",
     )
     _draw_card(
@@ -198,15 +156,15 @@ def build_progression_plate(out_path: Path):
         (812, 92, 1572, 514),
         v18_wide,
         accent_rgb=(56, 168, 255),
-        title="AFTER — v18 SOTA Grade S Master (1920x1080 @ 24 fps, 16.91 Mbps)",
-        subtitle=f"5 musicians & 5 silk ties · volumetric smoke · 0/{zc['frames_audited']} BVH overlaps · RT60 {ac['rt60_eyring_s']:.2f}s OBVHS",
-        badge="v18 GRADE S (0/288 BVH)",
+        title="Opening wide   /   The full ensemble",
+        subtitle=f"Stage haze separates the players. The camera begins its move at {mp['width']} × {mp['height']}, {telem['fps']} fps.",
+        badge=f"V18   /   {revision.upper()}",
     )
 
     # Bottom Row: 3 crisp macro proof cards (500 px wide x 284 px tall each)
-    im_bass = Image.open(OUT_DIR / "closeup_bass_clearance_r1.png").convert("RGB")
-    im_trp = Image.open(OUT_DIR / "closeup_trumpet_clearance_r1.png").convert("RGB")
-    im_sax = Image.open(OUT_DIR / "closeup_sax_tie_r1.png").convert("RGB")
+    im_bass = Image.open(OUT_DIR / f"closeup_bass_clearance_{revision}.png").convert("RGB")
+    im_trp = Image.open(OUT_DIR / f"closeup_trumpet_clearance_{revision}.png").convert("RGB")
+    im_sax = Image.open(OUT_DIR / f"closeup_sax_tie_{revision}.png").convert("RGB")
 
     y_b0, y_b1 = 530, 810
     _draw_card(
@@ -215,8 +173,8 @@ def build_progression_plate(out_path: Path):
         (28, y_b0, 528, y_b1),
         im_bass,
         accent_rgb=(72, 196, 128),
-        title="Violin Double Bass & OGC Suit Clearance",
-        subtitle=f"jacket_vs_bass=0/288 · +{zc['min_bass_arm_clearance_mm']:.1f} mm clr · F-holes",
+        title="Upright bass   /   Sleeve clearance",
+        subtitle=f"{zc['min_bass_arm_clearance_mm']:.1f} mm minimum gap   ·   {zc['sum_jacket_vs_bass_overlaps']} jacket overlaps",
         badge="JYMIE MERRITT · f072",
     )
     _draw_card(
@@ -225,8 +183,8 @@ def build_progression_plate(out_path: Path):
         (550, y_b0, 1050, y_b1),
         im_trp,
         accent_rgb=(245, 184, 58),
-        title="Bb Trumpet Valves, 3D Hair & Elbow Clearance",
-        subtitle=f"elbow_vs_cheek=0/288 · +{zc['min_trumpet_elbow_cheek_clearance_mm']:.0f} mm · 3D curls",
+        title="Trumpet   /   Playing posture",
+        subtitle=f"{zc['min_trumpet_elbow_cheek_clearance_mm']:.1f} mm to cheek   ·   {zc['sum_elbow_vs_cheek_overlaps']} elbow overlaps",
         badge="LEE MORGAN · f077",
     )
     _draw_card(
@@ -235,8 +193,8 @@ def build_progression_plate(out_path: Path):
         (1072, y_b0, 1572, y_b1),
         im_sax,
         accent_rgb=(64, 208, 178),
-        title="Tenor Sax Mouthpiece, Emerald Tie & Optics",
-        subtitle="Ebonite mouthpiece+reed · clear Fresnel glass · sax solo",
+        title="Tenor sax   /   Solo",
+        subtitle="Ebonite mouthpiece   ·   Emerald silk   ·   Glasses",
         badge="BENNY GOLSON · f222",
     )
 
@@ -244,17 +202,16 @@ def build_progression_plate(out_path: Path):
     draw.rounded_rectangle([28, 824, W - 28, 882], radius=10, fill=(22, 27, 34), outline=(48, 54, 61), width=1)
     draw.text(
         (44, 835),
-        "VERIFIED v18 TELEMETRY (ALL GATES PASS · GRADUATED GRADE S)",
+        f"FRAME AUDIT     /     {zc['frames_audited']} frames     ·     {zc['total_bvh_overlaps_all_288_frames']} triangle overlaps",
         fill=(121, 192, 255),
         font=_font(13, bold=True),
     )
     draw.text(
         (44, 856),
         (
-            f"BVH: 0/{zc['frames_audited']} overlaps (shirt/jacket/bass/cheek)  |  "
-            f"Groove: {gc['bpm']:.0f} BPM p90={gc['max_player_p90_ms']:.2f}ms (<8ms)  |  "
-            f"OBVHS 48kHz: {ac['obvh_panels']} panels, RT60={ac['rt60_eyring_s']:.2f}s, ITD={ac['max_itd_parallax_span_samples']:.1f}samp, "
-            f"-9.0dBFS (0 clips)  |  MP4: 1080p {mp['video_bitrate_mbps']:.2f}Mbps"
+            f"Timing p90  {gc['max_player_p90_ms']:.2f} ms     /     RT60  {ac['rt60_eyring_s']:.2f} s     /     "
+            f"Stereo delay range  {ac['max_itd_parallax_span_samples']:.1f} samples     /     "
+            f"{ac['wav_peak_dbfs']:.1f} dBFS   ·   {ac['clipped_samples']} clipped samples     /     H.264   {mp['video_bitrate_mbps']:.2f} Mbps"
         ),
         fill=(210, 218, 228),
         font=_mono_font(12),

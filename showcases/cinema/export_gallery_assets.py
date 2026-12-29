@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-"""Export gallery preview assets for Wuxia & Arthouse Cinema SOTA v2 (R2 Grade S):
+"""Export gallery preview assets for Wuxia & Arthouse Cinema v2:
 - cinema_v2.webp: 640x360 @ 15 fps animated WebP (<= 1.4 MB) in clean CinemaScope #0d1117 letterbox framing
 - cinema_v2_progression.jpg: 1600x900 showcase & verified telemetry progression plate
 """
@@ -8,12 +8,15 @@ from __future__ import annotations
 
 import json
 import os
-import subprocess
+import sys
 import tempfile
 from pathlib import Path
 from typing import Tuple
 
 from PIL import Image, ImageDraw, ImageFont
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import showcase_media
 
 OUT_DIR = Path(os.environ.get("CINEMA_OUT_DIR", str(Path(tempfile.gettempdir()) / "sota_showcases" / "cinema")))
 
@@ -32,46 +35,36 @@ def _load_font(size: int, bold: bool = False) -> ImageFont.FreeTypeFont | ImageF
     return ImageFont.load_default()
 
 
-def build_animated_webp(out_dir: Path, max_bytes: int = int(1.4 * 1024 * 1024)) -> Tuple[Path, int, int]:
+def build_animated_webp(out_dir: Path, max_bytes: int = 1_400_000) -> Tuple[Path, int, int]:
     """Encode crisp 640x360 @ 15 fps CinemaScope animated WebP on #0d1117 matte <= 1.4 MB."""
-    frames_dir = out_dir / "frames"
-    out_webp = out_dir / "cinema_v2.webp"
-    # Search highest libwebp quality that stays cleanly <= 1.4 MB (target <= 1.38 MB safety margin)
-    target_limit = int(1.38 * 1024 * 1024)
-    chosen_q = 58
-    final_size = 0
-    for q in (76, 68, 62, 56, 50, 44, 38, 32):
-        cmd = [
-            "ffmpeg", "-y",
-            "-framerate", "24",
-            "-i", str(frames_dir / "frame_%04d.png"),
-            "-vf", "fps=15,scale=640:270:flags=lanczos,pad=640:360:0:45:color=0x0d1117",
-            "-c:v", "libwebp",
-            "-lossless", "0",
-            "-compression_level", "6",
-            "-q:v", str(q),
-            "-loop", "0",
-            "-an",
-            str(out_webp),
-        ]
-        subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        sz = out_webp.stat().st_size
-        chosen_q = q
-        final_size = sz
-        print(f"[webp] q={q} -> {sz / (1024 * 1024):.3f} MB ({sz} bytes)", flush=True)
-        if sz <= target_limit:
-            break
-    if final_size > max_bytes:
-        raise RuntimeError(f"cinema_v2.webp exceeded 1.4 MB limit: {final_size} bytes")
-    return out_webp, chosen_q, final_size
+    _verified_report(out_dir)
+    path = out_dir / "cinema_v2.webp"
+    result = showcase_media.export_webp(out_dir / "frames", (2560, 1080), path, 180, max_bytes=max_bytes)
+    return path, result["quality"], result["size_bytes"]
+
+
+def _verified_report(out_dir: Path) -> dict:
+    report = json.loads((out_dir / "telemetry.json").read_text(encoding="utf-8"))
+    if (not report.get("master_verified") or report.get("frames") != list(showcase_media.FRAME_IDS)
+            or len(report["adv01_samples"]) != 480 or not report["gates"]
+            or not all(value is True for value in report["gates"].values())):
+        raise ValueError("Gallery export requires the complete, passing frame and master audit")
+    for number in showcase_media.FRAME_IDS:
+        frame = showcase_media.frame_path(out_dir / "frames", number)
+        if report["frame_sha256"].get(frame.name) != showcase_media.file_digest(frame):
+            raise ValueError(f"Frame {number} has changed since the audit")
+    return report
 
 
 def build_progression_plate(out_dir: Path) -> Path:
     """Build crisp 1600x900 CinemaScope showcase & verified telemetry progression plate."""
-    tel = json.loads((out_dir / "telemetry.json").read_text(encoding="utf-8"))
+    tel = _verified_report(out_dir)
     summary = tel["summary"]
     mp4 = tel["mp4"]
     audio = tel["audio"]
+    tea = summary["tea_service_clearance"]
+    checks = len(tel["gates"])
+    frames = out_dir / "frames"
 
     w, h = 1600, 900
     bg = (13, 17, 23)  # GitHub #0d1117
@@ -99,45 +92,22 @@ def build_progression_plate(out_dir: Path) -> Path:
     draw.rectangle([0, 0, w, 78], fill=(17, 22, 30))
     draw.rectangle([0, 76, w, 78], fill=(56, 44, 30))
     draw.rectangle([28, 18, 34, 60], fill=crimson)
-    draw.text((46, 14), "WUXIA & ARTHOUSE CINEMA SOTA v2 — GRADE S MASTER", fill=text_hi, font=f_title)
-    draw.text(
-        (46, 48),
-        "2560x1080 CinemaScope (2.37:1) @ 24 fps · 100% CC0 Blender 5.2.2 LTS Cycles OptiX (44 spp, AgX) · 48 kHz Spatial Audio",
-        fill=text_mid,
-        font=f_sub,
-    )
+    draw.text((46, 14), "WUXIA   /   AUTUMN RAIN     ·     CINEMA V2", fill=text_hi, font=f_title)
+    draw.text((46, 48),
+              f"2560 × 1080   ·   24 fps   ·   Cycles OptiX   ·   {tel['samples']} samples   ·   AgX   ·   {audio['sample_rate_hz'] // 1000} kHz stereo",
+              fill=text_mid, font=f_sub)
+    badge = f"{summary['frames_audited']} frames   /   {len(tel['adv01_samples'])} contrast measurements"
+    draw.text((w - 38, 38), badge, fill=green, font=f_badge, anchor="rm")
 
-    # Top-right Recursive Progression Badge (R0 C -> R1 A- -> R2 Grade S)
-    bx0, by0, bx1, by1 = 1132, 16, 1572, 62
-    draw.rounded_rectangle([bx0, by0, bx1, by1], radius=8, fill=(24, 34, 28), outline=green, width=2)
-    draw.text((bx0 + 16, by0 + 13), "RECURSIVE LOOP:  R0 C (74)  ->  R1 A- (87)  ->  R2 S (95.5)", fill=green, font=f_badge)
-
-    # 2x2 Perfected CinemaScope Hero Showcase Grid (exact 2.37:1 aspect ratio: 752x317 tiles!)
     tiles = [
-        (
-            out_dir / "hero_shot1_flying_snow.png",
-            "SHOT 1 (0:00-0:04)  |  FLYING SNOW  —  AUTUMN COURTYARD PORTRAIT",
-            "bg L* = 17.1-19.5  ·  rim dL* = 31.1-33.7  ·  125 ms Eye-Lead-Head VOR  ·  Snug Song Crossed-Lapel Crimson Silk",
-            gold,
-        ),
-        (
-            out_dir / "hero_shot2_cannes_tea.png",
-            "SHOT 2A (0:04-0:06)  |  CANNES  —  CELADON TEA RACK-FOCUS DOLLY",
-            "0.0 mm Prop Clip  ·  204 mm Bar-Rail Gap  ·  0/288 Near-Camera Occluders  ·  Longquan Crackle Glaze Bokeh",
-            (116, 204, 168),
-        ),
-        (
-            out_dir / "hero_shot2_cannes_standoff.png",
-            "SHOT 2B (0:06-0:08)  |  CANNES  —  EMERALD & AMBER RAIN STANDOFF",
-            "1,638+ Cycles OptiX Rain Filaments  ·  48 Puddle Splashes  ·  24-Rib Woven Bamboo Douli  ·  Taotie Bronze Ding",
-            cyan,
-        ),
-        (
-            out_dir / "hero_shot3_autumn_rain_clash.png",
-            "SHOT 3 (0:08-0:12)  |  BLADE IN AUTUMN RAIN  —  ASYMMETRIC CLASH",
-            "0.000 mm Blade & Spark Anchor (50/50 Clashes)  ·  4200K->1800K Curved Embers  ·  ADV-01 Indigo Mean dL* = 27.14",
-            crimson,
-        ),
+        (48, "01   /   Flying Snow",
+         f"The eyes turn {summary['flying_snow_eye_lead_head_ms']} ms before the head as the camera pushes in.", gold),
+        (112, "02A   /   Celadon",
+         "The crane rises over the lid as focus leaves the glaze for the courtyard.", (116, 204, 168)),
+        (184, "02B   /   Standoff",
+         f"Amber and cyan separate the silhouettes through at least {summary['min_cycles_rain_streaks_s23']:,} rain streaks.", cyan),
+        (248, "03   /   Blade in Autumn Rain",
+         f"The camera follows the crossing through three exchanges and {summary['clash_frames_audited']} contact frames.", crimson),
     ]
 
     tile_w, tile_h = 752, 317
@@ -145,7 +115,7 @@ def build_progression_plate(out_dir: Path) -> Path:
     gap_x, gap_y = 28, 16
     start_x, start_y = 34, 92
 
-    for idx, (img_p, title, sub, accent) in enumerate(tiles):
+    for idx, (number, title, sub, accent) in enumerate(tiles):
         col = idx % 2
         row = idx // 2
         x0 = start_x + col * (tile_w + gap_x)
@@ -153,7 +123,7 @@ def build_progression_plate(out_dir: Path) -> Path:
 
         # Card frame
         draw.rounded_rectangle([x0 - 2, y0 - 2, x0 + tile_w + 2, y0 + card_h + 2], radius=6, fill=panel_bg, outline=border_col, width=1)
-        im = Image.open(img_p).convert("RGB").resize((tile_w, tile_h), Image.Resampling.LANCZOS)
+        im = Image.open(showcase_media.frame_path(frames, number)).convert("RGB").resize((tile_w, tile_h), Image.Resampling.LANCZOS)
         img.paste(im, (x0, y0))
 
         # Accent bar & caption strip beneath each CinemaScope frame
@@ -161,17 +131,17 @@ def build_progression_plate(out_dir: Path) -> Path:
         draw.text((x0 + 14, y0 + tile_h + 5), title, fill=text_hi, font=f_card_t)
         draw.text((x0 + 14, y0 + tile_h + 25), sub, fill=text_mid, font=f_card_s)
 
-    # Bottom Verified Telemetry Strip (9/9 Quantitative Gates PASS)
+    # Only measurements from this master belong on the strip.
     bar_y0, bar_y1 = 830, 888
     draw.rounded_rectangle([32, bar_y0, w - 32, bar_y1], radius=8, fill=panel_bg, outline=(42, 64, 50), width=1)
 
     stats = [
-        ("9 / 9 GATES PASS", "SOTA Grade S Verified", green),
-        (f"{mp4['width']}x{mp4['height']} @ {int(mp4['fps'])} fps", f"{mp4['video_bitrate_mbps']:.2f} Mbps H.264 ({mp4['file_size_mb']:.1f} MB)", text_hi),
-        (f"ADV-01 min {summary['adv01_overall_min_rim_dL']:.2f}", f"S3 Indigo {summary['adv01_shot3_indigo_min_rim_dL']:.1f} / mean {summary['adv01_shot3_indigo_mean_rim_dL']:.1f}", cyan),
-        ("0 / 288 Occluders", f"0.0 mm Clip · {summary['tea_service_clearance']['teapot_to_bar_rail_clearance_mm']:.0f} mm Rail Gap", gold),
-        ("0.000 mm Spark Err", f"0.000 mm Blade Dist ({summary['clash_frames_audited']} Clashes)", crimson),
-        (f"48 kHz · {audio['peak_dbfs']:.1f} dBFS", f"0 Clips · {audio['doorway_hf_open_to_sheltered_ratio']:.1f}x Doorway LP", (146, 210, 174)),
+        (f"{checks} checks passed", "Full master audit", green),
+        (f"{mp4['video_bitrate_mbps']:.2f} Mbps", f"H.264   /   {mp4['file_size_mb']:.1f} MiB", text_hi),
+        (f"ΔL*  {summary['adv01_overall_min_rim_dL']:.2f}", "Minimum rim contrast", cyan),
+        (f"{tea['prop_penetration_mm']:.1f} mm penetration", f"{tea['teapot_to_bar_rail_clearance_mm']:.0f} mm to rail", gold),
+        (f"{summary['max_spark_anchor_error_mm']:.3f} mm spark error", f"{summary['max_blade_min_dist_on_clash_mm']:.3f} mm blade gap", crimson),
+        (f"{audio['peak_dbfs']:.1f} dBFS", f"{audio['clipped_samples']} clipped samples", (146, 210, 174)),
     ]
     n_stats = len(stats)
     usable_w = w - 64

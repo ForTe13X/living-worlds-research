@@ -121,9 +121,9 @@ def build_bluenote_stage(scene) -> Dict[str, bpy.types.Object]:
     mat_chrome = make_chrome_material()
     mat_brass = make_brass_instrument_material("StageBrassTrimMat", (0.80, 0.58, 0.22), rough=0.22)
     # Saturated Vintage Blue Note Neon (stays vivid cobalt & warm amber under AgX — ZERO white fluorescent clipping!)
-    mat_neon_blue = make_emissive_material("BlueNoteNeonCobaltMat", (0.03, 0.28, 1.0), strength=5.2)
-    mat_neon_amber = make_emissive_material("BlueNoteNeonAmberMat", (1.0, 0.42, 0.05), strength=4.6)
-    mat_sconce = make_emissive_material("ArtDecoSconceMat", (1.0, 0.52, 0.14), strength=4.5)
+    mat_neon_blue = make_emissive_material("BlueNoteNeonCobaltMat", (0.03, 0.28, 1.0), strength=3.2)
+    mat_neon_amber = make_emissive_material("BlueNoteNeonAmberMat", (1.0, 0.42, 0.05), strength=2.45)
+    mat_sconce = make_emissive_material("ArtDecoSconceMat", (1.0, 0.52, 0.14), strength=3.0)
 
     # 1. Polished Dark Hardwood Stage Floor (`z = 0.000` top surface)
     bm = bmesh.new()
@@ -180,9 +180,11 @@ def build_bluenote_stage(scene) -> Dict[str, bpy.types.Object]:
     bm_nb = bmesh.new()
     bm_na = bmesh.new()
     bm_br = bmesh.new()
-    _add_cylinder_segment(bm_nb, Vector((-0.96, 1.86, 2.42)), Vector((0.96, 1.86, 2.42)), 0.018, 0.018, segs=18)
-    _add_cylinder_segment(bm_na, Vector((-0.96, 1.86, 2.04)), Vector((0.96, 1.86, 2.04)), 0.018, 0.018, segs=18)
-    for z_bar in (2.04, 2.42):
+    # Keep the two tubes together above the soloists. Separate heights would
+    # leave a bright line across the head during the push toward the stage.
+    for tube, z_bar in ((bm_na, 2.52), (bm_nb, 2.74)):
+        _add_cylinder_segment(tube, Vector((-0.96, 1.86, z_bar)), Vector((0.96, 1.86, z_bar)),
+                              0.018, 0.018, segs=18)
         # Art Deco brushed-brass hood rail, vertical diffuser ribs & endcaps
         bmesh.ops.create_cube(bm_br, size=1.0, matrix=Matrix.Translation((0.0, 1.89, z_bar + 0.028)) @ Matrix.Diagonal((2.04, 0.08, 0.015, 1.0)))
         bmesh.ops.create_cube(bm_br, size=1.0, matrix=Matrix.Translation((0.0, 1.89, z_bar - 0.028)) @ Matrix.Diagonal((2.04, 0.08, 0.015, 1.0)))
@@ -196,14 +198,14 @@ def build_bluenote_stage(scene) -> Dict[str, bpy.types.Object]:
     # 6. Twin Warm Art Deco Wall Sconces flanking the center acoustic panel
     bm_sc = bmesh.new()
     bm_sc_trim = bmesh.new()
-    for sx in (-1.62, 1.62):
-        _add_cylinder_segment(bm_sc, Vector((sx, 1.66, 1.86)), Vector((sx, 1.66, 2.16)), 0.026, 0.068, segs=18)
-        _add_cylinder_segment(bm_sc_trim, Vector((sx, 1.66, 1.80)), Vector((sx, 1.66, 1.87)), 0.018, 0.036, segs=16)
-        _add_cylinder_segment(bm_sc_trim, Vector((sx, 1.66, 2.15)), Vector((sx, 1.66, 2.19)), 0.070, 0.072, segs=16)
+    for sx in (-1.96, 1.96):
+        _add_cylinder_segment(bm_sc, Vector((sx, 1.66, 2.12)), Vector((sx, 1.66, 2.42)), 0.026, 0.068, segs=18)
+        _add_cylinder_segment(bm_sc_trim, Vector((sx, 1.66, 2.06)), Vector((sx, 1.66, 2.13)), 0.018, 0.036, segs=16)
+        _add_cylinder_segment(bm_sc_trim, Vector((sx, 1.66, 2.41)), Vector((sx, 1.66, 2.45)), 0.070, 0.072, segs=16)
     objs["sconces_glass"] = _finalize_bmesh_object("BN_SconcesGlass", bm_sc, mat_sconce, smooth=True, collection=stage_col)
     objs["sconces_trim"] = _finalize_bmesh_object("BN_SconcesTrim", bm_sc_trim, mat_brass, smooth=True, collection=stage_col)
 
-    # 7. Two Vintage 1958 Chrome Ribbon Stage Microphones (unobstructed stage placement!)
+    # Low ribbon stands clear the plucking hand and the seated pianist’s face in the two wides.
     def build_vintage_mic(name: str, loc: Tuple[float, float, float], height: float = 1.24):
         bm_m = bmesh.new()
         x, y, _ = loc
@@ -212,8 +214,8 @@ def build_bluenote_stage(scene) -> Dict[str, bpy.types.Object]:
         _add_cylinder_segment(bm_m, Vector((x, y, height - 0.06)), Vector((x, y, height + 0.045)), 0.030, 0.028, segs=18)
         return _finalize_bmesh_object(name, bm_m, mat_chrome, smooth=True, collection=stage_col)
 
-    objs["mic_left"] = build_vintage_mic("BN_RibbonMic_Left", (-1.30, -1.08, 0.0), height=1.22)
-    objs["mic_right"] = build_vintage_mic("BN_RibbonMic_Right", (1.42, -1.04, 0.0), height=1.20)
+    objs["mic_left"] = build_vintage_mic("BN_RibbonMic_Left", (-1.30, -1.08, 0.0), height=0.87)
+    objs["mic_right"] = build_vintage_mic("BN_RibbonMic_Right", (1.42, -1.04, 0.0), height=0.94)
     return objs
 
 

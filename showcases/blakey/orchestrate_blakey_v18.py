@@ -5,7 +5,7 @@ Runs under standard Python 3.10+:
 2. Runs Blender 5.2.2 LTS headless (`run_blakey_v18.py`) in `lookdev` or `full` mode.
 3. Releases the RTX 4090 GPU lock immediately after Blender finishes!
 4. Runs `blakey_acoustics.exe` (Rust `slm_acoustic_core` 3D OBVHS raytracing) on the live exported
-   288-frame `camera_trajectory.csv` to generate `art_blakey_v18_48khz.wav` (`-9.0 dBFS`, `0` clips).
+   288-frame `camera_trajectory_<revision>.csv` to generate `art_blakey_v18_48khz.wav` (`-9.0 dBFS`, `0` clips).
 5. Builds the crisp 4x4 16-frame contact sheet (`contact_sheet_<rev>.png`) + 2x2 macro clearance
    proof plate (`clearance_plate_<rev>.png`) via Pillow.
 6. In `full` mode, muxes `art_blakey_v18.mp4` (`1920x1080 @ 24 fps`, H.264 High@4.1 `bt709` >= 14 Mbps,
@@ -32,7 +32,12 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
-from gpu_lock import acquire_rtx4090_lock
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import showcase_media
+from blakey.validation import CONTACT_SHEET_FRAMES, require_render
+from blakey.groove_clock import PRESS_ROLL_START_BEAT, SAX_ENTER_BEAT, frame_to_time, time_to_beat
+
+from showcase_gpu_lock import acquire_rtx4090_lock
 
 BLENDER_EXE = Path(os.environ.get("BLENDER_EXE", shutil.which("blender") or "blender"))
 FFMPEG_EXE = Path(os.environ.get("FFMPEG_EXE", shutil.which("ffmpeg") or "ffmpeg"))
@@ -40,13 +45,6 @@ FFPROBE_EXE = Path(os.environ.get("FFPROBE_EXE", shutil.which("ffprobe") or "ffp
 CARGO_EXE = Path(os.environ.get("CARGO_EXE", shutil.which("cargo") or "cargo"))
 ACOUSTICS_MANIFEST = SCRIPT_DIR / "blakey_acoustics" / "Cargo.toml"
 DEFAULT_OUT_DIR = Path(os.environ.get("BLAKEY_OUT_DIR", str(Path(tempfile.gettempdir()) / "sota_showcases" / "blakey")))
-
-CONTACT_SHEET_FRAMES = [
-    1, 20, 39, 58,
-    77, 96, 115, 134,
-    144, 162, 182, 202,
-    222, 242, 264, 288,
-]
 
 
 def _load_font(size: int):
@@ -72,12 +70,13 @@ def build_contact_sheet(frames_dir: Path, frame_ids: List[int], out_path: Path, 
         x0 = c * tile_w
         y0 = header_h + r * (tile_h + label_h)
         fp = frames_dir / f"frame_{fid:04d}.png"
-        if fp.exists():
-            im = Image.open(fp).convert("RGB").resize((tile_w, tile_h), Image.Resampling.LANCZOS)
+        with Image.open(fp) as src:
+            im = src.convert("RGB").resize((tile_w, tile_h), Image.Resampling.LANCZOS)
             canvas.paste(im, (x0, y0))
-        t_s = (fid - 1) / 24.0
-        beat = t_s * 2.70
-        phase = "TRUMPET SOLO" if beat < 14.0 else ("PRESS ROLL / HANDOFF" if beat < 16.5 else "TENOR SAX SOLO")
+        t_s = frame_to_time(fid)
+        beat = time_to_beat(t_s)
+        phase = ("TRUMPET SOLO" if beat < PRESS_ROLL_START_BEAT
+                 else "PRESS ROLL / HANDOFF" if beat < SAX_ENTER_BEAT else "TENOR SAX SOLO")
         draw.rectangle([x0, y0 + tile_h, x0 + tile_w, y0 + tile_h + label_h], fill=(20, 20, 26))
         draw.text((x0 + 8, y0 + tile_h + 4), f"f{fid:03d} | {t_s:05.2f}s | b{beat:04.1f} | {phase}", fill=(210, 214, 224), font=f_lbl)
 
@@ -105,8 +104,8 @@ def build_closeup_plate(out_dir: Path, revision: str, out_path: Path):
         x0 = c * tw
         y0 = hh + r * (th + lh)
         fp = out_dir / fname
-        if fp.exists():
-            im = Image.open(fp).convert("RGB").resize((tw, th), Image.Resampling.LANCZOS)
+        with Image.open(fp) as src:
+            im = src.convert("RGB").resize((tw, th), Image.Resampling.LANCZOS)
             canvas.paste(im, (x0, y0))
         draw.rectangle([x0, y0 + th, x0 + tw, y0 + th + lh], fill=(20, 20, 26))
         draw.text((x0 + 10, y0 + th + 5), caption, fill=(215, 220, 232), font=f_lbl)
@@ -114,18 +113,17 @@ def build_closeup_plate(out_dir: Path, revision: str, out_path: Path):
     print(f"[sheet] Saved 2x2 macro clearance plate -> {out_path}", flush=True)
 
 
-def run_rust_obvhs_acoustics(out_dir: Path) -> dict:
+def run_rust_obvhs_acoustics(out_dir: Path, revision: str) -> dict:
     env = os.environ.copy()
     env["CARGO_TARGET_DIR"] = str(out_dir / "cargo_target")
     exe_name = "blakey_acoustics.exe" if os.name == "nt" else "blakey_acoustics"
     acoustics_bin = out_dir / "cargo_target" / "release" / exe_name
-    if not acoustics_bin.exists():
-        subprocess.run(
-            [str(CARGO_EXE), "build", "--release", "--manifest-path", str(ACOUSTICS_MANIFEST)],
-            check=True,
-            env=env,
-        )
-    traj_csv = out_dir / "camera_trajectory.csv"
+    # Cargo checks dependency freshness before reusing an existing executable.
+    subprocess.run(
+        [str(CARGO_EXE), "build", "--release", "--locked", "--manifest-path", str(ACOUSTICS_MANIFEST)],
+        check=True, env=env,
+    )
+    traj_csv = out_dir / f"camera_trajectory_{revision}.csv"
     wav_path = out_dir / "art_blakey_v18_48khz.wav"
     ac_json = out_dir / "acoustics_telemetry.json"
     subprocess.run(
@@ -142,18 +140,17 @@ def run_rust_obvhs_acoustics(out_dir: Path) -> dict:
 
 
 def mux_and_audit_mp4(frames_dir: Path, wav_path: Path, mp4_path: Path) -> dict:
+    showcase_media.require_frames(frames_dir, (1920, 1080))
     cmd = [
         str(FFMPEG_EXE),
         "-y",
-        "-framerate", "24",
-        "-start_number", "1",
+        "-xerror", "-framerate", "24", "-start_number", "1",
         "-i", str(frames_dir / "frame_%04d.png"),
         "-i", str(wav_path),
         "-c:v", "libx264",
         "-profile:v", "high",
         "-level:v", "4.1",
         "-pix_fmt", "yuv420p",
-        "-crf", "14",
         "-b:v", "16M",
         "-maxrate", "22M",
         "-bufsize", "32M",
@@ -165,53 +162,24 @@ def mux_and_audit_mp4(frames_dir: Path, wav_path: Path, mp4_path: Path) -> dict:
         "-ar", "48000",
         "-ac", "2",
         "-movflags", "+faststart",
-        "-shortest",
-        str(mp4_path),
+        "-t", "12", "-shortest",
     ]
-    subprocess.run(cmd, check=True)
-
-    # Probe exact streams & bitrate via ffprobe
-    probe_raw = subprocess.check_output(
-        [
-            str(FFPROBE_EXE),
-            "-v", "error",
-            "-show_format",
-            "-show_streams",
-            "-of", "json",
-            str(mp4_path),
-        ],
-        text=True,
-    )
-    probe = json.loads(probe_raw)
-    v_stream = next(s for s in probe["streams"] if s["codec_type"] == "video")
-    a_stream = next(s for s in probe["streams"] if s["codec_type"] == "audio")
+    stats = showcase_media.encode_master(cmd, mp4_path, (1920, 1080), 14, FFPROBE_EXE)
 
     # Measure muxed audio peak/mean via ffmpeg volumedetect
     vol_proc = subprocess.run(
         [str(FFMPEG_EXE), "-i", str(mp4_path), "-af", "volumedetect", "-f", "null", "-"],
+        check=True,
         capture_output=True,
         text=True,
     )
     mean_m = re.search(r"mean_volume:\s*([-\d.]+)\s*dB", vol_proc.stderr)
     max_m = re.search(r"max_volume:\s*([-\d.]+)\s*dB", vol_proc.stderr)
-    v_bps = float(v_stream.get("bit_rate", probe["format"].get("bit_rate", 0)))
     return {
-        "mp4_path": str(mp4_path),
-        "file_size_bytes": int(mp4_path.stat().st_size),
-        "width": int(v_stream["width"]),
-        "height": int(v_stream["height"]),
-        "fps": v_stream["r_frame_rate"],
-        "nb_frames": int(v_stream.get("nb_frames", 288)),
-        "duration_s": round(float(probe["format"]["duration"]), 4),
-        "video_codec": v_stream["codec_name"],
-        "pix_fmt": v_stream["pix_fmt"],
-        "video_bitrate_mbps": round(v_bps / 1_000_000.0, 3),
-        "audio_codec": a_stream["codec_name"],
-        "audio_sample_rate_hz": int(a_stream["sample_rate"]),
-        "audio_channels": int(a_stream["channels"]),
+        **stats,
         "audio_mean_volume_db": float(mean_m.group(1)) if mean_m else None,
         "audio_max_volume_db": float(max_m.group(1)) if max_m else None,
-        "bitrate_gate_ge_10mbps_pass": bool(v_bps / 1_000_000.0 >= 10.0),
+        "bitrate_gate_ge_14mbps_pass": stats["video_bitrate_mbps"] >= 14.0,
     }
 
 
@@ -225,7 +193,11 @@ def main():
     parser.add_argument("--out-dir", default=str(DEFAULT_OUT_DIR))
     args = parser.parse_args()
 
-    out_dir = Path(args.out_dir)
+    if args.samples < 1:
+        parser.error("--samples must be positive")
+    out_dir = Path(args.out_dir).resolve()
+    if args.mode == "lookdev":
+        out_dir = out_dir / "previews" / args.mode
     out_dir.mkdir(parents=True, exist_ok=True)
     frames_dir = out_dir / f"frames_{args.revision}"
 
@@ -266,7 +238,17 @@ def main():
         subprocess.run(render_cmd, check=True)
 
     # 2. Run Pure-Rust 3D OBVHS Blue Note Club Acoustics on live exported 288-frame Steadicam pose!
-    acoustics_stats = run_rust_obvhs_acoustics(out_dir)
+    bl_telem = json.loads((out_dir / f"blender_telemetry_{args.revision}.json").read_text(encoding="utf-8"))
+    trajectory = out_dir / f"camera_trajectory_{args.revision}.csv"
+    if (bl_telem["revision"] != args.revision or bl_telem["mode"] != args.mode
+            or bl_telem["samples"] != args.samples
+            or bl_telem["trajectory_sha256"] != showcase_media.file_digest(trajectory)):
+        raise ValueError("Rendered revision does not match the requested camera trajectory")
+    require_render(out_dir, bl_telem, mode=args.mode)
+    acoustics_stats = run_rust_obvhs_acoustics(out_dir, args.revision)
+    if (not acoustics_stats["from_live_blender_trajectory"]
+            or not showcase_media.valid_mix(out_dir / "art_blakey_v18_48khz.wav", acoustics_stats)):
+        raise ValueError("Spatial audio is incomplete or not tied to the rendered camera trajectory")
 
     # 3. Build 4x4 Contact Sheet & 2x2 Macro Clearance Plate
     sheet_path = out_dir / f"contact_sheet_{args.revision}.png"
@@ -280,7 +262,6 @@ def main():
     build_closeup_plate(out_dir, args.revision, plate_path)
 
     # 4. Merge telemetry JSON (and mux MP4 in `full` mode!)
-    bl_telem = json.loads((out_dir / f"blender_telemetry_{args.revision}.json").read_text(encoding="utf-8"))
     mp4_stats = None
     if args.mode == "full":
         mp4_path = out_dir / "art_blakey_v18.mp4"
@@ -293,8 +274,8 @@ def main():
         "clearance_plate_path": str(plate_path),
         "mp4_audit": mp4_stats,
     }
-    telem_out = out_dir / "telemetry.json"
-    telem_out.write_text(json.dumps(telemetry, indent=2), encoding="utf-8")
+    telem_out = out_dir / ("telemetry.json" if args.mode == "full" else "preview_telemetry.json")
+    showcase_media.write_report(telem_out, telemetry)
     print(f"[orchestrator] COMPLETE ({args.revision}/{args.mode}) -> {telem_out}", flush=True)
     if mp4_stats:
         print(

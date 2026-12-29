@@ -1036,6 +1036,7 @@ def setup_francis_wolff_lighting_and_haze(scene) -> Dict[str, bpy.types.Object]:
         size: float = 0.30,
         spot_deg: float = 34.0,
         spot_blend: float = 0.50,
+        spread_deg: float = 72.0,
     ):
         ld = bpy.data.lights.new(name=name, type=ltype)
         ld.energy = energy
@@ -1046,7 +1047,7 @@ def setup_francis_wolff_lighting_and_haze(scene) -> Dict[str, bpy.types.Object]:
             ld.spot_blend = spot_blend
         elif ltype == "AREA":
             ld.size = size
-            ld.spread = math.radians(72.0)
+            ld.spread = math.radians(spread_deg)
         obj = bpy.data.objects.new(name=name, object_data=ld)
         scene.collection.objects.link(obj)
         obj.location = loc
@@ -1070,6 +1071,17 @@ def setup_francis_wolff_lighting_and_haze(scene) -> Dict[str, bpy.types.Object]:
 
     # 3. Delicate Warm Footlight Fill (preserves facial features & silk ties without killing shadows)
     add_light("Fill_StageFront_Warm", "AREA", (0.0, -3.60, 0.95), (0.0, -0.25, 1.25), 32.0, (1.0, 0.80, 0.58), 2.0)
+
+    # Local returns from the wings lift the seated pianist and bassist
+    # without raising the black level across the curtain and the whole kit.
+    add_light("Bounce_Bass", "AREA", (-2.18, -1.42, 2.06), (-1.71, -0.28, 1.52),
+              3.0, (1.0, 0.75, 0.53), 0.68, spread_deg=65.0)
+    add_light("Bounce_Piano", "AREA", (2.65, -0.90, 1.82), (2.01, 0.0, 0.98),
+              7.5, (1.0, 0.77, 0.58), 0.68, spread_deg=65.0)
+    # Keep a cool highlight on the horns through the amber key light.
+    for name, aim, energy in (("Trumpet", (-0.83, -0.90, 1.54), 1.3), ("Sax", (0.97, -0.90, 1.51), 0.7)):
+        add_light(f"Bounce_{name}", "AREA", (-0.16, -2.35, 1.80), aim,
+                  energy, (0.53, 0.71, 1.0), 0.84, spread_deg=64.0)
 
     # 4. Crimson Curtain Grazing Accents
     add_light("Curtain_Wash_Left", "SPOT", (-3.2, 0.1, 3.45), (-2.85, 1.82, 1.55), 160.0, (1.0, 0.52, 0.28), 0.35, 55.0, 0.65)

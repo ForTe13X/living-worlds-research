@@ -687,7 +687,7 @@ def _setup_golden_hour_lighting(scene: bpy.types.Scene) -> Tuple[bpy.types.Objec
     sky = nt.nodes.new("ShaderNodeTexSky")
     sky.sky_type = "MULTIPLE_SCATTERING"
     if hasattr(sky, "sun_disc"):
-        sky.sun_disc = True
+        sky.sun_disc = False
     if hasattr(sky, "sun_size"):
         sky.sun_size = math.radians(1.2)
     if hasattr(sky, "sun_intensity"):
@@ -704,53 +704,42 @@ def _setup_golden_hour_lighting(scene: bpy.types.Scene) -> Tuple[bpy.types.Objec
         sky.dust_density = 2.20
     if hasattr(sky, "ozone_density"):
         sky.ozone_density = 1.20
-    # Sweet-spot Gordon Willis golden-hour afternoon sky luminance (warm luminous afternoon — neither dusk nor snow!)
-    bg.inputs["Strength"].default_value = 0.145
+    # One directional source for the long shadows. A second sun in
+    # the sky texture used to wash out the face as it left the canopy.
+    bg.inputs["Strength"].default_value = 0.124
     nt.links.new(sky.outputs["Color"], bg.inputs["Color"])
     nt.links.new(bg.outputs["Background"], out.inputs["Surface"])
 
-    # Luminous golden-hour sun streaming cleanly under the canopy across her face, path, and oak park bench!
     sun_d = bpy.data.lights.new("GoldenHourSun", type="SUN")
-    sun_d.energy = 6.2
-    sun_d.angle = math.radians(2.0)
-    sun_d.color = (1.0, 0.80, 0.54)
+    sun_d.energy = 11.5
+    sun_d.angle = math.radians(3.2)
+    sun_d.color = (1.0, 0.65, 0.385)
     sun = bpy.data.objects.new("GoldenHourSun", sun_d)
     scene.collection.objects.link(sun)
-    sun.rotation_euler = Euler((math.radians(68.0), math.radians(10.0), math.radians(-128.0)), "XYZ")
+    sun.rotation_euler = Vector((-0.68, -0.93, -0.39)).to_track_quat("-Z", "Y").to_euler()
 
-    # Sculpted golden-hour bounce fill (balanced for rich 3D facial modeling — NOT flat front wash!)
-    fill_d = bpy.data.lights.new("AutumnBounceFill", type="AREA")
-    fill_d.shape = "RECTANGLE"
-    fill_d.size = 2.4; fill_d.size_y = 1.8
-    fill_d.energy = 24.0
-    fill_d.color = (1.0, 0.85, 0.68)
-    fill = bpy.data.objects.new("AutumnBounceFill", fill_d)
-    scene.collection.objects.link(fill)
-    fill.location = Vector((-1.8, -2.2, 1.72))
-    fill.rotation_euler = (Vector((0.0, 0.0, 1.48)) - fill.location).to_track_quat("-Z", "Y").to_euler()
-    fill.visible_camera = False
+    def area(name, position, aim, width, height, power, color):
+        data = bpy.data.lights.new(name, type="AREA")
+        data.shape = "RECTANGLE" if height else "DISK"
+        data.size = width
+        if height:
+            data.size_y = height
+        data.energy = power
+        data.color = color
+        light = bpy.data.objects.new(name, data)
+        scene.collection.objects.link(light)
+        light.location = position
+        light.rotation_euler = (Vector(aim) - light.location).to_track_quat("-Z", "Y").to_euler()
+        light.visible_camera = False
+        return light
 
-    # Soft cool twilight-sky shadow lift on shadow side
-    sky_fill_d = bpy.data.lights.new("SkyShadowFill", type="AREA")
-    sky_fill_d.shape = "DISK"; sky_fill_d.size = 3.6
-    sky_fill_d.energy = 14.0
-    sky_fill_d.color = (0.76, 0.86, 1.0)
-    sky_fill = bpy.data.objects.new("SkyShadowFill", sky_fill_d)
-    scene.collection.objects.link(sky_fill)
-    sky_fill.location = Vector((2.6, -1.6, 2.3))
-    sky_fill.rotation_euler = (Vector((0.0, 0.2, 1.3)) - sky_fill.location).to_track_quat("-Z", "Y").to_euler()
-    sky_fill.visible_camera = False
+    # Soft bounce reaches under the brim. A narrow strip of sunlight
+    # catches the edge of the felt and separates the hair from the path.
+    area("AutumnBounceFill", (-1.73, -1.37, 2.04), (0.0, 0.6, 1.4), 1.35, 1.8, 69, (1.0, 0.84, 0.72))
+    area("SkyShadowFill", (1.6, -1.23, 1.63), (0.0, 0.27, 1.43), 2.2, None, 15, (0.60, 0.79, 1.0))
+    area("CanopySun", (1.05, 1.44, 2.21), (0.0, 0.05, 1.28), 0.55, 1.9, 114, (1.0, 0.56, 0.27))
 
-    # Glossy-only Eye Catchlight card (sparkles softly on wet corneal tear film!)
-    cl_d = bpy.data.lights.new("EyeCatchlight", type="AREA")
-    cl_d.shape = "DISK"; cl_d.size = 0.24
-    cl_d.energy = 12.0
-    cl_d.color = (1.0, 0.92, 0.80)
-    catchlight = bpy.data.objects.new("EyeCatchlight", cl_d)
-    scene.collection.objects.link(catchlight)
-    catchlight.location = Vector((-0.55, -1.35, 1.72))
-    catchlight.rotation_euler = (Vector((0.0, -0.10, 1.60)) - catchlight.location).to_track_quat("-Z", "Y").to_euler()
-    catchlight.visible_camera = False
+    catchlight = area("EyeCatchlight", (-0.55, -1.35, 1.72), (0, -0.1, 1.6), 0.145, None, 2.6, (1.0, 0.92, 0.80))
     catchlight.visible_diffuse = False
     catchlight.visible_shadow = False
 

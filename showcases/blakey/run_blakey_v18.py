@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import argparse
 import json
-import math
+import os
 import sys
 import time
 from pathlib import Path
@@ -22,6 +22,11 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import showcase_media
+from blakey.stage_camera import F_STOP, PLAYERS, SENSOR_MM, StageTrack, stage_track
+from blakey.validation import CONTACT_SHEET_FRAMES, require_scene
+
 from groove_clock import (
     BPM,
     DURATION_S,
@@ -29,8 +34,6 @@ from groove_clock import (
     SWING_RATIO,
     TOTAL_FRAMES,
     audit_continuous_groove_timing_240hz,
-    frame_to_time,
-    quintic_smooth,
 )
 from instruments_stage import (
     build_bb_trumpet,
@@ -45,52 +48,30 @@ from materials_lighting import (
     setup_francis_wolff_lighting_and_haze,
 )
 from musicians_rig_zeroclip import (
+    CC0_BODY_GLB,
+    CC0_WARDROBE_GLB,
     animate_ensemble_288_frames,
     build_five_jazz_messengers,
     run_continuous_288_frame_ogc_and_bvh_audit,
 )
 
-CONTACT_SHEET_FRAMES = [
-    1, 20, 39, 58,
-    77, 96, 115, 134,
-    144, 162, 182, 202,
-    222, 242, 264, 288,
-]
+
+def player_eyes(musicians):
+    eyes = []
+    for name in PLAYERS:
+        arm = musicians[name].arm
+        pose = arm.pose.bones
+        eyes.append(tuple(arm.matrix_world @ ((pose["L_Eye"].head + pose["R_Eye"].head) / 2)))
+    return eyes
 
 
-def _catmull_rom(p0: Vector, p1: Vector, p2: Vector, p3: Vector, t: float) -> Vector:
-    t2 = t * t
-    t3 = t2 * t
-    return 0.5 * (
-        (2.0 * p1)
-        + (-p0 + p2) * t
-        + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2
-        + (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t3
-    )
-
-
-def _eval_smooth_waypoints(waypoints: List[Tuple[float, Vector]], u: float) -> Vector:
-    u = max(0.0, min(1.0, u))
-    n = len(waypoints)
-    for i in range(n - 1):
-        u0, _ = waypoints[i]
-        u1, _ = waypoints[i + 1]
-        if u <= u1 or i == n - 2:
-            seg_t = quintic_smooth((u - u0) / max(u1 - u0, 1e-6))
-            p0 = waypoints[max(0, i - 1)][1]
-            p1 = waypoints[i][1]
-            p2 = waypoints[i + 1][1]
-            p3 = waypoints[min(n - 1, i + 2)][1]
-            return _catmull_rom(p0, p1, p2, p3, seg_t)
-    return waypoints[-1][1].copy()
-
-
-def build_steadicam_camera(scene, instrument_positions: List[List[Tuple[float, float, float]]], csv_out: Path) -> bpy.types.Object:
+def build_steadicam_camera(
+    scene, instrument_positions: List[List[Tuple[float, float, float]]], csv_out: Path, track: StageTrack,
+) -> bpy.types.Object:
     cam_data = bpy.data.cameras.new("Steadicam_BlueNote")
-    cam_data.sensor_width = 36.0
-    cam_data.lens = 38.0
+    cam_data.sensor_width = SENSOR_MM
     cam_data.dof.use_dof = True
-    cam_data.dof.aperture_fstop = 3.2
+    cam_data.dof.aperture_fstop = F_STOP
     cam_data.clip_start = 0.08
     cam_data.clip_end = 45.0
 
@@ -98,34 +79,15 @@ def build_steadicam_camera(scene, instrument_positions: List[List[Tuple[float, f
     scene.collection.objects.link(cam_obj)
     scene.camera = cam_obj
 
-    pos_wps = [
-        (0.00, Vector((-0.12, -4.65, 1.44))),  # Wide establishing: ALL 5 musicians clearly framed!
-        (0.24, Vector((-1.15, -3.15, 1.42))),  # Hero arc: Lee Morgan (trumpet) + Jymie Merritt (bass)!
-        (0.49, Vector((-0.02, -2.80, 1.48))),  # Center sweep: Art Blakey press-roll & crash climax!
-        (0.76, Vector((1.18, -3.15, 1.42))),   # Hero arc: Benny Golson (sax + silk tie) + Bobby Timmons (piano)!
-        (1.00, Vector((0.15, -4.55, 1.46))),   # Full 5-piece Blue Note ensemble finale!
-    ]
-    tgt_wps = [
-        (0.00, Vector((0.02, -0.18, 1.18))),
-        (0.24, Vector((-0.95, -0.45, 1.28))),
-        (0.49, Vector((0.04, 0.04, 1.16))),
-        (0.76, Vector((1.05, -0.35, 1.24))),
-        (1.00, Vector((0.04, -0.18, 1.18))),
-    ]
-
     csv_lines = ["# cam_pos(3), cam_fwd(3), cam_right(3), drums(3), trumpet(3), sax(3), bass(3), piano(3)"]
     for f in range(1, TOTAL_FRAMES + 1):
-        u = (f - 1) / float(TOTAL_FRAMES - 1)
-        t = frame_to_time(f)
-        breath = Vector((0.005 * math.sin(t * 1.4), 0.0, 0.004 * math.sin(t * 2.1)))
-        c_pos = _eval_smooth_waypoints(pos_wps, u) + breath
-        c_tgt = _eval_smooth_waypoints(tgt_wps, u)
+        c_pos = Vector(track.positions[f - 1])
+        c_tgt = Vector(track.targets[f - 1])
         c_dir = (c_tgt - c_pos).normalized()
         c_rot = c_dir.to_track_quat("-Z", "Y").to_euler()
 
-        solo_zoom = math.sin(u * math.pi)
-        cam_data.lens = 35.0 + 7.5 * solo_zoom
-        cam_data.dof.focus_distance = (c_tgt - c_pos).length
+        cam_data.lens = track.lens_mm[f - 1]
+        cam_data.dof.focus_distance = track.focus_m[f - 1]
         cam_data.keyframe_insert(data_path="lens", frame=f)
         cam_data.dof.keyframe_insert(data_path="focus_distance", frame=f)
 
@@ -206,8 +168,7 @@ def render_clearance_closeups(scene, out_dir: Path, revision: str, samples: int 
         macro_cam.location = loc
         macro_cam.rotation_euler = (tgt - loc).normalized().to_track_quat("-Z", "Y").to_euler()
         p = out_dir / fname
-        scene.render.filepath = str(p)
-        bpy.ops.render.render(write_still=True)
+        showcase_media.render_still(scene, p)
         paths[fname.replace(f"_{revision}.png", "")] = str(p)
         print(f"[render] Saved macro closeup {p.name} (f{frame:03d})", flush=True)
 
@@ -242,10 +203,13 @@ def stage_build(args, out_dir: Path):
         scene, musicians, drum_objs, trumpet_obj, sax_obj, bass_obj, piano_objs, lights
     )
 
-    traj_csv = out_dir / "camera_trajectory.csv"
-    build_steadicam_camera(scene, anim_stats["instrument_world_positions"], traj_csv)
-
-    bvh_audit = run_continuous_288_frame_ogc_and_bvh_audit(scene, musicians, bass_obj)
+    eyes = []
+    bvh_audit = run_continuous_288_frame_ogc_and_bvh_audit(
+        scene, musicians, bass_obj, sample_pose=lambda: eyes.append(player_eyes(musicians))
+    )
+    track = stage_track(eyes)
+    traj_csv = out_dir / f"camera_trajectory_{args.revision}.csv"
+    build_steadicam_camera(scene, anim_stats["instrument_world_positions"], traj_csv, track)
     if args.mode == "full" and bvh_audit["total_bvh_overlaps_all_288_frames"] > 0:
         raise RuntimeError(
             f"Refusing full 288-frame GPU render with non-zero BVH overlaps: {bvh_audit}"
@@ -298,18 +262,33 @@ def stage_build(args, out_dir: Path):
             "min_trumpet_elbow_cheek_clearance_mm": anim_stats["min_trumpet_elbow_cheek_clearance_mm"],
         },
         "contact_sheet_frames": CONTACT_SHEET_FRAMES,
+        "scene_inputs": showcase_media.render_inputs(Path(__file__).resolve(), CC0_BODY_GLB, CC0_WARDROBE_GLB),
+        "trajectory_sha256": showcase_media.file_digest(traj_csv),
+        "blend_sha256": showcase_media.file_digest(blend_path),
+        "camera_audit": track.audit,
         "camera_trajectory_csv": str(traj_csv),
         "blend_file": str(blend_path),
         "build_elapsed_s": round(time.monotonic() - t0, 2),
     }
     telem_path = out_dir / f"blender_telemetry_{args.revision}.json"
-    telem_path.write_text(json.dumps(blender_telemetry, indent=2), encoding="utf-8")
+    showcase_media.write_report(telem_path, blender_telemetry)
     print(f"[build] Saved {blend_path} + telemetry in {blender_telemetry['build_elapsed_s']}s", flush=True)
 
 
 def stage_render(args, out_dir: Path):
     t0 = time.monotonic()
     blend_path = out_dir / f"art_blakey_v18_{args.revision}.blend"
+    telem_path = out_dir / f"blender_telemetry_{args.revision}.json"
+    telem = json.loads(telem_path.read_text(encoding="utf-8"))
+    inputs = showcase_media.render_inputs(Path(__file__).resolve(), CC0_BODY_GLB, CC0_WARDROBE_GLB)
+    traj_csv = out_dir / f"camera_trajectory_{args.revision}.csv"
+    if (telem["revision"] != args.revision or telem["mode"] != args.mode
+            or telem["scene_inputs"] != inputs or telem["blender_version"] != bpy.app.version_string
+            or telem["trajectory_sha256"] != showcase_media.file_digest(traj_csv)
+            or telem["blend_sha256"] != showcase_media.file_digest(blend_path)):
+        raise ValueError("Scene inputs, build or trajectory changed. Rebuild this revision first.")
+    if args.mode == "full":
+        require_scene(telem)
     bpy.ops.wm.open_mainfile(filepath=str(blend_path))
     scene = bpy.context.scene
 
@@ -323,40 +302,49 @@ def stage_render(args, out_dir: Path):
         configure_cycles_optix_agx(scene, width=1920, height=1080, samples=args.samples)
         render_frames = list(range(1, TOTAL_FRAMES + 1))
 
+    settings = {
+        "inputs": inputs, "revision": args.revision, "mode": args.mode, "samples": args.samples,
+        "blender": bpy.app.version_string, "trajectory_sha256": telem["trajectory_sha256"],
+    }
+    cache = showcase_media.FrameCache(frames_dir, settings, args.resume)
+    size = (scene.render.resolution_x, scene.render.resolution_y)
     expected_closeups = {
         "closeup_bass_clearance": str(out_dir / f"closeup_bass_clearance_{args.revision}.png"),
         "closeup_trumpet_clearance": str(out_dir / f"closeup_trumpet_clearance_{args.revision}.png"),
         "closeup_sax_tie": str(out_dir / f"closeup_sax_tie_{args.revision}.png"),
         "closeup_drums_blakey": str(out_dir / f"closeup_drums_blakey_{args.revision}.png"),
     }
-    if args.resume and all(Path(p).exists() and Path(p).stat().st_size > 50_000 for p in expected_closeups.values()):
+    if all(cache.reusable(Path(p), (1280, 720)) for p in expected_closeups.values()):
         closeup_paths = expected_closeups
         print("[render] Resuming: all 4 macro closeups already complete, skipping.", flush=True)
     else:
         closeup_paths = render_clearance_closeups(scene, out_dir, args.revision, samples=max(48, args.samples))
 
+        for path in closeup_paths.values():
+            cache.record(Path(path), (1280, 720))
+
     t_ren0 = time.monotonic()
     rendered_now = 0
     for idx, f in enumerate(render_frames, 1):
         fpath = frames_dir / f"frame_{f:04d}.png"
-        if args.resume and fpath.exists() and fpath.stat().st_size > 50_000:
+        if cache.reusable(fpath, size):
             continue
         scene.frame_set(f)
-        scene.render.filepath = str(fpath)
-        bpy.ops.render.render(write_still=True)
+        showcase_media.render_still(scene, fpath)
+        cache.record(fpath, size)
         rendered_now += 1
         if rendered_now == 1 or idx % 24 == 0 or idx == len(render_frames):
             el = time.monotonic() - t_ren0
             fps_r = rendered_now / max(el, 1e-4)
             print(f"[render] {idx}/{len(render_frames)} ({fpath.name}) elapsed={el:.1f}s ({fps_r:.2f} f/s)", flush=True)
 
-    telem_path = out_dir / f"blender_telemetry_{args.revision}.json"
-    telem = json.loads(telem_path.read_text(encoding="utf-8"))
+    telem["render_frames"] = render_frames
+    telem["render_settings"] = settings
     telem["closeup_stills"] = closeup_paths
     telem["render_elapsed_s"] = round(time.monotonic() - t0, 2)
     telem["samples"] = args.samples
     telem["resolution"] = [scene.render.resolution_x, scene.render.resolution_y]
-    telem_path.write_text(json.dumps(telem, indent=2), encoding="utf-8")
+    showcase_media.write_report(telem_path, telem)
     print(f"[render] COMPLETE in {telem['render_elapsed_s']}s", flush=True)
 
 
@@ -387,6 +375,8 @@ def main():
     default_out = os.environ.get("BLAKEY_OUT_DIR", str(Path(tempfile.gettempdir()) / "sota_showcases" / "blakey"))
     parser.add_argument("--out-dir", default=default_out)
     args = parser.parse_args(argv)
+    if args.samples < 1:
+        parser.error("--samples must be positive")
 
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)

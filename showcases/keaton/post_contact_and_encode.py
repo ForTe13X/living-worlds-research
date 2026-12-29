@@ -1,14 +1,14 @@
 """Post-Render Contact Sheet Builder, 1080p24 MP4 Encoder (`>= 12 Mbps`) & `ffprobe` Auditor.
 
 Runs under standard Conda Python (`PIL` + `ffmpeg`/`ffprobe`):
-  1. Builds crisp annotated `4x4` 16-frame contact sheet (`contact_sheet_4x4.png`).
-  2. Builds `1x3` macro inspection comparison plate (`macro_plate_1x3.png`).
-  3. When all 288 PNGs exist, encodes `annie_hall_v12.mp4` (`1920x1080 @ 24 fps`, H.264 High,
-     `bt709`, `yuv420p`, target `15 Mbps` >= 10 Mbps gate) muxed with 48 kHz stereo audio.
+  1. Builds an annotated contact sheet sized to the current frame selection.
+  2. Builds a `2x2` inspection plate from four verified close-ups.
+  3. After a complete verified render, encodes `annie_hall_v12.mp4` (`1920x1080 @ 24 fps`, H.264 High,
+     `bt709`, `yuv420p`, target `15 Mbps` >= 12 Mbps gate) muxed with 48 kHz stereo audio.
   4. Runs `ffprobe` to verify exact resolution, fps, duration, bitrate, and audio stream,
      updating `telemetry.json` with verified media metrics.
   5. Optional `--webp` exports crisp `640x360 @ 15fps` animated WebP preview & before-vs-after
-     progression plate (`v7` vs `v12`) for final Grade S integration.
+     progression plate (`v7` vs `v12`) for gallery integration.
 """
 
 from __future__ import annotations
@@ -23,7 +23,12 @@ import tempfile
 from pathlib import Path
 from typing import List
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFont, ImageOps
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import showcase_media
+from keaton.biomech_solver import require_pose_audit, summarize_pose_audit
+from keaton.framing import require_framing
 
 FFMPEG = Path(os.environ.get("FFMPEG_EXE", shutil.which("ffmpeg") or "ffmpeg"))
 FFPROBE = Path(os.environ.get("FFPROBE_EXE", shutil.which("ffprobe") or "ffprobe"))
@@ -43,29 +48,37 @@ def _load_font(size: int = 18):
 def build_contact_sheet_4x4(round_dir: Path, hero_frames: List[int], telemetry: dict) -> Path:
     frames_dir = round_dir / "frames"
     tile_w, tile_h = 640, 360
-    hdr_h = 56
-    sheet = Image.new("RGB", (tile_w * 4, tile_h * 4 + hdr_h), (14, 14, 16))
+    if len(hero_frames) not in (4, 6, 16):
+        raise ValueError("Expected a 4, 6 or 16 frame contact sheet")
+    cols = {4: 2, 6: 3, 16: 4}[len(hero_frames)]
+    rows = len(hero_frames) // cols
+    hdr_h = 76
+    sheet = Image.new("RGB", (tile_w * cols, tile_h * rows + hdr_h), (14, 14, 16))
     draw = ImageDraw.Draw(sheet)
     f_hdr = _load_font(22)
     f_lbl = _load_font(16)
 
     g = telemetry.get("gates", {})
-    hdr_txt = (
-        f"DIANE KEATON · ANNIE HALL v12 ({round_dir.name.upper()}) | 100% CC0 Cycles OptiX AgX | "
-        f"Brim Hold: {g.get('sustained_brim_contact_frames', '?')}f (max {g.get('brim_max_gap_mm', '?')}mm) | "
-        f"BVH Overlaps(288f): {g.get('exact_bvh_overlaps_all_288', '?')} | "
-        f"Eye-Lead: {g.get('eye_lead_frames', '?')}f | Walk SI: {g.get('bilateral_walk_si_pct', '?')}%"
+    gap = g.get("brim_max_gap_mm")
+    symmetry = g.get("bilateral_walk_si_pct")
+    gap_text = f"{gap:.3f} mm" if gap is not None else "unmeasured"
+    si_text = f"{symmetry:.3f}%" if symmetry is not None else "unmeasured"
+    title = f"ANNIE HALL    /    Park study v12     ·     {telemetry['mode'].upper()}"
+    details = (
+        f"Brim hold {g['sustained_brim_contact_frames']}f   /   Max gap {gap_text}     |     "
+        f"BVH overlaps {g['sampled_bvh_overlaps']} in {len(telemetry['per_frame'])} poses     |     "
+        f"Eye lead {g['eye_lead_frames']}f     |     Walk SI {si_text}"
     )
-    draw.rectangle([(0, 0), (tile_w * 4, hdr_h)], fill=(20, 20, 24))
-    draw.text((16, 15), hdr_txt, fill=(242, 224, 185), font=f_hdr)
+    draw.rectangle([(0, 0), (tile_w * cols, hdr_h)], fill=(20, 20, 24))
+    draw.text((16, 8), title, fill=(242, 224, 185), font=f_hdr)
+    draw.text((16, 43), details, fill=(206, 209, 213), font=f_lbl)
 
     per_f = {item["frame"]: item for item in telemetry.get("per_frame", [])}
     for idx, fnum in enumerate(hero_frames[:16]):
         fp = frames_dir / f"frame_{fnum:04d}.png"
-        if not fp.exists():
-            continue
-        im = Image.open(fp).convert("RGB").resize((tile_w, tile_h), Image.Resampling.LANCZOS)
-        r, c = divmod(idx, 4)
+        with Image.open(fp) as src:
+            im = src.convert("RGB").resize((tile_w, tile_h), Image.Resampling.LANCZOS)
+        r, c = divmod(idx, cols)
         x0, y0 = c * tile_w, hdr_h + r * tile_h
         sheet.paste(im, (x0, y0))
         it = per_f.get(fnum, {})
@@ -85,63 +98,74 @@ def build_contact_sheet_4x4(round_dir: Path, hero_frames: List[int], telemetry: 
         draw.rectangle([(x0 + 6, y0 + 6), (x0 + 340, y0 + 30)], fill=(12, 12, 15))
         draw.text((x0 + 12, y0 + 9), tag, fill=(248, 232, 198), font=f_lbl)
 
-    out_path = round_dir / "contact_sheet_4x4.png"
+    out_path = round_dir / f"contact_sheet_{cols}x{rows}.png"
     sheet.save(out_path, optimize=True)
     return out_path
 
 
-def build_macro_plate(round_dir: Path) -> Path | None:
-    macro_dir = round_dir / "macros"
-    names = [
-        ("macro_brim_pinch_f134.png", "MACRO 1: Sustained Hat-Brim Pinch (f134)"),
-        ("macro_laugh_eyes_f204.png", "MACRO 2: 85mm Asymmetric Laugh, Eyes & Hair (f204)"),
-        ("macro_arm_waistcoat_f084.png", "MACRO 3: Arm / Waistcoat / Polka-Dot Tie Clearance (f084)"),
-        ("macro_trouser_oxford_f024.png", "MACRO 4: Pleated Trouser Cuff vs Oxford Collar (f024)"),
-    ]
-    imgs = [(macro_dir / n, lbl) for n, lbl in names if (macro_dir / n).exists()]
-    if not imgs:
-        return None
-    if len(imgs) >= 4:
-        tw, th = 800, 450
-        hdr_h = 36
-        plate = Image.new("RGB", (tw * 2, (th + hdr_h) * 2), (14, 14, 16))
-        draw = ImageDraw.Draw(plate)
-        f_lbl = _load_font(18)
-        for i, (p, lbl) in enumerate(imgs[:4]):
-            r, c = divmod(i, 2)
-            x0, y0 = c * tw, r * (th + hdr_h)
-            im = Image.open(p).convert("RGB").resize((tw, th), Image.Resampling.LANCZOS)
-            plate.paste(im, (x0, y0 + hdr_h))
-            draw.text((x0 + 14, y0 + 8), lbl, fill=(242, 224, 185), font=f_lbl)
-        out = round_dir / "macro_plate_2x2.png"
-        plate.save(out, optimize=True)
-        return out
-    tw, th = 720, 405
-    plate = Image.new("RGB", (tw * len(imgs), th + 40), (14, 14, 16))
+MACROS = {
+    "macro_brim_pinch_f134.png": "01   /   Finger contact at the brim   ·   f134",
+    "macro_laugh_eyes_f204.png": "02   /   Laugh and eye light   ·   f204",
+    "macro_arm_waistcoat_f084.png": "03   /   Arm, waistcoat and tie   ·   f084",
+    "macro_trouser_oxford_f024.png": "04   /   Trouser cuff and shoe collar   ·   f024",
+}
+
+
+def require_review_frames(round_dir: Path, telemetry: dict, ids: list[int]) -> None:
+    settings = telemetry["render_settings"]
+    if (settings["mode"] != telemetry["mode"] or settings["samples"] < 1
+            or telemetry["resolution"] != "1920x1080" or telemetry["fps"] != showcase_media.FPS
+            or not set(ids).issubset(telemetry["render_frames"])):
+        raise ValueError("Mismatched review settings or incomplete frame selection")
+    cache = showcase_media.FrameCache(round_dir / "frames", settings, resume=True)
+    cache.require_complete((1920, 1080), ids)
+    for name in MACROS:
+        if not cache.reusable(round_dir / "macros" / name, (1280, 720)):
+            raise ValueError(f"Missing or changed close-up {name}")
+
+
+def build_macro_plate(round_dir: Path) -> Path:
+    tw, th, hdr_h = 800, 450, 36
+    plate = Image.new("RGB", (tw * 2, (th + hdr_h) * 2), (14, 14, 16))
     draw = ImageDraw.Draw(plate)
     f_lbl = _load_font(18)
-    for i, (p, lbl) in enumerate(imgs):
-        im = Image.open(p).convert("RGB").resize((tw, th), Image.Resampling.LANCZOS)
-        plate.paste(im, (i * tw, 40))
-        draw.text((i * tw + 14, 10), lbl, fill=(242, 224, 185), font=f_lbl)
-    out = round_dir / "macro_plate_1x3.png"
+    for i, (name, label) in enumerate(MACROS.items()):
+        r, c = divmod(i, 2)
+        x0, y0 = c * tw, r * (th + hdr_h)
+        with Image.open(round_dir / "macros" / name) as src:
+            im = src.convert("RGB").resize((tw, th), Image.Resampling.LANCZOS)
+        plate.paste(im, (x0, y0 + hdr_h))
+        draw.text((x0 + 14, y0 + 6), label, fill=(242, 224, 185), font=f_lbl)
+    out = round_dir / "macro_plate_2x2.png"
     plate.save(out, optimize=True)
     return out
 
 
 def encode_mp4_and_probe(round_dir: Path, telemetry: dict) -> dict | None:
     frames_dir = round_dir / "frames"
-    pngs = sorted(frames_dir.glob("frame_*.png"))
-    if len(pngs) < 288:
-        print(f"[post] Only {len(pngs)}/288 frames present — skipping full MP4 encode.")
+    if telemetry["mode"] != "full":
+        print("[post] Preview or audit run, skipping master encode.")
         return None
-
     wav_path = round_dir / "annie_hall_v12_audio.wav"
+    gates = summarize_pose_audit(telemetry["per_frame"])
+    require_pose_audit(gates)
+    require_framing(telemetry["per_frame"])
+    if (telemetry["fps"] != showcase_media.FPS or telemetry["resolution"] != "1920x1080"
+            or telemetry["render_settings"]["mode"] != "full" or telemetry["render_settings"]["samples"] < 1
+            or telemetry["frames_audited"] != showcase_media.FRAME_COUNT
+            or telemetry["render_frames"] != list(showcase_media.FRAME_IDS)
+            or gates != telemetry["gates"]):
+        raise ValueError("A complete passing pose audit is required before encoding")
+    cache = showcase_media.FrameCache(frames_dir, telemetry["render_settings"], resume=True)
+    cache.require_complete((1920, 1080))
+    if (showcase_media.file_digest(wav_path) != telemetry["audio_sha256"]
+            or not showcase_media.valid_mix(wav_path, telemetry["audio"])):
+        raise ValueError("Audio has changed or failed the 48 kHz stereo mix check")
     mp4_path = round_dir / "annie_hall_v12.mp4"
     cmd = [
         str(FFMPEG),
         "-y",
-        "-framerate", "24",
+        "-xerror", "-framerate", "24", "-start_number", "1",
         "-i", str(frames_dir / "frame_%04d.png"),
         "-i", str(wav_path),
         "-c:v", "libx264",
@@ -161,118 +185,93 @@ def encode_mp4_and_probe(round_dir: Path, telemetry: dict) -> dict | None:
         "-ar", "48000",
         "-ac", "2",
         "-movflags", "+faststart",
-        "-shortest",
-        str(mp4_path),
+        "-t", "12", "-shortest",
     ]
-    subprocess.run(cmd, check=True)
-
-    # Probe exact MP4 metadata
-    probe = subprocess.check_output(
-        [str(FFPROBE), "-v", "quiet", "-print_format", "json", "-show_format", "-show_streams", str(mp4_path)],
-        text=True,
-    )
-    pdata = json.loads(probe)
-    vstream = next(s for s in pdata["streams"] if s["codec_type"] == "video")
-    astream = next(s for s in pdata["streams"] if s["codec_type"] == "audio")
-    media_info = {
-        "mp4_path": str(mp4_path),
-        "size_mb": round(mp4_path.stat().st_size / (1024 * 1024), 2),
-        "width": int(vstream["width"]),
-        "height": int(vstream["height"]),
-        "fps": vstream["r_frame_rate"],
-        "duration_s": round(float(pdata["format"]["duration"]), 4),
-        "video_bitrate_mbps": round(int(vstream.get("bit_rate", pdata["format"]["bit_rate"])) / 1e6, 3),
-        "audio_sample_rate_hz": int(astream["sample_rate"]),
-        "audio_channels": int(astream["channels"]),
-    }
+    media_info = showcase_media.encode_master(cmd, mp4_path, (1920, 1080), 12, FFPROBE)
+    media_info["size_mb"] = round(media_info["file_size_bytes"] / (1024 * 1024), 2)
     telemetry["media"] = media_info
-    (round_dir / "telemetry.json").write_text(json.dumps(telemetry, indent=2), encoding="utf-8")
+    showcase_media.write_report(round_dir / "telemetry.json", telemetry)
     return media_info
 
 
-def export_grade_s_extras(round_dir: Path) -> None:
-    """Export 640x360 @ 15fps animated WebP preview (<= 1.4 MB) & 1600x900 v7-vs-v12 progression plate."""
-    mp4 = round_dir / "annie_hall_v12.mp4"
-    webp = OUT_ROOT / "keaton_v12.webp"
-    if mp4.exists():
-        # Crisp 6.0s 640x360@15fps gallery highlight (bright Shot 1 walk f024..f068 + Shot 2 brim pinch & laugh f120..f216 -> ~90f, <= 1.4 MB @ high quality!)
-        vf_hi = (
-            "select='between(n,23,67)+between(n,119,215)',setpts=N/24/TB,"
-            "fps=15,scale=640:360:flags=lanczos"
-        )
-        for q in (76, 68, 60, 52, 44, 36):
-            subprocess.run(
-                [
-                    str(FFMPEG), "-y", "-i", str(mp4),
-                    "-vf", vf_hi,
-                    "-c:v", "libwebp", "-lossless", "0", "-q:v", str(q), "-compression_level", "6",
-                    "-loop", "0", "-an",
-                    str(webp),
-                ],
-                check=True,
-            )
-            sz_mb = webp.stat().st_size / (1024 * 1024)
-            print(f"[post] WebP q={q} -> {sz_mb:.3f} MiB ({webp.stat().st_size} B)")
-            if webp.stat().st_size <= 1_400_000:
-                break
+def export_gallery_extras(round_dir: Path) -> None:
+    """Sample two beats directly from the source frames and preserve their aspect ratio."""
+    stats = showcase_media.export_webp(
+        round_dir / "frames", (1920, 1080), OUT_ROOT / "keaton_v12.webp", 90,
+        source=[*range(24, 69), *range(120, 219)],
+    )
+    print(f"[post] {stats}")
 
     # 1600x900 Before-vs-After progression plate (archived v7 vs new 100% CC0 v12!)
     v7_mp4 = Path(os.environ.get("ANNIE_V7_MP4", str(OUT_ROOT / "annie-hall-performance-v7.mp4")))
     if v7_mp4.exists() and (round_dir / "frames" / "frame_0134.png").exists():
-        tmp_v7_a = round_dir / "_tmp_v7_walk.png"
-        tmp_v7_b = round_dir / "_tmp_v7_hat.png"
-        subprocess.run([str(FFMPEG), "-y", "-ss", "00:00:01.0", "-i", str(v7_mp4), "-frames:v", "1", str(tmp_v7_a)], check=True)
-        subprocess.run([str(FFMPEG), "-y", "-ss", "00:00:04.2", "-i", str(v7_mp4), "-frames:v", "1", str(tmp_v7_b)], check=True)
+        with tempfile.TemporaryDirectory(dir=round_dir) as folder:
+            tmp_v7_a = Path(folder) / "v7_walk.png"
+            tmp_v7_b = Path(folder) / "v7_hat.png"
+            subprocess.run([str(FFMPEG), "-y", "-ss", "00:00:01.0", "-i", str(v7_mp4), "-frames:v", "1", str(tmp_v7_a)], check=True)
+            subprocess.run([str(FFMPEG), "-y", "-ss", "00:00:04.2", "-i", str(v7_mp4), "-frames:v", "1", str(tmp_v7_b)], check=True)
 
-        tel = json.loads((round_dir / "telemetry.json").read_text(encoding="utf-8"))
-        g = tel.get("gates", {})
-        plate = Image.new("RGB", (1600, 900), (14, 15, 18))
-        draw = ImageDraw.Draw(plate)
-        fh = _load_font(22)
-        fl = _load_font(16)
-        ff = _load_font(15)
-        draw.rectangle([(0, 0), (1600, 52)], fill=(20, 22, 27))
-        draw.text((18, 13), "DIANE KEATON · ANNIE HALL v12 (100% CC0/MIT) — PROGRESSION vs ARCHIVED v7", fill=(242, 224, 185), font=fh)
-        pw, ph = 780, 382
-        panels = [
-            (tmp_v7_a, 14, 62, "BEFORE · v7 Park Walk (hovering approach, tubular trousers)"),
-            (round_dir / "frames" / "frame_0024.png", 806, 62, "AFTER · v12 100% CC0 Walk (pleated khaki, 0mm sink, 0/288 BVH)"),
-            (tmp_v7_b, 14, 468, "BEFORE · v7 Hat Gesture (closest-approach only, flat grey vest)"),
-            (round_dir / "frames" / "frame_0134.png", 806, 468, f"AFTER · v12 85mm Close-Up ({g.get('sustained_brim_contact_frames', 46)}f sustained <= {g.get('brim_max_gap_mm', 1.2)}mm brim pinch)"),
-        ]
-        for path, x, y, lbl in panels:
-            im = Image.open(path).convert("RGB").resize((pw, ph - 24), Image.Resampling.LANCZOS)
-            plate.paste(im, (x, y + 24))
-            draw.rectangle([(x, y), (x + pw, y + 24)], fill=(24, 26, 32))
-            draw.text((x + 10, y + 3), lbl, fill=(245, 230, 195), font=fl)
-        draw.rectangle([(0, 862), (1600, 900)], fill=(20, 22, 27))
-        foot = (
-            f"100% CC0/MIT Cycles OptiX AgX 1920x1080@24fps | Brim Hold: {g.get('sustained_brim_contact_frames')}f (max {g.get('brim_max_gap_mm')}mm, 0 clip) | "
-            f"288/288 BVH Overlaps: {g.get('total_bvh_overlaps_all_288_frames', g.get('exact_bvh_overlaps_all_288'))} | "
-            f"VOR Eye-Lead: {g.get('eye_lead_frames')}f (125ms) | Walk SI: {g.get('bilateral_walk_si_pct')}% | 48kHz -9.0 dBFS"
-        )
-        draw.text((18, 872), foot, fill=(195, 215, 230), font=ff)
-        prog_path = OUT_ROOT / "keaton_v12_progression.jpg"
-        plate.save(prog_path, quality=93, optimize=True)
-        tmp_v7_a.unlink(missing_ok=True)
-        tmp_v7_b.unlink(missing_ok=True)
+            tel = json.loads((round_dir / "telemetry.json").read_text(encoding="utf-8"))
+            g = tel["gates"]
+            plate = Image.new("RGB", (1600, 900), (14, 15, 18))
+            draw = ImageDraw.Draw(plate)
+            fh = _load_font(22)
+            fl = _load_font(16)
+            ff = _load_font(15)
+            draw.rectangle([(0, 0), (1600, 52)], fill=(20, 22, 27))
+            draw.text((18, 13), "DIANE KEATON · ANNIE HALL v12 (100% CC0/MIT) — PROGRESSION vs ARCHIVED v7", fill=(242, 224, 185), font=fh)
+            pw, ph = 780, 382
+            panels = [
+                (tmp_v7_a, 14, 62, "ARCHIVE   /   v7    Park walk"),
+                (round_dir / "frames" / "frame_0024.png", 806, 62, "v12   /   Walk    Pleated khaki and Oxford clearance"),
+                (tmp_v7_b, 14, 468, "ARCHIVE   /   v7    Hat gesture"),
+                (round_dir / "frames" / "frame_0134.png", 806, 468,
+                 f"v12   /   Brim contact    {g['sustained_brim_contact_frames']}f   /   {g['brim_max_gap_mm']} mm max gap"),
+            ]
+            for path, x, y, lbl in panels:
+                with Image.open(path) as src:
+                    im = ImageOps.pad(src.convert("RGB"), (pw, ph - 24),
+                                      method=Image.Resampling.LANCZOS, color="#0e0f12")
+                plate.paste(im, (x, y + 24))
+                draw.rectangle([(x, y), (x + pw, y + 24)], fill=(24, 26, 32))
+                draw.text((x + 10, y + 3), lbl, fill=(245, 230, 195), font=fl)
+            draw.rectangle([(0, 862), (1600, 900)], fill=(20, 22, 27))
+            foot = (
+                f"{tel['resolution']}   /   {tel['fps']} fps     |     "
+                f"BVH overlaps {g['total_bvh_overlaps_all_288_frames']} in {tel['frames_audited']} poses     |     "
+                f"Eye lead {g['eye_lead_frames']}f ({g['eye_lead_ms']} ms)     |     "
+                f"Walk SI {g['bilateral_walk_si_pct']}%     |     Audio peak {tel['audio']['peak_dbfs']:.1f} dBFS"
+            )
+            draw.text((18, 872), foot, fill=(195, 215, 230), font=ff)
+            prog_path = OUT_ROOT / "keaton_v12_progression.jpg"
+            plate.save(prog_path, quality=93, optimize=True)
         print(f"[post] Exported 1600x900 progression plate: {prog_path}")
 
 
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--round", default="r0")
+    ap.add_argument("--mode", choices=("preview4", "fast6", "quick", "full", "audit_only"), default="full")
     ap.add_argument("--webp", action="store_true")
     args = ap.parse_args()
 
     round_dir = OUT_ROOT / args.round
+    if args.mode != "full":
+        round_dir = round_dir / "previews" / args.mode
     tel_path = round_dir / "telemetry.json"
     telemetry = json.loads(tel_path.read_text(encoding="utf-8"))
-    cs = build_contact_sheet_4x4(round_dir, telemetry["hero_16_frames"], telemetry)
+    if telemetry["mode"] != args.mode or telemetry["round"] != args.round:
+        raise ValueError("Telemetry is from a different mode or round")
+    if telemetry["mode"] == "audit_only":
+        print("[post] Audit only, no render to assemble.")
+        return
+    ids = telemetry["hero_16_frames"] if args.mode == "full" else telemetry["render_frames"]
+    require_review_frames(round_dir, telemetry, ids)
+    cs = build_contact_sheet_4x4(round_dir, ids, telemetry)
     mp = build_macro_plate(round_dir)
     media = encode_mp4_and_probe(round_dir, telemetry)
-    if args.webp:
-        export_grade_s_extras(round_dir)
+    if args.webp and media is not None:
+        export_gallery_extras(round_dir)
     print(json.dumps({"contact_sheet": str(cs), "macro_plate": str(mp), "media": media}, indent=2))
 
 

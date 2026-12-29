@@ -8,7 +8,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Dict, List, Optional, Set, Tuple
+from typing import Callable, Dict, List, Optional, Set, Tuple
 
 import bmesh
 import bpy
@@ -2182,6 +2182,7 @@ def run_continuous_288_frame_ogc_and_bvh_audit(
     scene,
     musicians: Dict[str, MusicianRig],
     bass_obj: bpy.types.Object,
+    sample_pose: Optional[Callable[[], None]] = None,
 ) -> Dict[str, object]:
     print("[zeroclip] Running continuous 288-frame OGC zero-clip pass & exact BVH audit...", flush=True)
 
@@ -2274,6 +2275,9 @@ def run_continuous_288_frame_ogc_and_bvh_audit(
         scene.frame_set(f)
         bpy.context.view_layer.update()
         dg = bpy.context.evaluated_depsgraph_get()
+        # Reuse the final evaluated poses for camera measurements.
+        if sample_pose is not None:
+            sample_pose()
         bass_bvh, _, _ = _build_world_bvh(bass_obj, dg)
 
         sj_total = 0

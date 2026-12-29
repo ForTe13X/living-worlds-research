@@ -20,7 +20,6 @@
 from __future__ import annotations
 
 import argparse
-import json
 import math
 import sys
 import time
@@ -36,14 +35,16 @@ from mathutils import Euler, Matrix, Vector
 SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
+sys.path.insert(0, str(SCRIPT_DIR.parent))
 
+from cinematography import focus_pull, rack_focus
+from showcase_media import file_digest, parse_frames, render_inputs, render_still, write_report
 import assets_cinema as ac
 import materials_cinema as mc
 
 RES_X = 2560
 RES_Y = 1080
 FPS = 24
-TOTAL_FRAMES = 288
 
 
 def _smoothstep(edge0: float, edge1: float, x: float) -> float:
@@ -188,11 +189,16 @@ def _make_camera(name: str, lens_mm: float, fstop: float, col: bpy.types.Collect
     return cam
 
 
+def _focus_depth(pos: Vector, target: Vector, point: Vector) -> float:
+    # The plane of sharp focus is perpendicular to the optical axis.
+    return max(0.25, (point - pos).dot((target - pos).normalized()))
+
+
 def _aim_camera(cam: bpy.types.Object, pos: Vector, target: Vector, focus_point: Optional[Vector] = None) -> None:
     cam.location = pos
     cam.rotation_euler = (target - pos).to_track_quat("-Z", "Y").to_euler()
     fp = target if focus_point is None else focus_point
-    cam.data.dof.focus_distance = max(0.25, (fp - pos).length)
+    cam.data.dof.focus_distance = _focus_depth(pos, target, fp)
 
 
 def _add_area_light(
@@ -555,7 +561,9 @@ class BladeAnchoredParrySparks:
         self.mist_obj.location = contact_pos
 
         for i in range(self.count):
-            dt_raw = burst_age_s - self.phase_delay[i]
+            # Sample the middle of the exposure. At age zero every delayed
+            # particle used to miss the entire first frame of each impact.
+            dt_raw = burst_age_s + 0.5 / FPS - self.phase_delay[i]
             if dt_raw < 0.0:
                 continue
             dt = dt_raw % self.life[i]
@@ -888,9 +896,8 @@ def render_shot1(out_frames_dir: Path, target_frames: Set[int], samples: int) ->
         bbox = _project_actor_screen_bbox(scene, cam, flying_snow)
 
         out_png = out_frames_dir / f"frame_{f:04d}.png"
-        scene.render.filepath = str(out_png)
         t0 = time.time()
-        bpy.ops.render.render(write_still=True)
+        render_still(scene, out_png)
         dt_r = time.time() - t0
         shot_telemetry["frames"][f] = {**pose_info, "actors": {"flying_snow": bbox}, "occluders": occ, "render_s": round(dt_r, 2)}
         print(f"[Shot1 f{f:03d}] {dt_r:.2f}s | eye={pose_info['eye_local_yaw_deg']} head={pose_info['head_yaw_deg']} wave={pose_info['sleeve_wave_disp_mm']}mm occ={len(occ)}", flush=True)
@@ -1176,6 +1183,9 @@ def render_shot2(out_frames_dir: Path, target_frames: Set[int], samples: int) ->
 
     teapot_focus = Vector((-0.55, -4.05, 1.18))
     standoff_focus = Vector((0.05, 1.85, 1.22))
+    dolly_start = Vector((-0.92, -4.78, 1.25))
+    aim_start = Vector((-0.18, -1.65, 1.18))
+    pot_depth = _focus_depth(dolly_start, aim_start, teapot_focus)
 
     for f in range(97, 193):
         if f not in target_frames:
@@ -1187,27 +1197,33 @@ def render_shot2(out_frames_dir: Path, target_frames: Set[int], samples: int) ->
         for li, lan in enumerate(stage["lanterns"]):
             lan.rotation_euler = Euler((0.03 * math.sin(1.4 * t + li), 0.025 * math.cos(1.1 * t + li), 0.0), "XYZ")
 
-        # Gentle bokeh-zone rim boost on Flying Snow (f097..f124, smoothly easing to 1.0x at f124 so ADV-01 >= 14 everywhere!)
-        bokeh_boost = 1.0 - _smoothstep(117.0, 124.0, float(f))
+        # Keep an amber edge through the rack focus, then ease back as the
+        # camera clears the tea service and the courtyard comes into focus.
+        bokeh_boost = (1.0 + 0.8 * _quintic(117.0, 135.0, float(f))) * (1.0 - _quintic(135.0, 166.0, float(f)))
         s2_fs_key.data.energy = 1580.0 + 720.0 * bokeh_boost
         s2_fs_rim.data.energy = 1560.0 + 1180.0 * bokeh_boost
 
         # C2-continuous Wong Kar-wai crane-dolly (>= 0.55m clear of tea tray, ZERO occluders, ZERO jump!)
         if f <= 124:
             u = _quintic(97.0, 124.0, float(f))
-            cam_pos = Vector((-1.15, -4.92, 1.24)).lerp(Vector((-0.92, -4.78, 1.25)), u)
-            cam_tgt = Vector((-0.26, -2.10, 1.16)).lerp(Vector((-0.18, -1.65, 1.18)), u)
+            cam_pos = Vector((-1.15, -4.92, 1.24)).lerp(dolly_start, u)
+            cam_tgt = Vector((-0.26, -2.10, 1.16)).lerp(aim_start, u)
             focus_pt = teapot_focus
         elif f <= 172:
             u = _quintic(124.0, 172.0, float(f))
-            p0 = Vector((-0.92, -4.78, 1.25))
-            p1 = Vector((0.58, -4.65, 1.74))
+            p0 = dolly_start
+            # Rise over the foreground lid before the lateral move brings
+            # its specular edge across the red sleeve.
+            p1 = Vector((0.58, -4.65, 2.02))
             p2 = Vector((0.28, -2.15, 1.18))
             om = 1.0 - u
             cam_pos = (om * om) * p0 + (2.0 * om * u) * p1 + (u * u) * p2
-            cam_tgt = Vector((-0.18, -1.65, 1.18)).lerp(Vector((-0.05, 1.85, 1.16)), u)
-            rf = _smoothstep(0.16, 0.66, u)
-            focus_pt = teapot_focus.lerp(standoff_focus, rf)
+            cam_tgt = aim_start.lerp(Vector((-0.05, 1.85, 1.16)), u)
+            # Start pulling as the dolly leaves the teapot. Its depth
+            # crosses the lens during the move, so hold the initial mark.
+            far_depth = _focus_depth(cam_pos, cam_tgt, standoff_focus)
+            depth = rack_focus(pot_depth, far_depth, _quintic(124, 154, f))
+            focus_pt = cam_pos + (cam_tgt - cam_pos).normalized() * depth
         else:
             u = _quintic(172.0, 192.0, float(f))
             cam_pos = Vector((0.28, -2.15, 1.18)).lerp(Vector((-0.18, -1.72, 1.14)), u)
@@ -1222,9 +1238,8 @@ def render_shot2(out_frames_dir: Path, target_frames: Set[int], samples: int) ->
         shot_telemetry["occluder_violations"] += len(occ)
 
         out_png = out_frames_dir / f"frame_{f:04d}.png"
-        scene.render.filepath = str(out_png)
         t0 = time.time()
-        bpy.ops.render.render(write_still=True)
+        render_still(scene, out_png)
         dt_r = time.time() - t0
         shot_telemetry["frames"][f] = {
             "actors": {
@@ -1339,11 +1354,11 @@ def render_shot3(out_frames_dir: Path, target_frames: Set[int], samples: int) ->
             r_hand_z = 1.44 * (1.0 - u) + 1.26 * u
             f_hand_z = 0.84 * (1.0 - u) + 1.06 * u
             contact_z = 0.88
-            lean_r, lean_f = 16.0 * u, 14.0 * u
-            twist_r, twist_f = -24.0 + 36.0 * u, 28.0 - 20.0 * u
+            lean_r, lean_f = 18.0 * u, 16.0 * u
+            twist_r, twist_f = -24.0 + 38.0 * u, 28.0 - 16.0 * u
         elif f <= 222:
             # Clash 1: Indigo towering high-drive vs Flying Snow coiled low-rise!
-            u = (f - 209) / 13.0
+            u = _smoothstep(209, 222, f)
             sep = 0.82 + 0.04 * math.sin(u * math.pi)
             hip_r = -0.17 + 0.02 * math.sin(u * math.pi)
             hip_f = -0.32 + 0.03 * math.sin(u * math.pi)
@@ -1355,18 +1370,19 @@ def render_shot3(out_frames_dir: Path, target_frames: Set[int], samples: int) ->
         elif f < 239:
             # Explosive role reversal: Flying Snow springs tall & dominant; Indigo drops deep into low crouch!
             u = _quintic(222.0, 239.0, float(f))
-            sep = 0.86 + 0.32 * math.sin(u * math.pi)
+            sep = 0.82 + 0.08 * u + 0.32 * math.sin(u * math.pi)
             hip_r = -0.17 - 0.17 * u
             hip_f = -0.32 + 0.27 * u
             r_hand_z = 1.21 - 0.45 * u  # Indigo drops LOW to Z=0.76!
-            f_hand_z = 1.06 - 0.12 * u  # Flying Snow pivots tall at Z=0.94 ready for open-center heroic X-bind!
-            contact_z = 1.24
-            lean_r, lean_f = 16.0 + 10.0 * u, 14.0 + 4.0 * u
-            twist_r, twist_f = -28.0 * math.sin(u * math.pi), 34.0 * math.sin(u * math.pi)
+            f_hand_z = 1.02 - 0.08 * u
+            contact_z = 0.84 + 0.40 * u
+            lean_r, lean_f = 18.0 + 8.0 * u, 16.0 + 2.0 * u
+            twist_r = 14.0 - 34.0 * u - 24.0 * math.sin(u * math.pi)
+            twist_f = 12.0 + 12.0 * u + 16.0 * math.sin(u * math.pi)
         elif f <= 261:
             # Clash 2: Bold ~82-deg HEROIC ASYMMETRIC X-CLASH squarely in open center air (100% clear of faces!)
             # Indigo deep crouch low hilt (hip=-0.34, Z=0.76) vs Flying Snow tall dominant press (hip=-0.05, Z=0.94) meeting at Z=1.24!
-            u = (f - 239) / 22.0
+            u = _smoothstep(239, 261, f)
             sep = 0.90 - 0.04 * math.sin(u * math.pi)
             hip_r = -0.34 + 0.03 * math.sin(u * math.pi)
             hip_f = -0.05 - 0.03 * math.sin(u * math.pi)
@@ -1378,14 +1394,17 @@ def render_shot3(out_frames_dir: Path, target_frames: Set[int], samples: int) ->
         elif f <= 277:
             # Clash 3: Diagonal cross-deflection with sustained height contrast!
             u = _smoothstep(261.0, 277.0, float(f))
-            sep = 0.86 + 0.14 * u
-            hip_r = -0.31 + 0.12 * u
-            hip_f = -0.08 - 0.14 * u
-            r_hand_z = 0.86 + 0.24 * u
-            f_hand_z = 1.20 - 0.22 * u
-            contact_z = 1.08 + 0.06 * math.sin(u * math.pi)
-            lean_r, lean_f = 20.0 - 6.0 * u, 16.0 - 4.0 * u
-            twist_r, twist_f = -10.0, 16.0
+            # Continue directly from the exit pose at 261. Lift the guard
+            # through the deflection instead of jumping it 29 cm at 262.
+            deflect = _quintic(261, 269, f)
+            sep = 0.90 + 0.10 * u
+            hip_r = -0.34 + 0.15 * u
+            hip_f = -0.05 - 0.17 * u
+            r_hand_z = 0.80 + 0.30 * u
+            f_hand_z = 0.91 + 0.25 * deflect - 0.18 * u
+            contact_z = 1.24 - 0.16 * deflect + 0.06 * math.sin(u * math.pi)
+            lean_r, lean_f = 26.0 - 12.0 * u, 18.0 - 6.0 * u
+            twist_r, twist_f = -6.0 - 4.0 * deflect, 8.0 + 8.0 * deflect
         else:
             # Dramatic asymmetric breakaway recovery stances (blades flung wide apart!)
             u = _quintic(277.0, 288.0, float(f))
@@ -1395,8 +1414,8 @@ def render_shot3(out_frames_dir: Path, target_frames: Set[int], samples: int) ->
             r_hand_z = 1.10 - 0.24 * u
             f_hand_z = 0.98 + 0.26 * u
             contact_z = 1.08
-            lean_r, lean_f = 12.0, 8.0
-            twist_r, twist_f = -24.0 * u, 26.0 * u
+            lean_r, lean_f = 14.0 - 2.0 * u, 12.0 - 4.0 * u
+            twist_r, twist_f = -10.0 - 14.0 * u, 16.0 + 10.0 * u
 
         pos_r = arena_ctr - axis_x * sep
         pos_f = arena_ctr + axis_x * sep
@@ -1454,23 +1473,23 @@ def render_shot3(out_frames_dir: Path, target_frames: Set[int], samples: int) ->
         bpy.context.view_layer.update()
 
         # Contact point sits strictly 52 cm IN FRONT of duelists' body plane & centered cleanly between them!
-        slide_lat = (-0.08 + 0.04 * math.sin(t * 6.5)) if (239 <= f <= 261) else 0.0
+        slide_lat = (-0.08 + 0.04 * math.sin(t * 6.5)) * focus_pull(f, 239, 261, 8, 7)
         p_target = arena_ctr + axis_x * slide_lat + axis_fwd * 0.52 + Vector((0.0, 0.0, contact_z))
 
-        if clash_inten > 0.05:
-            for s_root, roll_deg in ((indigo_rival.sword_root, 18.0), (flying_snow.sword_root, -18.0)):
-                grip_p = s_root.matrix_world.translation
-                dir_w = (p_target - grip_p).normalized()
-                parent_mw = s_root.matrix_world @ s_root.matrix_local.inverted()
-                rot_w = dir_w.to_track_quat("Z", "Y").to_matrix().to_4x4() @ Matrix.Rotation(math.radians(roll_deg), 4, "Z")
-                s_root.rotation_euler = (parent_mw.to_3x3().inverted() @ rot_w.to_3x3()).to_euler("XYZ")
-        else:
-            # Wide sweeping diagonal martial blade arcs between clashes!
-            sweep_r = (axis_x * 0.35 + axis_fwd * 0.65 + Vector((0.0, 0.0, 0.65 if f < 209 else -0.55))).normalized()
-            sweep_f = (-axis_x * 0.35 + axis_fwd * 0.65 + Vector((0.0, 0.0, -0.45 if f < 209 else 0.72))).normalized()
-            for s_root, d_w in ((indigo_rival.sword_root, sweep_r), (flying_snow.sword_root, sweep_f)):
-                parent_mw = s_root.matrix_world @ s_root.matrix_local.inverted()
-                s_root.rotation_euler = (parent_mw.to_3x3().inverted() @ d_w.to_track_quat("Z", "Y").to_matrix()).to_euler("XYZ")
+        # Keep focus through the three-frame release. A short recoil opens
+        # the blades slightly without resetting either to its wide guard.
+        follow = max(focus_pull(f, 209, 222, 10, 8), focus_pull(f, 239, 277, 8, 10))
+        recoil = math.sin(math.pi * (f - 261) / 4.0) ** 2 if 261 < f < 265 else 0.0
+        bind = follow - 0.12 * recoil
+        sweep_r = axis_x * 0.35 + axis_fwd * 0.65 + Vector((0.0, 0.0, 0.65 if f < 209 else -0.55))
+        sweep_f = -axis_x * 0.35 + axis_fwd * 0.65 + Vector((0.0, 0.0, -0.45 if f < 209 else 0.72))
+        for s_root, sweep, roll in ((indigo_rival.sword_root, sweep_r, 18.0),
+                                    (flying_snow.sword_root, sweep_f, -18.0)):
+            parent_mw = s_root.matrix_world @ s_root.matrix_local.inverted()
+            aim = p_target - s_root.matrix_world.translation
+            q_bind = aim.to_track_quat("Z", "Y") @ Matrix.Rotation(math.radians(roll), 3, "Z").to_quaternion()
+            rotation = sweep.to_track_quat("Z", "Y").slerp(q_bind, bind)
+            s_root.rotation_euler = (parent_mw.to_3x3().inverted() @ rotation.to_matrix()).to_euler("XYZ")
 
         bpy.context.view_layer.update()
         p1, q1 = ac.get_jian_blade_world_segment(indigo_rival.sword_root)
@@ -1484,6 +1503,8 @@ def render_shot3(out_frames_dir: Path, target_frames: Set[int], samples: int) ->
             "clash_intensity": round(clash_inten, 3),
             "burst_age_s": burst_age,
             "contact_pos": p_contact,
+            "focus_target": p_target,
+            "focus_weight": 0.5 * (follow + focus_pull(f, 209, 277, 10, 10)),
             "blade_min_dist_mm": round(blade_dist * 1000.0, 3),
             "blade_s": round(s_par, 3),
             "blade_t": round(t_par, 3),
@@ -1509,8 +1530,8 @@ def render_shot3(out_frames_dir: Path, target_frames: Set[int], samples: int) ->
         fs_late_boost = _smoothstep(260.0, 265.0, float(f))
         amber_key_fs.rotation_euler = (fs_ctr - amber_key_fs.location).to_track_quat("-Z", "Y").to_euler()
         amber_rim_fs.rotation_euler = (fs_ctr - amber_rim_fs.location).to_track_quat("-Z", "Y").to_euler()
-        amber_key_fs.data.energy = 1050.0 + 480.0 * fs_late_boost
-        amber_rim_fs.data.energy = 880.0 + 680.0 * fs_late_boost
+        amber_key_fs.data.energy = 1050.0 + 920.0 * fs_late_boost
+        amber_rim_fs.data.energy = 880.0 + 1260.0 * fs_late_boost
 
         # DYNAMIC ASYMMETRIC 3/4 WKW SWEEPING CAMERA (generous top headroom for douli & hairpin across ALL frames!)
         u = (f - 193) / 95.0
@@ -1523,7 +1544,10 @@ def render_shot3(out_frames_dir: Path, target_frames: Set[int], samples: int) ->
             0.98 + 0.24 * _smoothstep(0.0, 0.65, u) - 0.10 * _smoothstep(0.65, 1.0, u),
         ))
         cam_tgt = Vector((0.0, 1.68, 1.18))
-        _aim_camera(cam, cam_pos, cam_tgt, focus_point=clash_info["contact_pos"] if clash_info["clash_intensity"] > 0.1 else cam_tgt)
+        # Off contact, the closest points can jump between blade tips.
+        # Pull focus to the intended crossing, independent of spark timing.
+        focus = cam_tgt.lerp(clash_info["focus_target"], clash_info["focus_weight"])
+        _aim_camera(cam, cam_pos, cam_tgt, focus_point=focus)
 
         rain_vis = stage["rain"].update(f, cam_pos, lens_exclude_m=0.72)
         spark_info = sparks.update(clash_info["contact_pos"], cam_pos, clash_info["burst_age_s"], clash_info["clash_intensity"])
@@ -1533,9 +1557,8 @@ def render_shot3(out_frames_dir: Path, target_frames: Set[int], samples: int) ->
         shot_telemetry["occluder_violations"] += len(occ)
 
         out_png = out_frames_dir / f"frame_{f:04d}.png"
-        scene.render.filepath = str(out_png)
         t0 = time.time()
-        bpy.ops.render.render(write_still=True)
+        render_still(scene, out_png)
         dt_r = time.time() - t0
         shot_telemetry["frames"][f] = {
             "actors": {
@@ -1543,6 +1566,7 @@ def render_shot3(out_frames_dir: Path, target_frames: Set[int], samples: int) ->
                 "flying_snow": _project_actor_screen_bbox(scene, cam, flying_snow),
             },
             "clash_intensity": clash_info["clash_intensity"],
+            "focus_distance_m": round(cam.data.dof.focus_distance, 5),
             "blade_min_dist_mm": clash_info["blade_min_dist_mm"],
             "contact_world": [round(c, 4) for c in clash_info["contact_pos"]],
             "active_sparks": spark_info["active_sparks"],
@@ -1561,22 +1585,6 @@ def render_shot3(out_frames_dir: Path, target_frames: Set[int], samples: int) ->
     return shot_telemetry
 
 
-def _parse_frames_arg(arg: str) -> Set[int]:
-    if arg.strip().lower() == "all":
-        return set(range(1, TOTAL_FRAMES + 1))
-    out: Set[int] = set()
-    for part in arg.split(","):
-        part = part.strip()
-        if not part:
-            continue
-        if "-" in part:
-            a, b = part.split("-", 1)
-            out.update(range(int(a), int(b) + 1))
-        else:
-            out.add(int(part))
-    return out
-
-
 def main() -> None:
     argv = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
     ap = argparse.ArgumentParser()
@@ -1589,12 +1597,16 @@ def main() -> None:
     out_dir = Path(args.out_dir)
     frames_dir = out_dir / "frames"
     frames_dir.mkdir(parents=True, exist_ok=True)
-    target_frames = _parse_frames_arg(args.frames)
+    target_frames = parse_frames(args.frames)
+    if args.samples < 1:
+        ap.error("--samples must be positive")
 
     t_start = time.time()
     all_tel: Dict[str, object] = {
         "resolution": [RES_X, RES_Y], "fps": FPS, "samples": args.samples,
         "device": "OPTIX RTX 4090", "view_transform": "AgX", "shots": {},
+        "blender_version": bpy.app.version_string,
+        "scene_inputs": render_inputs(Path(__file__).resolve(), ac.CC0_HUMAN_GLB),
     }
     if any(1 <= f <= 96 for f in target_frames):
         all_tel["shots"]["shot1"] = render_shot1(frames_dir, target_frames, args.samples)
@@ -1603,9 +1615,12 @@ def main() -> None:
     if any(193 <= f <= 288 for f in target_frames):
         all_tel["shots"]["shot3"] = render_shot3(frames_dir, target_frames, args.samples)
 
+    for shot in all_tel["shots"].values():
+        for f, row in shot["frames"].items():
+            row["png_sha256"] = file_digest(frames_dir / f"frame_{f:04d}.png")
     all_tel["total_render_s"] = round(time.time() - t_start, 2)
     tel_path = out_dir / args.telemetry_name
-    tel_path.write_text(json.dumps(all_tel, indent=2), encoding="utf-8")
+    write_report(tel_path, all_tel)
     print(f"[DONE] Rendered {len(target_frames)} frames in {all_tel['total_render_s']}s -> {tel_path}", flush=True)
 
 

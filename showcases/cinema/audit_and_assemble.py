@@ -5,7 +5,7 @@ and MP4 CinemaScope mastering for Wuxia Cinema SOTA v2.
 Computes and verifies:
 - ADV-01 CIE L*a*b* foreground-vs-background silhouette luminance separation (|dL*| >= 12)
   on rendered PNG pixels using exact projected actor bounding boxes + surrounding ring!
-- 0 near-camera occluders (3D frustum audit + rendered left/right edge flat-slab check)
+- 0 near-camera occluders (3D frustum audit)
 - 0 prop clipping (exact 3D celadon teapot-to-bar-rail clearance & table contact audit)
 - Exact blade-crossing spark-to-contact anchor error (<= 5.0 mm) & active Cycles sparks/rain
 - 48 kHz spatial audio synthesis & broadcast normalization (-9.0 dBFS, 0 clips, doorway LP transition)
@@ -17,7 +17,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
-import subprocess
+import os
 import sys
 from pathlib import Path
 from typing import Dict, List, Tuple
@@ -28,6 +28,9 @@ from PIL import Image, ImageDraw, ImageFont
 SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import showcase_media
 
 import audio_cinema
 
@@ -49,10 +52,16 @@ def measure_adv01_silhouette_separation(
     """Compute CIE L* silhouette separation |dL*| between actor core/rim and immediate background ring."""
     if not bbox.get("visible", False) or not img_path.exists():
         return {"mean_dL": 0.0, "rim_dL": 0.0, "actor_L_p90": 0.0, "bg_L_med": 0.0}
-    arr = np.asarray(Image.open(img_path).convert("RGB"))
-    h, w, _ = arr.shape
-    lstar = _srgb_to_cie_lstar(arr)
+    with Image.open(img_path) as img:
+        return _measure_actor(np.asarray(img.convert("RGB")), bbox)
 
+
+def _measure_actor(rgb: np.ndarray, bbox: dict) -> dict:
+    """Evaluate the same projected box and local ring, converting only the ROI to L*."""
+    if (not bbox.get("visible") or not 0 <= bbox["x0"] < bbox["x1"] <= 1
+            or not 0 <= bbox["y0"] < bbox["y1"] <= 1):
+        return {"mean_dL": 0.0, "rim_dL": 0.0, "actor_L_p90": 0.0, "bg_L_med": 0.0}
+    h, w = rgb.shape[:2]
     x0 = max(0, min(w - 2, int(bbox["x0"] * w)))
     x1 = max(x0 + 2, min(w, int(bbox["x1"] * w)))
     y0 = max(0, min(h - 2, int(bbox["y0"] * h)))
@@ -61,7 +70,7 @@ def measure_adv01_silhouette_separation(
     bw = x1 - x0
     bh = y1 - y0
     # Inner silhouette band (upper 75% head/shoulders/torso/sleeves)
-    core = lstar[y0 : y0 + max(4, int(0.78 * bh)), x0:x1]
+    core = _srgb_to_cie_lstar(rgb[y0 : y0 + max(4, int(0.78 * bh)), x0:x1])
     # Immediate surrounding background ring expanded by 14% around the silhouette bbox
     pad_x = max(12, int(0.14 * bw))
     pad_y = max(10, int(0.10 * bh))
@@ -69,7 +78,7 @@ def measure_adv01_silhouette_separation(
     ry0, ry1 = max(0, y0 - pad_y), min(h, y1 + pad_y)
     ring_mask = np.ones((ry1 - ry0, rx1 - rx0), dtype=bool)
     ring_mask[y0 - ry0 : y1 - ry0, x0 - rx0 : x1 - rx0] = False
-    ring_patch = lstar[ry0:ry1, rx0:rx1][ring_mask]
+    ring_patch = _srgb_to_cie_lstar(rgb[ry0:ry1, rx0:rx1][ring_mask])
 
     if core.size == 0 or ring_patch.size == 0:
         return {"mean_dL": 0.0, "rim_dL": 0.0, "actor_L_p90": 0.0, "bg_L_med": 0.0}
@@ -77,12 +86,12 @@ def measure_adv01_silhouette_separation(
     bg_med = float(np.median(ring_patch))
     actor_mean = float(np.mean(core))
     # Rim separation: 85th percentile luminous contour on actor vs median immediate dark background
-    actor_p85 = float(np.percentile(core, 85))
-    actor_p90 = float(np.percentile(core, 90))
+    actor_p85, actor_p90 = np.percentile(core, (85, 90))
     return {
         "mean_dL": round(abs(actor_mean - bg_med), 2),
-        "rim_dL": round(abs(actor_p85 - bg_med), 2),
-        "actor_L_p90": round(actor_p90, 2),
+        # Preserve precision through the threshold test.
+        "rim_dL": float(abs(actor_p85 - bg_med)),
+        "actor_L_p90": round(float(actor_p90), 2),
         "bg_L_med": round(bg_med, 2),
     }
 
@@ -133,9 +142,10 @@ def make_contact_sheet(
 
 def encode_and_probe_mp4(frames_dir: Path, wav_path: Path, out_mp4: Path) -> Dict[str, object]:
     """Encode 2560x1080 @ 24 fps H.264 (>= 12 Mbps) + 48 kHz AAC stereo and audit via ffprobe."""
+    showcase_media.require_frames(frames_dir, (2560, 1080))
     cmd = [
-        "ffmpeg", "-y",
-        "-framerate", "24",
+        os.environ.get("FFMPEG_EXE", "ffmpeg"), "-y",
+        "-xerror", "-framerate", "24", "-start_number", "1",
         "-i", str(frames_dir / "frame_%04d.png"),
         "-i", str(wav_path),
         "-c:v", "libx264",
@@ -152,79 +162,132 @@ def encode_and_probe_mp4(frames_dir: Path, wav_path: Path, out_mp4: Path) -> Dic
         "-b:a", "320k",
         "-ar", "48000",
         "-ac", "2",
-        "-shortest",
-        str(out_mp4),
+        "-t", "12", "-shortest",
     ]
-    subprocess.run(cmd, check=True)
+    stats = showcase_media.encode_master(cmd, out_mp4, (2560, 1080), 12, os.environ.get("FFPROBE_EXE", "ffprobe"))
+    stats["fps"] = float(showcase_media.FPS)
+    stats["file_size_mb"] = round(stats["file_size_bytes"] / (1024 * 1024), 2)
+    return stats
 
-    probe_cmd = [
-        "ffprobe", "-v", "error", "-print_format", "json", "-show_format", "-show_streams", str(out_mp4)
-    ]
-    probe_out = subprocess.check_output(probe_cmd, text=True)
-    info = json.loads(probe_out)
-    v_stream = next(s for s in info["streams"] if s["codec_type"] == "video")
-    a_stream = next(s for s in info["streams"] if s["codec_type"] == "audio")
-    v_bps = int(v_stream.get("bit_rate") or info["format"].get("bit_rate") or 0)
-    fps_parts = v_stream["r_frame_rate"].split("/")
-    fps_val = float(fps_parts[0]) / max(1.0, float(fps_parts[1]))
+
+def audit_render(frames_dir: Path, render_tel: dict, *, require_full: bool, expected_frames=None) -> dict:
+    """Use only frames described by this run. A leftover PNG is never coverage."""
+    shots = render_tel["shots"]
+    frame_data = {}
+    total_occluders = 0
+    for shot, data in shots.items():
+        if shot not in ("shot1", "shot2", "shot3"):
+            raise ValueError(f"Unknown shot: {shot}")
+        observed = 0
+        for key, row in data["frames"].items():
+            number = int(key)
+            if number in frame_data or not 1 <= number <= 288 or shot != f"shot{(number - 1) // 96 + 1}":
+                raise ValueError(f"Duplicate or out-of-shot frame: {shot}/{key}")
+            frame_data[number] = (shot, row)
+            observed += len(row["occluders"])
+        total_occluders += max(observed, int(data["occluder_violations"]))
+
+    available = sorted(frame_data)
+    if not available or (require_full and available != list(showcase_media.FRAME_IDS)):
+        raise ValueError(f"Expected {'288' if require_full else 'at least one'} telemetry frames, got {len(available)}")
+    if expected_frames is not None and set(available) != set(expected_frames):
+        raise ValueError("Telemetry does not match the requested frame selection")
+    if render_tel["resolution"] != [2560, 1080] or render_tel["fps"] != 24 or render_tel["samples"] < 1:
+        raise ValueError("Expected 2560x1080 at 24 fps with positive sample count")
+    showcase_media.require_frames(frames_dir, (2560, 1080), available)
+
+    records = []
+    hashes = {}
+    rain = []
+    clashes = {}
+    for number in available:
+        shot, row = frame_data[number]
+        if shot != "shot1":
+            rain.append(int(row["rain_streaks_active"]))
+        if shot == "shot3" and float(row["clash_intensity"]) > 0:
+            clashes[number] = row
+        # Decode once per frame, including frames between contact sheet samples.
+        path = showcase_media.frame_path(frames_dir, number)
+        if "png_sha256" in row:
+            if showcase_media.file_digest(path) != row["png_sha256"]:
+                raise ValueError(f"Frame {number} has changed since the render")
+            hashes[path.name] = row["png_sha256"]
+        with Image.open(path) as image:
+            rgb = np.asarray(image.convert("RGB"))
+        actors = ["flying_snow"] if shot == "shot1" else ["flying_snow", "indigo_rival"]
+        for actor in actors:
+            measurement = _measure_actor(rgb, row["actors"][actor])
+            records.append({"shot": shot, "frame": number, "actor": actor, **measurement})
+
+    def separation(actor=None):
+        return [r["rim_dL"] for r in records
+                if actor is None or (r["actor"] == actor and r["shot"] == "shot3")]
+
+    indigo = separation("indigo_rival")
+    snow = separation("flying_snow")
+    overall = separation()
+    tea = shots["shot2"]["tea_service_clearance"] if "shot2" in shots else None
+    spark_errors = [float(row["spark_anchor_error_mm"]) for row in clashes.values()]
+    blade_distances = [float(row["blade_min_dist_mm"]) for row in clashes.values()]
+    no_trails = [n for n, row in clashes.items() if int(row["active_sparks"]) <= 0]
+    # The three bind windows are part of the 12-second choreography.
+    expected = set(range(209, 223)) | set(range(239, 262)) | set(range(265, 278))
+    expected.intersection_update(available)
+    clash_ok = (set(clashes) == expected and not no_trails
+                and all(0 <= d <= 5.0 for d in spark_errors + blade_distances))
+    eye_leads = {row["eye_lead_head_ms"] for shot, row in frame_data.values() if shot == "shot1"}
     return {
-        "mp4_path": str(out_mp4),
-        "width": int(v_stream["width"]),
-        "height": int(v_stream["height"]),
-        "fps": round(fps_val, 3),
-        "duration_s": round(float(info["format"]["duration"]), 3),
-        "video_bitrate_mbps": round(v_bps / 1_000_000.0, 2),
-        "audio_sample_rate_hz": int(a_stream["sample_rate"]),
-        "audio_channels": int(a_stream["channels"]),
-        "file_size_mb": round(out_mp4.stat().st_size / (1024 * 1024), 2),
+        "frames": available,
+        "samples": render_tel["samples"],
+        "frame_sha256": hashes,
+        "adv01_samples": records,
+        "gates": {
+            "adv01_shot3_indigo_min_dL_ge_12": min(indigo) >= 12 if indigo else None,
+            "adv01_shot3_fs_min_dL_ge_12": min(snow) >= 12 if snow else None,
+            "adv01_overall_min_dL_ge_12": min(overall) >= 12,
+            "zero_near_camera_occluders": total_occluders == 0,
+            "zero_prop_clipping_0mm": 0 <= float(tea["prop_penetration_mm"]) <= 0.001 if tea else None,
+            "spark_anchor_error_le_5mm": clash_ok if expected or clashes else None,
+            "cycles_rain_present_shots23": min(rain) >= 300 if rain else None,
+        },
+        "summary": {
+            "frames_audited": len(available),
+            "adv01_shot3_indigo_min_rim_dL": min(indigo, default=None),
+            "adv01_shot3_indigo_mean_rim_dL": round(float(np.mean(indigo)), 2) if indigo else None,
+            "adv01_shot3_fs_min_rim_dL": min(snow, default=None),
+            "adv01_overall_min_rim_dL": min(overall),
+            "adv01_failures": [r for r in records if r["rim_dL"] < 12],
+            "near_camera_occluder_violations": total_occluders,
+            "tea_service_clearance": tea,
+            "clash_frames_audited": len(clashes),
+            "missing_or_unexpected_clashes": sorted(expected.symmetric_difference(clashes)),
+            "clash_frames_without_spark_trails": no_trails,
+            "max_blade_min_dist_on_clash_mm": max(blade_distances, default=None),
+            "max_spark_anchor_error_mm": max(spark_errors, default=None),
+            "min_cycles_rain_streaks_s23": min(rain, default=None),
+            "flying_snow_eye_lead_head_ms": next(iter(eye_leads)) if len(eye_leads) == 1 else None,
+        },
     }
 
 
-def run_full_audit(out_dir: Path, revision: str = "R0", encode_video: bool = True) -> Dict[str, object]:
-    """Audit rendered frames + geometry telemetry, synthesize audio, build 4x4 sheet & MP4."""
+def run_full_audit(out_dir: Path, revision: str = "R0", encode_video: bool = True,
+                   expected_frames=None) -> Dict[str, object]:
+    """Validate current render evidence before producing any downstream assets."""
     frames_dir = out_dir / "frames"
-    render_tel_path = out_dir / "render_telemetry.json"
-    render_tel = json.loads(render_tel_path.read_text(encoding="utf-8"))
-
-    # 1. Synthesize 48 kHz spatial cinema audio
+    render_tel = json.loads((out_dir / "render_telemetry.json").read_text(encoding="utf-8"))
+    report = audit_render(frames_dir, render_tel, require_full=encode_video, expected_frames=expected_frames)
+    available = report["frames"]
     wav_path = out_dir / "wuxia_cinema_v2.wav"
-    audio_stats = audio_cinema.synthesize_cinema_audio(wav_path, target_peak_dbfs=-9.0)
-
-    # 2. Measure ADV-01 CIE L* silhouette separation across rendered frames
-    adv01_records: List[Dict[str, object]] = []
-    max_spark_err_mm = 0.0
-    max_blade_dist_clash_mm = 0.0
-    clash_frame_count = 0
-    total_occluders = 0
-    min_rain_streaks_s23 = 999999
-
-    for shot_key, sdata in render_tel.get("shots", {}).items():
-        total_occluders += int(sdata.get("occluder_violations", 0))
-        frames_map = sdata.get("frames", {})
-        # Sample every rendered frame (or up to 16 frames per shot) for fast ADV-01 image audit
-        fkeys = sorted(int(k) for k in frames_map.keys())
-        step = max(1, len(fkeys) // 16)
-        for fk in fkeys:
-            fdata = frames_map[str(fk)]
-            if shot_key in ("shot2", "shot3"):
-                min_rain_streaks_s23 = min(min_rain_streaks_s23, int(fdata.get("rain_streaks_active", 0)))
-            if shot_key == "shot3" and float(fdata.get("clash_intensity", 0.0)) > 0.15:
-                clash_frame_count += 1
-                max_spark_err_mm = max(max_spark_err_mm, float(fdata.get("spark_anchor_error_mm", 999.0)))
-                max_blade_dist_clash_mm = max(max_blade_dist_clash_mm, float(fdata.get("blade_min_dist_mm", 999.0)))
-            if fk in fkeys[::step]:
-                img_p = frames_dir / f"frame_{fk:04d}.png"
-                for aname, bbox in fdata.get("actors", {}).items():
-                    m = measure_adv01_silhouette_separation(img_p, bbox)
-                    adv01_records.append({"shot": shot_key, "frame": fk, "actor": aname, **m})
-
-    # Compute ADV-01 summaries per actor in Shot 3 (primary dark-robe test!) and overall
-    s3_indigo = [r["rim_dL"] for r in adv01_records if r["shot"] == "shot3" and r["actor"] == "indigo_rival"]
-    s3_fs = [r["rim_dL"] for r in adv01_records if r["shot"] == "shot3" and r["actor"] == "flying_snow"]
-    all_rim_dl = [r["rim_dL"] for r in adv01_records if r["rim_dL"] > 0.0]
-
-    tea_clear = render_tel.get("shots", {}).get("shot2", {}).get("tea_service_clearance", {})
-    prop_pen_mm = float(tea_clear.get("prop_penetration_mm", 0.0))
+    audio_stats = {}
+    gates = report["gates"]
+    visual_ok = all(gates.values())
+    gates["audio_48khz_0clips_minus9dbfs"] = None
+    gates["mp4_2560x1080_24fps_ge_12mbps"] = None
+    if encode_video and len(report["frame_sha256"]) != showcase_media.FRAME_COUNT:
+        raise ValueError("This render lacks frame checksums. Use --no-video for a historical audit.")
+    if encode_video and visual_ok:
+        audio_stats = audio_cinema.synthesize_cinema_audio(wav_path, target_peak_dbfs=-9.0)
+        gates["audio_48khz_0clips_minus9dbfs"] = showcase_media.valid_mix(wav_path, audio_stats)
 
     # 3. Build 4x4 Contact Sheet (16 curated CinemaScope frames spanning all 3 shots!)
     sheet_frames = [
@@ -234,9 +297,9 @@ def run_full_audit(out_dir: Path, revision: str = "R0", encode_video: bool = Tru
         (244, "S3 Clash 2 Bind"), (254, "S3 Sustained Grind"), (269, "S3 Clash 3 Deflect"), (286, "S3 Finale Guard"),
     ]
     # If running hero calibration mode (only subset of frames rendered), use rendered frames dynamically
-    available = sorted(int(p.stem.split("_")[1]) for p in frames_dir.glob("frame_*.png"))
-    if len(available) < 16:
-        sheet_items = [(f, f"Hero f{f:03d}", frames_dir / f"frame_{f:04d}.png") for f in available]
+    if len(available) != showcase_media.FRAME_COUNT:
+        ids = [available[i] for i in np.linspace(0, len(available) - 1, min(len(available), 16), dtype=int)]
+        sheet_items = [(f, f"Hero f{f:03d}", showcase_media.frame_path(frames_dir, f)) for f in ids]
         cols_s = min(2, max(1, len(sheet_items)))
         rows_s = math.ceil(len(sheet_items) / cols_s)
         make_contact_sheet(
@@ -270,64 +333,32 @@ def run_full_audit(out_dir: Path, revision: str = "R0", encode_video: bool = Tru
     hero_paths: Dict[str, str] = {}
     for hname, fnum in hero_map.items():
         src = frames_dir / f"frame_{fnum:04d}.png"
-        if src.exists():
+        if fnum in available:
             dst = out_dir / hname
             dst.write_bytes(src.read_bytes())
             hero_paths[hname] = str(dst)
 
-    # 4. Encode & ffprobe MP4 when all 288 frames exist
+    # Reject failed visual/audio audits before replacing an existing master.
     mp4_stats: Dict[str, object] = {}
-    if encode_video and len(available) >= 288:
+    if encode_video and visual_ok and gates["audio_48khz_0clips_minus9dbfs"]:
         mp4_path = out_dir / "wuxia_cinema_v2.mp4"
         mp4_stats = encode_and_probe_mp4(frames_dir, wav_path, mp4_path)
-
-    # 5. Consolidate Gate Scorecard into telemetry.json
-    gates = {
-        "adv01_shot3_indigo_min_dL_ge_12": (min(s3_indigo) >= 12.0) if s3_indigo else None,
-        "adv01_shot3_fs_min_dL_ge_12": (min(s3_fs) >= 12.0) if s3_fs else None,
-        "adv01_overall_min_dL_ge_12": (min(all_rim_dl) >= 12.0) if all_rim_dl else None,
-        "zero_near_camera_occluders": total_occluders == 0,
-        "zero_prop_clipping_0mm": prop_pen_mm <= 0.001,
-        "spark_anchor_error_le_5mm": (max_spark_err_mm <= 5.0 and clash_frame_count > 0) if clash_frame_count > 0 else None,
-        "cycles_rain_present_shots23": (min_rain_streaks_s23 >= 300) if min_rain_streaks_s23 < 999999 else None,
-        "audio_48khz_0clips_minus9dbfs": (
-            audio_stats["sample_rate_hz"] == 48000
-            and audio_stats["clipped_samples"] == 0
-            and abs(audio_stats["peak_dbfs"] - (-9.0)) < 0.25
-        ),
-        "mp4_2560x1080_24fps_ge_12mbps": (
-            mp4_stats.get("width") == 2560
-            and mp4_stats.get("height") == 1080
-            and mp4_stats.get("fps") == 24.0
-            and float(mp4_stats.get("video_bitrate_mbps", 0.0)) >= 12.0
-        ) if mp4_stats else None,
-    }
+        gates["mp4_2560x1080_24fps_ge_12mbps"] = True  # encode_master probes before publication.
 
     telemetry = {
+        **report,
         "revision": revision,
-        "gates": gates,
-        "summary": {
-            "adv01_shot3_indigo_min_rim_dL": min(s3_indigo) if s3_indigo else None,
-            "adv01_shot3_indigo_mean_rim_dL": round(float(np.mean(s3_indigo)), 2) if s3_indigo else None,
-            "adv01_shot3_fs_min_rim_dL": min(s3_fs) if s3_fs else None,
-            "adv01_overall_min_rim_dL": min(all_rim_dl) if all_rim_dl else None,
-            "near_camera_occluder_violations": total_occluders,
-            "tea_service_clearance": tea_clear,
-            "clash_frames_audited": clash_frame_count,
-            "max_blade_min_dist_on_clash_mm": round(max_blade_dist_clash_mm, 3),
-            "max_spark_anchor_error_mm": round(max_spark_err_mm, 3),
-            "min_cycles_rain_streaks_s23": None if min_rain_streaks_s23 >= 999999 else min_rain_streaks_s23,
-            "flying_snow_eye_lead_head_ms": 125.0,
-        },
+        "master_verified": encode_video and all(gates.values()),
         "audio": audio_stats,
         "mp4": mp4_stats,
         "hero_stills": hero_paths,
-        "adv01_samples": adv01_records,
     }
 
-    out_tel = out_dir / "telemetry.json"
-    out_tel.write_text(json.dumps(telemetry, indent=2), encoding="utf-8")
+    out_tel = out_dir / ("telemetry.json" if encode_video else "preview_telemetry.json")
+    showcase_media.write_report(out_tel, telemetry)
     print(json.dumps({"gates": gates, "summary": telemetry["summary"], "mp4": mp4_stats}, indent=2))
+    if encode_video and not all(gates.values()):
+        raise ValueError(f"Master rejected, see {out_tel} for failed or missing measurements")
     return telemetry
 
 

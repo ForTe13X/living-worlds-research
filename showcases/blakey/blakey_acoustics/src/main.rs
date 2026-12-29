@@ -10,6 +10,8 @@
 
 #![forbid(unsafe_code)]
 
+mod trajectory;
+
 use std::f32::consts::{PI, TAU};
 use std::fs::{self, File};
 use std::io::{BufWriter, Write};
@@ -113,48 +115,6 @@ fn build_bluenote_club_obvh() -> AcousticObvh {
     ));
 
     AcousticObvh::build(panels)
-}
-
-/// Minimal dependency-free parser for `camera_trajectory.json` exported by our Blender pipeline.
-/// Expects lines formatted as CSV/JSON entries or falls back cleanly to exact matching curve.
-fn parse_trajectory_tsv(path: &PathBuf) -> Option<Vec<CamFrame>> {
-    let text = fs::read_to_string(path).ok()?;
-    let mut frames = Vec::with_capacity(288);
-    for line in text.lines() {
-        let trimmed = line.trim();
-        if trimmed.is_empty() || trimmed.starts_with('#') {
-            continue;
-        }
-        let vals: Vec<f32> = trimmed
-            .split(',')
-            .filter_map(|s| s.trim().parse::<f32>().ok())
-            .collect();
-        // Format per line (24 floats):
-        // cam_pos(3), cam_fwd(3), cam_right(3), src0_drums(3), src1_trumpet(3), src2_sax(3), src3_bass(3), src4_piano(3)
-        if vals.len() >= 24 {
-            let pos = bl_to_ac(vals[0], vals[1], vals[2]);
-            let fwd = bl_to_ac(vals[3], vals[4], vals[5]).normalize_or_zero();
-            let right = bl_to_ac(vals[6], vals[7], vals[8]).normalize_or_zero();
-            let sources = [
-                bl_to_ac(vals[9], vals[10], vals[11]),
-                bl_to_ac(vals[12], vals[13], vals[14]),
-                bl_to_ac(vals[15], vals[16], vals[17]),
-                bl_to_ac(vals[18], vals[19], vals[20]),
-                bl_to_ac(vals[21], vals[22], vals[23]),
-            ];
-            frames.push(CamFrame {
-                pos,
-                fwd,
-                right,
-                sources,
-            });
-        }
-    }
-    if frames.len() >= 10 {
-        Some(frames)
-    } else {
-        None
-    }
 }
 
 fn default_trajectory() -> Vec<CamFrame> {
@@ -567,15 +527,16 @@ fn write_wav_2pass(
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().collect();
     let default_out = std::env::temp_dir().join("sota_showcases").join("blakey");
-    let mut traj_path = default_out.join("camera_trajectory.csv");
+    let mut traj_path = None;
     let mut wav_path = default_out.join("art_blakey_v18_48khz.wav");
     let mut json_path = default_out.join("acoustics_telemetry.json");
 
     let mut i = 1;
     while i < args.len() {
         match args[i].as_str() {
-            "--trajectory" if i + 1 < args.len() => {
-                traj_path = PathBuf::from(&args[i + 1]);
+            "--trajectory" => {
+                let path = args.get(i + 1).ok_or("Missing trajectory path")?;
+                traj_path = Some(PathBuf::from(path));
                 i += 2;
             }
             "--wav" if i + 1 < args.len() => {
@@ -591,11 +552,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     let scene = build_bluenote_club_obvh();
-    let (cam_frames, from_blender_traj) = match parse_trajectory_tsv(&traj_path) {
-        Some(v) => (v, true),
+    // A supplied trajectory must be complete. Only the standalone demo
+    // without a trajectory may substitute the procedural listener path.
+    let (cam_frames, from_blender_traj) = match traj_path {
+        Some(path) => (trajectory::parse(&fs::read_to_string(path)?)?, true),
         None => (default_trajectory(), false),
     };
-    let n_cam = cam_frames.len();
 
     let mut synth = HardBopQuintetSynth::new(0x1958_B1A3);
     let mut dsps = [
@@ -630,11 +592,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     for n in 0..TOTAL_SAMPLES {
         let t = n as f32 / SAMPLE_RATE_HZ;
         if n % UPDATE_STEP == 0 {
-            let f_float = (t / DURATION_S) * ((n_cam - 1) as f32);
-            let i0 = (f_float.floor() as usize).min(n_cam - 1);
-            let i1 = (i0 + 1).min(n_cam - 1);
-            let frac = f_float - i0 as f32;
-
+            let (i0, i1, frac) = trajectory::sample_window(n);
             let pos = lerp_vec3(cam_frames[i0].pos, cam_frames[i1].pos, frac);
             let fwd = lerp_vec3(cam_frames[i0].fwd, cam_frames[i1].fwd, frac).normalize_or_zero();
             let right = lerp_vec3(cam_frames[i0].right, cam_frames[i1].right, frac).normalize_or_zero();
