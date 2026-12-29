@@ -117,39 +117,38 @@ def layer(prev, name, operation, keys="", control="Pose", module="portrait"):
     return node
 
 
+PORTRAIT_MODULES = (
+    "portrait",
+    "face",
+    "dentition",
+    "bite",
+    "casting",
+    "colour_notes",
+    "modelling",
+    "pigment",
+    "millinery",
+    "tresses",
+    "strays",
+    "streaks",
+    "hairshade",
+    "clothshade",
+    "waves",
+    "fibre",
+    "filbert",
+    "grainline",
+    "freckles",
+    "lash_fan",
+    "fringe",
+    "feather",
+    "brows",
+    "combing",
+    "tailoring",
+    "sitting",
+)
+
+
 def package_portrait(folder, *extra):
-    package_sources(
-        folder,
-        [
-            "portrait",
-            "face",
-            "dentition",
-            "bite",
-            "casting",
-            "colour_notes",
-            "modelling",
-            "pigment",
-            "millinery",
-            "tresses",
-            "strays",
-            "streaks",
-            "hairshade",
-            "clothshade",
-            "waves",
-            "fibre",
-            "filbert",
-            "grainline",
-            "freckles",
-            "lash_fan",
-            "fringe",
-            "feather",
-            "brows",
-            "combing",
-            "tailoring",
-            "sitting",
-            *extra,
-        ],
-    )
+    package_sources(folder, (*PORTRAIT_MODULES, *extra))
 
 
 def portrait_graph(hip: Path, turn=False):

@@ -1,0 +1,68 @@
+# Rebel Muse
+
+Open `Rebel-Muse.hiplc` in Houdini Indie 22.0.508 to direct the performance. The scene opens halfway between frames 61 and 62 as she looks back. Frame 1 suits the standing comparison with **Fit fedora** switched off. Keep the folder together when moving the character.
+
+## Direct the shot
+
+- Use **Director** under `/stage` to switch the walk, wardrobe and detail. The studio camera and lamps live downstream of **OUT_CHARACTER**. Render from **Karma_XPU** or take the clean character into another scene.
+- **/obj/KineFX/Pose** edits the skeleton after it reads the published clip. Rotate named joints in Rig Pose and watch the dressed figure follow in Solaris. The left and right trouser folds follow the knee angles.
+- Enable **Direct the face and breeze** for manual smile, blink, gaze, eyebrows and wind. Smiles pass through a halfway sculpt. Closing the lids interpolates between three closures so the cheeks follow the expression. The fedora look also frees two layers of the silk tie. A breeze turns the blades through a measured middle shape.
+- For the separate offline viewer, open `Fitting-Room.html` when present. Drag to turn, scroll to zoom and press Space to play. Comma and period step one frame. Escape returns to the opening composition. When the figure study is included, **Compare study** lines up the two poses at equal height. The guides mark readings on that painting. The original image stays separate from the character and its texture maps.
+
+## Reference the component
+
+Use a Reference LOP pointed at `Rebel-Muse.usda`. Select the default prim and choose a destination path in the shot. Keep `Parts` beside the root file. The stage is Y up and +Z forward with one metre per unit. A single 104-joint UsdSkel drives the skin, accessories and both levels. Hair and hat use the head transform. The animation includes root travel. The two joint and blend-shape tracks are sampled at quarter frames.
+
+| Variant | Choices | Use |
+| --- | --- | --- |
+| `detail` | `Stage` or `Hero` | Block movement with the lighter geometry. Use Hero for the close shot. |
+| `styling` | `Loose` or `Fedora` | Change the groom, felt and necktie together. |
+| `motion` | `Rest` or `Promenade` | Rest leaves the skeleton available to a shot. Promenade plays frames 1 through 144 at 24 fps. |
+
+The root layer defaults to the rest pose. Set **detail** first, then **styling**. A second actor can reference the same file with independent selections. A typical shot can be built with Houdini's Python shell.
+
+```python
+from pxr import Usd, UsdGeom
+
+stage = Usd.Stage.CreateNew("Test.usda")
+UsdGeom.SetStageMetersPerUnit(stage, 1.0)
+UsdGeom.SetStageUpAxis(stage, UsdGeom.Tokens.y)
+stage.SetTimeCodesPerSecond(24)
+stage.SetFramesPerSecond(24)
+stage.SetStartTimeCode(1)
+stage.SetEndTimeCode(144)
+cast = stage.DefinePrim("/Shot/Cast/Muse")
+cast.GetReferences().AddReference("./Rebel-Muse.usda")
+for name, value in (("detail", "Hero"), ("styling", "Fedora"), ("motion", "Promenade")):
+    assert cast.GetVariantSets().SetSelection(name, value)
+stage.GetRootLayer().Save()
+```
+
+`Fedora.glb` and `Loose.glb`, when requested, are separate skinned Stage exports. Each includes its own copy of the walk. The fitting room compensates for root travel while the exported animation moves across the ground. The real-time files approximate Karma's hair and skin with triangle meshes and painted colour maps. The three-dimensional clothing is patterned and posed procedurally. Directional folds and hair movement are art-directed. Large edits to the rig can cause new intersections.
+
+## Refit
+
+The editable input is `source/Skeleton.npz`. It contains the fitted source topology, bind, solved joints, contact flags and frame rate before tailoring. The per-frame baked skin is omitted. In this repository, run the following from the project root, substituting your paths.
+
+```powershell
+python -B research/houdini_22_bridge/render_atelier.py --out-dir "E:/Takes/Muse" avatar --rig "E:/Rig/anny_loco_v5_skeleton.npz"
+```
+
+Use `--no-glb` for a native-only iteration. To make the comparison viewer, add `--modules E:/Tools/node_modules --painting E:/Art/Full-Figure-Study-II.png`. The build uses Node with Three 0.180.0 and esbuild 0.25.12. The optical guides are specific to that second 1024 × 1536 study. Published assets do not depend on the builder, the local expression cache or a running service.
+
+A native rebuild also works from the delivered folder. Run in a new hython session with the package directory as the working directory. The rebuild opens a new Houdini scene.
+
+```python
+from pathlib import Path
+import sys
+sys.path.insert(0, str(Path("source").resolve()))
+from atelier import muse_asset
+out = Path("Second-fitting").resolve()
+out.mkdir()
+result = muse_asset.publish(out, Path("source/Skeleton.npz"), out.parent / "Expressions")
+print(result["recast"])
+```
+
+## Provenance
+
+The user supplied the painted portrait of this fictional character. A second full-figure study extended it for the silhouettes. The face, teeth, groom, wardrobe, movement adjustments, materials and expression targets here are authored procedural surfaces or controls. The locomotion lab supplied the Anny-derived 104-joint rig and initial walk. Its source reference is NAVER Anny, revision `8f35dc2df1c4062fd2fae86734f9705de50c0c2b`. The underlying MPFB2 body data carry a CC0 notice. See `notices/Anny.txt` and `notices/MPFB2.txt`. Project code carries the accompanying MIT license. No outside character generator is needed to open the asset.

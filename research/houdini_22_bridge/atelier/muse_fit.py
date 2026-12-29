@@ -1,0 +1,193 @@
+# SPDX-License-Identifier: MIT
+"""Transfer the life study to the metre-scale pattern and its driving bones.
+
+Use a single continuous fitting surface through the overlap of the blouse,
+waistcoat, trouser band and their raised trim. The wrists translate with
+the shoulder. Never scale a finger, sole, leg or live joint matrix.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+
+from . import mannequin
+from .forms import fade, mix, unit, v3
+
+# The portrait is modelled about an optical centre between the eyes.
+HEAD_SCALE = 1.085
+EYE_LINE = mannequin.ORIGIN - [0.0, 0.0125, 0.0]
+SHOULDER_IN = 0.035
+SHOULDER_DROP = 0.032
+
+
+def points(p):
+    """A reversible taper between the seat and the collar, in bind space."""
+    x, y, z = np.moveaxis(p, -1, 0)
+    a = abs(x)
+    # The grain is nearly straight at the buttons and tie. Work the
+    # suppression into the side seams and spread it over the rear darts.
+    upper = fade(0.876, 1.103, y)
+    side = fade(0.012, 0.152, a)
+    waist = 0.068 * fade(0.697, 0.878, y) + 0.144 * upper - 0.034 * fade(1.155, 1.29, y)
+    ease = 0.36 + 0.64 * side
+    take_in = x * waist * ease
+    lift = 0.023 * fade(0.872, 0.992, y) * fade(1.155, 1.0, y)
+    drop = (0.037 + 0.007 * side) * fade(1.145, 1.455, y)
+    depth = (0.063 * upper - 0.041 * fade(1.165, 1.39, y)) * (z - 0.028)
+    torso = v3(x - take_in, y + lift - drop, z - depth)
+    # In the open bind pose the extended arms lie outside the side
+    # seams. Continue with a rigid translation beyond the sleeve cap.
+    arm = v3(x - np.sign(x) * SHOULDER_IN, y - SHOULDER_DROP, z)
+    section = mix(torso, arm, fade(0.157, 0.226, a) * fade(0.93, 1.04, y + 0.18 * fade(0.233, 0.276, a)))
+    # The upper rings of the throat follow the base of the cranium.
+    sculpt = EYE_LINE + HEAD_SCALE * (p - mannequin.ORIGIN)
+    return mix(section, sculpt, fade(1.497, 1.611, y))
+
+
+def cast(source):
+    """Fit the skeleton once. Keep the translation change local to each parent."""
+    original = source["bind_P"]
+    xyz = points(original)
+    for suffix, sign in ((".L", 1.0), (".R", -1.0)):
+        indices = mannequin.descendants(source, "upperarm01" + suffix)
+        xyz[indices] = original[indices] - [sign * SHOULDER_IN, SHOULDER_DROP, 0.0]
+    delta = xyz - original
+    parent = source["parents"][1:]
+    relative = np.einsum("nji,nj->ni", source["bind_R"][parent], delta[1:] - delta[parent])
+    return dict(
+        source,
+        bind_P=xyz,
+        P=dict(zip(source["names"], xyz, strict=True)),
+        fit_delta=relative,
+        rest_skin=points(source["rest_skin"]),
+    )
+
+
+def retarget(bind, p, r):
+    """Reapply the change of rest lengths in the animated parent's frame."""
+    if "fit_delta" not in bind:
+        return
+    parent = bind["parents"][1:]
+    shifts = np.einsum("fnij,nj->fni", r[:, parent], bind["fit_delta"])
+    for j, k in enumerate(parent):
+        if k:
+            shifts[:, j] += shifts[:, k - 1]
+    p[:, 1:] += shifts
+
+
+def tailor(draw):
+    """Transport authored normals with the cofactor of the same local map."""
+    panels = [g for g in draw.panels.values() if g.points[:, 1].max() > 0.87]
+    # Group by vertex budget, so an intricate signet is no more expensive
+    # than a single panel with the same number of samples.
+    while panels:
+        group = []
+        size = 0
+        while panels and size < 40000:
+            panel = panels.pop()
+            group.append(panel)
+            size += len(panel.points)
+        p = np.concatenate([g.points for g in group])
+        n = np.concatenate([g.normals for g in group])
+        fitted = points(p)
+        u, v, w = [(points(p + d) - points(p - d)) / 0.00002 for d in 0.00001 * np.eye(3)]
+        normals = unit(
+            n[:, 0, None] * np.cross(v, w) + n[:, 1, None] * np.cross(w, u) + n[:, 2, None] * np.cross(u, v)
+        )
+        start = 0
+        for g in group:
+            end = start + len(g.points)
+            g.points = fitted[start:end]
+            g.normals = normals[start:end]
+            start = end
+    return draw
+
+
+def samples(wardrobe, names, select, density):
+    vertices = []
+    for name in names:
+        panel = wardrobe.panels[name]
+        ids = np.flatnonzero(select(panel))
+        step = max(1, len(ids) // density)
+        # An odd stride samples adjacent rings at different angles.
+        ids = ids[:: step | 1]
+        vertices.append((panel.points[ids], panel.joints[ids], panel.weights[ids]))
+    return tuple(np.concatenate(group) for group in zip(*vertices, strict=True))
+
+
+def shoulder_space(arm, cloth, pivot, chest, side, gap=0.0085):
+    """Solve a shoulder rotation by unwrapping the cylinder about its axis.
+
+    Radius and depth are invariant. In each small (r,z) cell the highest
+    outward angle on the clothes bounds the angle needed by the arm. Grow
+    the cloth footprint to cover neighbouring cells, seams and sampling
+    error. The test is one-sided, so a finger already inside the thigh
+    is pushed out reliably too.
+    """
+    frame = chest * [side, 1.0, 1.0]
+
+    def unwrap(p):
+        x, y, z = ((p - pivot) @ frame).T
+        r = np.hypot(x, y)
+        return r, z, np.arctan2(x, -y)
+
+    r, z, a = unwrap(arm)
+    u, v, b = unwrap(cloth)
+    # Reject other depths before constructing a compact two-axis grid.
+    step = 0.009
+    lo, hi = r.min() - 0.035, r.max() + 0.035
+    front, back = z.min() - 0.035, z.max() + 0.035
+    keep = (u > lo) & (u < hi) & (v > front) & (v < back)
+    if not keep.any():
+        return 0.0
+    rows = int((hi - lo) / step) + 2
+    cols = int((back - front) / step) + 2
+
+    def cells(x, z):
+        return np.int32((x - lo) / step) * cols + np.int32((z - front) / step)
+
+    shape = np.full(rows * cols, -np.inf)
+    np.maximum.at(shape, cells(u[keep], v[keep]), b[keep])
+    support = shape.reshape(rows, cols)
+    for axis in (0, 1):
+        support = np.maximum.reduce([np.roll(support, j, axis) for j in (-2, -1, 0, 1, 2)])
+    bound = support.ravel()[cells(r, z)] - a + gap / r
+    return max(0.0, np.rad2deg(bound.max()))
+
+
+def ease(bind, wardrobe, positions, rotations):
+    rot, off = mannequin.palette(bind, positions, rotations)
+    chest = rot[:, bind["names"].index("spine02")]
+    result = np.empty((len(positions), 2))
+    for col, (side, name, sign) in enumerate([("L", "Left", 1), ("R", "Right", -1)]):
+        pivot = positions[:, bind["names"].index("upperarm01." + side)]
+        cuff = samples(
+            wardrobe,
+            [name + "Hand", "Cuff" + side, "LawnSleeve" + side],
+            lambda g, sign=sign: sign * g.points[:, 0] > 0.36,
+            2900,
+        )
+        trouser = samples(
+            wardrobe,
+            ["TailoredSerge", "Waistcoat" + side, "PocketMouth" + side],
+            lambda g, sign=sign: (
+                (sign * g.points[:, 0] > 0.033) & (g.points[:, 1] > 0.63) & (g.points[:, 1] < 1.224)
+            ),
+            4400,
+        )
+        for i, (a, b) in enumerate(zip(rot, off, strict=True)):
+            arm = mannequin.deform(*cuff, a, b)
+            body = mannequin.deform(*trouser, a, b)
+            result[i, col] = shoulder_space(arm, body, pivot[i], chest[i], sign)
+    return result
+
+
+def smooth_ease(needed, minimum):
+    t = np.arange(len(needed), dtype=float)
+    width = 0.048 * (t[:, None] - t[None, :]) ** 2
+    # Upper parabolic envelope anticipates approaching thighs. Adding
+    # the second moment back keeps smoothing above the clearance limit.
+    lead = np.maximum(minimum, np.max(needed[None, :, :] - width[:, :, None], axis=1))
+    kernel = np.exp(-width / 0.58)
+    weighted = kernel / kernel.sum(axis=1, keepdims=True)
+    return weighted @ lead + (weighted * width).sum(axis=1, keepdims=True)

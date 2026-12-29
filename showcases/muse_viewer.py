@@ -1,0 +1,89 @@
+# SPDX-License-Identifier: MIT
+"""Build one offline WebGL fitting room from the composed USD export.
+
+Install the three and esbuild packages in a scratch folder. The generated
+document contains its interpreter, notices and a compressed GLB. No server,
+cookies or remote fonts are needed when opening it from disk.
+"""
+
+from __future__ import annotations
+
+import argparse
+import base64
+import gzip
+import json
+import subprocess
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+BUNDLE = """
+const folder=process.argv[1];
+const pkg=require('node:path');
+const esbuild=require(pkg.join(folder,'esbuild'));
+const out=esbuild.buildSync({entryPoints:[process.argv[2]],nodePaths:[folder],bundle:true,
+ format:'iife',platform:'browser',target:'es2022',write:false,minify:true,legalComments:'inline'});
+process.stdout.write(out.outputFiles[0].contents);
+"""
+
+
+def build(source, output, modules, study=None):
+    modules = modules.resolve()
+    if not source.is_file() or source.stat().st_size < 24:
+        raise ValueError("Expected the viewer GLB with both hair sets")
+    with source.open("rb") as stream:
+        header = stream.read(20)
+        if header[:4] != b"glTF" or header[16:] != b"JSON":
+            raise ValueError("Invalid GLB header")
+        meta = json.loads(stream.read(int.from_bytes(header[12:16], "little")))
+        if not any(n.get("extras", {}).get("alternative") for n in meta["nodes"]):
+            raise ValueError("Missing the loose hair variant")
+    bundle = subprocess.run(
+        ["node", "-e", BUNDLE, str(modules), str(HERE / "muse_viewer.mjs")],
+        check=True,
+        stdout=subprocess.PIPE,
+    ).stdout.decode("utf8")
+    notice = (modules / "three" / "LICENSE").read_text(encoding="utf8")
+    script = ("/*! Three.js\n" + notice + "*/\n" + bundle).replace("</script", "<\\/script")
+    shell = (HERE / "muse_viewer.html.in").read_text(encoding="utf8")
+    if study is not None:
+        png = study.read_bytes()
+        if png[:24] != bytes.fromhex("89504e470d0a1a0a0000000d494844520000040000000600"):
+            raise ValueError("The comparison needs the 1024 by 1536 second figure study")
+        data = base64.b64encode(png).decode("ascii")
+        # Kept separate from the GLB. The study is never sampled by a shader.
+        image = f'<img id="study" alt="The painted figure study" src="data:image/png;base64,{data}">'
+        shell = shell.replace("<!-- STUDY -->", image)
+    sliders = []
+    for key, label in [
+        ("smile", "Smile"),
+        ("blink", "Blink"),
+        ("gaze", "Gaze"),
+        ("tilt", "Eye line"),
+        ("brow", "Brows"),
+        ("air", "Breeze"),
+    ]:
+        low = -100 if key in ("gaze", "tilt", "air") else 0
+        sliders.append(
+            f'<div><div class="value"><label for="{key}">{label}</label>'
+            f'<output id="{key}-v" for="{key}">0</output></div>'
+            f'<input type="range" min="{low}" max="100" step="1" value="0" id="{key}"></div>'
+        )
+    payload = base64.b64encode(gzip.compress(source.read_bytes(), compresslevel=4, mtime=0)).decode("ascii")
+    page = shell.replace("<!-- SLIDERS -->", "".join(sliders)).replace("@@SCRIPT@@", script)
+    output.write_text(page.replace("@@MODEL@@", payload), encoding="utf8", newline="\n")
+    return output
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("model", type=Path)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--modules", type=Path, required=True)
+    parser.add_argument("--study", type=Path, help="View the second painted study beside the character")
+    args = parser.parse_args()
+    path = build(args.model, args.output, args.modules, args.study)
+    print(f"{path}  {path.stat().st_size / 1.0e6:.1f} MB")
+
+
+if __name__ == "__main__":
+    main()

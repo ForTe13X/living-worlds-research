@@ -26,6 +26,21 @@ def arguments(argv=None):
     root.add_argument("--out-dir", type=Path, required=True)
     root.add_argument("--temp-root", type=Path, help="Reusable local Houdini caches")
     studies = root.add_subparsers(required=True, dest="study")
+    avatar = studies.add_parser(
+        "avatar", help="Publish Rebel Muse as a reusable Solaris and KineFX character"
+    )
+    avatar.add_argument(
+        "--rig", required=True, type=Path, help="Solved anny_loco_v5_skeleton.npz or its parent"
+    )
+    avatar.add_argument("--no-glb", action="store_true", help="Skip the two standalone glTF exports")
+    avatar.add_argument(
+        "--modules",
+        type=Path,
+        help="Include an offline viewer using a node_modules containing Three and esbuild",
+    )
+    avatar.add_argument(
+        "--painting", type=Path, help="Optional 1024 by 1536 standing and stride study for the viewer"
+    )
     portrait = studies.add_parser("portrait", help="Sculpt, groom and paint the two sittings")
     portrait.add_argument("--view", choices=["both", "front", "turn"], default="both")
     portrait.add_argument("--samples", type=int, default=128)
@@ -114,6 +129,21 @@ def arguments(argv=None):
         command.add_argument("--frames", default="all", help="Proof subset, e.g. 1,45-53,139")
     args = root.parse_args(argv)
     args.out_dir = args.out_dir.resolve()
+    if args.study == "avatar":
+        args.rig = args.rig.resolve()
+        if args.rig.is_dir():
+            args.rig = args.rig / "anny_loco_v5_skeleton.npz"
+        if args.rig.suffix.lower() != ".npz" or not args.rig.is_file():
+            root.error("Supply the solved Anny KineFX skeleton with --rig")
+        if args.modules is not None:
+            args.modules = args.modules.resolve()
+            if not all((args.modules / k / "package.json").is_file() for k in ("three", "esbuild")):
+                root.error("The optional viewer requires three and esbuild in --modules")
+        if args.painting is not None:
+            args.painting = args.painting.resolve()
+            if args.modules is None or not args.painting.is_file():
+                root.error("Supply a local --painting together with --modules for the comparison")
+        return args
     if args.study == "workshop":
         return args
     if args.study == "proof":
@@ -512,6 +542,8 @@ def main():
         if args.study == "proof":
             folder = unique_folder(args.out_dir)
             env["ATELIER_PROOF_FOLDER"] = str(folder)
+        if args.study == "avatar":
+            env.update(HOUDINI_MAXTHREADS="10", OPENBLAS_NUM_THREADS="2")
         if args.study in ("workshop", "proof"):
             env.update(
                 HOUDINI_OCL_DEVICETYPE="CPU",
@@ -546,6 +578,16 @@ def main():
         if "ATELIER_PROOF_FOLDER" not in os.environ:
             raise RuntimeError("Use the ordinary Python launcher for CPU proofs")
         develop(args.source, Path(os.environ["ATELIER_PROOF_FOLDER"]), args.frames)
+    elif args.study == "avatar":
+        from atelier import muse_asset
+
+        folder = unique_folder(args.out_dir)
+        cache = (args.temp_root or args.out_dir.parent / ".atelier-cache") / "Expressions"
+        print(f"Fitting in {folder}", flush=True)
+        details = muse_asset.publish(
+            folder, args.rig, cache, binary=not args.no_glb, modules=args.modules, painting=args.painting
+        )
+        record(folder, details)
     elif args.study == "survey":
         measure(args)
     elif args.study == "workshop":

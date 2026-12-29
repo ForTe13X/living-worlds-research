@@ -1,0 +1,81 @@
+# SPDX-License-Identifier: MIT
+"""Exercise the moving costume without starting a DCC or loading a figure."""
+
+import unittest
+
+import numpy as np
+
+import showcases.tests  # noqa: F401 - shared import root
+
+# isort: split
+from atelier import muse_motion, muse_performance, muse_tailor
+
+
+class Promenade(unittest.TestCase):
+    def test_weight_moves_during_the_swing_only(self):
+        loaded = np.ones((144, 2), dtype=bool)
+        loaded[47:60, 1] = False
+        loaded[62:75, 0] = False
+        pelvis = np.zeros((144, 3))
+        plant = muse_motion.catch_step(loaded, pelvis, 0.109)
+        np.testing.assert_allclose(plant[:47], 0.0)
+        np.testing.assert_allclose(plant[75:, :, 2], 0.109)
+        np.testing.assert_allclose(pelvis[-1], [0.0, 0.0, 0.109])
+        np.testing.assert_allclose(np.diff(plant, axis=0)[loaded[1:] & loaded[:-1]], 0.0)
+        self.assertGreater(plant[60, 1, 2] - plant[60, 0, 2], 0.108)
+        self.assertTrue(np.all(np.diff(pelvis[:, 2]) >= 0.0))
+
+    def test_smile_and_closure_share_a_single_pose(self):
+        for smile in np.linspace(0.0, 1.0, 7):
+            for blink in np.linspace(0.0, 1.0, 5):
+                w = muse_performance.expression(smile, blink, -11.0, 5.0, 0.7, 0.6)
+                self.assertEqual(len(w), len(muse_performance.CONTROLS))
+                self.assertGreaterEqual(w.min(), 0.0)
+                self.assertLessEqual(w[:5].sum(), 1.000001)
+                self.assertAlmostEqual(w[2:5].sum(), blink, places=6)
+                self.assertAlmostEqual(w[0] + w[3] + 0.5 * (w[1] + w[4]), smile, places=6)
+        for frame in (17.5, 68.0, 107.0, 136.5):
+            self.assertAlmostEqual(muse_performance.performance(frame)[2:5].sum(), 1.0, places=6)
+
+    def test_tie_roll_keeps_the_knot_fixed_and_the_pattern_visible(self):
+        bind = {
+            "names": [
+                "root",
+                "spine05",
+                "spine04",
+                "spine03",
+                "spine02",
+                "spine01",
+                "neck01",
+                "neck02",
+                "neck03",
+                "head",
+            ]
+        }
+        cuts = [muse_tailor.flying_silk(bind, 0.41, w) for w in (0.0, 0.5, 1.0)]
+        for name in ("FreeBlade", "FreeKeeper"):
+            prim = cuts[0][name]
+            cols = int(np.sort(prim.faces[0])[2])
+            source = prim.points.reshape(-1, cols, 3)
+            for wind in np.linspace(-1.0, 1.0, 9):
+                air, lift = muse_performance.expression(0.0, 0.0, 0.0, 0.0, breeze=wind)[-2:]
+                self.assertGreaterEqual(min(air, lift, 1.0 - air - lift), 0.0)
+                xyz = sum(
+                    v * p[name].points for p, v in zip(cuts, (1.0 - air - lift, air, lift), strict=True)
+                )
+                a, b, c, d = xyz[prim.faces].transpose(1, 0, 2)
+                self.assertTrue(
+                    (np.sum(np.cross(b - a, c - a) * np.cross(c - a, d - a), axis=1) > 0.0).all()
+                )
+                sheet = xyz.reshape(source.shape)
+                np.testing.assert_allclose(sheet[0], source[0], atol=0.00001)
+                if name == "FreeBlade" and wind == 1.0:
+                    width = sheet[-8, -1] - sheet[-8, 0]
+                    self.assertGreater(np.linalg.norm(width[1:]), 0.04)
+
+    def test_knee_compression_follows_the_edited_leg(self):
+        names = [f"{part}.{side}" for side in "LR" for part in ("upperleg01", "lowerleg01", "foot")]
+        legs = np.array([[0, 2, 0], [0, 1, 0], [0, 0, 0], [1, 2, 0], [1, 1, 0], [1, 1, 1]], dtype=float)
+        weights = muse_performance.drape(muse_performance.performance(61.5), names, legs)
+        self.assertEqual(len(weights), len(muse_performance.CHANNELS))
+        np.testing.assert_allclose(weights[-2:], [0.0, 1.0])

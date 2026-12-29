@@ -1,0 +1,140 @@
+# SPDX-License-Identifier: MIT
+"""Publish the fitting desk with a native Rig Pose feeding the Solaris stage."""
+
+from __future__ import annotations
+
+import hou
+
+from . import live, solaris
+
+PARAMETERS = [
+    (
+        "Casting",
+        [
+            ("walk", "Use promenade clip", 0, 1),
+            ("fedora", "Fit fedora", 0, 1),
+            ("hero", "Full detail", 0, 1),
+        ],
+    ),
+    (
+        "Performance",
+        [
+            ("manual", "Direct the face and breeze", 0, 1),
+            ("smile", "Smile", 0.0, 1.0),
+            ("blink", "Blink", 0.0, 1.0),
+            ("gaze", "Look across (degrees)", -21.0, 21.0),
+            ("elevation", "Look up (degrees)", -10.0, 9.0),
+            ("brow", "Lift brows", 0.0, 1.0),
+            ("breeze", "Breeze", -1.0, 1.0),
+        ],
+    ),
+    (
+        "Fitting camera",
+        [
+            ("close", "Portrait", 0, 1),
+            ("orbit", "Orbit (degrees)", -180.0, 180.0),
+            ("size", "Magnification", 0.5, 1.67),
+            ("lift", "Camera rise (m)", -0.72, 0.72),
+        ],
+    ),
+]
+DEFAULTS = {
+    "walk": True,
+    "fedora": True,
+    "hero": False,
+    "manual": False,
+    "smile": 0.714,
+    "blink": 0.0,
+    "gaze": -9.1,
+    "elevation": 0.41,
+    "brow": 0.16,
+    "breeze": 0.24,
+    "close": False,
+    "orbit": -72.0,
+    "size": 1.0,
+    "lift": 0.026,
+}
+LIVE_MODULES = ["mannequin", "muse_fit", "muse_control", "muse_performance", "muse_motion", "muse_binding"]
+
+
+def rig_graph():
+    net = hou.node("/obj").createNode("geo", "KineFX")
+    net.setDisplayFlag(False)
+    init = live.local_imports()
+    animated = net.createNode("python", "Read_skeleton")
+    animated.parm("python").set(
+        init
+        + """
+walk=hou.node('/stage/Director').evalParm('walk')
+import_module(package+'.muse_control').skeleton(node,hou.frame(),walk)
+"""
+    )
+    clean = net.createNode("kinefx::rigdoctor", "Joint_frames")
+    clean.setInput(0, animated)
+    clean.parm("inittransforms").set(1)
+    pose = net.createNode("kinefx::rigpose", "Pose")
+    pose.setInput(0, clean)
+    # Expose common joints, leaving the entire rig editable in Rig Pose.
+    nodes = ["head", "wrist.L", "wrist.R", "upperarm01.L", "upperarm01.R"]
+    pose.parm("transformations").set(len(nodes))
+    for i, name in enumerate(nodes):
+        pose.parm("group" + str(i)).set("@name=" + name)
+    pose.setColor(hou.Color((0.81, 0.475, 0.188)))
+    out = net.createNode("null", "OUT")
+    out.setInput(0, pose)
+    out.setDisplayFlag(True)
+    out.setRenderFlag(True)
+    net.layoutChildren()
+    return out
+
+
+def graph(folder, *, draft=True):
+    path = folder / "Rebel-Muse.hiplc"
+    live.package_sources(folder, LIVE_MODULES)
+    net = live.begin(path, 144)
+    values = {**DEFAULTS, "hero": not draft}
+    choices = live.controls(net, "Director", values, PARAMETERS)
+    choices.setComment("Cast the character, direct a look or reframe the fitting.")
+    choices.setGenericFlag(hou.nodeFlag.DisplayComment, True)
+    asset = net.createNode("reference", "Reference")
+    asset.setParms({"filepath1": "$HIP/Rebel-Muse.usda", "primpath1": "/World/Muse"})
+    variant = live.layer(asset, "Casting", "choose", "hero fedora walk", "Director", "muse_control")
+    out = rig_graph()
+    feed = net.createNode("pythonscript", "KineFX")
+    feed.setInput(0, variant)
+    feed.parm("python").set(
+        live.local_imports()
+        + """
+import_module(package+'.muse_control').from_sop(node,node.parent().node('Director'),
+        hou.node('/obj/KineFX/OUT'),float(hou.frame()))
+"""
+    )
+    feed.setColor(hou.Color((0.3, 0.53, 0.44)))
+    product = net.createNode("null", "OUT_CHARACTER")
+    product.setInput(0, feed)
+    product.setColor(hou.Color((0.23, 0.39, 0.46)))
+    camera = net.createNode("pythonscript", "Fitting_room")
+    camera.setInput(0, product)
+    camera.parm("python").set(
+        live.local_imports()
+        + """
+panel=node.parent().node('Director')
+p=SimpleNamespace(**{k:panel.evalParm(k) for k in ('close','orbit','lift','size')},frame=hou.frame())
+import_module(package+'.muse_control').studio(node.editableStage(),p)
+"""
+    )
+    k = solaris.settings(camera, "/Cameras/Fitting", "$HIP/Preview/fit.$F4.exr", 1250, 1000, 72)
+    k.setParms({"enablemblur": 0})
+    net.layoutChildren()
+    choices.setPosition(asset.position() + hou.Vector2(-5.0, 0.0))
+    hou.setFrame(61.5)
+    out.cook(force=True)
+    if out.errors() or not out.geometry() or len(out.geometry().points()) != 104:
+        raise RuntimeError([str((n.name(), n.errors(), n.warnings())) for n in out.parent().children()])
+    stage = k.stage()
+    if not stage or k.errors() or not stage.GetPrimAtPath("/World/Muse/Directed"):
+        raise RuntimeError([str((n.name(), n.errors(), n.warnings())) for n in net.children()])
+    k.setDisplayFlag(True)
+    choices.setCurrent(True, clear_all_selected=True)
+    hou.hipFile.save(path.as_posix(), save_to_recent_files=False)
+    return path
