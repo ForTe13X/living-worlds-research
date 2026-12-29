@@ -2,17 +2,18 @@
 import * as T from 'three';
 import { openStage } from './muse_stage.mjs';
 import { openGarden } from './muse_garden.mjs';
+import { openMirror } from './muse_mirror.mjs';
 
 const $=id=>document.getElementById(id);
-const {names,frames,size:[W,H],take,movie,landings,roles,table,card,centreOffset=0}=JSON.parse($('shot').textContent);
+const {names,frames,size:[W,H],take,movie,landings,roles,mirror,table,card,centreOffset=0}=JSON.parse($('shot').textContent);
 const video=$('film'),still=$('still'),box=$('frameBox'),stage=$('stage');
 const clamp=T.MathUtils.clamp,vec=()=>new T.Vector3();
 const clip=(n,a,b)=>Number.isInteger(n)&&n>=a&&n<=b;
 const source=n=>take+'frames/shot.'+String(n).padStart(4,'0')+'.png';
 const q=new URLSearchParams(location.hash.slice(1));
 const requested=Number(q.get('frame'));
-const insert=!!table;
-const initial=clip(requested,1,frames.length)?requested:roles?179:(insert?38:61);
+const insert=!!table,ensemble=!!(roles||mirror);
+const initial=clip(requested,1,frames.length)?requested:Number($('scrub').value);
 video.src=take+movie;
 still.src=source(initial);
 const buttons=Array.from(document.querySelectorAll('nav button'));
@@ -22,9 +23,14 @@ const missing='The print is missing. Keep this study beside its Houdini take.';
 still.onerror=()=>problem(missing);
 
 async function start(){
-  const world=roles?await openGarden(stage,names,frames,roles):await openStage(stage,{insert});
+  const world=mirror?await openMirror(stage,mirror,centreOffset)
+    :roles?await openGarden(stage,names,frames,roles):await openStage(stage,{insert});
   const {renderer,model,scene,rig,nodes,mixer,action,contacts}=world;
-  const marks=roles?world.marks:names.map(name=>nodes.get(name));
+  // All four rigs and their lights share the same shadow map while
+  // the viewer orbits. Invalidate it at a pose or light change.
+  renderer.shadowMap.autoUpdate=false;
+  let extent='',turnPending=false;
+  const marks=ensemble?world.marks:names.map(name=>nodes.get(name));
   if(marks.some(x=>!x))throw Error('The shot and rig name different joints');
   if(insert){
     const holder=model.getObjectByName('Bookmark'),stock=new T.Object3D();
@@ -41,7 +47,7 @@ async function start(){
   const rootNode=nodes?.get('root');
   let n=initial,mode='split',running=false,inspect=false;
   let yaw=-62,pitch=1,zoom=1,wipePinned=false;
-  let focus=names.indexOf(roles?'Nose':insert?'card':'head');
+  let focus=mirror?mirror.length/2:names.indexOf(roles?'Nose':insert?'card':'head');
   const free=()=>mode==='orbit'||mode==='outside';
   const inGate=(row,i)=>row.marks[i*3+2]>0&&row.marks[i*3]>=0&&row.marks[i*3]<W&&row.marks[i*3+1]>=0&&row.marks[i*3+1]<H;
   const tracked=insert?'20 joints + card':'104 joints';
@@ -52,14 +58,14 @@ async function start(){
   function measure(row){
     let maximum=0,count=0;
     for(let i=0;i<marks.length;i++){
-      if(roles&&!inGate(row,i))continue;
+      if(ensemble&&!inGate(row,i))continue;
       count++;
       probe.setFromMatrixPosition(marks[i].matrixWorld).project(shot);
       const x=(probe.x+1)*.5*W,y=(1-probe.y)*.5*H;
       maximum=Math.max(maximum,Math.hypot(row.marks[i*3]-x,row.marks[i*3+1]-y));
     }
     if(!Number.isFinite(maximum))throw Error('Invalid projection');
-    $('delta').textContent=(roles?count+' in frame':tracked)+' · '+maximum.toFixed(4)+' px max';
+    $('delta').textContent=(ensemble?count+' in frame':tracked)+' · '+maximum.toFixed(4)+' px max';
     $('delta').classList.toggle('alert',maximum>.1);
     stage.dataset.residual=String(maximum);
   }
@@ -78,7 +84,8 @@ async function start(){
   }
 
   function render(){
-    const framing=roles?world.viewFrom(shot,mode):null;
+    if(!extent)return;
+    const framing=ensemble?world.viewFrom(shot,mode):null;
     if(roles){
       const joint=$('joint');
       for(const option of joint.options)option.disabled=!marks[Number(option.value)].userData.draw;
@@ -87,7 +94,8 @@ async function start(){
     if(free()){
       const target=framing?.target||(insert?vec().set(-.12,.828,.085):vec().set(0,.923,0));
       const distance=framing?.distance||(insert?1.09:4.84);
-      orbit.position.setFromSphericalCoords(distance/zoom,T.MathUtils.degToRad(90-pitch),T.MathUtils.degToRad(yaw)).add(target);
+      const safe=mirror&&mode==='orbit'?Math.max(1,.816*stage.clientWidth/box.clientWidth):1;
+      orbit.position.setFromSphericalCoords(distance*safe/zoom,T.MathUtils.degToRad(90-pitch),T.MathUtils.degToRad(yaw)).add(target);
       orbit.lookAt(target);
       orbit.updateMatrixWorld();
     }
@@ -97,12 +105,13 @@ async function start(){
 
   function pose(frame){
     n=frame;
+    renderer.shadowMap.needsUpdate=true;
     const row=frames[n-1];
-    if(roles){
+    if(ensemble){
       const last=focus;
       focus=world.pose(row,n);
-      if(last!==focus)$('joint').value=String(focus);
-      if(mode==='orbit'&&last!==focus)resetOrbit();
+      if(last!==focus&&(!mirror||!inspect))$('joint').value=String(focus);
+      if(roles&&mode==='orbit'&&last!==focus)resetOrbit();
     }else{
       // Move the camera and rig together to keep the lights on the actor.
       model.position.set(0,0,0);
@@ -119,11 +128,11 @@ async function start(){
     shot.projectionMatrix.fromArray(row.projection);
     shot.projectionMatrixInverse.copy(shot.projectionMatrix).invert();
     shot.updateMatrixWorld(true);
-    if(!insert&&!roles)contacts();
+    if(!insert&&!ensemble)contacts();
     if(!wipePinned&&mode==='split')mix();
     measure(row);
     render();
-    $('lens').textContent=row.mm.toFixed(1)+' mm   ·   ƒ/'+row.stop.toFixed(1)+'   ·   Focus '+row.focus.toFixed(2)+' m';
+    lensInfo(row);
     $('frame').textContent=String(n).padStart(3,'0');
     $('scrub').value=n;
     $('scrub').style.setProperty('--pos',((n-1)/(frames.length-1)*100)+'%');
@@ -134,15 +143,20 @@ async function start(){
     hint();
   }
 
+  function lensInfo(row){
+    const rack=free()&&mirror?'Index pads '+row.separation.toFixed(2)+' mm apart':'Focus '+row.focus.toFixed(2)+' m';
+    $('lens').textContent=row.mm.toFixed(1)+' mm   ·   ƒ/'+row.stop.toFixed(1)+'   ·   '+rack;
+  }
+
   function hint(){
     const note={
       film:'Original film · Left and right arrows step a frame',
-      outside:'The dotted line follows the card past the camera · Drag to turn',
-      split:roles?'Drag between the finished frame and its 3D set':insert?'Drag to compare the fingertip contact':'Film on the left · Drag to reveal the 3D figure',
+      outside:mirror?'Visitor and answer · The dotted line marks the glass':'The dotted line follows the card past the camera · Drag to turn',
+      split:ensemble?'Drag between the finished frame and its 3D set':insert?'Drag to compare the fingertip contact':'Film on the left · Drag to reveal the 3D figure',
       blend:'Move the slider to check alignment',
-      orbit:'Drag to turn · Scroll to zoom · Double-click to reset',
+      orbit:mirror?'The dotted line marks the glass · Drag to turn':'Drag to turn · Scroll to zoom · Double-click to reset',
     };
-    $('hint').textContent=mode==='split'&&!insert&&!roles&&n<20?'She enters from the right.':note[mode];
+    $('hint').textContent=mode==='split'&&!insert&&!ensemble&&n<20?'She enters from the right.':note[mode];
   }
   function mix(){
     // Start at the actor, even on a narrow crop. Leave the divider
@@ -157,6 +171,9 @@ async function start(){
     stage.style.setProperty('--edge',((stage.clientWidth-box.clientWidth)*.5+pct*.01*box.clientWidth)+'px');
   }
   function resetOrbit(key=mode){
+    if(mirror){
+      yaw=key==='outside'?-69:-87;pitch=key==='outside'?6:5;zoom=1;return;
+    }
     if(roles){
       const wide=key==='outside';
       yaw=wide?-54:world.atBench()?-12:31;
@@ -169,18 +186,20 @@ async function start(){
   }
   function select(key){
     if(mode!==key&&(key==='orbit'||key==='outside'))resetOrbit(key);
+    if(roles&&(mode==='outside')!==(key==='outside'))renderer.shadowMap.needsUpdate=true;
     mode=key;
     box.dataset.mode=mode;
     for(const b of buttons)b.setAttribute('aria-pressed',String(b.dataset.mode===mode));
     $('wipe').hidden=$('divider').hidden=mode!=='split';
     $('opacity').hidden=mode!=='blend';
-    mix();hint();render();
+    mix();hint();lensInfo(frames[n-1]);render();
   }
   function size(){
     const w=stage.clientWidth,h=stage.clientHeight;
-    if(w&&h){
-      renderer.setPixelRatio(clamp(2000/w,1.12,2.4));
-      renderer.setSize(w,h,false);
+    const key=[w,h,box.clientWidth].join('/');
+    if(w&&h&&extent!==key){
+      extent=key;
+      renderer.setDrawingBufferSize(w,h,clamp(2000/w,1.12,2.4));
       mix();render();
     }
   }
@@ -199,9 +218,8 @@ async function start(){
   $('joint').value=String(focus);
   function showRig(on){
     rig.visible=inspect=on;
-    if(on&&mode==='film')select('blend');
     $('showRig').setAttribute('aria-pressed',String(on));
-    render();
+    if(on&&mode==='film')select('blend');else render();
   }
   rig.visible=false;
   $('showRig').onclick=()=>showRig(!inspect);
@@ -304,13 +322,18 @@ async function start(){
     drag={x:e.clientX,y:e.clientY,yaw,pitch};
   };
   canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=()=>{drag=null};
+  function turn(){
+    if(turnPending)return;
+    turnPending=true;
+    requestAnimationFrame(()=>{turnPending=false;render()});
+  }
   canvas.onpointermove=e=>{
     if(!drag)return;
     yaw=drag.yaw-(e.clientX-drag.x)*.37;
     pitch=clamp(drag.pitch+(e.clientY-drag.y)*.23,insert?2:-60,insert?87:70);
-    render();
+    turn();
   };
-  canvas.onwheel=e=>{e.preventDefault();zoom=clamp(zoom*Math.exp(-.001*e.deltaY),.5,roles?4.7:insert?3.8:2.2);render()};
+  canvas.onwheel=e=>{e.preventDefault();zoom=clamp(zoom*Math.exp(-.001*e.deltaY),.5,ensemble?4.7:insert?3.8:2.2);turn()};
   canvas.ondblclick=()=>{resetOrbit();render()};
   pose(initial);
   const entry=q.get('mode');

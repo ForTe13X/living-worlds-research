@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // True world-space garden. The first lens is over the bench, the second at eye level.
 import * as T from 'three';
-import { readModel, stageRenderer } from './muse_stage.mjs';
+import { overlay, readModel, stageRenderer } from './muse_stage.mjs';
 
 const vec=(...a)=>new T.Vector3(...a);
 const rgb=(...a)=>new T.Color(...a);
@@ -156,18 +156,6 @@ function dolly(scene,frames){
     }
     coords.needsUpdate=true;
   };
-}
-
-function overlay(scene,n){
-  const buffer=new T.BufferAttribute(new Float32Array(n*3),3);
-  const rig=new T.Points(new T.BufferGeometry(),new T.PointsMaterial({
-    color:0xffe3aa,size:6,sizeAttenuation:false,depthTest:false,depthWrite:false
-  }));
-  rig.geometry.setAttribute('position',buffer);
-  rig.renderOrder=50;
-  rig.frustumCulled=false;
-  scene.add(rig);
-  return rig;
 }
 
 export async function openGarden(view,names,frames,roles){

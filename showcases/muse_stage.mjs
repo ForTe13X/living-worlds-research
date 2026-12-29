@@ -67,6 +67,10 @@ function illumination(world,insert=false){
   const receiver=new T.Mesh(new T.PlaneGeometry(16,16), new T.ShadowMaterial({color:0x442a19,opacity:.20}));
   receiver.rotation.x=-Math.PI/2;receiver.receiveShadow=true;receiver.position.y=-.001;
   world.add(receiver);
+  return footShadows(world);
+}
+
+export function footShadows(world){
   const pad=document.createElement('canvas');pad.width=pad.height=128;
   const g=pad.getContext('2d'),r=g.createRadialGradient(64,64,0,64,64,64);
   r.addColorStop(0,'rgba(33,15,4,0.65)');r.addColorStop(.42,'rgba(33,15,4,0.37)');r.addColorStop(1,'rgba(33,15,4,0)');
@@ -81,6 +85,29 @@ function illumination(world,insert=false){
     world.add(shadow);
     return shadow;
   });
+}
+
+export function placeShadows(floor,position){
+  for(const [i,code] of ['L','R'].entries()){
+    const boot=position('foot.'+code),toe=position('toe2-1.'+code);
+    const v=toe.clone().sub(boot);
+    floor[i].position.copy(boot).lerp(toe,.42);
+    floor[i].position.y=.0002;
+    floor[i].material.opacity=clamp((.144-boot.y)/.072,0,1);
+    floor[i].rotation.y=Math.atan2(v.x,v.z);
+  }
+}
+
+export function overlay(scene,n){
+  const buffer=new T.BufferAttribute(new Float32Array(n*3),3);
+  const rig=new T.Points(new T.BufferGeometry(),new T.PointsMaterial({
+    color:0xffe3aa,size:6,sizeAttenuation:false,depthTest:false,depthWrite:false
+  }));
+  rig.geometry.setAttribute('position',buffer);
+  rig.renderOrder=50;
+  rig.frustumCulled=false;
+  scene.add(rig);
+  return rig;
 }
 
 export function stageRenderer(view){
@@ -143,15 +170,6 @@ export async function openStage(view,{insert=false}={}){
   action.setLoop(T.LoopOnce,1);
   action.clampWhenFinished=true;
   const position=name=>nodes.get(name).getWorldPosition(vec());
-  function contacts(){
-    for(const [i,code] of ['L','R'].entries()){
-      const boot=position('foot.'+code),toe=position('toe2-1.'+code);
-      const v=toe.clone().sub(boot);
-      floor[i].position.copy(boot).lerp(toe,.42);
-      floor[i].position.y=.0002;
-      floor[i].material.opacity=clamp((.144-boot.y)/.072,0,1);
-      floor[i].rotation.y=Math.atan2(v.x,v.z);
-    }
-  }
+  const contacts=()=>placeShadows(floor,position);
   return {scene,renderer,model,nodes,parts,shapes,rig,mixer,action,position,contacts};
 }

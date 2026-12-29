@@ -213,6 +213,21 @@ class Passage(unittest.TestCase):
             take.write(source / "manifest.json", short | {"clip": "Promenade"})
             with self.assertRaisesRegex(ValueError, "Bookmark"):
                 continuity.verified_cast(source)
+            (source / "Le-Miroir.mp4").touch()
+            pair = data | {
+                "study": "miroir",
+                "count": 120,
+                "clip": "Touch",
+                "camera": "/Cameras/Glass",
+                "styling": ["Fedora", "Loose"],
+                "movie": {"mp4_path": "Le-Miroir.mp4"},
+                "files": take.sealed(source),
+            }
+            take.write(source / "manifest.json", pair)
+            self.assertEqual(continuity.verified_cast(source), pair)
+            take.write(source / "manifest.json", pair | {"styling": "Loose"})
+            with self.assertRaisesRegex(ValueError, "Touch"):
+                continuity.verified_cast(source)
             take.write(source / "manifest.json", data)
             for module in ("three", "esbuild"):
                 (root / module).mkdir()

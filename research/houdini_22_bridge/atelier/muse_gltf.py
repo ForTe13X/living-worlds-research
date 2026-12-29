@@ -142,9 +142,11 @@ class Scene:
             f.write(self.blob)
 
 
-def rig(scene, stage, *, actor="/Muse", player="Player", frames=None):
+def rig(scene, stage, *, actor="/Muse", player="Player", frames=None, namespace=""):
     from pxr import UsdSkel
 
+    # Weight samplers are shared only inside one performance.
+    scene.weights.clear()
     skeleton = UsdSkel.Skeleton.Get(stage, actor + "/Rig")
     labels = list(skeleton.GetJointNamesAttr().Get())
     order = list(skeleton.GetJointsAttr().Get())
@@ -155,10 +157,10 @@ def rig(scene, stage, *, actor="/Muse", player="Player", frames=None):
     for i, token in enumerate(order):
         path, _, name = token.rpartition("/")
         item = {
-            "name": name,
+            "name": namespace + name,
             "translation": list(t[i]),
             "rotation": unit(np.asarray(q)[i]).tolist(),
-            "extras": {"sourceJoint": labels[i]},
+            "extras": {"sourceJoint": namespace + labels[i]},
         }
         joint = scene.add("nodes", item)
         if path:
@@ -173,7 +175,7 @@ def rig(scene, stage, *, actor="/Muse", player="Player", frames=None):
     scene.add(
         "skins",
         {
-            "name": "Anny104",
+            "name": namespace + "Anny104",
             "skeleton": bones[0],
             "joints": bones,
             "inverseBindMatrices": scene.accessor(matrices.reshape(len(bones), 16)),
@@ -289,7 +291,7 @@ def chart(prim, positions):
     return positions[indices], normals[indices], faces, indices
 
 
-def surface(scene, prim, prefix=""):
+def surface(scene, prim, prefix="", *, namespace="", reverse=False):
     from pxr import UsdGeom, UsdSkel
 
     original = np.asarray(prim.GetAttribute("points").Get(), dtype=float)
@@ -310,6 +312,8 @@ def surface(scene, prim, prefix=""):
                 p = original[index]
                 n = np.asarray(prim.GetAttribute("normals").Get())[index]
     poly = triangles(faces)
+    if reverse:
+        poly = poly[:, ::-1]
     bad = np.linalg.norm(n, axis=1) < 0.01
     if bad.any():
         n[bad] = smooth(p, poly)[bad]
@@ -351,7 +355,7 @@ def surface(scene, prim, prefix=""):
         "material": scene.material(prim, texture),
         "indices": scene.accessor(poly.ravel(), "<u2" if len(p) < 65535 else "<u4", target=34963),
     }
-    key = prefix + prim.GetName()
+    key = namespace + prefix + prim.GetName()
     mesh = {"name": key, "primitives": [item]}
     names = tuple(skin.GetBlendShapesAttr().Get() or [])
     if names:
@@ -377,17 +381,24 @@ def surface(scene, prim, prefix=""):
             targets.append(target)
         mesh["extras"] = {"targetNames": list(names)}
         mesh["weights"] = [0.0] * len(names)
+    instance(scene, mesh, str(prim.GetPath()), alternative=bool(prefix))
+    return mesh
+
+
+def instance(scene, mesh, source, *, alternative=False):
+    """Bind a surface to the current skin and that skin's animation."""
+    key = mesh["name"]
     node = scene.add(
         "nodes",
         {
             "name": key,
             "mesh": scene.add("meshes", mesh),
-            "skin": 0,
-            "extras": {"sourcePath": str(prim.GetPath()), "alternative": bool(prefix)},
+            "skin": len(scene.doc["skins"]) - 1,
+            "extras": {"sourcePath": source, "alternative": alternative},
         },
     )
     scene.root(node)
-    if names:
+    if names := tuple(mesh.get("extras", {}).get("targetNames", ())):
         idx = [scene.channels.index(k) for k in names]
         curve = scene.curves[:, idx].ravel()
         scene.weights[names] = scene.channel(

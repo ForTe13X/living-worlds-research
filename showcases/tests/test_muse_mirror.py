@@ -43,6 +43,27 @@ class LookingGlass(unittest.TestCase):
         np.testing.assert_allclose(w.sum(axis=1), 1.0)
         np.testing.assert_allclose(w @ elbow.FOLD_TIMES, t.clip(min=1), atol=1e-5)
 
+    def test_one_surface_two_skins_and_reversed_triangle_order(self):
+        from atelier import duet, muse_gltf
+
+        scene = muse_gltf.Scene()
+        for fmt in ("<u2", "<u4"):
+            src = scene.accessor([1, 2, 3, 4, 5, 6], fmt, target=34963)
+            item = {"indices": src, "attributes": {"POSITION": 5}, "targets": [{"POSITION": 6}]}
+            original = {"name": "A", "primitives": [item]}
+            mirror = duet.reflected(scene, original, "B")
+            new = mirror["primitives"][0]
+            self.assertIs(item["attributes"], new["attributes"])
+            self.assertIs(item["targets"], new["targets"])
+            self.assertEqual(item["indices"], src)
+            data = scene.doc["accessors"][new["indices"]]
+            offset = scene.doc["bufferViews"][data["bufferView"]]["byteOffset"]
+            np.testing.assert_equal(np.frombuffer(scene.blob, fmt, 6, offset), [3, 2, 1, 6, 5, 4])
+        for mesh in (original, mirror):
+            scene.add("skins", {})
+            muse_gltf.instance(scene, mesh, "/cast/" + mesh["name"])
+        self.assertEqual([n["skin"] for n in scene.doc["nodes"]], [0, 1])
+
     def test_the_two_eyes_meet_at_the_glass_then_acquire_the_lens(self):
         # Film the reflection from the visitor's side of the glass.
         head = np.eye(4)

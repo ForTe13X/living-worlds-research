@@ -93,9 +93,7 @@ def arguments(argv=None):
     continuity = studies.add_parser(
         "continuity", help="Inspect a Rebel Muse performance through its USD camera"
     )
-    continuity.add_argument(
-        "--take", type=Path, required=True, help="Completed Poste restante, Le signet or La passante take"
-    )
+    continuity.add_argument("--take", type=Path, required=True, help="Completed individual Rebel Muse shot")
     continuity.add_argument(
         "--modules", type=Path, required=True, help="node_modules with Three and esbuild"
     )
