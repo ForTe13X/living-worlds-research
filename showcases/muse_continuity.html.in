@@ -89,6 +89,9 @@ nav button[aria-pressed=true]{background:#eedec220}
 .reading{gap:11px;flex-wrap:wrap}
 select{border:0;background:#292926;border-radius:4px;padding:6px;max-width:46vw;color:var(--paper)}
 #showRig{display:flex;gap:7px;align-items:center;font:14px 'Segoe UI',sans-serif;padding:7px 0;white-space:nowrap}
+#follow{display:flex;align-items:center;gap:5px;border:1px solid var(--rule);border-radius:100px;padding:5px 10px;color:var(--paper)}
+#follow[aria-pressed=true]{background:var(--honey);color:#181714;border-color:var(--honey)}
+#follow:hover{border-color:var(--honey)}
 #showRig:before{content:'';width:7px;height:7px;border-radius:50%;box-shadow:0 0 0 1px currentColor}
 #showRig[aria-pressed=true]:before{background:var(--honey)}
 #delta{font:12px var(--mono)}
@@ -194,6 +197,9 @@ select{border:0;background:#292926;border-radius:4px;padding:6px;max-width:46vw;
   <div class="reading">
     <button id="showRig" aria-pressed="false">@@INSPECT@@</button>
     <select id="joint" aria-label="Tracking point"></select>
+    <button id="follow" aria-pressed="false" aria-keyshortcuts="f" title="Follow the selected point in 3D (F)" disabled>
+      <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path d="M10 0v6m0 8v6M0 10h6m8 0h6"/></svg>Follow
+    </button>
     <span id="pixel"></span>
   </div>
   <span id="delta" title="Maximum difference between USD and glTF projections of @@TRACKED@@ on the film grid"></span>

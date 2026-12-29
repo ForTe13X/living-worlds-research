@@ -48,6 +48,9 @@ async function start(){
   let n=initial,mode='split',running=false,inspect=false;
   let yaw=-62,pitch=1,zoom=1,wipePinned=false;
   let focus=mirror?mirror.length/2:names.indexOf(roles?'Nose':insert?'card':'head');
+  const joint=$('joint'),follow=$('follow');
+  const selected=()=>marks[Number(joint.value)];
+  let following=false;
   const free=()=>mode==='orbit'||mode==='outside';
   const inGate=(row,i)=>row.marks[i*3+2]>0&&row.marks[i*3]>=0&&row.marks[i*3]<W&&row.marks[i*3+1]>=0&&row.marks[i*3+1]<H;
   const tracked=insert?'20 joints + card':'104 joints';
@@ -71,7 +74,7 @@ async function start(){
   }
 
   function readPoint(){
-    const i=Number($('joint').value);
+    const i=Number(joint.value);
     const [x,y,z]=frames[n-1].marks.slice(3*i,3*i+3);
     const label=inGate(frames[n-1],i)
       ? 'Film ('+x.toFixed(1)+', '+y.toFixed(1)+') px' : 'Outside film';
@@ -85,16 +88,18 @@ async function start(){
 
   function render(){
     if(!extent)return;
-    const framing=ensemble?world.viewFrom(shot,mode):null;
+    const framing=ensemble?world.viewFrom(shot,mode,following?selected():null):null;
     if(roles){
-      const joint=$('joint');
       for(const option of joint.options)option.disabled=!marks[Number(option.value)].userData.draw;
-      if(!marks[Number(joint.value)]?.userData.draw)joint.value=String(focus);
+      if(!selected()?.userData.draw)joint.value=String(focus);
     }
     if(free()){
-      const target=framing?.target||(insert?vec().set(-.12,.828,.085):vec().set(0,.923,0));
-      const distance=framing?.distance||(insert?1.09:4.84);
-      const safe=mirror&&mode==='orbit'?Math.max(1,.816*stage.clientWidth/box.clientWidth):1;
+      // Follow actual skinned geometry in world space. The film camera and
+      // all film-space measurements remain tied to the exposed USD sample.
+      const target=following?vec().setFromMatrixPosition(selected().matrixWorld)
+        :framing?.target||(insert?vec().set(-.12,.828,.085):vec().set(0,.923,0));
+      const distance=following?closeDistance():framing?.distance||(insert?1.09:4.84);
+      const safe=following||mirror&&mode==='orbit'?Math.max(1,.816*stage.clientWidth/box.clientWidth):1;
       orbit.position.setFromSphericalCoords(distance*safe/zoom,T.MathUtils.degToRad(90-pitch),T.MathUtils.degToRad(yaw)).add(target);
       orbit.lookAt(target);
       orbit.updateMatrixWorld();
@@ -110,8 +115,8 @@ async function start(){
     if(ensemble){
       const last=focus;
       focus=world.pose(row,n);
-      if(last!==focus&&(!mirror||!inspect))$('joint').value=String(focus);
-      if(roles&&mode==='orbit'&&last!==focus)resetOrbit();
+      if(!following&&last!==focus&&(!mirror||!inspect))joint.value=String(focus);
+      if(roles&&mode==='orbit'&&(following ? !selected().visible : last!==focus))resetOrbit();
     }else{
       // Move the camera and rig together to keep the lights on the actor.
       model.position.set(0,0,0);
@@ -156,7 +161,7 @@ async function start(){
       blend:'Move the slider to check alignment',
       orbit:mirror?'The dotted line marks the glass · Drag to turn':'Drag to turn · Scroll to zoom · Double-click to reset',
     };
-    $('hint').textContent=mode==='split'&&!insert&&!ensemble&&n<20?'She enters from the right.':note[mode];
+    $('hint').textContent=following?'Following in 3D · Drag to turn · Scroll to zoom':mode==='split'&&!insert&&!ensemble&&n<20?'She enters from the right.':note[mode];
   }
   function mix(){
     // Start at the actor, even on a narrow crop. Leave the divider
@@ -170,9 +175,26 @@ async function start(){
     box.style.setProperty('--mix',pct+'%');
     stage.style.setProperty('--edge',((stage.clientWidth-box.clientWidth)*.5+pct*.01*box.clientWidth)+'px');
   }
+  // Camera distances in metres for the fixed 26° field of view.
+  function closeDistance(){
+    if(roles)return selected().userData.card ? .34 : .56;
+    const name=names[Number(joint.value)];
+    if(insert||/Index pad|Ring|finger|metacarpal/.test(name))return .43;
+    if(/iris/.test(name))return .54;
+    if(/ankle|foot|toe/.test(name))return .94;
+    return /wrist/i.test(name) ? .72 : 1.02;
+  }
   function resetOrbit(key=mode){
     if(mirror){
-      yaw=key==='outside'?-69:-87;pitch=key==='outside'?6:5;zoom=1;return;
+      yaw=key==='outside'?-69:-87;pitch=key==='outside'?6:5;zoom=1;
+      if(following){
+        const name=names[Number(joint.value)],answer=name.startsWith('Answer');
+        if(name.includes('iris'))yaw=answer?-155:-25;
+        else if(name.includes('Index pad'))yaw=answer?-99:-81;
+        else if(name.includes('Ring'))yaw=answer?-114:-66;
+        else pitch=10;
+      }
+      return;
     }
     if(roles){
       const wide=key==='outside';
@@ -182,11 +204,13 @@ async function start(){
     }
     const m=frames[n-1].camera;
     yaw=Math.atan2(m[12]-center.x,m[14]-center.z)*180/Math.PI;
-    zoom=1;pitch=insert?27:1;
+    zoom=1;pitch=insert?27:following?10:1;
   }
-  function select(key){
-    if(mode!==key&&(key==='orbit'||key==='outside'))resetOrbit(key);
-    if(roles&&(mode==='outside')!==(key==='outside'))renderer.shadowMap.needsUpdate=true;
+  function select(key,track=false){
+    const changed=mode!==key||following!==track;
+    following=track;
+    follow.setAttribute('aria-pressed',String(track));
+    if(changed&&(key==='orbit'||key==='outside'))resetOrbit(key);
     mode=key;
     box.dataset.mode=mode;
     for(const b of buttons)b.setAttribute('aria-pressed',String(b.dataset.mode===mode));
@@ -228,7 +252,12 @@ async function start(){
     e.currentTarget.textContent=crop?'Full width':'Closer';
     size();
   };
-  $('joint').onchange=()=>showRig(true);
+  follow.disabled=false;
+  follow.onclick=()=>select('orbit',!following);
+  joint.onchange=()=>{
+    if(following){resetOrbit();render();}
+    else showRig(true);
+  };
   $('blend').oninput=mix;
   $('wipe').oninput=()=>{wipePinned=true;mix()};
   $('wipe').ondblclick=()=>{wipePinned=false;mix()};
@@ -310,6 +339,7 @@ async function start(){
       case 'Home':hold(1);break;
       case 'End':hold(frames.length);break;
       case 'j':showRig(!inspect);break;
+      case 'f':if(!e.repeat)follow.click();break;
       case 'Escape':if(running)hold(n);select('split');break;
       default:return;
     }

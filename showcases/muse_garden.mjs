@@ -205,7 +205,7 @@ export async function openGarden(view,names,frames,roles){
   const house=scene.getObjectByName('House'),borders=scene.getObjectByName('Borders');
   const middle=names.indexOf('Centre'),nose=names.indexOf('Nose');
   const pivot=vec();
-  let atBench;
+  let atBench,lastOutside;
   function pose(row,n){
     for(const mark of marks)mark.visible=false;
     for(const {node,mixer,points,name,first} of clips){
@@ -224,15 +224,20 @@ export async function openGarden(view,names,frames,roles){
     pivot.set(...(atBench?row.centre:[0,-.044,-.024]));
     return atBench?middle:nose;
   }
-  function viewFrom(shot,mode){
+  function viewFrom(shot,mode,follow){
     const outside=mode==='outside',orbit=mode==='orbit';
+    const showCard=marks[middle].visible&&(!orbit||atBench||!!follow?.userData.card);
+    // These changes hide or reveal shadow casters without a change of pose.
+    if(borders.visible===orbit||billet.visible!==showCard||lastOutside!==outside)
+      renderer.shadowMap.needsUpdate=true;
+    lastOutside=outside;
     place(shot,outside,atBench);
     lights(atBench,outside);
     bench.visible=!orbit||atBench;
     borders.visible=house.visible=!orbit;
     // Make a clean turntable for looking at the head. The exterior
     // view and the through-lens modes keep the actual occluding card.
-    billet.visible=marks[middle].visible&&(!orbit||atBench);
+    billet.visible=showCard;
     let count=0;
     const attrs=rig.geometry.getAttribute('position');
     for(const m of marks){

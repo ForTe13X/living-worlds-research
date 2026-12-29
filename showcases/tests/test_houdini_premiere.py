@@ -335,15 +335,15 @@ class PremiereTests(unittest.TestCase):
             movie={"mp4_path": movie},
         )
         hands = [{"mesh": role + "_RightHand"} for role in ("Visitor", "Answer")]
-        shot = dict(
-            take="../Houdini/",
-            movie=movie,
-            styling=style,
-            size=[888, 480],
-            names=[str(i) for i in range(20)],
-            mirror=[p for h in hands for p in [h] + [{}] * 9],
-            frames=[{"marks": [0.0] * 60, "separation": 0.11}],
-        )
+        shot = {
+            "take": "../Houdini/",
+            "movie": movie,
+            "styling": style,
+            "size": [888, 480],
+            "names": [str(i) for i in range(20)],
+            "mirror": [p for h in hands for p in [h] + [{}] * 9],
+            "frames": [{"marks": [0.0] * 60, "separation": 0.11}],
+        }
 
         def show():
             record(

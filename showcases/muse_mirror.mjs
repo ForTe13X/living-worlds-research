@@ -20,7 +20,7 @@ function lighting(scene){
   scene.add(sky);
   const key=lamp(-2.86,2.93,-4.52,.54,.49,.51);
   lamp(3.6,4.3,-1.83,.96,.72,.57);
-  lamp(-2.7,4.03,3.5,1.68,.96,.397);
+  const rim=lamp(-2.7,4.03,3.5,1.68,.96,.397);
   lamp(1.5,2.9,2.44,.63,.42,.29);
   lamp(-.218,1.786,-.926,.15,.14,.18);
   key.castShadow=true;
@@ -35,6 +35,19 @@ function lighting(scene){
   ground.position.y=-.001;
   ground.receiveShadow=true;
   scene.add(ground);
+  // The window is behind the visitor in the film. Bounce cool fill onto
+  // her unlit side when examining the pair from outside the glass.
+  const filmSky=sky.color.clone(),filmRim=rim.color.clone();
+  return free=>{
+    if(free){
+      sky.color.setRGB(.37,.43,.5);
+      rim.color.setRGB(1.04,.87,.73);
+    }else{
+      sky.color.copy(filmSky);
+      rim.color.copy(filmRim);
+    }
+    ground.material.opacity=free ? .048 : .085;
+  };
 }
 
 // A material can occur on both sides and on the face as well as the hand.
@@ -74,7 +87,7 @@ function paint(object,cache){
 
 export async function openMirror(view,probes,offset){
   const renderer=stageRenderer(view),scene=new T.Scene();
-  lighting(scene);
+  const lights=lighting(scene);
   const file=await readModel();
   const model=file.scene;
   scene.add(model);
@@ -126,6 +139,7 @@ export async function openMirror(view,probes,offset){
   }
   function viewFrom(shot,mode){
     const free=mode==='outside'||mode==='orbit';
+    lights(free);
     books.visible=frame.visible=!free;
     guide.visible=free;
     return mode==='outside'
