@@ -26,6 +26,21 @@ process.stdout.write(out.outputFiles[0].contents);
 """
 
 
+def bundle_script(modules, name):
+    """Embed the renderer, including the Three.js license, for file URLs."""
+    bundle = subprocess.run(
+        ["node", "-e", BUNDLE, str(modules), str(HERE / name)],
+        check=True,
+        stdout=subprocess.PIPE,
+    ).stdout.decode("utf8")
+    notice = (modules / "three" / "LICENSE").read_text(encoding="utf8")
+    return ("/*! Three.js\n" + notice + "*/\n" + bundle).replace("</script", "<\\/script")
+
+
+def pack_model(source):
+    return base64.b64encode(gzip.compress(source.read_bytes(), compresslevel=4, mtime=0)).decode("ascii")
+
+
 def build(source, output, modules, study=None):
     modules = modules.resolve()
     if not source.is_file() or source.stat().st_size < 24:
@@ -37,13 +52,7 @@ def build(source, output, modules, study=None):
         meta = json.loads(stream.read(int.from_bytes(header[12:16], "little")))
         if not any(n.get("extras", {}).get("alternative") for n in meta["nodes"]):
             raise ValueError("Missing the loose hair variant")
-    bundle = subprocess.run(
-        ["node", "-e", BUNDLE, str(modules), str(HERE / "muse_viewer.mjs")],
-        check=True,
-        stdout=subprocess.PIPE,
-    ).stdout.decode("utf8")
-    notice = (modules / "three" / "LICENSE").read_text(encoding="utf8")
-    script = ("/*! Three.js\n" + notice + "*/\n" + bundle).replace("</script", "<\\/script")
+    script = bundle_script(modules, "muse_viewer.mjs")
     shell = (HERE / "muse_viewer.html.in").read_text(encoding="utf8")
     if study is not None:
         png = study.read_bytes()
@@ -68,7 +77,7 @@ def build(source, output, modules, study=None):
             f'<output id="{key}-v" for="{key}">0</output></div>'
             f'<input type="range" min="{low}" max="100" step="1" value="0" id="{key}"></div>'
         )
-    payload = base64.b64encode(gzip.compress(source.read_bytes(), compresslevel=4, mtime=0)).decode("ascii")
+    payload = pack_model(source)
     page = shell.replace("<!-- SLIDERS -->", "".join(sliders)).replace("@@SCRIPT@@", script)
     output.write_text(page.replace("@@MODEL@@", payload), encoding="utf8", newline="\n")
     return output

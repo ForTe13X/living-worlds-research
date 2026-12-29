@@ -15,7 +15,7 @@ from showcases import houdini_master
 
 # isort: split
 import render_atelier
-from atelier import passage, passante, take
+from atelier import continuity, passage, passante, take
 
 
 class Passage(unittest.TestCase):
@@ -94,3 +94,66 @@ class Passage(unittest.TestCase):
             ):
                 self.assertIs(lock, gpu)
                 self.assertEqual(batch, forced)
+
+    def test_camera_uses_row_translation_projective_divide_and_top_left(self):
+        view = np.eye(4)
+        view[3, :3] = [-2, 1, -4]
+        projection = np.eye(4)
+        projection[:, 3] = [0, 0, -1, 0]
+        points = np.array([[2, -1, 0, 1], [3, 0, 2, 1], [3, 0, 0, 1]])
+        result = continuity.project(points, view, projection, [888, 480])
+        np.testing.assert_allclose(result, [[444, 240, 4], [666, 120, 2], [555, 180, 4]])
+        with self.assertRaisesRegex(ValueError, "behind"):
+            continuity.project(np.array([[0, 0, 5, 1]]), view, projection, [888, 480])
+
+    def test_rehearsal_needs_matching_cast_lens_and_film_but_no_light_plates(self):
+        with tempfile.TemporaryDirectory() as d, redirect_stderr(io.StringIO()):
+            root = Path(d)
+            source = root / "Houdini"
+            names = [continuity.MOVIE, "Theatre.usdc", "Sound.json"]
+            names.extend("Cast/" + path for path in passante.cast_files())
+            names.extend(f"frames/shot.{n:04d}.png" for n in range(1, 145))
+            for name in names:
+                path = source / name
+                path.parent.mkdir(exist_ok=True, parents=True)
+                path.touch()
+            component = "Cast/Rebel-Muse.usda"
+            origin = {
+                "component_sha256": take.digest(source / component),
+                "clip": {"name": "Promenade", "start": 1, "end": 144, "fps": 24, "samples": 573},
+            }
+            take.write(source / "Cast/Source.json", origin)
+            data = {
+                "study": "passante",
+                "component": component,
+                "camera": passante.CAMERA,
+                "clip": "Promenade",
+                "styling": "Fedora",
+                "count": 144,
+                "width": 888,
+                "height": 480,
+                "movie": {"mp4_path": continuity.MOVIE},
+                "files": take.sealed(source),
+            }
+            take.write(source / "manifest.json", data)
+            self.assertEqual(continuity.verified_cast(source), data)
+            for module in ("three", "esbuild"):
+                (root / module).mkdir()
+                (root / module / "package.json").touch()
+            argv = ["continuity", "--take", str(source), "--modules", d]
+            parsed = render_atelier.arguments(["--out-dir", str(root / "Set"), *argv])
+            self.assertEqual(parsed.take, source.resolve())
+            with self.assertRaises(SystemExit):
+                render_atelier.arguments(["--out-dir", str(root / "Other" / "Set"), *argv])
+            for asset in ["Theatre.usdc", "frames/shot.0144.png", "Cast/Parts/Promenade.usdc"]:
+                path = source / asset
+                path.write_bytes(b"wrong take")
+                with self.assertRaisesRegex(ValueError, "changed"):
+                    continuity.verified_cast(source)
+                path.write_bytes(b"")
+            origin["clip"]["fps"] = 30
+            take.write(source / "Cast/Source.json", origin)
+            data["files"]["Cast/Source.json"] = take.digest(source / "Cast/Source.json")
+            take.write(source / "manifest.json", data)
+            with self.assertRaisesRegex(ValueError, "Component"):
+                continuity.verified_cast(source)

@@ -1,0 +1,135 @@
+"""Reproject the walk from the actual render camera into a local 3D screening."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from urllib.parse import quote
+
+import numpy as np
+
+from . import passante, take
+
+PAGE = "On-Set.html"
+MOVIE = "La-Passante.mp4"
+
+
+def verified_cast(source):
+    """Only read the filmed cast and projection. The light plates stay on disk."""
+    data = json.loads((source / "manifest.json").read_text(encoding="utf8"))
+    if (
+        data.get("study") != "passante"
+        or data.get("component") != "Cast/Rebel-Muse.usda"
+        or data.get("camera") != passante.CAMERA
+        or data.get("clip") != "Promenade"
+        or data.get("styling") not in ("Loose", "Fedora")
+        or data.get("count") != passante.FRAMES
+        or data["width"] * 20 != data["height"] * 37
+        or data["movie"]["mp4_path"] != MOVIE
+    ):
+        raise ValueError("Expected a complete La passante take with Promenade")
+    files = data["files"]
+    needed = {MOVIE, "Theatre.usdc", "Cast/Source.json", "Sound.json"}
+    needed.update("Cast/" + name for name in passante.cast_files())
+    needed.update(f"frames/shot.{frame:04d}.png" for frame in range(1, passante.FRAMES + 1))
+    if not needed.issubset(files) or not take.match(source, {k: files[k] for k in sorted(needed)}):
+        raise ValueError("Missing or changed camera, cast or film")
+    origin = json.loads((source / "Cast/Source.json").read_text(encoding="utf8"))
+    if origin["component_sha256"] != files[data["component"]] or origin["clip"] != {
+        "name": "Promenade",
+        "start": 1,
+        "end": 144,
+        "fps": 24,
+        "samples": 573,
+    }:
+        raise ValueError("Component and shot differ")
+    return data
+
+
+def project(joints, view, projection, size):
+    """USD uses row vectors. Pixel coordinates start at the upper left."""
+    camera = joints @ view
+    clip = camera @ projection
+    if np.any(clip[:, 3] <= 0):
+        raise ValueError("A joint passed behind the camera")
+    uv = 0.5 + clip[:, :2] / clip[:, 3:] * [0.5, -0.5]
+    return np.column_stack((uv * size, -camera[:, 2]))
+
+
+def measurements(stage, size):
+    from pxr import UsdGeom
+
+    rig, query, names = passante.cast_query(stage)
+    cam = UsdGeom.Camera.Get(stage, passante.CAMERA)
+    if UsdGeom.GetStageMetersPerUnit(stage) != 1.0:
+        raise ValueError("Expected the character and camera in metres")
+    if not cam or stage.GetTimeCodesPerSecond() != 24 or len(set(names)) != 104:
+        raise ValueError("Missing film camera or incompatible skeleton")
+    frames = []
+    for tick in range(1, passante.FRAMES + 1):
+        lens = cam.GetCamera(tick)
+        view = np.asarray(lens.frustum.ComputeViewMatrix())
+        projection = np.asarray(lens.frustum.ComputeProjectionMatrix())
+        world = np.asarray(rig.ComputeLocalToWorldTransform(tick))
+        joints = np.asarray(query.ComputeJointSkelTransforms(tick))[:, 3]
+        actual = project(joints @ world, view, projection, size)
+        # Put the lens into the component's local coordinates. The GLB
+        # preserves motion at the root. Applying it twice loses registration.
+        local = np.linalg.inv(world @ view)
+        frames.append(
+            {
+                "camera": local.ravel().tolist(),
+                "projection": projection.ravel().tolist(),
+                "marks": actual.round(5).ravel().tolist(),
+                # USD stores focal length in tenths of a scene unit.
+                "mm": round(lens.focalLength * 100, 3),
+                "focus": round(lens.focusDistance, 4),
+                "stop": round(lens.fStop, 3),
+            }
+        )
+    return {"names": names, "frames": frames, "size": size}
+
+
+def publish(folder, source, modules):
+    """Package one style from the take, with paths relative to its sibling film."""
+    import muse_viewer
+    from pxr import Usd
+
+    from . import muse_gltf
+
+    if source.parent != folder.parent:
+        raise ValueError("Keep the rehearsal beside the take")
+    info = verified_cast(source)
+    shot = measurements(
+        Usd.Stage.Open((source / "Theatre.usdc").as_posix()), [info["width"], info["height"]]
+    )
+    sound = json.loads((source / "Sound.json").read_text(encoding="utf8"))
+    shot.update(
+        take="../" + quote(source.name, safe="") + "/",
+        movie=MOVIE,
+        styling=info["styling"],
+        landings=[{"frame": event["frame"], "side": event["side"]} for event in sound["landings"]],
+    )
+    take.write(folder / "Camera.json", shot)
+    template = muse_viewer.HERE / "muse_continuity.html.in"
+    script = muse_viewer.bundle_script(modules, "muse_continuity.mjs")
+    page = template.read_text(encoding="utf8").replace("@@SCRIPT@@", script)
+    encoded = json.dumps(shot, separators=(",", ":"), allow_nan=False).replace("<", r"\u003c")
+    page = page.replace("@@CAMERA@@", encoded)
+    with TemporaryDirectory(dir=folder) as tmp:
+        model = Path(tmp) / "Performer.glb"
+        muse_gltf.export(source / info["component"], model, info["styling"])
+        model_digest = take.digest(model)
+        page = page.replace("@@MODEL@@", muse_viewer.pack_model(model))
+    (folder / PAGE).write_text(page, encoding="utf8", newline="\n")
+    return {
+        "study": "continuity",
+        "source_manifest_sha256": take.digest(source / "manifest.json"),
+        "take": source.name,
+        "page": PAGE,
+        "count": len(shot["frames"]),
+        "joints": len(shot["names"]),
+        "styling": info["styling"],
+        "glb_sha256": model_digest,
+    }

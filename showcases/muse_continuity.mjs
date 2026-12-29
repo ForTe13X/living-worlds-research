@@ -1,0 +1,284 @@
+// SPDX-License-Identifier: MIT
+import * as T from 'three';
+import { openStage } from './muse_stage.mjs';
+
+const $=id=>document.getElementById(id);
+const {names,frames,size:[W,H],take,movie,landings}=JSON.parse($('shot').textContent);
+const video=$('film'),still=$('still'),box=$('frameBox'),stage=$('stage');
+const clamp=T.MathUtils.clamp,vec=()=>new T.Vector3();
+const clip=(n,a,b)=>Number.isInteger(n)&&n>=a&&n<=b;
+const source=n=>take+'frames/shot.'+String(n).padStart(4,'0')+'.png';
+const q=new URLSearchParams(location.hash.slice(1));
+const requested=Number(q.get('frame'));
+const initial=clip(requested,1,frames.length)?requested:61;
+video.src=take+movie;
+still.src=source(initial);
+const buttons=Array.from(document.querySelectorAll('nav button'));
+const status=$('status');
+const problem=message=>{status.textContent=message; status.hidden=false};
+const missing='The print is missing. Keep this study beside its Houdini take.';
+still.onerror=()=>problem(missing);
+
+async function start(){
+  const {renderer,model,scene,rig,nodes,mixer,action,contacts}=await openStage(stage);
+  const marks=names.map(name=>nodes.get(name));
+  if(marks.some(x=>!x))throw Error('The shot and rig name different joints');
+  const shot=new T.PerspectiveCamera();
+  shot.matrixAutoUpdate=false;
+  const orbit=new T.PerspectiveCamera(26,W/H,.01,50);
+  const probe=vec(),center=vec(),canvas=renderer.domElement;
+  const rootNode=nodes.get('root');
+  let n=initial,mode='split',running=false,inspect=false;
+  let yaw=-62,pitch=1,zoom=1,wipePinned=false;
+  const head=names.indexOf('head');
+  action.play();
+
+  // Always calculate the error in film pixels. Zoom, orbit and monitor
+  // resolution must not change which original pixel a joint projects to.
+  function measure(row){
+    let maximum=0;
+    for(let i=0;i<marks.length;i++){
+      probe.setFromMatrixPosition(marks[i].matrixWorld).project(shot);
+      const x=(probe.x+1)*.5*W,y=(1-probe.y)*.5*H;
+      maximum=Math.max(maximum,Math.hypot(row.marks[i*3]-x,row.marks[i*3+1]-y));
+    }
+    if(!Number.isFinite(maximum))throw Error('Invalid projection');
+    $('delta').textContent='104 joints · '+maximum.toFixed(4)+' px max';
+    $('delta').classList.toggle('alert',maximum>.1);
+    stage.dataset.residual=String(maximum);
+  }
+
+  function readPoint(){
+    const i=Number($('joint').value);
+    const [x,y,z]=frames[n-1].marks.slice(3*i,3*i+3);
+    const label=x>=0&&x<W&&y>=0&&y<H
+      ? 'Film ('+x.toFixed(1)+', '+y.toFixed(1)+') px' : 'Outside film';
+    $('pixel').textContent=label+' · '+z.toFixed(3)+' m';
+    const marker=$('mark');
+    const viewport=mode==='orbit'?orbit:shot;
+    probe.setFromMatrixPosition(marks[i].matrixWorld).project(viewport);
+    marker.toggleAttribute('hidden',!inspect||Math.abs(probe.x)>.998||Math.abs(probe.y)>.998);
+    marker.firstElementChild.setAttribute('transform','translate('+((probe.x+1)*.5*stage.clientWidth-(stage.clientWidth-box.clientWidth)/2)+','+((1-probe.y)*.5*box.clientHeight)+')');
+  }
+
+  function render(){
+    if(mode==='orbit'){
+      const target=vec().set(0,.923,0);
+      orbit.position.setFromSphericalCoords(4.84/zoom,T.MathUtils.degToRad(90-pitch),T.MathUtils.degToRad(yaw)).add(target);
+      orbit.lookAt(target);
+      orbit.updateMatrixWorld();
+    }
+    readPoint();
+    if(mode!=='film')renderer.render(scene,mode==='orbit'?orbit:shot);
+  }
+
+  function pose(frame){
+    n=frame;
+    const row=frames[n-1];
+    // The USD camera has already been expressed in skeleton space.
+    // Keep the studio lights over the actor by translating both equally.
+    model.position.set(0,0,0);
+    mixer.setTime((n-1)/24);
+    model.updateMatrixWorld(true);
+    center.setFromMatrixPosition(rootNode.matrixWorld);
+    model.position.set(-center.x,0,-center.z);
+    model.updateMatrixWorld(true);
+    shot.matrix.fromArray(row.camera);
+    shot.matrix.elements[12]-=center.x;
+    shot.matrix.elements[14]-=center.z;
+    shot.projectionMatrix.fromArray(row.projection);
+    shot.projectionMatrixInverse.copy(shot.projectionMatrix).invert();
+    shot.updateMatrixWorld(true);
+    contacts();
+    if(!wipePinned&&mode==='split')mix();
+    measure(row);
+    render();
+    $('lens').textContent=row.mm.toFixed(1)+' mm   ·   ƒ/'+row.stop.toFixed(1)+'   ·   Focus '+row.focus.toFixed(2)+' m';
+    $('frame').textContent=String(n).padStart(3,'0');
+    $('scrub').value=n;
+    $('scrub').style.setProperty('--pos',((n-1)/(frames.length-1)*100)+'%');
+    for(const step of $('landings').children)step.classList.toggle('now',Number(step.dataset.frame)===n);
+    $('prev').disabled=n===1;
+    $('next').disabled=n===frames.length;
+    stage.dataset.frame=String(n);
+    hint();
+  }
+
+  function hint(){
+    const note={
+      film:'Original film · Left and right arrows step a frame',
+      split:'Film on the left · Drag to reveal the 3D figure',
+      blend:'Move the slider to check alignment',
+      orbit:'Drag to turn · Scroll to zoom · Double-click to reset',
+    };
+    $('hint').textContent=mode==='split'&&n<20?'She enters from the right.':note[mode];
+  }
+  function mix(){
+    // Start at the actor, even on a narrow crop. Leave the divider
+    // exactly where the viewer puts it after the first manual move.
+    if(!wipePinned&&mode==='split'){
+      const x=frames[n-1].marks[3*head]/W;
+      const at=.5+(x-.5)*stage.clientWidth/box.clientWidth;
+      $('wipe').value=Math.round(1000*clamp(at,.28,.68));
+    }
+    const pct=mode==='blend'?Number($('blend').value):Number($('wipe').value)/10;
+    box.style.setProperty('--mix',pct+'%');
+    stage.style.setProperty('--edge',((stage.clientWidth-box.clientWidth)*.5+pct*.01*box.clientWidth)+'px');
+  }
+  function resetOrbit(){
+    const m=frames[n-1].camera;
+    yaw=Math.atan2(m[12]-center.x,m[14]-center.z)*180/Math.PI;
+    zoom=1;pitch=1;
+  }
+  function select(key){
+    if(mode!=='orbit'&&key==='orbit')resetOrbit();
+    mode=key;
+    box.dataset.mode=mode;
+    for(const b of buttons)b.setAttribute('aria-pressed',String(b.dataset.mode===mode));
+    $('wipe').hidden=$('divider').hidden=mode!=='split';
+    $('opacity').hidden=mode!=='blend';
+    mix();hint();render();
+  }
+  function size(){
+    const w=stage.clientWidth,h=stage.clientHeight;
+    if(w&&h){
+      renderer.setPixelRatio(clamp(2000/w,1.12,2.4));
+      renderer.setSize(w,h,false);
+      mix();render();
+    }
+  }
+  const labels={root:'Pelvis',head:'Head','wrist.L':'Left wrist','wrist.R':'Right wrist','foot.L':'Left ankle','foot.R':'Right ankle'};
+  for(const k of new Set([...Object.keys(labels),...names])){
+    const index=names.indexOf(k);
+    if(index>=0)$('joint').add(new Option(labels[k]||k,index));
+  }
+  $('joint').value=String(names.indexOf('head'));
+  function showRig(on){
+    rig.visible=inspect=on;
+    if(on&&mode==='film')select('blend');
+    $('showRig').setAttribute('aria-pressed',String(on));
+    render();
+  }
+  rig.visible=false;
+  $('showRig').onclick=()=>showRig(!inspect);
+  $('framing').onclick=e=>{
+    const crop=box.toggleAttribute('data-crop');
+    e.currentTarget.textContent=crop?'Full width':'Closer';
+    size();
+  };
+  $('joint').onchange=()=>showRig(true);
+  $('blend').oninput=mix;
+  $('wipe').oninput=()=>{wipePinned=true;mix()};
+  $('wipe').ondblclick=()=>{wipePinned=false;mix()};
+  for(const b of buttons)b.onclick=()=>select(b.dataset.mode);
+
+  // Follow presented frames during playback. On release use the exact
+  // numbered PNG. A callback from an earlier seek can never move the pose.
+  let revision=0,callback;
+  for(const {frame,side} of landings){
+    const tick=document.createElement('button');
+    tick.dataset.frame=frame;
+    tick.title=(side==='L'?'Left':'Right')+' footfall · frame '+frame;
+    tick.setAttribute('aria-label',tick.title);
+    tick.style.left=100*(frame-1)/(frames.length-1)+'%';
+    tick.onclick=()=>hold(frame);
+    $('landings').appendChild(tick);
+  }
+  $('sound').onclick=()=>{
+    video.muted=!video.muted;
+    $('sound').setAttribute('aria-pressed',String(!video.muted));
+    $('sound').setAttribute('aria-label',video.muted?'Enable sound':'Mute');
+    $('sound').title=video.muted?'Enable sound':'Mute';
+  };
+  function transport(on){
+    running=on;
+    $('play').setAttribute('aria-label',on?'Pause':'Play');
+    $('play').title=on?'Pause (Space)':'Play (Space)';
+    $('play').querySelector('path').setAttribute('d',on?'M6 4H10V20H6ZM14 4H18V20H14Z':'M7 3 21 12 7 21Z');
+  }
+  function hold(frame){
+    ++revision;
+    if(callback!==undefined)video.cancelVideoFrameCallback(callback);
+    callback=undefined;
+    transport(false);
+    video.pause();
+    pose(clamp(frame,1,frames.length));
+    const file=source(n);
+    if(still.getAttribute('src')!==file)still.src=file;
+    still.hidden=false;
+  }
+  function play(){
+    if(running)return hold(n);
+    if(n===frames.length)hold(1);
+    const token=++revision;
+    transport(true);
+    const tick=t=>{const f=clamp(Math.round(24*t)+1,1,frames.length);if(f!==n)pose(f);still.hidden=true;};
+    if(video.requestVideoFrameCallback){
+      function present(_,info){
+        if(token!==revision)return;
+        tick(info.mediaTime);
+        callback=video.requestVideoFrameCallback(present);
+      }
+      callback=video.requestVideoFrameCallback(present);
+    }
+    video.currentTime=Math.ceil((n-1)*1000/24)/1000;
+    video.play().catch(()=>{
+      if(token===revision){hold(n);problem('Playback unavailable. Use the frame slider.');}
+    });
+  }
+  video.ontimeupdate=()=>{
+    if(running&&!video.requestVideoFrameCallback){
+      const f=clamp(Math.floor(video.currentTime*24)+1,1,frames.length);
+      if(n!==f)pose(f);
+      still.hidden=true;
+    }
+  };
+  video.onpause=()=>{if(running&&video.paused)hold(video.ended?frames.length:n)};
+  video.onended=()=>{if(running)hold(frames.length)};
+  $('play').onclick=play;
+  $('prev').onclick=()=>hold(n-1);
+  $('next').onclick=()=>hold(n+1);
+  $('scrub').oninput=e=>hold(Number(e.target.value));
+  document.addEventListener('keydown',e=>{
+    if(e.ctrlKey||e.metaKey||e.altKey||e.target.matches('select,input'))return;
+    switch(e.key){
+      case ' ':if(e.target.matches('button'))return;play();break;
+      case 'ArrowLeft':hold(e.shiftKey?[...landings].reverse().find(x=>x.frame<n)?.frame??1:n-1);break;
+      case 'ArrowRight':hold(e.shiftKey?landings.find(x=>x.frame>n)?.frame??frames.length:n+1);break;
+      case 'Home':hold(1);break;
+      case 'End':hold(frames.length);break;
+      case 'j':showRig(!inspect);break;
+      case 'Escape':if(running)hold(n);select('split');break;
+      default:return;
+    }
+    e.preventDefault();
+  });
+  document.addEventListener('visibilitychange',()=>{if(running&&document.hidden)hold(n)});
+  let drag=null;
+  canvas.onpointerdown=e=>{
+    canvas.setPointerCapture(e.pointerId);
+    drag={x:e.clientX,y:e.clientY,yaw,pitch};
+  };
+  canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=()=>{drag=null};
+  canvas.onpointermove=e=>{
+    if(!drag)return;
+    yaw=drag.yaw-(e.clientX-drag.x)*.37;
+    pitch=clamp(drag.pitch+(e.clientY-drag.y)*.23,-60,70);
+    render();
+  };
+  canvas.onwheel=e=>{e.preventDefault();zoom=clamp(zoom*Math.exp(-.001*e.deltaY),.5,2.2);render()};
+  canvas.ondblclick=()=>{resetOrbit();render()};
+  pose(initial);
+  select('split');
+  size();
+  const layout=new ResizeObserver(size);
+  layout.observe(box);layout.observe(stage);
+  if(still.complete&&!still.naturalWidth)problem(missing);
+  else status.hidden=true;
+  $('play').disabled=false;
+  stage.dataset.ready='yes';
+}
+start().catch(error=>{
+  problem('Cannot open the 3D study. Use a browser with WebGL 2 and keep the film beside this page.');
+  console.error(error);
+});

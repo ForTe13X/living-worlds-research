@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' blob:; style-src 'unsafe-inline'; img-src 'self' file: data: blob:; media-src 'self' file:; connect-src data: blob:; worker-src blob:">
+<title>La passante · On set</title>
+<style>
+:root{
+  color-scheme:dark;--paper:#f5ead7;--honey:#ebba79;--smoke:#b0aea5;--rule:#ffffff29;
+  --mono:ui-monospace,'Cascadia Mono',Consolas,monospace;
+  --mix:48%;--ratio:1.85;
+  font:15px/1.4 'Segoe UI',sans-serif;color:var(--paper);background:#161715
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body,h1,p{margin:0}
+main{width:min(94%,max(788px,calc((100svh - 268px)*var(--ratio))),2160px);margin:auto;padding:20px 0}
+button,input,output,select{font:inherit;color:inherit;margin:0;accent-color:var(--honey)}
+button{border:0;background:none;cursor:pointer;padding:0}
+button:disabled{cursor:default;opacity:.37}
+button:hover:not(:disabled),button[aria-pressed=true]{color:var(--honey)}
+:focus-visible{outline:2px solid var(--honey);outline-offset:3px}
+input[type=range]{cursor:pointer;min-width:0}
+svg{display:block;fill:currentColor;width:20px;height:20px}
+header,nav,.caption,.transport,.numbers,.heading,.reading,.readout,.knobs{display:flex;align-items:center}
+header,.caption,.readout{justify-content:space-between;gap:12px}
+header{padding-bottom:17px}
+.heading{gap:17px}
+.heading svg{color:var(--honey);width:38px;height:38px;flex:none}
+h1{font:italic clamp(31px,2.7vw,50px)/1.08 Georgia,serif;letter-spacing:-.04em}
+.small,nav,.readout{color:var(--smoke);font:12px/1.35 var(--mono)}
+.small{color:var(--honey);font-size:11px;letter-spacing:.13em;text-transform:uppercase}
+nav{gap:5px;font:15px 'Segoe UI',sans-serif}
+nav button{padding:9px 15px;border-radius:24px}
+nav button[aria-pressed=true]{background:#eedec220}
+#frameBox{
+  position:relative;isolation:isolate;aspect-ratio:37/20;overflow:hidden;
+  background:radial-gradient(ellipse at 54% 29%,#f7ead5 0%,#decbb2 62%,#bb9f86);
+  box-shadow:0 9px 32px #0003
+}
+#frameBox>*:not(#status,#picture),#picture>*,#stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#picture{position:absolute;inset:0}
+#framing{display:none}
+#film{background:#10110e;object-fit:contain}
+#still{object-fit:contain}
+#stage{pointer-events:none}
+#frameBox[data-mode=split] #stage{
+  background:radial-gradient(ellipse at 54% 29%,#f7ead5 0%,#decbb2 62%,#bb9f86);
+  clip-path:inset(0 0 0 var(--edge,48%))
+}
+#frameBox[data-mode=film] #stage{visibility:hidden}
+#frameBox[data-mode=orbit] :is(img,video){visibility:hidden}
+#frameBox[data-mode=orbit] #stage{pointer-events:auto;cursor:grab;touch-action:none}
+#frameBox[data-mode=orbit] #stage:active{cursor:grabbing}
+#frameBox[data-mode=blend] #stage{opacity:var(--mix)}
+#mark{pointer-events:none;overflow:visible}
+#divider{pointer-events:none}
+#divider:before,#divider:after{content:'';position:absolute;left:var(--mix);top:0;bottom:0;transform:translateX(-50%)}
+#divider:before{width:1px;background:#fff3d7;box-shadow:0 0 4px #3c210766}
+#divider:after{
+  width:28px;height:22px;bottom:4%;top:auto;border-radius:20px;background:#191411d9;
+  color:#fff4e3;content:'‹ ›';font:16px/20px Georgia;text-align:center;border:1px solid #fff3d7
+}
+#frameBox #wipe{appearance:none;opacity:0;cursor:ew-resize;touch-action:pan-y}
+#wipe::-webkit-slider-thumb{appearance:none;width:1px;height:100%;background:transparent}
+#frameBox:has(#wipe:focus-visible){outline:2px solid var(--honey);outline-offset:4px}
+#status{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);max-width:85%;
+ padding:12px 18px;color:var(--paper);background:#161715ef;border-radius:4px;text-align:center}
+.caption{min-height:37px;font-size:13px;color:var(--smoke)}
+#lens{font:12px var(--mono);color:var(--paper);white-space:nowrap}
+.transport{gap:16px;padding:8px 0 13px}
+#play{display:grid;place-items:center;width:40px;height:40px;border:1px solid #ebba7980;border-radius:50%;flex:none;color:var(--honey)}
+.knobs{gap:5px}.knobs button{padding:6px}
+#track{position:relative;flex:1;min-width:0;height:30px}
+#landings{position:absolute;bottom:-9px;left:6px;right:6px;height:14px}
+#landings button{position:absolute;transform:translateX(-50%);top:0;display:grid;place-items:center;width:min(10%,22px);height:16px}
+#landings button:before{content:'';height:7px;width:2px;background:#8d8a79}
+#landings .now:before,#landings button:hover:before{height:9px;background:var(--honey)}
+#sound{padding:5px;color:var(--smoke)}
+#sound[aria-pressed=true]{color:var(--honey)}
+#sound[aria-pressed=true] .off,#sound[aria-pressed=false] .on{display:none}
+#scrub{width:100%;display:block;appearance:none;height:30px;background:none;--pos:0%}
+#scrub::-webkit-slider-runnable-track{height:3px;background:linear-gradient(to right,var(--honey) var(--pos),#696759 var(--pos));border-radius:12px}
+#scrub::-webkit-slider-thumb{appearance:none;width:12px;height:12px;margin-top:-4.5px;background:var(--paper);border-radius:50%}
+.numbers{gap:7px;font:16px var(--mono);font-variant-numeric:tabular-nums}
+.numbers span{color:var(--smoke);font-size:13px}
+.readout{border-top:1px solid var(--rule);padding-top:12px;flex-wrap:wrap}
+.reading{gap:11px;flex-wrap:wrap}
+select{border:0;background:#292926;border-radius:4px;padding:6px;max-width:46vw;color:var(--paper)}
+#showRig{display:flex;gap:7px;align-items:center;font:14px 'Segoe UI',sans-serif;padding:7px 0;white-space:nowrap}
+#showRig:before{content:'';width:7px;height:7px;border-radius:50%;box-shadow:0 0 0 1px currentColor}
+#showRig[aria-pressed=true]:before{background:var(--honey)}
+#delta{font:12px var(--mono)}
+#delta.alert{color:#ffae8c}
+#blend{width:clamp(97px,14vw,250px);vertical-align:middle}
+@media(max-width:800px){
+ main{width:94%;padding:14px 0}
+ .heading{gap:10px}.heading svg{width:24px;height:24px}
+ .small{font-size:10px}nav{font-size:14px}nav button{padding:8px 11px}
+ .transport{gap:10px}.caption{font-size:12px}
+}
+@media(max-width:620px){
+ header{flex-wrap:wrap;gap:13px;padding-bottom:12px}nav{width:100%;justify-content:space-between}
+ .heading{gap:11px}.heading svg{width:32px;height:32px}
+ #showRig{margin-left:auto}
+ .caption{flex-wrap:wrap;gap:4px;padding:9px 0 4px}
+ .transport{gap:9px}.numbers{font-size:14px;gap:4px}.numbers span{font-size:11px}
+ .knobs button{padding:8px 1px}
+ #play{width:34px;height:34px}#play svg{width:17px}
+ .readout{align-items:baseline;gap:10px}.reading{gap:8px}
+ #status{font-size:12px;width:max-content}
+ .readout,#delta,#lens{font-size:11px}
+}
+@media(max-width:620px) and (orientation:portrait){
+ #framing{display:block;font-size:13px;color:var(--honey);margin-left:auto;border:1px solid var(--rule);border-radius:22px;padding:7px 12px}
+ #frameBox[data-crop]{aspect-ratio:7/6}
+ #frameBox[data-crop] #picture{left:50%;right:auto;height:100%;aspect-ratio:37/20;transform:translateX(-50%)}
+}
+@media(orientation:landscape) and (max-height:510px) and (min-width:621px){
+ main{width:min(97%,calc((100svh - 81px)*1.85 + 235px));display:grid;grid-template-columns:minmax(0,1fr) 220px;gap:0 15px;padding:10px 0}
+ #frameBox{grid-column:1;grid-row:1/5}
+ .transport{grid-column:1;grid-row:5;padding:9px 0}
+ header,.caption,.readout{grid-column:2;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:9px}
+ header{padding:0 0 6px}.heading{gap:11px}.heading svg{width:26px;height:26px}
+ nav{justify-content:space-between;gap:2px}nav button{padding:6px;font-size:13px}
+ .caption{min-height:0;padding:4px 0 7px;gap:5px}
+ .readout{padding-top:6px;gap:7px}.readout,#lens,#delta{font-size:11px}
+ .reading{gap:5px 14px}.reading select{max-width:148px}
+ #hint{display:none}
+}
+@media(max-width:380px){
+ .transport{gap:6px}
+ #sound{padding:1px}
+ .knobs button{padding-inline:0}
+ .knobs button svg{width:17px}
+}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div class="heading">
+    <svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 0 25 15 40 20 25 25 20 40 15 25 0 20 15 15Z" fill="none" stroke="currentColor" stroke-width="1.2"/><circle cx="20" cy="20" r="5"/></svg>
+    <div><div class="small">On set · Rebel Muse</div><h1>La passante</h1></div>
+  </div>
+  <button id="framing">Full width</button>
+  <nav aria-label="Compare the frame">
+    <button data-mode="film">Film</button>
+    <button data-mode="split" aria-pressed="true">Wipe</button>
+    <button data-mode="blend">Overlay</button>
+    <button data-mode="orbit">Orbit 3D</button>
+  </nav>
+</header>
+<div id="frameBox" data-mode="split" data-crop>
+  <div id="picture">
+  <video id="film" muted playsinline preload="metadata" aria-label="Film playback"></video>
+  <img id="still" alt="Numbered print of La passante">
+  <div id="stage" aria-label="Animated costume and rig"></div>
+  </div>
+  <div id="divider"></div>
+  <input id="wipe" aria-label="Wipe between film on the left and 3D on the right" type="range" min="0" max="1000" value="480">
+  <svg id="mark" hidden aria-hidden="true"><g stroke="#0a201a" stroke-width="3" fill="none"><circle r="7"/><circle r="7" stroke-width="1.4" stroke="#a0ffcf"/><circle r="1.6" stroke="none" fill="#a0ffcf"/></g></svg>
+  <div role="status" id="status">Fitting the 3D performance…</div>
+</div>
+<div class="caption">
+  <span id="lens"></span>
+  <label hidden id="opacity">3D opacity &nbsp;<input id="blend" type="range" min="0" max="100" value="50"></label>
+  <span id="hint">Drag across the frame to compare.</span>
+</div>
+<div class="transport">
+  <button id="play" aria-label="Play" title="Play (Space)" disabled><svg viewBox="0 0 24 24"><path d="M7 3 21 12 7 21Z"/></svg></button>
+  <div class="knobs">
+    <button id="prev" aria-label="Previous frame" title="Previous frame (Left)"><svg viewBox="0 0 20 20"><path d="M4 4H6V16H4ZM16 4 7 10 16 16Z"/></svg></button>
+    <button id="next" aria-label="Next frame" title="Next frame (Right)"><svg viewBox="0 0 20 20"><path d="M14 4H16V16H14ZM4 4 13 10 4 16Z"/></svg></button>
+  </div>
+  <div id="track">
+    <input id="scrub" type="range" aria-label="Film frame" min="1" max="144" step="1" value="61">
+    <div id="landings" role="group" aria-label="Footfalls"></div>
+  </div>
+  <button id="sound" aria-label="Enable sound" title="Enable sound" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9H6L12 4V20L6 15H2Z"/><g fill="none" stroke="currentColor" stroke-width="1.6"><path class="off" d="m15 9 6 6m0-6-6 6"/><path class="on" d="M15 8Q19 12 15 16M18 5Q25 12 18 19"/></g></svg></button>
+  <div class="numbers"><output id="frame" for="scrub">061</output><span>/ 144</span></div>
+</div>
+<div class="readout">
+  <div class="reading">
+    <button id="showRig" aria-pressed="false">Joints</button>
+    <select id="joint" aria-label="Tracking point"></select>
+    <span id="pixel"></span>
+  </div>
+  <span id="delta" title="Maximum difference between USD and glTF projections of all 104 joints on the film grid"></span>
+</div>
+</main>
+<script type="application/json" id="shot">@@CAMERA@@</script>
+<script type="application/octet-stream" id="model">@@MODEL@@</script>
+<script>@@SCRIPT@@</script>
+</body>
+</html>

@@ -250,18 +250,22 @@ def graph(folder, width, samples, shutter, hero=True):
     return render
 
 
-def using(folder, source):
-    """Reference just the component and its parts. Keep the shot relocatable."""
-    receipt = json.loads((source / "manifest.json").read_text(encoding="utf8"))
-    if receipt.get("study") != "avatar" or receipt.get("component") != "Rebel-Muse.usda":
-        raise ValueError("Use a published Rebel Muse asset")
+def cast_files():
     required = {"Rebel-Muse.usda", "LICENSE", "notices/Anny.txt", "notices/MPFB2.txt"}
     for level in ("Hero", "Stage"):
         required.add("Parts/" + level + ".usda")
         for section in ("Body", "Loose", "Fedora"):
             required.add("Parts/" + level + section + ".usdc")
     required.add("Parts/Promenade.usdc")
-    take.copy_verified(source, folder / "Cast", {n: receipt["files"][n] for n in sorted(required)})
+    return required
+
+
+def using(folder, source):
+    """Reference just the component and its parts. Keep the shot relocatable."""
+    receipt = json.loads((source / "manifest.json").read_text(encoding="utf8"))
+    if receipt.get("study") != "avatar" or receipt.get("component") != "Rebel-Muse.usda":
+        raise ValueError("Use a published Rebel Muse asset")
+    take.copy_verified(source, folder / "Cast", {n: receipt["files"][n] for n in sorted(cast_files())})
     take.write(
         folder / "Cast" / "Source.json",
         {

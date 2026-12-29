@@ -77,6 +77,11 @@ def arguments(argv=None):
     )
     proof.add_argument("--source", type=Path, required=True, help="Portrait, pair or film take directory")
     proof.add_argument("--frames", help="Film frame numbers, e.g. 48-50,97. Defaults to frame 1")
+    continuity = studies.add_parser("continuity", help="Inspect the filmed walk through its USD camera")
+    continuity.add_argument("--take", type=Path, required=True, help="Completed La passante take")
+    continuity.add_argument(
+        "--modules", type=Path, required=True, help="node_modules with Three and esbuild"
+    )
     reprint = studies.add_parser(
         "reprint", help="Use a finished film's verified Karma plates in a fresh Copernicus print"
     )
@@ -138,16 +143,16 @@ def arguments(argv=None):
         command.add_argument("--frames", default="all", help="Proof subset, e.g. 1,45-53,139")
     args = root.parse_args(argv)
     args.out_dir = args.out_dir.resolve()
+    if args.study in ("avatar", "continuity") and args.modules is not None:
+        args.modules = args.modules.resolve()
+        if not all((args.modules / k / "package.json").is_file() for k in ("three", "esbuild")):
+            root.error("The viewer requires three and esbuild in --modules")
     if args.study == "avatar":
         args.rig = args.rig.resolve()
         if args.rig.is_dir():
             args.rig = args.rig / "anny_loco_v5_skeleton.npz"
         if args.rig.suffix.lower() != ".npz" or not args.rig.is_file():
             root.error("Supply the solved Anny KineFX skeleton with --rig")
-        if args.modules is not None:
-            args.modules = args.modules.resolve()
-            if not all((args.modules / k / "package.json").is_file() for k in ("three", "esbuild")):
-                root.error("The optional viewer requires three and esbuild in --modules")
         if args.painting is not None:
             args.painting = args.painting.resolve()
             if args.modules is None or not args.painting.is_file():
@@ -177,10 +182,12 @@ def arguments(argv=None):
         ):
             root.error("Provide a finished portrait, pair or film take")
         return args
-    if args.study == "reprint":
+    if args.study in ("reprint", "continuity"):
         args.take = args.take.resolve()
         if args.out_dir.is_relative_to(args.take):
             root.error("Choose an output outside the original take")
+        if args.study == "continuity" and args.out_dir.parent != args.take.parent:
+            root.error("Put the continuity viewer beside its take")
         if not (args.take / "manifest.json").is_file():
             root.error("Supply a finished shoot directory with a manifest")
         return args
@@ -570,7 +577,7 @@ def main():
         if args.study == "proof":
             folder = unique_folder(args.out_dir)
             env["ATELIER_PROOF_FOLDER"] = str(folder)
-        if args.study == "avatar":
+        if args.study in ("avatar", "continuity"):
             env.update(HOUDINI_MAXTHREADS="10", OPENBLAS_NUM_THREADS="2")
         if args.study in ("workshop", "proof"):
             env.update(
@@ -620,6 +627,11 @@ def main():
         measure(args)
     elif args.study == "workshop":
         solve(args)
+    elif args.study == "continuity":
+        from atelier import continuity
+
+        folder = unique_folder(args.out_dir)
+        record(folder, continuity.publish(folder, args.take, args.modules))
     elif args.study == "reprint":
         reprint(args)
     elif args.study in take.FILMS:
