@@ -326,13 +326,17 @@ def graph(folder, width, samples, shutter, hero, shot, count, *, adjustments=Non
     return render
 
 
-def cast_files():
+def cast_files(files=(), prefix=""):
+    from . import muse_fit
+
     required = {"Rebel-Muse.usda", "LICENSE", "notices/Anny.txt", "notices/MPFB2.txt"}
     for level in ("Hero", "Stage"):
         required.add("Parts/" + level + ".usda")
         for section in ("Body", "Loose", "Fedora"):
             required.add("Parts/" + level + section + ".usdc")
     required.add("Parts/Promenade.usdc")
+    if prefix + muse_fit.CUT in files:
+        required.add(muse_fit.CUT)
     return required
 
 
@@ -341,7 +345,9 @@ def using(folder, source):
     receipt = json.loads((source / "manifest.json").read_text(encoding="utf8"))
     if receipt.get("study") != "avatar" or receipt.get("component") != "Rebel-Muse.usda":
         raise ValueError("Use a published Rebel Muse asset")
-    take.copy_verified(source, folder / "Cast", {n: receipt["files"][n] for n in sorted(cast_files())})
+    take.copy_verified(
+        source, folder / "Cast", {n: receipt["files"][n] for n in sorted(cast_files(receipt["files"]))}
+    )
     take.write(
         folder / "Cast" / "Source.json",
         {
@@ -350,6 +356,7 @@ def using(folder, source):
             "clip": receipt["clip"],
         },
     )
+    return receipt
 
 
 def build(folder, source, width, samples, shutter, hero, *, study="passante", adjustments=None):
@@ -400,7 +407,12 @@ def prepare(
 
     adjustments = adjustments or {}
     if source is None:
-        previous.copy(["Cast/" + name for name in sorted(cast_files() | {"Source.json"})])
+        previous.copy(
+            [
+                "Cast/" + name
+                for name in sorted(cast_files(previous.shot["inputs"], "Cast/") | {"Source.json"})
+            ]
+        )
     shot = build(folder, source, width, samples, shutter, hero, study=study, adjustments=adjustments)
     wardrobe = "Fedora" if adjustments.get("fedora", True) else "Loose"
     stem, count = take.FILMS[study]

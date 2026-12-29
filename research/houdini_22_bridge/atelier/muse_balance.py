@@ -29,14 +29,26 @@ MARKS = {"gap": 0.599, "offset": -8.5}
 def parse(assignments, *, studio=False):
     """Expose the native fit by name. A studio mark never travels with the actor."""
     values = {}
-    marked = bool(assignments and assignments[0] == "study")
-    for item in (assignments or ())[int(marked) :]:
+    presets = {"study": STUDY, "original": DEFAULTS}
+    name = assignments[0] if assignments and assignments[0] in presets else None
+    for item in (assignments or ())[int(name is not None) :]:
         key, sep, value = item.partition("=")
         if not sep or key not in DEFAULTS or key in values:
-            raise ValueError(f"Use --fit study or name=value once per dial from {', '.join(DEFAULTS)}")
+            raise ValueError(f"Use --fit study, original or one value per dial from {', '.join(DEFAULTS)}")
         values[key] = float(value)
-    checked = settings(**((STUDY if marked else {}) | values))
-    return vars(checked) | (MARKS if studio and marked else {})
+    selected = presets.get(name, {}) | values
+    checked = vars(settings(**selected))
+    return {k: checked[k] for k in selected} | (MARKS if studio and name == "study" else {})
+
+
+def published(receipt):
+    """A legacy component is its own starting point. Never reapply a baked alteration."""
+    if muse_fit.CUT not in receipt["files"]:
+        return DEFAULTS.copy()
+    fit = receipt.get("fit", {})
+    if set(fit) != set(DEFAULTS):
+        raise ValueError("Incomplete fitting record for this Muse")
+    return vars(settings(**fit))
 
 
 def settings(**values):
@@ -100,18 +112,17 @@ def bind_stockings(actor, group):
     """Correct older releases in place on the fitting layer only."""
     from pxr import UsdSkel, Vt
 
-    names = list(UsdSkel.Skeleton(actor.GetChild("Rig")).GetJointNamesAttr().Get())
+    from . import mannequin
+
+    names = UsdSkel.Skeleton(actor.GetChild("Rig")).GetJointNamesAttr().Get()
+    order = {name: i for i, name in enumerate(names)}
     for side in ("L", "R"):
         sock = group.GetChild("Stocking" + side)
-        weights = muse_fit.stocking(np.asarray(sock.GetAttribute("points").Get())[:, 1])
+        y = np.asarray(sock.GetAttribute("points").Get())[:, 1]
         api = UsdSkel.BindingAPI(sock)
-        slots = api.GetJointIndicesPrimvar().GetElementSize()
-        ids = np.zeros((len(weights), slots), dtype=np.int32)
-        values = np.zeros_like(ids, dtype=np.float32)
-        ids[:, 0] = names.index("foot." + side)
-        ids[:, 1] = names.index("lowerleg02." + side)
-        values[:, 0] = 1.0 - weights
-        values[:, 1] = weights
+        ids, values, _ = mannequin.pack_weights(order, muse_fit.stocking(side, y), len(y))
+        if api.GetJointIndicesPrimvar().GetElementSize() != ids.shape[1]:
+            raise ValueError("Unexpected number of ankle weights")
         api.GetJointIndicesPrimvar().Set(Vt.IntArray.FromNumpy(ids.ravel()))
         api.GetJointWeightsPrimvar().Set(Vt.FloatArray.FromNumpy(values.ravel()))
 
@@ -200,6 +211,9 @@ def studio(stage, values):
     from pxr import UsdSkel
 
     p = settings(**vars(values))
-    for prim in stage.Traverse():
-        if prim.IsA(UsdSkel.Root):
-            apply(prim, p)
+    roots = [prim for prim in stage.Traverse() if prim.IsA(UsdSkel.Root)]
+    for prim in roots:
+        variants = prim.GetVariantSets()
+        if "cut" in variants.GetNames() and not variants.SetSelection("cut", "Original"):
+            raise ValueError("Cannot restore the original wardrobe")
+        apply(prim, p)

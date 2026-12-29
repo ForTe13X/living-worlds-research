@@ -3,7 +3,6 @@
 
 from __future__ import annotations
 
-import json
 import shutil
 from contextlib import nullcontext
 from pathlib import Path
@@ -163,10 +162,10 @@ def publish(folder, args, husk, lock):
     import hou
     from PIL import Image
 
-    from . import copernicus, live, passante, plates, solaris, take
+    from . import copernicus, live, muse_balance, passante, plates, solaris, take
 
+    actor = passante.using(folder, args.avatar)
     if args.painting is not None:
-        actor = json.loads((args.avatar / "manifest.json").read_text(encoding="utf8"))
         expected = actor.get("study_sha256")
         with Image.open(args.painting) as study:
             if study.format != "PNG" or study.size != GRID or study.n_frames != 1:
@@ -176,7 +175,7 @@ def publish(folder, args, husk, lock):
         shutil.copyfile(args.painting, folder / "Study.png")
         if take.digest(folder / "Study.png") != expected:
             raise ValueError("Figure study changed during publication")
-    passante.using(folder, args.avatar)
+    fit = muse_balance.published(actor) | args.adjustments
     live.package_sources(
         folder,
         [
@@ -191,9 +190,7 @@ def publish(folder, args, husk, lock):
     )
     shutil.copyfile(Path(__file__).with_name("Fittings.md"), folder / "Notes.md")
     width, height = args.width, args.width * 3 // 2
-    node = fittings.graph(
-        folder, width, args.samples, not args.stage, cpu=args.cpu, adjustments=args.adjustments
-    )
+    node = fittings.graph(folder, width, args.samples, not args.stage, cpu=args.cpu, adjustments=fit)
     solaris.save_stage(node, folder / "Room.usdc")
     data = registration(node.stage())
     take.write(folder / "Registration.json", data)
@@ -232,5 +229,5 @@ def publish(folder, args, husk, lock):
         "samples": args.samples,
         "brush_rows": args.brush_rows,
         "cast": take.digest(args.avatar / "manifest.json"),
-        "fit": args.adjustments,
+        "fit": fit,
     }

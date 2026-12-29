@@ -178,7 +178,7 @@ def source_copy(folder):
         shutil.copy2(origin / "notices" / name, notes / name)
 
 
-def refit_source(source, folder):
+def refit_source(source, folder, adjustments):
     """Bring over only the rig and local component layers of a sealed wardrobe."""
     import json
 
@@ -191,47 +191,86 @@ def refit_source(source, folder):
     for detail in LEVELS:
         keep.add(f"Parts/{detail}.usda")
         keep.update(f"Parts/{detail}{part}.usdc" for part in ("Body", *LOOKS))
+    from . import muse_balance, muse_fit
+
+    inherited = muse_balance.published(raw)
+    fit = vars(muse_balance.settings(**(inherited | (adjustments or {}))))
+    fitted = muse_fit.CUT in raw["files"]
+    use_cut = fitted and inherited == fit
+    if use_cut:
+        keep.add(muse_fit.CUT)
     if not keep.issubset(raw["files"]) or raw["files"][rig] != raw["input_sha256"]:
         raise ValueError("Missing rig or wardrobe layer")
     if not all(take.local_entry(source, folder, n) for n in keep):
         raise ValueError("Expected a local Muse component")
     take.copy_verified(source, folder, {name: raw["files"][name] for name in sorted(keep)})
-    return raw["input_sha256"], take.digest(record)
+    if fitted and not use_cut:
+        from pxr import Sdf
+
+        wrapper = Sdf.Layer.FindOrOpen(str(folder / COMPONENT))
+        wrapper.subLayerPaths.remove("./" + muse_fit.CUT)
+        order = wrapper.GetPrimAtPath("/Muse").variantSetNameList
+        order.prependedItems = [name for name in order.prependedItems if name != "cut"]
+        if not wrapper.Save():
+            raise OSError(COMPONENT)
+    return raw["input_sha256"], take.digest(record), fit
 
 
 def alter(folder, adjustments):
-    """Apply the same studio deformation to each local variant exactly once."""
-    from pxr import Usd
+    """Layer only the changed data. Keep every bound part and the shared clip untouched."""
+    from pxr import Sdf, Usd
 
-    from . import muse_balance
+    from . import muse_balance, muse_fit
 
     p = muse_balance.settings(**adjustments)
+    layer = Sdf.Layer.CreateNew(str(folder / muse_fit.CUT))
+    base = Sdf.CreatePrimInLayer(layer, "/Muse")
+    base.variantSetNameList.prependedItems = ["cut"]
+    base.variantSelections["cut"] = "Studio"
+    Sdf.CreatePrimInLayer(layer, "/Muse{cut=Original}")
     for detail in LEVELS:
+        path = Sdf.Path("/Muse{cut=Studio}").AppendVariantSelection("detail", detail)
         for piece in ("Body", *LOOKS):
             part = folder / "Parts" / f"{detail}{piece}.usdc"
             stage = Usd.Stage.Open(str(part))
-            muse_balance.apply(stage.GetDefaultPrim(), p)
-            if not stage.GetRootLayer().Save():
-                raise OSError(part)
-            del stage
+            session = stage.GetSessionLayer()
+            stage.SetEditTarget(session)
+            actor = stage.GetDefaultPrim()
+            muse_balance.apply(actor, p)
+            if not session.empty:
+                dest = path if piece == "Body" else path.AppendVariantSelection("styling", piece)
+                Sdf.CreatePrimInLayer(layer, dest)
+                if not Sdf.CopySpec(session, actor.GetPath(), layer, dest):
+                    raise OSError(part)
+            del stage, actor, session
+    if not layer.Save():
+        raise OSError(muse_fit.CUT)
+    # The cut has to be stronger than the detail reference or its opinion
+    # on the face and garment points will be shadowed by the source geometry.
+    wrapper = Sdf.Layer.FindOrOpen(str(folder / COMPONENT))
+    wrapper.subLayerPaths.insert(0, "./" + muse_fit.CUT)
+    order = wrapper.GetPrimAtPath("/Muse").variantSetNameList
+    order.prependedItems = ["cut", *order.prependedItems]
+    if not wrapper.Save():
+        raise OSError(COMPONENT)
 
 
 def publish(folder, rig, cache, *, binary=True, modules=None, painting=None, refit=None, adjustments=None):
-    from . import muse_balance, muse_character, muse_gltf, muse_hip
+    from . import muse_balance, muse_character, muse_fit, muse_gltf, muse_hip
 
     if painting is not None and modules is None:
         raise ValueError("A painted comparison requires the viewer modules")
     source_copy(folder)
     origin = None
     if refit is not None:
-        rig_sha, origin = refit_source(refit, folder)
+        rig_sha, origin, fit = refit_source(refit, folder, adjustments)
         component = folder / COMPONENT
     else:
         rig_copy = folder / "source" / "Skeleton.npz"
         rig_sha = retain_input(rig, rig_copy)
         component = muse_character.publish(folder, rig_copy, LEVELS, cache=cache)
-    fit = vars(muse_balance.settings(**(adjustments or {})))
-    if fit != muse_balance.DEFAULTS:
+        fit = vars(muse_balance.settings(**(adjustments or {})))
+    if fit != muse_balance.DEFAULTS and not (folder / muse_fit.CUT).exists():
         alter(folder, fit)
     check = inspect_component(component)
     hip = muse_hip.graph(folder)

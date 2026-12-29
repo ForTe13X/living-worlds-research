@@ -93,12 +93,23 @@ def graph(folder, *, draft=True):
     live.package_sources(folder, LIVE_MODULES)
     net = live.begin(path, 144)
     values = {**DEFAULTS, "hero": not draft}
-    choices = live.controls(net, "Director", values, PARAMETERS)
+    from . import muse_fit
+
+    keys = "hero fedora walk"
+    parameters = PARAMETERS
+    if (folder / muse_fit.CUT).is_file():
+        values["studio"] = True
+        keys += " studio"
+        parameters = [
+            (PARAMETERS[0][0], [*PARAMETERS[0][1], ("studio", "Studio fit", 0, 1)]),
+            *PARAMETERS[1:],
+        ]
+    choices = live.controls(net, "Director", values, parameters)
     choices.setComment("Cast the character, direct a look or reframe the fitting.")
     choices.setGenericFlag(hou.nodeFlag.DisplayComment, True)
     asset = net.createNode("reference", "Reference")
     asset.setParms({"filepath1": "$HIP/Rebel-Muse.usda", "primpath1": "/World/Muse"})
-    variant = live.layer(asset, "Casting", "choose", "hero fedora walk", "Director", "muse_control")
+    variant = live.layer(asset, "Casting", "choose", keys, "Director", "muse_control")
     out = rig_graph()
     feed = net.createNode("pythonscript", "KineFX")
     feed.setInput(0, variant)

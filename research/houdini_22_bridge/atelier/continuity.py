@@ -61,7 +61,7 @@ def verified_cast(source, *, layout=None):
         ):
             raise ValueError(f"Expected a complete {stem} take with {shot.clip}")
         needed.update({"Cast/Source.json", "Sound.json"})
-        needed.update("Cast/" + name for name in passante.cast_files())
+        needed.update("Cast/" + name for name in passante.cast_files(files, "Cast/"))
     if not layout:
         needed.update(f"frames/shot.{frame:04d}.png" for frame in range(1, count + 1))
     if not needed.issubset(files) or not take.match(source, {k: files[k] for k in sorted(needed)}):

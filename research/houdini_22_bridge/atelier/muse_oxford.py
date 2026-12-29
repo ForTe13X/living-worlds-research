@@ -112,8 +112,7 @@ class _Last:
         if label == "Stocking":
             from .muse_fit import stocking
 
-            leg = stocking(p[:, 1])
-            weights = {"foot." + self.side: 1 - leg, "lowerleg02." + self.side: leg}
+            weights = stocking(self.side, p[:, 1])
         else:
             weights = {"foot." + self.side: 1 - toe, "toe2-1." + self.side: toe}
         self.draw.mesh(

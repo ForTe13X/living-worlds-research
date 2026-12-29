@@ -62,6 +62,8 @@ def choose(stage, p):
     if not actor.IsA(UsdSkel.Root):
         raise ValueError("Expected a referenced SkelRoot at " + MUSE)
     vs = actor.GetVariantSets()
+    if "cut" in vs.GetNames() and not vs.SetSelection("cut", "Studio" if p.studio else "Original"):
+        raise ValueError("Failed to switch the character fit")
     for name, value in [
         ("detail", "Hero" if p.hero else "Stage"),
         ("styling", "Fedora" if p.fedora else "Loose"),

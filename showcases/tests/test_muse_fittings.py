@@ -14,7 +14,7 @@ import showcases.tests  # noqa: F401 -- Houdini import root
 
 # isort: split
 import render_atelier
-from atelier import fitting_plate, fittings, muse_balance, muse_fit
+from atelier import fitting_plate, fittings, mannequin, muse_balance, muse_fit, passante
 from atelier.forms import rotation
 
 
@@ -45,6 +45,22 @@ class Fittings(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 render_atelier.arguments(["--out-dir", str(original / "B"), *asset[2:]])
 
+    def test_refitting_changes_only_the_requested_dials_and_keeps_the_original_accessible(self):
+        receipt = {"fit": dict(muse_balance.STUDY), "files": {}}
+        # An earlier component might have been baked. Never mirror its displacements twice.
+        self.assertEqual(muse_balance.published(receipt), muse_balance.DEFAULTS)
+        receipt["files"][muse_fit.CUT] = "hash"
+        inherited = muse_balance.published(receipt)
+        self.assertEqual(inherited | muse_balance.parse(None), muse_balance.STUDY)
+        self.assertEqual(inherited | muse_balance.parse(["original"]), muse_balance.DEFAULTS)
+        self.assertEqual(inherited | muse_balance.parse(["waist=0"]), muse_balance.STUDY | {"waist": 0})
+        self.assertEqual(inherited | muse_balance.parse(["study"]), muse_balance.STUDY)
+        with self.assertRaises(ValueError):
+            muse_balance.published(receipt | {"fit": {"waist": 2.1}})
+        joined = {"Cast/" + name for name in receipt["files"]}
+        self.assertEqual(passante.cast_files(joined, "Cast/"), passante.cast_files() | {muse_fit.CUT})
+        self.assertEqual(passante.cast_files(receipt["files"]), passante.cast_files(joined, "Cast/"))
+
     def test_pattern_eases_the_back_keeps_limbs_and_meets_the_cranium(self):
         points = np.array(
             [
@@ -74,9 +90,12 @@ class Fittings(unittest.TestCase):
         np.testing.assert_allclose(1000 * (expected[:2] - right[:2]), [[3.9, -18, 33], [3.9, -14.22, -18]])
         mirror = [-1.0, 1.0, 1.0]
         np.testing.assert_allclose(muse_balance.full_break(right * mirror), expected * mirror)
-        np.testing.assert_allclose(
-            muse_fit.stocking(np.array([0.078, 0.084, 0.125, 0.166, 0.2])), [0.0, 0.0, 0.5, 1.0, 1.0]
-        )
+        weights = muse_fit.stocking("R", np.array([0.078, 0.084, 0.125, 0.166, 0.2]))
+        np.testing.assert_allclose(weights["lowerleg02.R"], [0.0, 0.0, 0.5, 1.0, 1.0])
+        ids, values, dropped = mannequin.pack_weights({"foot.R": 17, "lowerleg02.R": 15}, weights, 5)
+        self.assertFalse(dropped)
+        np.testing.assert_array_equal(ids[values == 0], 0)
+        np.testing.assert_allclose(values.sum(axis=1), 1.0)
 
     def test_extreme_darts_preserve_orientation_and_surface_normals(self):
         rng = np.random.default_rng(17)

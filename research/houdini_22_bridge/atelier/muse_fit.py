@@ -13,6 +13,8 @@ import numpy as np
 from . import mannequin
 from .forms import fade, mix, unit, v3
 
+CUT = "Parts/Cut.usdc"
+
 # The portrait is modelled about an optical centre between the eyes.
 HEAD_SCALE = 1.085
 EYE_LINE = mannequin.ORIGIN - [0.0, 0.0125, 0.0]
@@ -75,9 +77,10 @@ def retarget(bind, p, r):
     p[:, 1:] += shifts
 
 
-def stocking(y):
+def stocking(side, y):
     """Blend from the foot inside the Oxford to the shin at the calf."""
-    return fade(0.084, 0.166, y)
+    leg = fade(0.084, 0.166, y)
+    return {"foot." + side: 1.0 - leg, "lowerleg02." + side: leg}
 
 
 def map_normals(p, n, transform):

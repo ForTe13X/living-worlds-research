@@ -162,7 +162,7 @@ def verify_live(source, info):
     else:
         from .passante import cast_files
 
-        required.update("Cast/" + name for name in cast_files())
+        required.update("Cast/" + name for name in cast_files(inputs, "Cast/"))
     required.update(k for k in inputs if k.startswith("source/atelier/"))
     # Also catch a stray module that would shadow a file from the signed shot.
     required.update(p.relative_to(source).as_posix() for p in (source / "source/atelier").glob("*.py"))
