@@ -1,63 +1,63 @@
-# Locomotion v5 — Clinical Gait, Motion Matching & RTX 4090 Newton 1.9.0 Benchmarks
+# Locomotion v5 benchmarks
 
-> **SPDX-License-Identifier**: `MIT` (core Rust engine, auditor, Python verifier & docs) · **Newton Physics & NVIDIA Warp**: `Apache-2.0`
-> **Verification Status**: All metrics below were measured directly from `cargo fmt -- --check`, `cargo clippy --release --all-targets -- -D warnings` (0 warnings), `cargo test --release` (5/5 PASS), `bench_locomotion_v5 --export-all --bench-residents 1000 --audit` (`rustc 1.97.1`), an independent Python geometric verifier, and an RTX 4090 CUDA `newton 1.9.0` / `warp-lang 1.20.1` physical simulation (`SolverXPBD` + `SensorContact`, 100% free vertical pelvis under `-9.81 m/s^2` gravity).
+Rust core, auditor and documentation are MIT. Newton and NVIDIA Warp use Apache-2.0.
 
----
+The current results in sections 1–3 come from the release build, 12 Rust tests, Clippy with warnings denied and an independent check of the exported landmarks. The later Newton and KineFX results document earlier runs. See [reproduction commands](README.md#reproducibility-commands) and the [showcase validation notes](../../showcases/VALIDATION.md).
 
-## 1. 10-Metric Quantitative Clinical Gait Audit (Old Synthetic Sinusoid vs Locomotion v5)
+## 1. Steady walking
 
-Evaluated on `steady_living_walk_v5` (`144` frames @ `24 fps`, Anny-104J `1.74 m` rig) against `baseline_synthetic_sinusoid` (`144` frames @ `24 fps`, identical rig):
+Both trials use the same 1.74 m Anny rig for 144 frames at 24 fps. These are engineering targets for animation. The [auditor](crates/locomotion_v5_core/src/audit.rs) checks the general ranges below. The [steady walk tests](crates/locomotion_v5_core/src/lib.rs) separately check initial contact, pelvic phase and improvement over the synthetic comparator.
 
-| # | Clinical Biomechanical Metric | Synthetic Baseline (Old) | **Locomotion v5 (R1 / v3)** | Clinical Gate (Perry & Winter) | Verdict |
-|---|---|---:|---:|---|---|
-| 1a | **Initial Contact Heel-Strike Knee** (`0%` GC) | `7.29°` | **`6.24°`** (soft eccentric landing) | `<= 9.5°` | **PASS** |
-| 1b | **Loading-Response Knee Peak** (`12–15%` GC) | `5.74°` (stiff peg-leg) | **`17.94°`** (true rising peak @ `13.9%`) | `15°–20°` | **PASS** |
-| 1c | **Double-Flexion Dip** (`LR peak - MidSt trough`) | `0.27°` (no wave) | **`9.28°`** (`17.94° -> 8.66° @ 34%`) | `>= 8.0°` | **PASS** |
-| 2 | **Swing-Phase Knee Flexion Peak** (`~72%` GC) | `46.00°` | **`61.56°`** | `58°–65°` | **PASS** |
-| 3a | **3D Pelvic Figure-8 Vertical Amp & Phase** | `±10.3 mm` | **`±17.6 mm`** (low `9.2%/59.2%`, peak `39.6%/89.6%`) | `±16–30 mm`, low `8–17%`, peak `31–42%` | **PASS** |
-| 3b | **3D Pelvic Figure-8 Lateral Glide Amp** | `±9.0 mm` | **`±26.7 mm`** (`30.2 mm` KineFX) | `±18–38 mm` | **PASS** |
-| 4 | **Trendelenburg Swing-Side Pelvic Drop** | `1.60°` | **`5.06°`** | `4.5°–6.0°` | **PASS** |
-| 5 | **Thorax-vs-Pelvis Anti-Phase Counter-Yaw** (`r`) | `+1.000` (in-phase) | **`-0.932`** (`-0.922` Keaton, `-0.910` KineFX, `-0.932` MM) | `< -0.80` | **PASS** |
-| 6a | **Contralateral Arm-Leg Correlation** (`r`) | `+0.944` | **`+0.965`** | `> +0.85` | **PASS** |
-| 6b | **Passive Arm Proximal-to-Distal Lag** | `0.0 ms` (metronome) | **`84.1 ms`** Sh->Wr (`83.3` Keaton / `86.3` KineFX) | `65–90 ms` | **PASS** |
-| 6c | **Relaxed Arm Abduction & Carrying Bend** | `24.0°` flare, `11°–17°` | **`6.6°` close-to-rib, `18.6°–31.4°`** | `< 12°` abd | **PASS** |
-| 7 | **Max Stance Foot Skate & Floor Sink** | `2.328 mm/fr`, `0.0 mm` | **`0.004 mm/fr`** (`0.0012` Keaton, `0.0025` KineFX), `0.000 mm` sink | `< 0.35 mm/fr` | **PASS** |
-| 8 | **Analytic Double-Peak GRF M-Curve Ratio** | `0.928` (single dome) | **`1.497`** (`1.18 -> 0.78 -> 1.17 BW`) | `>= 1.25` | **PASS** |
-| 9a | **Head Horizon World Roll** (`head_free=0.88`) | `2.35°` | **`0.06°`** (`0.43°` KineFX curved turn) | `< 1.2°` | **PASS** |
-| 9b | **3-Rocker Foot & MTP Toe-Break Peak** | `0.00°` (flat foot) | **`-6.2° / +11.2° / -16.5°` ankle, `+29.00°` MTP** | `>= 24°` MTP | **PASS** |
-| 10a | **C2 Smoothness — CoM RMS Jerk** | `92.54 m/s³` | **`57.21 m/s³`** (beats baseline) | `< Baseline` | **PASS** |
-| 10b | **C2 Smoothness — Knee RMS Jerk** | `37,681 deg/s³` | **`35,669 deg/s³`** (beats baseline, zero IC/liftoff cliff!) | `< Baseline` | **PASS** |
+| Measurement | Synthetic sinusoid | Steady v5 | Check |
+| --- | ---: | ---: | --- |
+| Knee at heel strike | 7.29° | 6.24° | ≤ 9.5° on the steady walk |
+| Loading response peak | 5.74° | 17.94° | 15–21° |
+| Drop from loading peak to mid-stance | 0.27° | 9.28° | ≥ 8° |
+| Swing peak | 46.00° | 61.56° | 58–66° |
+| Vertical pelvic amplitude | 10.3 mm | 17.6 mm | 16–30 mm |
+| Lateral pelvic amplitude | 9.0 mm | 26.7 mm | 18–38 mm |
+| Swing-side pelvic drop | 1.60° | 5.06° | 4.2–6.5° |
+| Thorax vs pelvis yaw correlation | +1.000 | −0.932 | ≤ −0.80 |
+| Opposite arm vs leg correlation | +0.944 | +0.965 | ≥ +0.85 |
+| Arm lag from shoulder to wrist | 0.0 ms | 84.1 ms | 60–95 ms |
+| Mean arm abduction | 24.0° | 6.51° | Descriptive |
+| Elbow flexion range | 11–17° | 20.42–30.65° | Descriptive |
+| Peak stance slip | 2.3276 mm/frame | 0.0036 mm/frame | < 0.35 mm/frame |
+| Floor penetration | 0.000 mm | 0.000 mm | ≤ 0.05 mm |
+| Analytic ground reaction force peak-to-trough ratio | 0.928 | 1.497 | ≥ 1.25 |
+| Peak head roll in world space | 2.35° | 0.06° | < 1.2° |
+| Peak toe extension | 0° | 29.0° | ≥ 24° |
+| Center of mass RMS jerk | 92.54 m/s³ | 57.21 m/s³ | Lower than comparator |
+| Knee RMS jerk | 37,681°/s³ | 35,669°/s³ | Lower than comparator |
 
----
+The v5 knee returns to 8.66° at mid-stance. Pelvic height reaches its first low at 9.2% of the cycle and peaks at 39.6%. Analytic vertical load peaks at 1.273 and 1.167 body weights on either side of a 0.780 trough. These values come from the controller. Section 4 describes the separate physics simulation.
 
-## 2. Adversarial Rigid-Geometry & Zero-Teleport Verification Across All 4 Exported Scenarios
+## 2. Geometry of exported motion
 
-Every exported JSON trajectory is verified both inside `cargo test --release` (`test_all_exported_trajectories_have_strictly_rigid_legs_and_zero_teleports`) and by an independent Python geometric verifier computing world-landmark Euclidean distances, vector angles, wrist continuity, and grounded stance invariants directly from `*_pos`:
+The Rust tests measure the solved pose. The second check reads positions from the JSON, so the sub-hundredth-millimeter bone length variation includes serialization precision. Reach is the hip-to-ankle distance divided by the sum of the two segment lengths. Steps are the largest change between adjacent samples on either side. A planted foot is counted as floating if its lowest sole landmark is more than 2 mm above the floor.
 
-| Exported Scenario JSON | Frames / FPS | Thigh / Shin Length Std (mm) | Max Overreach `|hip-ank|/(L1+L2)` | Max Ankle Step (mm/fr) | Max Wrist Step (mm/fr) | Floating Stance Frames (`>2 mm`) | Max Stance Skate (mm/fr) | Min Foot Y (mm) | Pelvis Low / Peak Phase | Clinical Audit |
-|---|---|---:|---:|---:|---:|---:|---:|---:|---|---|
-| `steady_living_walk_v5.json` | 144f @ 24fps | `0.004 / 0.004` | `0.99881` | `110.2` | `68.4` | **`0`** | `0.0036` | `0.000` | `9.2% / 39.6%` | **10/10 PASS** |
-| `keaton_annie_hall_v14_gait.json` | 288f @ 24fps | `0.004 / 0.003` | `0.99881` | `105.0` | `67.3` | **`0`** | `0.0012` | `0.000` | Shot 1/3 steady | **10/10 PASS** |
-| `kinefx_walk_turn_stop_v5.json` | 144f @ 24fps | `0.004 / 0.004` | `0.99881` | `111.1` | `82.0` | **`0`** | `0.0025` | `0.000` | `8.8% / 39.2%` | **10/10 PASS** |
-| `motion_matching_8way_demo.json` | 360f @ 60fps | `0.004 / 0.004` | `0.99881` | `48.0` | **`34.8`** | **`0`** | `0.0000` | `0.000` | 8-way stress | Rigid + C1 Zero-Pop |
+| Trajectory | Frames / fps | Thigh / shin length SD (mm) | Peak reach | Ankle step (mm) | Wrist step (mm) | Floating contacts | Peak stance slip (mm/frame) |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| `steady_living_walk_v5.json` | 144 / 24 | 0.004 / 0.004 | 0.99881 | 110.2 | 68.4 | 0 | 0.0036 |
+| `keaton_annie_hall_v14_gait.json` | 288 / 24 | 0.004 / 0.003 | 0.99881 | 105.0 | 67.3 | 0 | 0.0012 |
+| `kinefx_walk_turn_stop_v5.json` | 144 / 24 | 0.004 / 0.004 | 0.99881 | 111.1 | 82.0 | 0 | 0.0025 |
+| `motion_matching_8way_demo.json` | 360 / 60 | 0.004 / 0.004 | 0.99881 | 50.0 | 40.0 | 0 | 0.0000 |
 
-*Note on `motion_matching_8way_demo.json`*: Executes 23 live feature-space switches across the 14-clip bank (idle, start, forward walk, diagonal FL/FR, 180° pivot, wuxia approach lunge, lateral evade, stop settle). Full upper-body FK is recomputed directly from C1-inertialized pelvis/torso/arm angles (slashing max wrist step from `204.2` to `34.8 mm/fr`), root velocity is C2-smoothed across switches (`com_rms_jerk` reduced from `2,001` to `762.7 m/s³`), `thorax_pelvis_yaw_corr = -0.932`, `max_joint_delta = 21.59°/fr`, `0` floating stance frames, and `0.0000 mm/fr` stance foot skate.
+All four passed the project gait audit. The synthetic comparison deliberately fails. The 60 fps demo made **10 clip changes**. Repositioning within one clip does not count as a change. Every frame had a supporting foot and all eight step events landed on grounded feet. The peak joint change was 7.076° per frame, thorax–pelvis correlation was −0.975 and distal arm lag was 85.51 ms. The mixed demo’s center of mass RMS jerk fell from 762.7 to 360.4 m/s³ relative to the previous controller. The largest toe displacement fell from 161.3 to 55.0 mm per tick. Its sharp turns and sample rate differ from the steady walk.
 
----
+A separate regression drives 20 sequences of 2,400 ticks. Two turn in place at opposite yaw requests. The test checks the distance between both projected heel–ball–toe polylines, including the interiors of all four segment pairs. It requires at least 85 mm between those axes and less than 7° of shoe rotation per tick. At least one of the heel or ball must stay within 0.35 mm horizontally between consecutive loaded ticks. Those are landmark checks. Shoe width and trouser clearance depend on the dressed mesh.
 
-## 3. Holden 27-D Feature-Space 8-Way Motion Matching & 1,000-Resident Crowd Benchmark
+## 3. Motion matching and crowd cost
 
-Measured in release mode (`--release`, single-threaded pure Rust, `#![forbid(unsafe_code)]`, zero external crates):
+The bank holds **1,608 samples across 14 clips** at 60 fps. The 27-component search compares future position and facing at 20, 40 and 60 ticks with foot positions, foot velocities and hip velocity. Contact checks constrain handoffs. Per-clip and 16-sample block bounds skip candidates that cannot improve the score. The controller carries 40 pose channels through critically damped offsets, with a base time constant of 102 ms for the demo and 115 ms for the crowd. It solves reach and foot contacts before measuring joint changes.
 
-| Benchmark Metric | Measured Value | Target / Budget |
-|---|---:|---|
-| Clip Bank Coverage | **14 clips** (`idle`, `start_walk`, `walk_fwd`, `walk_diag_fl/fr`, `strafe_l/r`, `turn_l_45/90`, `turn_r_45/90`, `pivot_180`, `stop_settle`, `wuxia_approach_lunge`) | Full 8-way + martial lunge |
-| Indexed Database Pose Frames | **`1,608` frames** @ `60 fps` | AABB-pruned 27-D feature space |
-| Feature Vector Dimensionality | **`27-D`** (future 20/40/60-tick root pos+facing + L/R foot pos+vel + hip vel) | Standard Holden et al. |
-| Inertialization | **Critically-damped C1 spring dead-blending** (`tau = 102–115 ms`, `40` DOFs + full upper-body FK rebuild + exact rigid 2-bone leg IK re-solve + C2 root-velocity smoothing) | Zero clip-switch pop |
-| **Single-Agent Search + Step Latency** | **`1.63 µs / frame`** | Real-time interactive |
-| **1,000-Resident Batch Latency** (60 frames avg) | **`1.333 ms / frame`** (**`1.33 µs / resident`**) | **`8.00%`** of `16.67 ms` 60 fps budget |
+| Single-threaded release benchmark | Previous controller | Revised controller |
+| --- | ---: | ---: |
+| Mean time per tick, one demo character | 1.056 µs | 1.246 µs |
+| Mean time per tick, 1,000 residents | 1.104 ms | 1.344 ms |
+| Share of a 16.67 ms frame | 6.63% | 8.07% |
+
+Medians of 15 runs per build on one logical CPU of a Ryzen 9 7950X with Rust 1.97.1. The order alternated after a warm-up pair. Each batch ran 60 ticks with staggered searches. Compared with `b579b52`, the additional contact and reach constraints cost about 0.24 ms per 1,000 residents on this host. The single-character benchmark also changed to use the exported demo’s steering. Timings cover controller work only. Scheduling and other workloads matter. With normal affinity during concurrent rendering, an 11-pair run gave 1.718 and 2.734 ms for 1,000 residents.
 
 ---
 

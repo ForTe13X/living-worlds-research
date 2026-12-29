@@ -228,7 +228,7 @@ fn main() {
         mm_bench.batch_per_resident_us_per_frame
     );
     println!(
-        "[Motion Matching Demo] 360f @ 60fps | Clip Switches={} | Max Joint Step={:.2}°/frame (zero pops!)",
+        "[Motion Matching Demo] 360f @ 60fps | Clip Switches={} | Max Joint Step={:.2}°/frame",
         demo_switches, demo_max_delta
     );
 
@@ -269,7 +269,7 @@ fn main() {
         )
         .expect("export audit report json");
 
-        println!("\n[Exported Verified Trajectories & Audit]");
+        println!("\n[Exported Trajectories & Audit]");
         println!("  1. {}", p_keaton.display());
         println!("  2. {}", p_kinefx.display());
         println!("  3. {}", p_mm.display());
@@ -281,12 +281,18 @@ fn main() {
     if strict_audit
         && (!steady_audit.passed_all_gates
             || !keaton_audit.passed_all_gates
-            || !kinefx_audit.passed_all_gates)
+            || !kinefx_audit.passed_all_gates
+            || !mm_audit.passed_all_gates
+            || demo_max_delta >= 35.0)
     {
         eprintln!("ERROR: One or more clinical locomotion v5 scenarios failed strict audit gates!");
         eprintln!("  steady failed: {:?}", steady_audit.failed_gates);
         eprintln!("  keaton failed: {:?}", keaton_audit.failed_gates);
         eprintln!("  kinefx failed: {:?}", kinefx_audit.failed_gates);
+        eprintln!(
+            "  motion matching failed: {:?} (max step {demo_max_delta:.2}°, limit <35°)",
+            mm_audit.failed_gates
+        );
         process::exit(1);
     }
 }

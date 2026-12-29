@@ -408,9 +408,13 @@ pub fn clinical_grf_bw(phase: f64) -> f64 {
     eval_periodic_spline(u, GRF_FOOT_KNOTS).max(0.0)
 }
 
-/// Exact rigid 2-bone analytical leg IK (`|knee - hip| == l1`, `|ankle - knee| == l2` to floating-point precision!).
-/// Clamps `ankle` onto the strict reachable sphere `d <= max_reach = 0.9985 * (l1 + l2)` ONLY if needed
-/// (never stretches thigh or shin!). Returns `(knee_pos, exact_ankle_pos, exact_knee_flex_deg)`.
+/// Leave about 5.6 degrees of bend at full extension. Use the same limit
+/// for the support constraint and the final two-bone solve.
+pub(crate) fn leg_reach(l1: f64, l2: f64) -> f64 {
+    (l1 + l2) * 0.9988
+}
+
+/// Rigid two-bone IK. Returns (knee, reachable ankle, knee flexion in degrees).
 pub fn solve_rigid_leg_ik(
     hip_pos: Vec3,
     ankle_target: Vec3,
@@ -423,7 +427,7 @@ pub fn solve_rigid_leg_ik(
     let u = v.scale(1.0 / raw_d);
 
     let min_d = (l1 - l2).abs() + 0.04;
-    let max_d = (l1 + l2) * 0.9988;
+    let max_d = leg_reach(l1, l2);
     let d = clamp(raw_d, min_d, max_d);
     let ankle_exact = hip_pos.add(u.scale(d));
 
@@ -476,7 +480,7 @@ struct FootLockState {
     pull_in_end: Vec3,
     pull_in_yaw_start: f64,
     pull_in_yaw_end: f64,
-    /// Phase in `[0.35, 0.60]` where current swing began (0.60 normal, earlier if reach-guard released).
+    /// Phase at toe-off, normally 0.58 or earlier after the support transfer.
     swing_start_phase: f64,
     prev_phase: f64,
 }
@@ -975,7 +979,7 @@ impl LivingGaitSolver {
         let l1 = self.rig.thigh_len;
         let l2 = self.rig.shin_len;
         // cos(5.6° / 2) = 0.9988 -> allows textbook ~5.6° knee extension at IC & mid-stance with zero overstretch!
-        let max_leg = (l1 + l2) * 0.9988;
+        let max_leg = leg_reach(l1, l2);
 
         let (l_ank_st, l_heel_st, l_ball_st, l_toe_st, l_rock_st) = eval_3rocker_landmarks(
             &self.rig,
@@ -1438,6 +1442,13 @@ impl LivingGaitSolver {
             (l_share, 1.0 - l_share)
         };
         let total_grf = l_grf + r_grf;
+        // Transfer the residual load to the support foot during starts,
+        // stops and early releases. A swinging foot carries no ground force.
+        let (l_grf, r_grf) = match (l_in_stance, r_in_stance) {
+            (true, false) => (total_grf, 0.0),
+            (false, true) => (0.0, total_grf),
+            _ => (l_grf, r_grf),
+        };
 
         let omega = TAU * cycle_hz.max(0.5);
         let com_acc_lat = -lat_walk_m * omega * omega;
@@ -1548,7 +1559,20 @@ impl LivingGaitSolver {
     }
 }
 
-/// Update one foot's world-space zero-skate lock and swing prediction with a strict ergonomic reach guard!
+/// Integrate constant local velocity through an arc, including the
+/// straight-line limit. Foot placement, search and reach use the same path.
+pub(crate) fn arc_displacement(yaw: f64, lateral: f64, forward: f64, omega: f64, t: f64) -> Vec3 {
+    let half = 0.5 * omega * t;
+    let (s, c) = (yaw + half).sin_cos();
+    let scale = if half.abs() < 1e-6 {
+        t
+    } else {
+        t * half.sin() / half
+    };
+    Vec3::new(lateral * c + forward * s, 0.0, forward * c - lateral * s).scale(scale)
+}
+
+/// Predict the swing destination and keep one support through weight transfer.
 #[allow(clippy::too_many_arguments)]
 fn update_foot_lock(
     foot: &mut FootLockState,
@@ -1599,16 +1623,18 @@ fn update_foot_lock(
 
     // Predict next heel-strike anchor at phase -> 1.00 (stance 60%, swing 40%)
     let rem_swing_s = ((1.0 - phase) / cycle_hz.max(0.4)).max(0.0);
-    let pred_yaw = wrap_angle_rad(root_yaw + yaw_rate * rem_swing_s);
-    let pred_fwd = Vec3::new(pred_yaw.sin(), 0.0, pred_yaw.cos());
-    let pred_left = Vec3::new(pred_yaw.cos(), 0.0, -pred_yaw.sin());
-    let pred_root = root_pos.add(root_vel.scale(rem_swing_s));
+    let fwd_now = Vec3::new(root_yaw.sin(), 0.0, root_yaw.cos());
+    let left_now = Vec3::new(root_yaw.cos(), 0.0, -root_yaw.sin());
     let lead_dist = (0.282 * eff_stride).min(0.325 * leg_len);
-    let pred_target = Vec3::new(
-        pred_root.x + pred_left.x * side * rig.stance_half_width + pred_fwd.x * lead_dist,
-        0.0,
-        pred_root.z + pred_left.z * side * rig.stance_half_width + pred_fwd.z * lead_dist,
-    );
+    let lead_s = 0.282 / cycle_hz.max(0.4);
+    let lateral = root_vel.dot(left_now);
+    let travel = |yaw, duration, speed| arc_displacement(yaw, lateral, speed, yaw_rate, duration);
+    let pred_yaw = wrap_angle_rad(root_yaw + yaw_rate * rem_swing_s);
+    let pred_left = Vec3::new(pred_yaw.cos(), 0.0, -pred_yaw.sin());
+    let pred_target = root_pos
+        .add(travel(root_yaw, rem_swing_s, root_vel.dot(fwd_now)))
+        .add(travel(pred_yaw, lead_s, lead_dist / lead_s))
+        .add(pred_left.scale(side * rig.stance_half_width));
 
     // Detect clean wrap past 1.00 -> 0.00 (Heel-Strike Landing!)
     let wrapped_to_landing = !foot.locked && (phase < 0.35 && foot.prev_phase > 0.55);
@@ -1621,9 +1647,9 @@ fn update_foot_lock(
         return (foot.sole_anchor, foot.sole_yaw, 0.0, true);
     }
 
-    // If locked in stance, stay locked until phase >= 0.60 OR biomechanical reach guard releases early!
+    // The opposite foot lands half a cycle later. During a tight turn the
+    // reach guard must not release the only support before that handoff.
     if foot.locked {
-        let left_now = Vec3::new(root_yaw.cos(), 0.0, -root_yaw.sin());
         let hip_xz = Vec3::new(
             root_pos.x + left_now.x * side * rig.hip_half_width,
             0.0,
@@ -1635,7 +1661,7 @@ fn update_foot_lock(
             foot.sole_anchor.z - hip_xz.z,
         )
         .len();
-        let should_lift = phase >= 0.58 || (horiz_dist > max_horiz_reach && phase >= 0.16);
+        let should_lift = phase >= 0.58 || (horiz_dist > max_horiz_reach && phase >= 0.50);
         if !should_lift {
             return (foot.sole_anchor, foot.sole_yaw, 0.0, true);
         }

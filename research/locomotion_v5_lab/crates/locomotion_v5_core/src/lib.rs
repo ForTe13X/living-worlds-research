@@ -8,7 +8,7 @@
 //!   out-of-phase thoracic counter-rotation, horizon-stabilized head + 125 ms VOR, relaxed passive arm pendulum,
 //!   zero-skate world-space contact lock) + synthetic sinusoidal baseline comparator.
 //! - [`motion_matching`]: Holden-style 27-D feature-space 8-way Motion Matching across 14 locomotion clips with
-//!   AABB pruning, C1 critically-damped Dead Blending (`tau = 115 ms`), and 1,000-resident batch benchmarking.
+//!   AABB pruning, contact-aware matching, critically damped blending, and 1,000-resident batch benchmarking.
 //! - [`audit`]: 10-Metric Quantitative Clinical Gait Auditor with strict Perry-Winter biomechanical gates.
 //! - [`scenarios`]: Consumer trajectory builders for Annie Hall v14, Houdini 22 KineFX FBIK, and Bevy/Jianghu 8-way MM.
 //! - [`json_export`]: Deterministic zero-dependency RFC-8259 JSON trajectory & audit serializer.
@@ -25,8 +25,13 @@ pub mod scenarios;
 #[cfg(test)]
 mod tests {
     use crate::audit::audit_gait_sequence;
-    use crate::gait_solver::{generate_synthetic_baseline_walk, GaitRigParams};
-    use crate::motion_matching::{benchmark_motion_matching, MotionDatabase};
+    use crate::gait_solver::{
+        generate_synthetic_baseline_walk, FootRockerPhase, GaitFrame, GaitRigParams,
+    };
+    use crate::math::Vec3;
+    use crate::motion_matching::{
+        benchmark_motion_matching, build_steering_query, MotionDatabase, MotionMatchingController,
+    };
     use crate::scenarios::{
         build_keaton_annie_hall_v14, build_kinefx_walk_turn_stop_v5,
         build_motion_matching_8way_demo, build_steady_living_walk_benchmark,
@@ -140,6 +145,23 @@ mod tests {
 
         let kinefx = build_kinefx_walk_turn_stop_v5();
         assert_eq!(kinefx.frames.len(), 144);
+        let steps = &kinefx.footstep_events;
+        let sequence: Vec<_> = steps.iter().map(|e| (e.frame, e.side)).collect();
+        assert_eq!(
+            sequence,
+            [
+                (31, "R"),
+                (46, "L"),
+                (61, "R"),
+                (76, "L"),
+                (90, "R"),
+                (105, "L"),
+                (120, "R"),
+                (139, "L")
+            ]
+        );
+        assert!(steps[7].impact_speed_mps > 0.0);
+        assert!(steps[7].impact_speed_mps < 0.5 * steps[6].impact_speed_mps);
         let fx_audit = audit_gait_sequence("kinefx_v5", &kinefx.frames, kinefx.fps);
         assert!(
             fx_audit.passed_all_gates,
@@ -164,13 +186,29 @@ mod tests {
         assert_eq!(db.clips.len(), 14);
         let (demo, switches, max_delta) = build_motion_matching_8way_demo(&db);
         assert_eq!(demo.frames.len(), 360);
+        let audit = audit_gait_sequence("mixed", &demo.frames, demo.fps);
+        assert!(audit.passed_all_gates, "{:?}", audit.failed_gates);
+        let actual = demo
+            .frames
+            .windows(2)
+            .filter(|pair| pair[0].matched_clip != pair[1].matched_clip)
+            .count();
+        assert_eq!(switches, actual);
+        assert!(demo.frames[350..]
+            .iter()
+            .all(|f| f.l_stance && f.r_stance && f.root_speed_mps < 0.002));
+        assert!(!demo.footstep_events.is_empty());
+        assert!(demo
+            .footstep_events
+            .iter()
+            .all(|e| e.world_pos.y.abs() < 0.002));
         assert!(
             switches >= 4,
             "Expected real 8-way clip transitions, got {switches}"
         );
         assert!(
-            max_delta < 35.0,
-            "C1 Inertialization should prevent joint pops (<35 deg/frame), got {max_delta}"
+            max_delta < 15.0,
+            "Joint change in the mixed demo exceeded 15 degrees per frame, got {max_delta}"
         );
         let max_skate = demo
             .frames
@@ -189,7 +227,207 @@ mod tests {
 
         // Verify fast batch benchmark (100 residents in unit test for speed)
         let bench = benchmark_motion_matching(&db, 100, 30);
+        assert_eq!(bench.clip_switches_demo, switches);
+        assert_eq!(bench.max_joint_delta_deg, max_delta);
         assert!(bench.single_agent_mean_us_per_frame < 500.0);
+    }
+
+    #[test]
+    fn matching_preserves_support_across_loops_and_reversals() {
+        let db = MotionDatabase::build_default_8way(GaitRigParams::song_hero_27j());
+        let pivot = db
+            .clips
+            .iter()
+            .find(|clip| clip.name == "pivot_180")
+            .unwrap();
+        let turn: f64 = pivot
+            .root_deltas
+            .iter()
+            .map(|step| step.2.to_degrees())
+            .sum();
+        assert!((turn - 180.0).abs() < 0.05, "pivot turned {turn} degrees");
+        let mut ctrl = MotionMatchingController::new(Vec3::ZERO, 0.0, 0.102);
+        let mut previous: Option<crate::gait_solver::GaitFrame> = None;
+        for i in 0..1200 {
+            let (speed, lateral, yaw) = match i {
+                0..=399 => (0.45, 0.9, 0.0),
+                400..=799 => (0.45, -0.9, 0.0),
+                800..=999 => (0.52, 0.0, 3.33),
+                _ => (0.0, 0.0, 0.0),
+            };
+            let f = ctrl.step(&db, &build_steering_query(speed, lateral, yaw), i + 1);
+            assert!(f.mm_feature_cost.unwrap().is_finite());
+            if let Some(prev) = previous {
+                let step = prev
+                    .l_ankle_pos
+                    .sub(f.l_ankle_pos)
+                    .len()
+                    .max(prev.r_ankle_pos.sub(f.r_ankle_pos).len());
+                assert!(step < 0.060, "ankle moved {step:.4} m at frame {}", f.frame);
+            }
+            assert!(f.l_stance || f.r_stance, "unsupported frame {}", f.frame);
+            assert!(f.l_skate_mm.max(f.r_skate_mm) < 0.35);
+            previous = Some(f);
+        }
+        assert!(ctrl.max_joint_delta_deg < 35.0);
+    }
+
+    // Independent check on world landmarks. A fixed ankle does not
+    // exclude toe spin, crossing, or sliding through a rocker transition.
+    fn floor(v: Vec3) -> Vec3 {
+        Vec3::new(v.x, 0., v.z)
+    }
+
+    // Minimum horizontal gap between two segments, including a crossing
+    // in their interiors. Endpoints alone miss a toe passing through a heel.
+    fn segment_gap(a: Vec3, b: Vec3, c: Vec3, d: Vec3) -> f64 {
+        fn opposite(a: Vec3, b: Vec3, c: Vec3, d: Vec3) -> bool {
+            let axis = b.sub(a);
+            axis.cross(c.sub(a)).y * axis.cross(d.sub(a)).y < 0.0
+        }
+        fn distance(p: Vec3, start: Vec3, end: Vec3) -> f64 {
+            let v = end.sub(start);
+            let u = p.sub(start);
+            let t = (u.dot(v) / v.dot(v).max(1e-12)).clamp(0., 1.);
+            u.sub(v.scale(t)).len()
+        }
+        if opposite(a, b, c, d) && opposite(c, d, a, b) {
+            return 0.;
+        }
+        distance(a, c, d)
+            .min(distance(b, c, d))
+            .min(distance(c, a, b))
+            .min(distance(d, a, b))
+    }
+
+    fn check_step(label: &str, prev: &GaitFrame, frame: &GaitFrame) {
+        let number = frame.frame;
+        let feet = |p: &GaitFrame| {
+            [
+                ([p.l_heel_pos, p.l_ball_pos, p.l_toe_pos], p.l_stance),
+                ([p.r_heel_pos, p.r_ball_pos, p.r_toe_pos], p.r_stance),
+            ]
+        };
+        let current = feet(frame);
+        let [(left, _), (right, _)] = current;
+        for a in left.map(floor).windows(2) {
+            for b in right.map(floor).windows(2) {
+                let gap = segment_gap(a[0], a[1], b[0], b[1]);
+                assert!(
+                    gap >= 0.085,
+                    "{label} frame {number}, sole axes {gap} m apart"
+                );
+            }
+        }
+        for ((old, before), (now, down)) in feet(prev).into_iter().zip(current) {
+            let heading = |p: [Vec3; 3]| floor(p[1].sub(p[0]));
+            let (u, v) = (heading(old), heading(now));
+            let change = u.cross(v).y.atan2(u.dot(v)).to_degrees().abs();
+            assert!(
+                change < 7.0,
+                "{label} frame {number}, shoe spun {change} degrees"
+            );
+            for (p, q) in old.into_iter().zip(now) {
+                let step = q.sub(p).len();
+                assert!(
+                    step < 0.065,
+                    "{label} frame {number}, shoe stepped {step} m"
+                );
+                assert!(down || q.y >= 0.0001, "{label} frame {number}, swing scuff");
+            }
+            if down && before {
+                let slip = |i: usize| floor(now[i].sub(old[i])).len();
+                let travel = slip(0).min(slip(1));
+                assert!(
+                    travel < 0.00035,
+                    "{label} frame {number}, both pivots moved by at least {travel} m"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn sustained_and_abrupt_steering_preserve_weight_and_continuity() {
+        let rig = GaitRigParams::song_hero_27j();
+        let db = MotionDatabase::build_default_8way(rig);
+        let queries = [
+            (1.1, 0.0, 0.0),
+            (1.0, 0.55, 0.0),
+            (1.0, -0.55, 0.0),
+            (0.45, 0.9, 0.0),
+            (0.45, -0.9, 0.0),
+            (0.0, 0.0, 0.0),
+            (1.0, 0.0, 0.95),
+            (1.0, 0.0, -0.95),
+            (1.45, 0.0, 0.0),
+            (0.52, 0.0, 3.33),
+        ]
+        .map(|(forward, side, yaw)| build_steering_query(forward, side, yaw));
+        // Vary cadence relative to the eight-tick search. Short tests miss
+        // the second loop seam and the slow drift under repeated reversals.
+        let pivots = [-4.92, 4.92].map(|yaw| build_steering_query(0., 0., yaw));
+        for case in 0..20 {
+            let mut ctrl = MotionMatchingController::new(Vec3::ZERO, 0.0, 0.102);
+            let mut frames = Vec::with_capacity(2400);
+            for tick in 0..2400 {
+                let idx = match case {
+                    0..=9 => case,
+                    10 => (tick / 75) % queries.len(),
+                    11 => (tick / 15) % queries.len(),
+                    12 => {
+                        if tick % 200 < 80 {
+                            5
+                        } else {
+                            0
+                        }
+                    }
+                    13 => {
+                        if tick % 200 < 80 {
+                            0
+                        } else {
+                            9
+                        }
+                    }
+                    14 => {
+                        if tick % 60 < 30 {
+                            3
+                        } else {
+                            4
+                        }
+                    }
+                    _ => (tick / (17 * (case - 14)) + case * 2) % queries.len(),
+                };
+                let pivot = case >= 18;
+                let q = if pivot {
+                    &pivots[case - 18]
+                } else {
+                    &queries[idx]
+                };
+                let f = ctrl.step(&db, q, tick + 1);
+                if pivot {
+                    assert!(f.root_pos.len() < 1e-6, "pivot wandered on tick {tick}");
+                }
+                assert!(f.mm_feature_cost.unwrap().is_finite());
+                assert!(f.l_skate_mm.max(f.r_skate_mm) < 0.35);
+                frames.push(f);
+            }
+            let label = format!("steering case {case}");
+            assert_rigid_geometry(&label, rig, &frames, 60.0, 80.0);
+            for pair in frames.windows(2) {
+                check_step(&label, &pair[0], &pair[1]);
+                let dy = (pair[1].pelvis_pos.y - pair[0].pelvis_pos.y).abs();
+                assert!(
+                    dy < 0.015,
+                    "{label}, frame {}, pelvis step {dy} m",
+                    pair[1].frame
+                );
+            }
+            assert!(
+                ctrl.max_joint_delta_deg < 17.0,
+                "{label}, {} deg",
+                ctrl.max_joint_delta_deg
+            );
+        }
     }
 
     /// Independent geometric landmark audit (mirrors adversarial critic checks directly from world positions):
@@ -235,19 +473,36 @@ mod tests {
             max_overreach = max_overreach.max(reach_l).max(reach_r);
             max_ank_y = max_ank_y.max(f.l_ankle_pos.y).max(f.r_ankle_pos.y);
 
-            // Check zero floating stance (> 2.0 mm airborne while stance == true)!
+            assert!(
+                f.l_stance || f.r_stance,
+                "[{label}] no support at frame {}",
+                f.frame
+            );
+            for (stance, rocker, force) in [
+                (f.l_stance, f.l_rocker, f.l_grf_z_bw),
+                (f.r_stance, f.r_rocker, f.r_grf_z_bw),
+            ] {
+                assert_eq!(stance, rocker != FootRockerPhase::Swing);
+                assert!(
+                    stance || force == 0.0,
+                    "[{label}] swing foot carries load at {}",
+                    f.frame
+                );
+            }
+            // A support must actually touch the ground. Check both
+            // penetration and floating, independently for each foot.
             if f.l_stance {
                 let fy = f.l_heel_pos.y.min(f.l_ball_pos.y).min(f.l_toe_pos.y) * 1000.0;
-                if fy > 2.0 {
+                if fy.abs() > 2.0 {
                     floating_stance_count += 1;
-                    max_float_mm = max_float_mm.max(fy);
+                    max_float_mm = max_float_mm.max(fy.abs());
                 }
             }
             if f.r_stance {
                 let fy = f.r_heel_pos.y.min(f.r_ball_pos.y).min(f.r_toe_pos.y) * 1000.0;
-                if fy > 2.0 {
+                if fy.abs() > 2.0 {
                     floating_stance_count += 1;
-                    max_float_mm = max_float_mm.max(fy);
+                    max_float_mm = max_float_mm.max(fy.abs());
                 }
             }
 
@@ -338,7 +593,7 @@ mod tests {
         );
         assert_eq!(
             floating_stance_count, 0,
-            "[{label}] Floating stance detected on {floating_stance_count} foot-frames (max {max_float_mm:.2} mm > 2.0 mm)!"
+            "[{label}] Ground contact failed on {floating_stance_count} foot-frames (max {max_float_mm:.2} mm > 2.0 mm)"
         );
     }
 
@@ -355,6 +610,6 @@ mod tests {
 
         let db = MotionDatabase::build_default_8way(GaitRigParams::song_hero_27j());
         let (mm_demo, _, _) = build_motion_matching_8way_demo(&db);
-        assert_rigid_geometry("mm_8way", mm_demo.rig, &mm_demo.frames, 60.0, 70.0);
+        assert_rigid_geometry("mm_8way", mm_demo.rig, &mm_demo.frames, 60.0, 45.0);
     }
 }

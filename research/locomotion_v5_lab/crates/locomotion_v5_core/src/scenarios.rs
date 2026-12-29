@@ -4,11 +4,10 @@
 //! 3. `motion_matching_8way_demo.json` (360 frames @ 60 fps, live 8-way Motion Matching steering + 180° pivot + wuxia lunge + stop/start)
 
 use crate::gait_solver::{GaitFrame, GaitRigParams, LivingGaitSolver, SteeringSample};
-use crate::math::{clamp, lerp, min_jerk_window, Vec3};
-use crate::motion_matching::{build_steering_query, MotionDatabase, MotionMatchingController};
-use std::f64::consts::PI;
+use crate::math::{clamp, min_jerk_window, Vec3};
+use crate::motion_matching::{demo_playback, MotionDatabase};
 
-/// Extracted footstep heel-strike impact event for 48 kHz foley synchronization.
+/// Extracted first-contact event for 48 kHz foley synchronization.
 #[derive(Debug, Clone)]
 pub struct FootstepEvent {
     pub frame: usize,
@@ -42,28 +41,43 @@ pub struct ScenarioExport {
     pub notes: &'static str,
 }
 
-/// Extract exact heel-strike footstep events whenever a foot transitions from swing -> stance.
+/// Include the last settling step even when the body has stopped translating.
 pub fn extract_footsteps(frames: &[GaitFrame]) -> Vec<FootstepEvent> {
+    // The first supported landmark can be the ball after a pivot.
+    let contact = |heel: Vec3, ball: Vec3, toe: Vec3| {
+        [heel, ball, toe]
+            .into_iter()
+            .min_by(|a, b| a.y.total_cmp(&b.y))
+            .unwrap()
+    };
     let mut events = Vec::new();
     for i in 1..frames.len() {
         let prev = &frames[i - 1];
         let cur = &frames[i];
-        if !prev.l_stance && cur.l_stance && cur.walk_weight > 0.15 {
+        // Vertical approach over about 125 ms. Root speed vanishes before
+        // some landing events and says little about the foot's momentum.
+        let dt = (cur.time_s - prev.time_s).max(1e-6);
+        let steps = ((0.125 / dt).round() as usize).max(1);
+        let earlier = &frames[i.saturating_sub(steps)];
+        let descent = |start: Vec3, end: Vec3| {
+            ((start.y - end.y) / (cur.time_s - earlier.time_s).max(dt)).max(0.0)
+        };
+        if !prev.l_stance && cur.l_stance {
             events.push(FootstepEvent {
                 frame: cur.frame,
                 time_s: cur.time_s,
                 side: "L",
-                world_pos: cur.l_heel_pos,
-                impact_speed_mps: cur.root_speed_mps,
+                world_pos: contact(cur.l_heel_pos, cur.l_ball_pos, cur.l_toe_pos),
+                impact_speed_mps: descent(earlier.l_ankle_pos, cur.l_ankle_pos),
             });
         }
-        if !prev.r_stance && cur.r_stance && cur.walk_weight > 0.15 {
+        if !prev.r_stance && cur.r_stance {
             events.push(FootstepEvent {
                 frame: cur.frame,
                 time_s: cur.time_s,
                 side: "R",
-                world_pos: cur.r_heel_pos,
-                impact_speed_mps: cur.root_speed_mps,
+                world_pos: contact(cur.r_heel_pos, cur.r_ball_pos, cur.r_toe_pos),
+                impact_speed_mps: descent(earlier.r_ankle_pos, cur.r_ankle_pos),
             });
         }
     }
@@ -315,44 +329,13 @@ pub fn build_kinefx_walk_turn_stop_v5() -> ScenarioExport {
 /// Executes real feature-space nearest-neighbor search + C1 inertialization + foot-contact lock
 /// across idle -> start -> forward stroll -> curved circle-strafe -> 180° pivot -> wuxia lunge -> lateral evade -> stop settle!
 pub fn build_motion_matching_8way_demo(db: &MotionDatabase) -> (ScenarioExport, usize, f64) {
-    let total = 360usize;
-    let fps = 60.0;
-    let mut ctrl = MotionMatchingController::new(Vec3::ZERO, 0.0, 0.102);
-    let mut frames = Vec::with_capacity(total);
-
-    for f in 1..=total {
-        let t = ((f - 1) as f64) / fps;
-        // Rich 8-way continuous steering choreography:
-        let query = if t < 0.35 {
-            build_steering_query(0.0, 0.0, 0.0)
-        } else if t < 1.35 {
-            let ramp = min_jerk_window(t, 0.35, 0.65);
-            build_steering_query(1.20 * ramp, 0.0, 0.0)
-        } else if t < 2.25 {
-            // Diagonal front-left + gentle curve
-            build_steering_query(1.05, 0.50, 0.55)
-        } else if t < 3.05 {
-            // Crisp 180° Motion-Matched Pivot!
-            let env = min_jerk_window(t, 2.25, 2.40) * (1.0 - min_jerk_window(t, 2.85, 3.05));
-            build_steering_query(lerp(1.10, 0.55, env), 0.0, (PI / 0.65) * env)
-        } else if t < 3.85 {
-            // Wuxia forward approach lunge
-            build_steering_query(1.55, 0.0, 0.0)
-        } else if t < 4.75 {
-            // Lateral evasive sidestep right -> left
-            let lat = if t < 4.30 { -0.90 } else { 0.90 };
-            build_steering_query(0.55, lat, 0.0)
-        } else if t < 5.45 {
-            // Decelerate to stop
-            let w = 1.0 - min_jerk_window(t, 4.75, 5.30);
-            build_steering_query(1.10 * w, 0.0, 0.0)
-        } else {
-            build_steering_query(0.0, 0.0, 0.0)
-        };
-
-        let fr = ctrl.step(db, &query, f);
-        frames.push(fr);
-    }
+    let (mut ctrl, queries) = demo_playback();
+    let fps = db.fps;
+    let frames: Vec<_> = queries
+        .iter()
+        .enumerate()
+        .map(|(i, query)| ctrl.step(db, query, i + 1))
+        .collect();
 
     let footsteps = extract_footsteps(&frames);
     let export = ScenarioExport {
@@ -363,7 +346,7 @@ pub fn build_motion_matching_8way_demo(db: &MotionDatabase) -> (ScenarioExport, 
         frames,
         footstep_events: footsteps,
         showcase_keyframes: None,
-        notes: "360f @ 60fps live Holden 27-D feature-space 8-way Motion Matching + C1 inertialization (tau=115ms) + world-space foot-contact lock across idle, start, walk_fwd, diag_fl, 180-deg pivot, wuxia_approach_lunge, lateral strafe, and stop_settle.",
+        notes: "360f @ 60fps live Holden 27-D feature-space 8-way Motion Matching + C1 inertialization (tau=102ms) + world-space foot-contact lock across idle, start, walk_fwd, diag_fl, 180-deg pivot, wuxia_approach_lunge, lateral strafe, and stop_settle.",
     };
     (export, ctrl.clip_switch_count, ctrl.max_joint_delta_deg)
 }

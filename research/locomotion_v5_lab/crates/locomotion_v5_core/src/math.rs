@@ -157,7 +157,12 @@ pub fn wrap_angle_rad(a: f64) -> f64 {
 /// Wrap angle in degrees to `[-180, +180]`.
 #[inline]
 pub fn wrap_angle_deg(a: f64) -> f64 {
-    let mut r = (a + 180.0) % 360.0;
+    // Almost all per-frame joint increments are already in range.
+    let shifted = a + 180.0;
+    if (0.0..360.0).contains(&shifted) {
+        return shifted - 180.0;
+    }
+    let mut r = shifted % 360.0;
     if r < 0.0 {
         r += 360.0;
     }
@@ -241,13 +246,32 @@ impl CriticallyDampedOffset {
         if dt <= 0.0 {
             return;
         }
-        // Standard critically damped frequency: omega = 2 / tau (or 4*ln(2)/half_life)
+        OffsetStep::new(dt, tau_s).apply(self);
+    }
+}
+
+/// Shared integration coefficients for pose channels with the same response.
+#[derive(Clone, Copy)]
+pub(crate) struct OffsetStep {
+    dt: f64,
+    omega: f64,
+    decay: f64,
+}
+
+impl OffsetStep {
+    pub(crate) fn new(dt: f64, tau_s: f64) -> Self {
         let omega = (4.0 * LN_2) / tau_s.max(0.02);
-        let e = (-omega * dt).exp();
-        let c1 = self.x;
-        let c2 = self.v + omega * self.x;
-        self.x = (c1 + c2 * dt) * e;
-        self.v = (self.v - omega * c2 * dt) * e;
+        Self {
+            dt,
+            omega,
+            decay: (-omega * dt).exp(),
+        }
+    }
+    #[inline]
+    pub(crate) fn apply(self, offset: &mut CriticallyDampedOffset) {
+        let c2 = offset.v + self.omega * offset.x;
+        offset.x = (offset.x + c2 * self.dt) * self.decay;
+        offset.v = (offset.v - self.omega * c2 * self.dt) * self.decay;
     }
 }
 
