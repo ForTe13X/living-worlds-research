@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Frame review · Living Worlds</title>
+<style>
+:root{--ink:#151613;--paper:#f6efdf;--mute:#b6b6aa;--gold:#e8bd79;--rule:#393a35;--mono:"Cascadia Mono",Consolas,monospace;--split:50%;--factor:1;--x:50%;--y:50%}
+*{box-sizing:border-box}
+body{background:var(--ink);color:var(--paper);font:16px/1.5 "Segoe UI",sans-serif;margin:0 auto;max-width:2400px;padding:0 clamp(24px,4vw,100px)}
+header,nav,.row,.modes,footer,figure,.rail,.zoom{display:flex;align-items:center}
+header,.row,footer{justify-content:space-between;gap:24px}
+header{min-height:77px;border-bottom:1px solid var(--rule)}
+h1,p,h2,figure{margin:0}
+h1{font:24px/1 Georgia,serif;letter-spacing:-.04em;white-space:nowrap}
+i{font-style:normal;color:var(--gold)}
+h1 i{font:13px/1 var(--mono);margin-left:20px;border-left:1px solid var(--rule);padding-left:20px;letter-spacing:.04em}
+button,a{color:inherit;font:inherit;cursor:pointer;touch-action:manipulation;transition:color .1s}
+button{appearance:none;border:none;background:none;min-height:44px;padding:0 12px}
+button:hover,a:hover{color:var(--gold)}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+[hidden]{display:none!important}
+nav{gap:clamp(7px,1.6vw,40px);align-self:stretch}
+nav button{height:100%;padding:0 2px;position:relative;color:var(--mute);font-size:15px}
+nav [aria-pressed=true]{color:var(--paper)}
+nav [aria-pressed=true]:after{position:absolute;content:"";width:100%;height:2px;bottom:-1px;left:0;background:var(--gold)}
+nav i{margin-right:9px;font:12px var(--mono)}
+small,figcaption,.number{font:12px/1.4 var(--mono);letter-spacing:.09em;text-transform:uppercase;color:var(--gold)}
+#controls{padding:clamp(19px,3vh,48px) 0}
+h2{font:italic clamp(33px,3.1vw,52px)/1.09 Georgia,serif;letter-spacing:-.04em;margin-top:6px;text-wrap:balance}
+.modes{background:#20211d;border:1px solid #353631;border-radius:60px;padding:2px}
+.modes button{min-height:37px;font-size:14px;border-radius:28px;padding:0 17px}
+.modes button[aria-pressed=true]{color:var(--ink);background:var(--paper)}
+.zoom{gap:6px;margin-left:auto}
+.zoom button{font:19px var(--mono)}
+.zoom .number{text-align:center;font-size:13px;letter-spacing:0}
+.zoom button:disabled{opacity:.4;cursor:default}
+figure{position:relative;overflow:hidden;isolation:isolate;gap:12px;max-height:78svh;cursor:zoom-in}
+figure.zoomed{cursor:move;touch-action:none}
+figure[data-mode=wipe]{touch-action:pan-y}
+.cell{width:100%;flex:1;overflow:hidden;position:relative;aspect-ratio:var(--aspect);background:#1e201a;min-width:0}
+.cell img{position:absolute;inset:0;width:100%;height:100%;transform:scale(var(--factor));transform-origin:var(--x) var(--y);pointer-events:none;user-select:none}
+figcaption{position:absolute;left:14px;top:14px;padding:6px 11px;color:#fff2db;background:#171815de;border-radius:2px}
+figure:not([data-mode=pair]){margin:auto;width:min(100%,calc(78svh * var(--aspect)))}
+figure[data-mode=wipe] .cell:first-child{position:absolute;inset:0;clip-path:inset(0 calc(100% - var(--split)) 0 0);z-index:2}
+figure[data-mode=wipe] figcaption{display:none}
+figure[data-mode=first] .cell:nth-child(2),figure[data-mode=last] .cell:first-child{display:none}
+#cut{position:absolute;top:0;bottom:0;left:var(--split);width:1px;background:var(--paper);z-index:3;pointer-events:none;box-shadow:0 0 2px #0006}
+#cut:after{content:"‹  ›";position:absolute;left:0;top:50%;transform:translate(-50%,-50%);background:#151613bb;border:1px solid var(--paper);border-radius:50%;width:38px;line-height:37px;text-align:center;font-size:23px}
+input{position:absolute;inset:0;width:100%;height:100%;z-index:4;margin:0;opacity:0;cursor:ew-resize;touch-action:pan-y}
+input::-webkit-slider-thumb{appearance:none;width:1px}
+figure:has(input:focus-visible){outline:2px solid var(--gold);outline-offset:3px}
+#notes{align-items:start;padding:24px 0 26px}
+#note{color:var(--paper);font:clamp(18px,1.45vw,25px)/1.48 Georgia,serif;max-width:57ch;text-wrap:pretty}
+#detail{font:14px/1.5 "Segoe UI",sans-serif;color:var(--mute);max-width:48ch}
+#reading{display:block;margin-bottom:5px;font:15px/1.5 var(--mono);letter-spacing:.01em;text-transform:none}
+.rail{gap:14px;align-items:stretch;border-top:1px solid var(--rule);padding:24px 0 12px;overflow-x:auto}
+.rail button{padding:0;flex:0 0 min(18%,186px);text-align:left;color:var(--mute);min-width:126px}
+.rail img{width:100%;aspect-ratio:var(--aspect);object-fit:cover;display:block;opacity:.65;border:2px solid transparent}
+.rail button:hover img,.rail [aria-pressed=true] img{opacity:1}
+.rail [aria-pressed=true] img{border-color:var(--gold)}
+.rail span{display:block;margin:6px 2px 0;font:13px var(--mono)}
+.rail [aria-pressed=true]{color:var(--gold)}
+footer{font-size:13px;color:var(--mute);padding:16px 0 30px;flex-wrap:wrap;row-gap:10px}
+a{text-decoration:underline;text-underline-offset:4px}
+#downloads{display:flex;gap:20px}
+@media(min-width:821px) and (min-aspect-ratio:2/1){figure[data-mode=pair]{margin:auto;width:min(100%,calc(144svh * var(--aspect)))}}
+@media(max-width:920px){h1 i{display:none}.modes button{padding:0 11px}#controls{flex-wrap:wrap;gap:14px}.zoom{gap:0}.zoom button{padding:0 10px}#notes{gap:18px}}
+@media(max-width:820px){
+ body{padding:0 clamp(15px,4vw,32px)}
+ header{display:block}h1{font-size:21px;padding:19px 0 12px}h1 i{display:inline;font-size:11px;margin-left:13px;padding-left:13px}
+ nav{justify-content:space-between;gap:5px;overflow-x:auto}
+ nav button{min-height:48px;height:auto;font-size:14px;white-space:nowrap}
+ .row{flex-wrap:wrap}#controls .title{width:100%}
+ figure[data-mode=pair]{display:grid;grid-template-columns:1fr;gap:6px;max-height:none}
+ .cell{width:100%}
+ figure{margin:0 auto}figcaption{top:8px;left:8px;font-size:10px}
+ #notes{display:block;padding:16px 0}#reading{margin-top:16px}
+ #controls{padding:14px 0}.modes{order:1}.zoom{order:2;margin-left:0}
+ .rail{padding-top:16px}footer{display:grid}
+}
+@media(max-width:550px){
+ #controls .title{width:calc(100% - 109px)}.zoom{order:0}.zoom button{padding:0 6px}
+ .modes{width:100%;justify-content:space-between}.modes button{flex:1}
+ nav i{display:none}
+ h2{font-size:28px}.keys{display:none}
+}
+@media(max-width:390px){small{letter-spacing:0;font-size:11px}.modes button{padding:0 7px}nav button{font-size:13px}}
+</style>
+</head>
+<body>
+<header><h1>Living Worlds<i>FRAME REVIEW</i></h1><nav aria-label="Study"></nav></header>
+<main>
+<div id="controls" class="row">
+  <div class="title"><small id="slate"></small><h2 id="caption" aria-live="polite"></h2></div>
+  <div class="zoom" role="group" aria-label="Magnification">
+   <button id="minus" aria-label="Zoom out">−</button><button id="reset" class="number" title="Reset zoom">1×</button><button id="plus" aria-label="Zoom in">+</button>
+  </div>
+  <div class="modes" role="group" aria-label="Comparison">
+    <button data-view="pair">Pair</button><button data-view="wipe">Wipe</button><button data-view="first">Earlier</button><button data-view="last">Revised</button>
+  </div>
+</div>
+<figure aria-label="Frame comparison" data-mode="pair">
+  <div class="cell"><img id="earlier"><figcaption>Earlier</figcaption></div>
+  <div class="cell"><img id="revised"><figcaption>Revised</figcaption></div>
+  <div id="cut" hidden></div>
+  <input type="range" min="0" max="1000" value="500" hidden aria-label="Reveal earlier frame from the left">
+</figure>
+<section id="notes" class="row"><p id="note"></p><div id="detail"><small id="reading"></small><span></span></div></section>
+<div class="rail" role="group" aria-label="Choose frame"></div>
+</main>
+<footer><span id="info"></span><span class="keys">← → Frame &nbsp; · &nbsp; W Wipe &nbsp; · &nbsp; + − Zoom &nbsp; · &nbsp; 0 Reset</span>
+<div id="downloads"><a id="early">Earlier PNG ↓</a><a id="late">Revised PNG ↓</a></div></footer>
+<script id="frames" type="application/json">__REVIEW__</script>
+<script>
+const $=id=>document.getElementById(id), one=sel=>document.querySelector(sel);
+const data=JSON.parse($('frames').textContent), nav=one('nav'), rail=one('.rail'), pair=one('figure'), slider=one('input');
+$('frames').remove();
+const pad=n=>String(n).padStart(3,'0'), src=entry=>'data:image/png;base64,'+entry.png;
+const clamp=n=>Math.max(0,Math.min(1,n));
+let study=0,index=0,scale=1,center=[.5,.5],drag;
+const active=(list,which)=>[...list.children].forEach((b,i)=>b.setAttribute('aria-pressed',i===which));
+function renderZoom(){
+  pair.style.setProperty('--factor',scale);
+  pair.style.setProperty('--x',100*center[0]+'%');
+  pair.style.setProperty('--y',100*center[1]+'%');
+  pair.classList.toggle('zoomed',scale>1);
+  $('reset').textContent=scale+'×';
+  $('plus').disabled=scale===4;
+  $('minus').disabled=scale===1;
+}
+function zoom(value){
+  scale=Math.min(4,Math.max(1,value));
+  if(scale===1)center=[.5,.5];
+  renderZoom();
+}
+$('plus').onclick=()=>zoom(scale+1);
+$('minus').onclick=()=>zoom(scale-1);
+$('reset').onclick=()=>zoom(1);
+pair.onpointerdown=e=>{
+  if(e.target===slider||!e.isPrimary||e.button!==0)return;
+  const cell=e.target.closest('.cell');
+  if(!cell)return;
+  pair.setPointerCapture(e.pointerId);
+  drag={x:e.clientX,y:e.clientY,r:cell.getBoundingClientRect(),center,scale,moved:false};
+};
+pair.onpointermove=e=>{
+  if(!drag||drag.scale!==scale||!pair.hasPointerCapture(e.pointerId))return;
+  const dx=drag.x-e.clientX,dy=drag.y-e.clientY;
+  if(Math.hypot(dx,dy)>6)drag.moved=true;
+  if(scale===1||!drag.moved)return;
+  center=[clamp(drag.center[0]+dx/drag.r.width/(scale-1)),
+          clamp(drag.center[1]+dy/drag.r.height/(scale-1))];
+  renderZoom();
+};
+pair.onpointerup=e=>{
+  // Let a touch scroll or cancel before deciding that it was a tap.
+  if(!drag||drag.moved||drag.scale!==scale||!pair.hasPointerCapture(e.pointerId))return;
+  const {r,x,y}=drag;
+  if(Math.hypot(x-e.clientX,y-e.clientY)>6)return;
+  if(scale===1){
+    center=[clamp((x-r.left)/r.width),clamp((y-r.top)/r.height)];
+    zoom(2);
+  }else if(e.pointerType==='touch')zoom(1);
+};
+pair.onlostpointercapture=pair.onpointercancel=()=>drag=null;
+pair.ondblclick=e=>{if(e.target===slider){slider.value=500;slider.oninput()}else zoom(1)};
+slider.oninput=()=>{
+  const pct=slider.valueAsNumber/10;
+  pair.style.setProperty('--split',pct+'%');
+  slider.setAttribute('aria-valuetext',pct+'% earlier');
+};
+function mode(which){
+  pair.dataset.mode=which;
+  slider.hidden=$('cut').hidden=which!=='wipe';
+  for(const button of one('.modes').children)button.setAttribute('aria-pressed',button.dataset.view===which);
+}
+for(const b of one('.modes').children)b.onclick=()=>mode(b.dataset.view);
+function openFrame(k,remember=true){
+  const frames=data[study].frames;
+  index=(k+frames.length)%frames.length;
+  const row=frames[index];
+  active(rail,index);
+  const item=rail.children[index], r=item.getBoundingClientRect(), outer=rail.getBoundingClientRect();
+  if(r.left<outer.left||r.right>outer.right)rail.scrollLeft+=r.left-outer.left-(outer.width-r.width)/2;
+  $('slate').textContent='Frame '+pad(row.number)+' / '+data[study].title;
+  document.title=row.caption+' · Frame review';
+  for(const key of ['caption','note','reading'])$(key).textContent=row[key];
+  one('#detail span').textContent=row.detail;
+  $('detail').hidden=!row.reading&&!row.detail;
+  const [width,height]=row.size;
+  document.documentElement.style.setProperty('--aspect',width/height);
+  $('info').textContent=width+' × '+height+' · Original PNGs';
+  for(const [k,link] of [['earlier','early'],['revised','late']]){
+    const url=src(row[k]);
+    $(k).alt=row.caption+' · '+k;
+    $(k).src=url;
+    $(link).href=url;
+    $(link).title='SHA-256 '+row[k].sha256;
+    $(link).download='study-'+(study+1)+'-frame-'+pad(row.number)+'-'+k+'.png';
+  }
+  slider.value=500; slider.oninput(); zoom(1);
+  if(remember)history.replaceState(null,'','#'+(study+1)+'-'+row.number);
+}
+function select(i,number){
+  study=i;
+  active(nav,i);
+  rail.replaceChildren();
+  const frames=data[study].frames;
+  frames.forEach((row,j)=>{
+    const button=document.createElement('button'),image=document.createElement('img'),label=document.createElement('span');
+    image.alt='';image.src=src(row.revised);
+    label.textContent=pad(row.number);
+    button.append(image,label);button.title=row.caption;
+    button.setAttribute('aria-label','Frame '+row.number+' · '+row.caption);
+    button.onclick=()=>openFrame(j);
+    rail.append(button);
+  });
+  openFrame(Math.max(0,frames.findIndex(row=>row.number===number)),true);
+}
+data.forEach(({title},i)=>{
+  const b=document.createElement('button'),n=document.createElement('i');
+  n.textContent=String(i+1).padStart(2,'0');
+  b.append(n,title); b.onclick=()=>select(i); nav.append(b);
+});
+addEventListener('keydown',e=>{
+  if(e.ctrlKey||e.altKey||e.metaKey||e.defaultPrevented)return;
+  const k=e.key.toLowerCase();
+  if(e.target===slider&&['arrowright','arrowleft','home','end'].includes(k))return;
+  if(k==='arrowleft'||k==='arrowright'){
+    e.preventDefault();openFrame(index+(k==='arrowleft'?-1:1));
+  }
+  if(k==='w')mode(pair.dataset.mode==='wipe'?'pair':'wipe');
+  if(k==='+'||k==='=')zoom(scale+1);
+  if(k==='-')zoom(scale-1);
+  if(k==='escape'||k==='0')zoom(1);
+  if(/^[1-9]$/.test(k)&&data[Number(k)-1])select(Number(k)-1);
+});
+function start(){
+  const [i,k]=location.hash.slice(1).split('-').map(Number);
+  select(data[i-1]?i-1:0,k);
+}
+mode('pair');start();addEventListener('hashchange',start);
+</script>
+</body>
+</html>

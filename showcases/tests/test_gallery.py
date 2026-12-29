@@ -2,16 +2,51 @@
 """Exercise the checked-in screenings, including every compressed WebP frame."""
 
 import base64
+import hashlib
 import json
 import tempfile
 import unittest
 from pathlib import Path
 
+from PIL import Image
+
 from showcases import build_screening_room as room
+from showcases import frame_review
 from showcases.tests import review
 
 
 class GalleryTests(unittest.TestCase):
+    def test_frame_pairs_are_pixel_aligned_and_replace_the_prior_review_only_on_success(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            source = base / "frames.json"
+            html = base / "frames.html"
+            a, b = base / "left.png", base / "right.png"
+            frame = {
+                "number": 10,
+                "earlier": a.name,
+                "revised": b.name,
+                "caption": "</script>",
+                "note": "Compare the brim.",
+            }
+            source.write_text(json.dumps([{"title": "Park", "frames": [frame]}]), encoding="utf8")
+            Image.new("RGB", (5, 2), "red").save(a)
+            Image.new("RGBA", (5, 2), "blue").save(b)
+            before = frame_review.build(source, html).read_text(encoding="utf8")
+            data = json.loads(
+                before.split('id="frames" type="application/json">', 1)[1].split("</script>", 1)[0]
+            )
+            row = data[0]["frames"][0]
+            self.assertEqual(row["caption"], frame["caption"])
+            self.assertNotIn(a.name, before)
+            for key, path in (("earlier", a), ("revised", b)):
+                self.assertEqual(base64.b64decode(row[key]["png"], validate=True), path.read_bytes())
+                self.assertEqual(row[key]["sha256"], hashlib.sha256(path.read_bytes()).hexdigest())
+            Image.new("RGBA", (6, 2), "blue").save(b)
+            with self.assertRaisesRegex(ValueError, "different print sizes"):
+                frame_review.build(source, html)
+            self.assertEqual(html.read_text(encoding="utf8"), before)
+
     @review
     def test_primary_screenings_and_plates_round_trip_without_transcoding(self):
         hero = room.inspect_preview(room.MEDIA.parent / "showcase-hero.webp", (800, 450), 1_600_000)
