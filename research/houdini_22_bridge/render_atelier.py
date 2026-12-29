@@ -97,6 +97,15 @@ def arguments(argv=None):
     continuity.add_argument(
         "--modules", type=Path, required=True, help="node_modules with Three and esbuild"
     )
+    deliver = studies.add_parser(
+        "deliver", help="Copy a sealed film and build its viewing and editing package"
+    )
+    deliver.add_argument("--take", type=Path, required=True, help="A complete Houdini take or edit")
+    deliver.add_argument(
+        "--modules",
+        type=Path,
+        help="Include an interactive rehearsal for a Muse shot using Three and esbuild",
+    )
     reprint = studies.add_parser(
         "reprint", help="Use a finished film's verified Karma plates in a fresh Copernicus print"
     )
@@ -169,7 +178,7 @@ def arguments(argv=None):
         command.add_argument("--frames", default="all", help="Proof subset, e.g. 1,45-53,139")
     args = root.parse_args(argv)
     args.out_dir = args.out_dir.resolve()
-    if args.study in ("avatar", "continuity") and args.modules is not None:
+    if args.study in ("avatar", "continuity", "deliver") and args.modules is not None:
         args.modules = args.modules.resolve()
         if not all((args.modules / k / "package.json").is_file() for k in ("three", "esbuild")):
             root.error("The viewer requires three and esbuild in --modules")
@@ -220,10 +229,12 @@ def arguments(argv=None):
         ):
             root.error("Provide a finished portrait, pair or film take")
         return args
-    if args.study in ("reprint", "continuity"):
+    if args.study in ("reprint", "continuity", "deliver"):
         args.take = args.take.resolve()
         if args.out_dir.is_relative_to(args.take):
             root.error("Choose an output outside the original take")
+        if args.study == "deliver" and args.out_dir.exists():
+            root.error("Use a new directory for the complete film package")
         if args.study == "continuity" and args.out_dir.parent != args.take.parent:
             root.error("Put the continuity viewer beside its take")
         if not (args.take / "manifest.json").is_file():
@@ -360,13 +371,14 @@ def unique_folder(folder):
             index += 1
 
 
-def record(folder, details, name="manifest.json"):
+def record(folder, details, name="manifest.json", *, announce=True):
     """Only complete exports receive a manifest, including the portable scripts."""
     import hou
 
     details.update(houdini=hou.applicationVersionString(), files=take.sealed(folder))
     take.write(folder / name, details)
-    print(f"Study written to {folder}", flush=True)
+    if announce:
+        print(f"Study written to {folder}", flush=True)
 
 
 def portfolio(args):
@@ -639,7 +651,7 @@ def main():
         if args.study == "proof":
             folder = unique_folder(args.out_dir)
             env["ATELIER_PROOF_FOLDER"] = str(folder)
-        if args.study in ("avatar", "continuity", "dame"):
+        if args.study in ("avatar", "continuity", "dame", "deliver"):
             env.update(HOUDINI_MAXTHREADS="10", OPENBLAS_NUM_THREADS="2")
         if args.study in ("workshop", "proof") or (args.study == "fittings" and args.cpu):
             env.update(
@@ -697,6 +709,16 @@ def main():
         folder = unique_folder(args.out_dir)
         details = fitting_plate.publish(folder, args, houdini_bin(args.hfs, "husk"), acquire_rtx4090_lock)
         record(folder, details)
+    elif args.study == "deliver":
+        from atelier import delivery
+
+        def rehearsal(folder, archive):
+            from atelier import continuity
+
+            record(folder, continuity.publish(folder, archive, args.modules), announce=False)
+
+        delivery.release(args.take, args.out_dir, rehearsal if args.modules else None)
+        print(f"Film package ready at {args.out_dir}", flush=True)
     elif args.study == "continuity":
         from atelier import continuity
 

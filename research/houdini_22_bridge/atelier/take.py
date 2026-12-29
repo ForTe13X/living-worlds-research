@@ -7,6 +7,7 @@ import json
 import shutil
 import time
 from contextlib import contextmanager, nullcontext
+from pathlib import Path
 
 FILMS = {
     "poste": ("Poste-Restante", 216),
@@ -149,6 +150,20 @@ def resume(folder, study):
     return info
 
 
+def local_entry(source, destination, name):
+    """A manifest name must stay local on both sides of a move."""
+    item = Path(name)
+    return (
+        not item.anchor
+        and bool(item.name)
+        and ".." not in item.parts
+        and item.as_posix() == name
+        and not (source / item).is_symlink()
+        and (source / item).resolve().is_relative_to(source)
+        and (destination / item).resolve().is_relative_to(destination)
+    )
+
+
 def copy_verified(source, destination, files):
     """Inputs are validated relative names. Never share a writable inode."""
     for name, expected in files.items():
@@ -191,16 +206,7 @@ def reprint_source(source, destination, version):
     keep = dict(index)
     for files in (shoot["inputs"], plates):
         for name, expected in files.items():
-            path = source / name
-            if (
-                name in keep
-                or ".." in path.parts
-                or path.name == ""
-                or recorded.get(name) != expected
-                or path.is_symlink()
-                or not path.resolve().is_relative_to(source)
-                or not (destination / name).resolve().is_relative_to(destination)
-            ):
+            if name in keep or recorded.get(name) != expected or not local_entry(source, destination, name):
                 raise ValueError(f"Invalid reprint entry {name}")
             keep[name] = expected
     copy_verified(source, destination, keep)
