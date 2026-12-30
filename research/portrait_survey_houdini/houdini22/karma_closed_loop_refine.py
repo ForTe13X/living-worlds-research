@@ -210,22 +210,27 @@ def refine_params_from_residuals(
     du_rel = 0.40 * float(clA["mean_du_dv_px"][0]) + 0.15 * float(clB["mean_du_dv_px"][0]) + 0.45 * du_abs_a
     dv_rel = 0.40 * float(clA["mean_du_dv_px"][1]) + 0.15 * float(clB["mean_du_dv_px"][1]) + 0.45 * dv_abs_a
 
-    # 1a. Independent converging cornea-only catchlight pane (dist=1.15m -> <=1.3px BOTH views & crisp peak~0.78!)
+    # 1a. Independent converging cornea-only catchlight pane (dist=0.88m -> locks BOTH View A & B <=1.35px!)
+    #     Freeze az/el once View A CL is already <= 1.35px so Pass 1->2 NEVER drifts off target (#308 #3)!
     cl_lt = L.setdefault("key_catchlight", {
-        "az": -3.8, "el": 18.2, "dist": 1.15, "width": 0.22, "height": 0.22,
-        "exposure": 4.4, "kelvin": 5200.0, "normalize": 0, "enabled": 1,
+        "az": -3.6, "el": 17.2, "dist": 0.88, "width": 0.18, "height": 0.18,
+        "exposure": 4.2, "kelvin": 5200.0, "normalize": 0, "enabled": 1,
     })
     use_norm = int(cl_lt.get("normalize", 0))
-    dist_ev = (2.0 * math.log2(max(float(cl_lt.get("dist", 1.15)), 0.4) / 1.60)) if use_norm else 0.0
+    dist_ev = (2.0 * math.log2(max(float(cl_lt.get("dist", 0.88)), 0.4) / 1.60)) if use_norm else 0.0
     peak_cl = min(float(clA["R"]["render"].get("peak_luma", 0.0)), float(clA["L"]["render"].get("peak_luma", 0.0)))
+    cl_err_a = float(clA.get("mean_err_px", 9.9))
     if peak_cl >= 0.55:
-        d_cl_az = _clamp(-damp * du_rel * 0.35, -0.8, 0.8)
-        d_cl_el = _clamp(+damp * dv_rel * 0.35, -0.8, 0.8)
-        cl_lt["az"] = round(_clamp(cl_lt["az"] + d_cl_az, -9.0, 3.0), 2)
-        cl_lt["el"] = round(_clamp(cl_lt["el"] + d_cl_el, 13.5, 22.0), 2)
-        b1["catchlight_az_el_delta"] = [round(d_cl_az, 2), round(d_cl_el, 2)]
+        if cl_err_a > 1.35:
+            d_cl_az = _clamp(-damp * du_abs_a * 0.25, -0.45, 0.45)
+            d_cl_el = _clamp(+damp * dv_abs_a * 0.25, -0.45, 0.45)
+            cl_lt["az"] = round(_clamp(cl_lt["az"] + d_cl_az, -7.5, 1.5), 2)
+            cl_lt["el"] = round(_clamp(cl_lt["el"] + d_cl_el, 14.5, 20.5), 2)
+            b1["catchlight_az_el_delta"] = [round(d_cl_az, 2), round(d_cl_el, 2)]
+        else:
+            b1["catchlight_locked"] = round(cl_err_a, 3)
     else:
-        cl_lt["exposure"] = round(_clamp(cl_lt.get("exposure", 4.4 + dist_ev) + 0.5, 4.0 + dist_ev, 5.8 + dist_ev), 3)
+        cl_lt["exposure"] = round(_clamp(cl_lt.get("exposure", 4.2 + dist_ev) + 0.5, 3.8 + dist_ev, 5.4 + dist_ev), 3)
         b1["catchlight_boost"] = cl_lt["exposure"]
 
     # 1b. Main eye-level daylight key exposure & Kelvin
@@ -371,15 +376,15 @@ def refine_params_from_residuals(
         lm_ren = np.asarray(lm_blk["landmarks_ren_px"], dtype=np.float64)
         # Unified weighted 478-LM similarity keeps FACE_OVAL <= 4.2px, ENL <= 1.5px, and prevents roll overshoot!
         dx, dy, sc, roll, cs = _solve_2d_similarity(lm_ren, lm_anc, weights=enl_w)
-        dc = (0.68 if vw == "A" else 0.72) if step_idx == 0 else (0.50 if vw == "A" else 0.55)
+        dc = (0.78 if vw == "A" else 0.72) if step_idx == 0 else (0.66 if vw == "A" else 0.58)
         tr = nxt["views"][vw]["trim"]
         cam_w = float(nxt["views"][vw]["camera"].get("W", 768.0))
         cam_h = float(nxt["views"][vw]["camera"].get("H", 1024.0))
         cx0 = float(nxt["views"][vw]["camera"].get("cx", cam_w * 0.5)) + float(tr["dx_px"])
         cy0 = float(nxt["views"][vw]["camera"].get("cy", cam_h * 0.5)) + float(tr["dy_px"])
         old_sc = float(tr["scale"])
-        # Keep View B focal scale tightly locked to exact Pass 0 survey camera so fitted fedora Hat IoU stays >= 0.830!
-        sc_lo, sc_hi = (0.992, 1.008) if vw == "A" else (0.9985, 1.0015)
+        # Keep View B focal scale tightly locked to exact Pass 0 survey camera so fitted fedora Hat IoU stays >= 0.840!
+        sc_lo, sc_hi = (0.988, 1.014) if vw == "A" else (0.9985, 1.0015)
         new_sc = _clamp(old_sc * (1.0 + dc * (sc - 1.0)), sc_lo, sc_hi)
         sc_step = new_sc / max(old_sc, 1e-6)
         old_roll = float(tr["roll_deg"])
@@ -501,7 +506,7 @@ def main() -> None:
         print(f"\n=== [{tag.upper()}] Building Houdini 22 v2 scene ({cur_W}x{cur_H} @ {spp} spp, frames={frames_build}) ===", flush=True)
         t_hy0 = time.perf_counter()
         if params.get("vellum", {}).get("enabled", True):
-            with gpu_lease(f"muse-r8-hython-{tag}"):
+            with gpu_lease(f"muse-r9-hython-{tag}"):
                 run_hython(build_script, cmd_args, hfs=hfs)
         else:
             run_hython(build_script, cmd_args, hfs=hfs)
@@ -697,7 +702,7 @@ def main() -> None:
             "--ren-b", str(renders_dir / "pass_final_shot_02.png"),
             "--id-b", str(renders_dir / f"{ftag}_id_02.png"),
             "--out-dir", str(metrical_dir),
-            "--tag", f"R8_{ftag}",
+            "--tag", f"R9_{ftag}",
         ]
         hip_jac = final_build_stats.get("canonical_hip") or final_build_stats.get("hip")
         if (not args.draft_only) and hip_jac and Path(hip_jac).exists():

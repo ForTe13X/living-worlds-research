@@ -91,13 +91,14 @@ def build_r7_uv_masks(d, out_dir: Path, params: dict | None = None, res: int = 1
         )
         neck_m = np.maximum(neck_m, behind_jaw)
 
-        # Crisp dark upper lash-root tightline + delicate lower rim (#298 #5: cures bare upper lid margin!)
-        for grp, sig_l, amp_l in (
-            (EYE_UPPER_R, 0.00145, 1.0), (EYE_UPPER_L, 0.00145, 1.0),
-            (EYE_LOWER_R[:7], 0.00095, 0.52), (EYE_LOWER_L[:7], 0.00095, 0.52),
+        # Velvety dark espresso upper lash-root tightline + delicate lower rim (#308 #3: kills pink gap between lashes!)
+        for grp, sig_l, amp_l, dy_l in (
+            (EYE_UPPER_R, 0.00185, 1.0, -0.0004), (EYE_UPPER_L, 0.00185, 1.0, -0.0004),
+            (EYE_LOWER_R[:7], 0.00105, 0.58, 0.0), (EYE_LOWER_L[:7], 0.00105, 0.58, 0.0),
         ):
             for idx in grp:
-                lash_line = np.maximum(lash_line, amp_l * np.exp(-np.sum((V - lm[idx]) ** 2, 1) / (2 * sig_l * sig_l)))
+                lpt = lm[idx] + np.array([0.0, dy_l, 0.0])
+                lash_line = np.maximum(lash_line, amp_l * np.exp(-np.sum((V - lpt) ** 2, 1) / (2 * sig_l * sig_l)))
 
         # Moist lower waterline & inner caruncle specular mask
         for grp in (EYE_LOWER_R, EYE_LOWER_L):
@@ -529,9 +530,9 @@ def build_r7_copernicus_skin(params: Dict[str, Any], masks: Dict[str, Path], reu
         lcc.parm("signature").set("RGB")
         lcc.setInput(0, cur, 0)
         lcc.setInput(1, lcm, 0)
-        lcc.parm("master_multr").set(0.78)
-        lcc.parm("master_multg").set(0.76)
-        lcc.parm("master_multb").set(0.73)
+        lcc.parm("master_multr").set(0.86)
+        lcc.parm("master_multg").set(0.84)
+        lcc.parm("master_multb").set(0.81)
         cur = lcc
 
     if "brows" in masks:
@@ -552,9 +553,9 @@ def build_r7_copernicus_skin(params: Dict[str, Any], masks: Dict[str, Path], reu
         lc.parm("signature").set("RGB")
         lc.setInput(0, cur, 0)
         lc.setInput(1, lm_n, 0)
-        lc.parm("master_multr").set(0.09)
-        lc.parm("master_multg").set(0.075)
-        lc.parm("master_multb").set(0.070)
+        lc.parm("master_multr").set(0.045)
+        lc.parm("master_multg").set(0.036)
+        lc.parm("master_multb").set(0.032)
         cur = lc
 
     ep_noise = cn.createNode("grunge_layerednoise", "epidermal_micro_grain")
