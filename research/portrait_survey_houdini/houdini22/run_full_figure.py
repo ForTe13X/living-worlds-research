@@ -184,26 +184,28 @@ def seed_full_params(rig_dir: Path, override_json: Path | None = None) -> Dict[s
             except Exception:
                 pass
     full_mat = deep_merge(p_mat, ox_rec.DEFAULT_FULL_MATERIAL_PARAMS)
-    full_mat["bishop_linen"]["tint"] = [1.10, 0.94, 0.80]
+    full_mat["bishop_linen"]["tint"] = [1.28, 1.05, 0.96]
     full_mat["bishop_linen"]["normal_scale"] = 1.75
     full_mat["bishop_linen"]["crease_ao"] = 0.62
-    full_mat["tie"]["tint"] = [0.34, 0.42, 0.76]
-    full_mat["fedora"]["felt_color"] = [0.220, 0.184, 0.148]
-    full_mat["trousers"]["tint"] = [1.24, 1.66, 2.04]
+    full_mat["tie"]["tint"] = [0.42, 0.52, 1.15]
+    full_mat["tie"]["crease_ao"] = 0.24
+    full_mat["tie"]["fuzz"] = 0.16
+    full_mat["fedora"]["felt_color"] = [0.182, 0.150, 0.125]
+    full_mat["trousers"]["tint"] = [1.24, 1.66, 2.24]
     full_mat["trousers"]["uv_scale"] = [1.35, 1.35]
     full_mat["trousers"]["normal_scale"] = 1.75
-    full_mat["waistcoat"]["tint"] = [1.06, 1.12, 1.24]
+    full_mat["waistcoat"]["tint"] = [1.14, 1.18, 1.28]
     full_mat["waistcoat"]["uv_scale"] = [1.30, 1.30]
     full_mat["waistcoat"]["normal_scale"] = 1.85
     full_mat["buttons"]["buckle_color"] = [0.48, 0.36, 0.19]
-    full_mat["oxblood_brogue"]["base_tint"] = [0.42, 0.44, 0.48]
+    full_mat["oxblood_brogue"]["base_tint"] = [0.33, 0.36, 0.45]
     full_mat["studio_backdrop"]["color"] = [0.535, 0.395, 0.290]
     full_mat["studio_backdrop"]["floor_tint"] = [0.96, 0.95, 0.94]
     st = full_mat["skin"]["tint"]
     full_mat["skin"]["tint"] = [round(float(st[0]) * 1.15, 4), round(float(st[1]) * 1.04, 4), round(float(st[2]) * 0.94, 4)]
     full_mat["hair"]["melanin"] = 0.56
     full_mat["hair"]["redness"] = 0.86
-    full_mat["hair"]["tint"] = [1.50, 1.24, 0.92]
+    full_mat["hair"]["tint"] = [1.76, 1.44, 1.05]
     full_mat["hair"]["trt_scale"] = 2.90
     full_mat["hair"]["diffuse_color"] = [0.32, 0.155, 0.068]
 
@@ -211,8 +213,8 @@ def seed_full_params(rig_dir: Path, override_json: Path | None = None) -> Dict[s
         "schema": "rebel_muse_full_params/1",
         "render": {"width": 1088, "height": 1632, "draft_width": 544, "draft_height": 816, "spp": 128, "spp_draft": 20, "spp_turn": 20},
         "placement": {
-            "poseA_tx": -0.342, "poseA_ty": 0.0, "poseA_tz": 0.0, "poseA_ry": 0.0,
-            "poseB_tx": 0.258, "poseB_ty": 0.0, "poseB_tz": 0.04, "poseB_ry": 0.0,
+            "poseA_tx": -0.348, "poseA_ty": 0.0, "poseA_tz": 0.048, "poseA_ry": 0.0,
+            "poseB_tx": 0.268, "poseB_ty": 0.0, "poseB_tz": -0.020, "poseB_ry": 0.0,
         },
         "camera": {
             "focal_mm": 85.0, "haperture_mm": 24.0, "vaperture_mm": 36.0,
@@ -224,7 +226,7 @@ def seed_full_params(rig_dir: Path, override_json: Path | None = None) -> Dict[s
         "sculpt": {"residual_weight": 1.0, "delta_npy": str(WORK_ROOT / "survey_out_v2" / "sculpt_delta_3d.npy")},
         "vellum": {
             "enabled": True, "sleeve_blend": 0.55, "trouser_blend": 0.02,
-            "tie_blend": 0.22, "tie_wind_gain": 1.0, "tie_flutter_deg": -7.0, "crotch_y_m": 0.7463,
+            "tie_blend": 0.22, "tie_wind_gain": 1.0, "tie_flutter_deg": -3.0, "crotch_y_m": 0.7463,
         },
         "hat": {"tx": 0.0, "ty": 0.0, "tz": 0.0, "rx": 0.0, "ry": 0.0, "rz": 0.0, "scale": 1.0},
         "groom": {

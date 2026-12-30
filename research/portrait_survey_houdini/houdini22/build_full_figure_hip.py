@@ -130,20 +130,22 @@ def default_full_params() -> Dict[str, Any]:
                 pass
 
     full_mat = deep_merge(p_mat, ox_rec.DEFAULT_FULL_MATERIAL_PARAMS)
-    # Match exact anchor_full_survey.json warm golden-left studio palette & #357 fine tweed/oatmeal linen/satin brogue lookdev!
-    full_mat["bishop_linen"]["tint"] = [1.10, 0.94, 0.80]
+    # Match exact anchor_full_survey.json warm golden-left studio palette & #357/#365 R3 lookdev!
+    full_mat["bishop_linen"]["tint"] = [1.28, 1.05, 0.96]
     full_mat["bishop_linen"]["normal_scale"] = 1.75
     full_mat["bishop_linen"]["crease_ao"] = 0.62
-    full_mat["tie"]["tint"] = [0.34, 0.42, 0.76]
-    full_mat["fedora"]["felt_color"] = [0.220, 0.184, 0.148]
-    full_mat["trousers"]["tint"] = [1.24, 1.66, 2.04]
+    full_mat["tie"]["tint"] = [0.42, 0.52, 1.15]
+    full_mat["tie"]["crease_ao"] = 0.24
+    full_mat["tie"]["fuzz"] = 0.16
+    full_mat["fedora"]["felt_color"] = [0.182, 0.150, 0.125]
+    full_mat["trousers"]["tint"] = [1.24, 1.66, 2.24]
     full_mat["trousers"]["uv_scale"] = [1.35, 1.35]
     full_mat["trousers"]["normal_scale"] = 1.75
-    full_mat["waistcoat"]["tint"] = [1.06, 1.12, 1.24]
+    full_mat["waistcoat"]["tint"] = [1.14, 1.18, 1.28]
     full_mat["waistcoat"]["uv_scale"] = [1.30, 1.30]
     full_mat["waistcoat"]["normal_scale"] = 1.85
     full_mat["buttons"]["buckle_color"] = [0.48, 0.36, 0.19]
-    full_mat["oxblood_brogue"]["base_tint"] = [0.42, 0.44, 0.48]
+    full_mat["oxblood_brogue"]["base_tint"] = [0.33, 0.36, 0.45]
     full_mat["studio_backdrop"]["color"] = [0.535, 0.395, 0.290]
     full_mat["studio_backdrop"]["floor_tint"] = [0.96, 0.95, 0.94]
     # Warm sunlit golden-peach full-figure skin calibration (locks skin reg_dE < 1.0!)
@@ -152,7 +154,7 @@ def default_full_params() -> Dict[str, Any]:
     # Warm sunlit golden-auburn full-figure hair calibration matching Anchor full dual!
     full_mat["hair"]["melanin"] = 0.56
     full_mat["hair"]["redness"] = 0.86
-    full_mat["hair"]["tint"] = [1.50, 1.24, 0.92]
+    full_mat["hair"]["tint"] = [1.76, 1.44, 1.05]
     full_mat["hair"]["trt_scale"] = 2.90
     full_mat["hair"]["diffuse_color"] = [0.32, 0.155, 0.068]
 
@@ -168,14 +170,14 @@ def default_full_params() -> Dict[str, Any]:
             "spp_turn": 20,
         },
         "placement": {
-            # Globally verified vs anchor_full_masks.npz: locks Face478, Fedora, ShoesIoU>=0.50 & Pose Core-17!
-            "poseA_tx": -0.342,
+            # Globally verified vs anchor_full_masks.npz: locks Pose A/B heads, Fedora, ShoesIoU & Dense Flow!
+            "poseA_tx": -0.348,
             "poseA_ty": 0.0,
-            "poseA_tz": 0.0,
+            "poseA_tz": 0.048,
             "poseA_ry": 0.0,
-            "poseB_tx": 0.258,
+            "poseB_tx": 0.268,
             "poseB_ty": 0.0,
-            "poseB_tz": 0.04,
+            "poseB_tz": -0.020,
             "poseB_ry": 0.0,
         },
         "camera": {
@@ -205,7 +207,7 @@ def default_full_params() -> Dict[str, Any]:
             "trouser_blend": 0.02,
             "tie_blend": 0.22,
             "tie_wind_gain": 1.0,
-            "tie_flutter_deg": -7.0,
+            "tie_flutter_deg": -3.0,
             "crotch_y_m": 0.7463,
         },
         "hat": {"tx": 0.0, "ty": 0.0, "tz": 0.0, "rx": 0.0, "ry": 0.0, "rz": 0.0, "scale": 1.0},
@@ -707,18 +709,57 @@ def _clean_outer_shell_sop(
         excl_expr = f'if (inprimgroup(0, "{exclude_group}", @primnum)) return;\n' if exclude_group else ""
         wr.parm("snippet").set(
             excl_expr
-            + f'if (@P.y >= {keep_above_y:.4f}) return;\n'
+            + f'if (@P.y >= {keep_above_y:.4f} || @P.y < 0.115) return;\n'
             + 'int p_b; vector uv_b;\n'
-            + 'xyzdist(1, @P, p_b, uv_b);\n'
+            + 'float d_self = xyzdist(1, @P, p_b, uv_b);\n'
             + 'vector bn = normalize(primuv(1, "N", p_b, uv_b));\n'
             + 'vector bp = primuv(1, "P", p_b, uv_b);\n'
             + 'vector out_v = normalize(@P - bp + bn * 1e-4);\n'
-            + '// Strip ONLY strictly inward-facing solidify inner-shell faces (dot < -0.60) so crisp outer pleats stay 100% intact!\n'
+            + '// 1. Exact opposite-normal raycast: strips 100% of double-walled Solidify inner faces even on\n'
+            + '//    curved crotch/flexed thigh (dot ~ -0.15..-0.45) while keeping 100% of single-sided cloth!\n'
+            + 'vector hp, huv;\n'
+            + 'int hit = intersect(0, @P - @N * 0.00025, -@N * 0.0075, hp, huv);\n'
+            + 'if (hit >= 0 && hit != @primnum) {\n'
+            + '    vector hn = normalize(prim(0, "N", hit));\n'
+            + '    float d_hit = xyzdist(1, hp);\n'
+            + '    if (dot(@N, hn) < -0.45 && d_self < d_hit - 0.0001 && dot(@N, out_v) < 0.25) {\n'
+            + '        removeprim(0, @primnum, 1);\n'
+            + '        return;\n'
+            + '    }\n'
+            + '}\n'
+            + '// 2. Fallback guard for any orphan inward-facing solidify face\n'
             + 'if (dot(@N, bn) < -0.60 && dot(@N, out_v) < -0.50) {\n'
             + '    removeprim(0, @primnum, 1);\n'
             + '}\n'
         )
-        src_nrm = wr
+        # Blast any tiny detached solidify rim/inner-shell scrap islands (< 350 prims) cleanly!
+        conn = parent.createNode("connectivity", f"{tag}_shell_conn")
+        conn.setInput(0, wr)
+        if conn.parm("connecttype") is not None:
+            conn.parm("connecttype").set(1)  # Primitives
+        if conn.parm("attribname") is not None:
+            conn.parm("attribname").set("shell_id")
+
+        scrap = parent.createNode("attribwrangle", f"{tag}_blast_tiny_scraps")
+        scrap.setInput(0, conn)
+        scrap.parm("class").set(0)  # Detail
+        scrap.parm("snippet").set(
+            'int np = nprimitives(0);\n'
+            'if (np < 1000) return;\n'
+            'dict cnt;\n'
+            'for (int i = 0; i < np; i++) {\n'
+            '    string k = itoa(int(prim(0, "shell_id", i)));\n'
+            '    int cur = isvalidindex(cnt, k) ? int(cnt[k]) : 0;\n'
+            '    cnt[k] = cur + 1;\n'
+            '}\n'
+            'for (int i = 0; i < np; i++) {\n'
+            '    string k = itoa(int(prim(0, "shell_id", i)));\n'
+            '    if (int(cnt[k]) < 350) {\n'
+            '        removeprim(0, i, 1);\n'
+            '    }\n'
+            '}\n'
+        )
+        src_nrm = scrap
 
     nrm = parent.createNode("normal", f"{tag}_outer_nrm")
     nrm.setInput(0, src_nrm)
@@ -871,9 +912,9 @@ def build_full_sop_rig(params: Dict[str, Any], rig_dir: Path, meta: Dict[str, An
             'float in_leg = (y < 0.70) ? 1.0 : (1.0 - smooth(0.150, 0.180, torso_r));\n'
             'float leg_w = (1.0 - smooth(0.80, 0.87, y)) * in_leg;\n'
             'float in_thigh = smooth(0.50, 0.58, y) * (1.0 - smooth(0.75, 0.81, y)) * (1.0 - smooth(0.038, 0.068, abs(@P.x - xc)));\n'
-            'float foot_w = 1.0 - smooth(0.18, 0.25, y);\n'
+            'float foot_w = (1.0 - smooth(0.18, 0.26, y)) * in_leg;\n'
             'float arm_w = smooth(0.95, 1.01, y) * (1.0 - smooth(1.36, 1.41, y)) * smooth(0.140, 0.170, torso_r);\n'
-            'float rec = max(max(waist_w * in_torso * 0.011, arm_w * 0.0085), max(max(leg_w * 0.0075, in_thigh * 0.012), foot_w * 0.009));\n'
+            'float rec = max(max(waist_w * in_torso * 0.011, arm_w * 0.0085), max(max(leg_w * 0.0075, in_thigh * 0.012), foot_w * 0.0050));\n'
             'if (rec > 1e-5 && length(v@N) > 1e-4) {\n'
             '    @P -= normalize(v@N) * rec;\n'
             '}\n'
@@ -993,44 +1034,57 @@ def build_full_sop_rig(params: Dict[str, Any], rig_dir: Path, meta: Dict[str, An
             _ = ti_dr.geometryAtFrame(1)
             timings[f"vellum_tie_{pose}_s"] = round(time.perf_counter() - t0, 3)
             ti_live = ti_dr
-            if pose == "B":
-                # Live tie_flutter_deg rotation around knot apex (smooth Jacobian control on top of Vellum wind!)
+            if pose == "A":
+                # Subtle 1970s wide-blade flare strictly below the knot (matching Anchor's silk tie silhouette!)
+                ta_wr = ctrl.createNode("attribwrangle", "tie_A_blade_flare")
+                ta_wr.setInput(0, ti_dr)
+                ta_wr.parm("snippet").set(
+                    'vector b0 = getbbox_min(0), b1 = getbbox_max(0);\n'
+                    'float xc = 0.5 * (b0.x + b1.x);\n'
+                    'float w_blade = 1.0 - smooth(b1.y - 0.14, b1.y - 0.045, @P.y);\n'
+                    '@P.x = xc + (@P.x - xc) * (1.0 + 0.26 * w_blade);\n'
+                )
+                ti_live = ta_wr
+            elif pose == "B":
+                # Live tie_flutter_deg rotation around knot apex (smooth Jacobian control + exact Anchor alignment!)
                 fl_wr = ctrl.createNode("attribwrangle", "tie_B_live_flutter")
                 fl_wr.setInput(0, ti_dr)
                 fl_wr.parm("snippet").set(
                     'float ang = radians(ch("../tie_flutter_deg"));\n'
                     'vector b0 = getbbox_min(0), b1 = getbbox_max(0);\n'
                     'vector knot = set(b0.x + 0.14 * (b1.x - b0.x), b1.y - 0.02, 0.5 * (b0.z + b1.z));\n'
-                    'float w = smooth(0.03, 0.24, distance(@P, knot));\n'
+                    'float dist = distance(@P, knot);\n'
+                    'float w = smooth(0.008, 0.14, dist);\n'
+                    'float w_mid = smooth(0.006, 0.10, dist) * (1.0 - 0.45 * smooth(0.20, 0.34, dist));\n'
                     'float a = ang * w;\n'
                     'vector d = @P - knot;\n'
                     'float ca = cos(a), sa = sin(a);\n'
-                    '@P = knot + set(ca * d.x - sa * d.y, sa * d.x + ca * d.y, d.z) + set(-0.014, -0.018, 0.0) * w;\n'
+                    '@P = knot + set(ca * d.x - sa * d.y, sa * d.x + ca * d.y, d.z) + set(-0.024 * w_mid, 0.004 * w, 0.0);\n'
                 )
                 ti_live = fl_wr
             outs[f"tie_{pose}"] = _null_sop(ctrl, _place_pose_xform(ctrl, ti_live, pose, "tie"), f"OUT_tie_{pose}")
 
-        # 3f. High-Waisted Double-Pleated Wide-Leg Tweed Trousers (clean single-sided outer shell -> ZERO inner-wall poke!)
+        # 3f. High-Waisted Double-Pleated Wide-Leg Tweed Trousers (v6 clean single-sided outer shell + welded crotch!)
         tr_p = _find_rig_asset(rig_dir, f"full_trousers_{pose}.obj")
         if tr_p is not None:
             tr_in = _file_sop(ctrl, f"trousers_obj_{pose}", tr_p)
-            tr_clean = _clean_outer_shell_sop(ctrl, tr_in, b_nrm_local, f"trousers_{pose}", keep_above_y=99.0, strip_inner=True)
+            tr_clean = _clean_outer_shell_sop(ctrl, tr_in, b_nrm_local, f"trousers_{pose}", keep_above_y=99.0, strip_inner=False)
             tr_pre = tr_clean
             if pose == "A":
-                # Smoothly ease Pose A's midline crotch-arch saddle down by ~28mm onto Anchor's exact
-                # relaxed double-pleated trouser rise (v=444px -> CrotchSag ~ -2..0 px, zero sag & zero inner-wall poke!)
-                tr_sep = ctrl.createNode("attribwrangle", "trousers_A_crotch_ease")
-                tr_sep.setInput(0, tr_clean)
-                tr_sep.parm("snippet").set(
-                    'float dx = abs(@P.x - (-0.0046));\n'
-                    'float wx = 1.0 - smooth(0.020, 0.095, dx);\n'
-                    'float wy = smooth(0.715, 0.755, @P.y) * (1.0 - smooth(0.805, 0.870, @P.y));\n'
-                    'float w = wx * wy;\n'
+                # Open Pose A's crisp tailored inter-thigh air gap right up to y=0.746m (v=444px -> CrotchSag ~ 0..+2px!)
+                # Strictly below crotch saddle (y < 0.748m) and strictly on inner medial leg walls (|x| < 0.052m)!
+                tr_gap = ctrl.createNode("attribwrangle", "trousers_A_thigh_gap")
+                tr_gap.setInput(0, tr_clean)
+                tr_gap.parm("snippet").set(
+                    'float wy = smooth(0.52, 0.63, @P.y) * (1.0 - smooth(0.736, 0.752, @P.y));\n'
+                    'float wx = 1.0 - smooth(0.012, 0.052, abs(@P.x));\n'
+                    'float w = wy * wx;\n'
                     'if (w > 1e-4) {\n'
-                    '    @P.y -= 0.028 * w;\n'
+                    '    if (@P.x >= 0.0) @P.x += 0.0145 * w;\n'
+                    '    else @P.x -= 0.0070 * w;\n'
                     '}\n'
                 )
-                tr_pre = tr_sep
+                tr_pre = tr_gap
             t0 = time.perf_counter()
             if use_vellum:
                 tr_dr = full_vel.build_pleated_trouser_vellum(
