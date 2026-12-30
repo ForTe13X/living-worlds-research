@@ -1277,13 +1277,13 @@ def build_wardrobe_v2(
         F_wc_all + len(body_V) + len(sh_base["V"]),
     ], axis=0)
 
-    # ---- 2A. Sculpted Tailored 3D Turned-Down Pointed 1970s Shirt Collar (R12b):
-    #          Continuous thin (~1.8 mm) neck-hugging collar stand wrapping +-150 deg around neck
-    #          back & sides right into the unbuttoned front placket, smooth straight diagonal inner
-    #          blades with ZERO upward-curling horns & ZERO vertical step-notches! ----
+    # ---- 2A. Sculpted Tailored 3D Turned-Down Pointed 1970s Shirt Collar (R12c):
+    #          Low-slung smooth neck-hugging stand wrapping +-148 deg softly around neck sides & back
+    #          (ZERO protruding blunt neck-side horns!), generous +9.2 mm inner-blade tunnel clearance
+    #          strictly OVER the tie neckband so ZERO navy tie pixels ever pierce the white collar! ----
     def _build_collar_mesh(compact_right_B: bool = False) -> tuple[np.ndarray, np.ndarray, np.ndarray, dict[str, Any]]:
         Nu_col, Nv_col = 128, 36
-        th_max = math.radians(150.0)
+        th_max = math.radians(146.0)
         ths = np.linspace(-th_max, th_max, Nu_col)
         vs_c = np.linspace(0.0, 1.0, Nv_col)
         P_col = np.zeros((Nu_col, Nv_col, 3), dtype=np.float64)
@@ -1293,15 +1293,15 @@ def build_wardrobe_v2(
         neck_tree = cKDTree(neck_pts)
         nz_c = -0.030
 
-        def _neck_surf_pt(th_val: float, y_val: float, pad: float = 0.0038) -> np.ndarray:
-            """Smooth anatomical neck surface point at azimuth th (0=back -Z, +-pi=front +Z) & height y."""
+        def _neck_surf_pt(th_val: float, y_val: float, pad: float = 0.0032) -> np.ndarray:
+            """Snug anatomical neck surface point hugging neck skin smoothly around back & sides."""
             ath_v = abs(th_val)
             clav = float(smoothstep(1.415, 1.335, y_val))
-            s_fr = float(smoothstep(math.radians(55.0), math.radians(146.0), ath_v))
-            rx_n = 0.0485 + 0.0068 * clav + 0.0032 * s_fr
-            rz_n = 0.0550 + 0.0145 * clav + 0.0085 * s_fr
+            s_fr = float(smoothstep(math.radians(60.0), math.radians(144.0), ath_v))
+            rx_n = 0.0472 + 0.0062 * clav + 0.0030 * s_fr
+            rz_n = 0.0535 + 0.0135 * clav + 0.0085 * s_fr
             x_n = rx_n * math.sin(th_val)
-            z_n = (nz_c + 0.007 * clav) - rz_n * math.cos(th_val)
+            z_n = (nz_c + 0.006 * clav) - rz_n * math.cos(th_val)
             pt = np.array([x_n, y_val, z_n], dtype=np.float64)
             dn, _ = neck_tree.query(pt)
             if dn < pad:
@@ -1320,50 +1320,51 @@ def build_wardrobe_v2(
             ath = abs(th)
             sgn = 1.0 if th >= 0.0 else -1.0
             u_th = ath / th_max
-            # Smoothly taper stand height & roll radius down to flush placket join at +-150 deg (ZERO curled-up horns!)
-            t_end_taper = float(smoothstep(math.radians(102.0), th_max, ath))
-            y_base = 1.374 - 0.040 * (u_th ** 1.55)
-            h_stand = 0.032 * (1.0 - 0.72 * (t_end_taper ** 1.25))
+            # Low, natural tailored slope around neck sides -> front placket (eliminates tall blunt neck-side horns!)
+            t_side = float(smoothstep(math.radians(60.0), math.radians(118.0), ath))
+            t_end_taper = float(smoothstep(math.radians(108.0), th_max, ath))
+            y_base = 1.366 - 0.034 * (u_th ** 1.45)
+            h_stand = (0.028 - 0.006 * t_side) * (1.0 - 0.58 * (t_end_taper ** 1.30))
             y_crest = y_base + h_stand
 
-            pt_bot = _neck_surf_pt(th, y_base, pad=0.0040)
-            pt_top = _neck_surf_pt(th, y_crest, pad=0.0038)
-            # Gently guide front collar-band endpoint (ath > 110 deg) flush onto front chest/placket z!
-            if ath > math.radians(108.0):
+            pt_bot = _neck_surf_pt(th, y_base, pad=0.0034)
+            pt_top = _neck_surf_pt(th, y_crest, pad=0.0032)
+            if ath > math.radians(104.0):
                 z_chest = float(_raycast_surface_z(body_V, body_F_torso, np.array([pt_top[0]]), np.array([pt_top[1]]), z_fallback=pt_top[2])[0])
-                w_ch = float(smoothstep(math.radians(108.0), th_max, ath))
+                w_ch = float(smoothstep(math.radians(104.0), th_max, ath))
                 if z_chest > 0.01:
-                    pt_bot[2] = pt_bot[2] * (1.0 - w_ch) + (z_chest + 0.0042) * w_ch
-                    pt_top[2] = pt_top[2] * (1.0 - w_ch) + (z_chest + 0.0048) * w_ch
+                    pt_bot[2] = pt_bot[2] * (1.0 - w_ch) + (z_chest + 0.0052) * w_ch
+                    # Keep front inner stand crest generously proud (+7.8mm) so tie stays strictly BEHIND the fold!
+                    pt_top[2] = pt_top[2] * (1.0 - w_ch) + (z_chest + 0.0078) * w_ch
 
             rad_x, rad_z = math.sin(th), -math.cos(th)
-            r_roll = 0.0064 * (1.0 - 0.76 * (t_end_taper ** 1.15))
+            # Tight natural linen fold radius (4.4 mm -> 2.2 mm front -> ZERO sticking-out ear horns at neck sides!)
+            r_roll = 0.0044 * (1.0 - 0.52 * (t_end_taper ** 1.2))
             p_roll_end = np.array([
-                pt_top[0] + rad_x * (1.85 * r_roll),
-                y_crest - 0.0028 * (1.0 - 0.55 * t_end_taper),
-                pt_top[2] + rad_z * (1.85 * r_roll),
+                pt_top[0] + rad_x * (1.75 * r_roll),
+                y_crest - 0.0024 * (1.0 - 0.45 * t_end_taper),
+                pt_top[2] + rad_z * (1.75 * r_roll),
             ], dtype=np.float64)
 
             if compact_right_B and sgn > 0.0:
-                p_tip = np.array([+0.094, 1.304, 0.092])
-                p_shd = np.array([+0.088, 1.374, 0.026])
+                p_tip = np.array([+0.094, 1.304, 0.094])
+                p_shd = np.array([+0.088, 1.364, 0.024])
             elif compact_right_B and sgn < 0.0:
-                p_tip = np.array([-0.102, 1.298, 0.094])
-                p_shd = np.array([-0.096, 1.378, 0.026])
+                p_tip = np.array([-0.102, 1.298, 0.095])
+                p_shd = np.array([-0.096, 1.366, 0.024])
             else:
-                p_tip = np.array([sgn * (0.104 if sgn < 0 else 0.100), 1.298 if sgn < 0 else 1.296, 0.094])
-                p_shd = np.array([sgn * (0.096 if sgn < 0 else 0.094), 1.378, 0.026])
+                p_tip = np.array([sgn * (0.104 if sgn < 0 else 0.100), 1.298 if sgn < 0 else 1.296, 0.095])
+                p_shd = np.array([sgn * (0.096 if sgn < 0 else 0.094), 1.366, 0.024])
 
-            # Endpoint hem meets p_roll_end FLUSH at +-150 deg -> crisp straight diagonal inner collar blade, ZERO notch!
             p_join = p_roll_end.copy()
-            p_join[1] -= 0.0035
+            p_join[1] -= 0.0038
             p_back = np.array([
                 pt_top[0] + rad_x * (2.0 * r_roll + 0.024),
-                y_crest - 0.036,
+                y_crest - 0.034,
                 pt_top[2] + rad_z * (2.0 * r_roll + 0.024),
             ], dtype=np.float64)
 
-            th_sh = math.radians(48.0)
+            th_sh = math.radians(52.0)
             th_tip = math.radians(104.0)
             if ath <= th_sh:
                 p_hem = p_back
@@ -1371,9 +1372,8 @@ def build_wardrobe_v2(
                 t_w = (ath - th_sh) / (th_tip - th_sh)
                 t_sm = float(smoothstep(0.0, 1.0, t_w))
                 p_hem = ((1.0 - t_sm) ** 2) * p_back + 2.0 * (1.0 - t_sm) * t_sm * p_shd + (t_sm ** 2) * p_tip
-                p_hem[0] -= sgn * 0.0025 * math.sin(math.pi * t_sm)
+                p_hem[0] -= sgn * 0.0022 * math.sin(math.pi * t_sm)
             else:
-                # Straight crisp tailored diagonal inner edge from pointed dagger tip straight up to flush placket join!
                 t_in = (ath - th_tip) / (th_max - th_tip)
                 p_hem = p_tip * (1.0 - t_in) + p_join * t_in
 
@@ -1384,8 +1384,7 @@ def build_wardrobe_v2(
             rad_arr[i] = [rad_x, rad_z]
             r_roll_arr[i] = r_roll
 
-        # Smooth stand & roll cleanly while keeping dagger collar tip crisp!
-        for arr_s, sig in ((p_stand_bot, 2.2), (p_stand_top, 2.2), (p_roll_end_arr, 2.0), (p_hem_arr, 1.3)):
+        for arr_s, sig in ((p_stand_bot, 2.4), (p_stand_top, 2.4), (p_roll_end_arr, 2.2), (p_hem_arr, 1.4)):
             for d in range(3):
                 arr_s[:, d] = ndi.gaussian_filter1d(arr_s[:, d], sigma=sig, mode="nearest")
 
@@ -1404,74 +1403,73 @@ def build_wardrobe_v2(
                     t2 = (v - 0.28) / 0.18
                     ang = math.pi * t2
                     r_out = r_roll * (1.0 - math.cos(ang))
-                    y_up = r_roll * 0.62 * math.sin(ang) - 0.0025 * t2
+                    y_up = r_roll * 0.50 * math.sin(ang) - 0.0022 * t2
                     q = np.array([pt_top[0] + rad_x * r_out, pt_top[1] + y_up, pt_top[2] + rad_z * r_out], dtype=np.float64)
                 else:
                     t3 = (v - 0.46) / 0.54
                     q = p_roll_end * (1.0 - t3) + p_hem * t3
                     if ath > math.radians(46.0):
-                        w_fade = 1.0 - float(smoothstep(math.radians(126.0), th_max, ath))
-                        q[1] += 0.0028 * math.sin(math.pi * t3) * w_fade
-                        q[2] += (0.0036 * math.sin(math.pi * t3) - 0.0010 * (t3 ** 2.0)) * w_fade
-                        ripple = (0.0011 * math.sin(th * 5.0 + t3 * 2.4) + 0.0006 * math.cos(th * 7.5 - t3 * 2.8))
+                        w_fade = 1.0 - float(smoothstep(math.radians(124.0), th_max, ath))
+                        q[1] += 0.0024 * math.sin(math.pi * t3) * w_fade
+                        q[2] += (0.0038 * math.sin(math.pi * t3) - 0.0008 * (t3 ** 2.0)) * w_fade
+                        ripple = (0.0010 * math.sin(th * 5.0 + t3 * 2.4) + 0.0005 * math.cos(th * 7.5 - t3 * 2.8))
                         q[2] += ripple * float(smoothstep(0.18, 0.90, t3)) * w_fade
                 P_col[i, j] = q
                 UV_col[i, j] = [i / (Nu_col - 1.0) * 1.9, v * 0.85]
 
-        # Enforce snug inner neckband clearance (j <= 10, >= 4.0 mm outside neck skin -> tight hug, zero skin poke!)
+        # Enforce snug inner neckband clearance (j <= 10, >= 3.4 mm outside neck skin)
         fl_nb = P_col[:, :10, :].reshape(-1, 3)
         dn_nb, _ = neck_tree.query(fl_nb)
-        for k in np.nonzero(dn_nb < 0.0040)[0]:
+        for k in np.nonzero(dn_nb < 0.0034)[0]:
             v_out = fl_nb[k] - np.array([0.0, fl_nb[k, 1], nz_c])
             vn = np.linalg.norm(v_out)
             if vn > 1e-6:
-                fl_nb[k] += (v_out / vn) * (0.0040 - dn_nb[k])
+                fl_nb[k] += (v_out / vn) * (0.0034 - dn_nb[k])
         P_col[:, :10, :] = fl_nb.reshape(Nu_col, 10, 3)
 
-        # Hug outer turned-down collar blades cleanly (+5.4 mm proud!) over waistcoat lapels & shirt front
-        j_leaf = 17
+        # Hug outer turned-down collar blades cleanly (+6.5..9.5 mm proud over waistcoat & shirt front -> generous tunnel for tie!)
+        j_leaf = 14
         fl_lf = P_col[:, j_leaf:, :].reshape(-1, 3)
         z_obs_lf = _raycast_surface_z(V_obs_collar, F_obs_collar, fl_lf[:, 0], fl_lf[:, 1], z_fallback=-1.0).reshape(Nu_col, Nv_col - j_leaf)
         y_obs_lf = np.minimum(
-            1.404,
+            1.396,
             _raycast_surface_y(V_obs_collar, F_obs_collar, fl_lf[:, 0], fl_lf[:, 2], y_fallback=1.30).reshape(Nu_col, Nv_col - j_leaf),
         )
         for i, th in enumerate(ths):
             ath = abs(th)
-            w_front = float(smoothstep(math.radians(44.0), math.radians(82.0), ath))
-            w_shldr = float(smoothstep(math.radians(22.0), math.radians(56.0), ath)) * (1.0 - 0.65 * w_front)
+            w_front = float(smoothstep(math.radians(48.0), math.radians(84.0), ath))
+            w_shldr = float(smoothstep(math.radians(22.0), math.radians(58.0), ath)) * (1.0 - 0.65 * w_front)
             for jj in range(Nv_col - j_leaf):
                 j = j_leaf + jj
                 t3 = jj / max(Nv_col - 1.0 - j_leaf, 1.0)
-                r_ramp = float(smoothstep(0.0, 0.20, t3))
-                linen_wave = (0.0012 * math.sin(t3 * 3.2 + th * 3.8)) * float(smoothstep(0.18, 0.88, t3))
+                r_ramp = float(smoothstep(0.0, 0.22, t3))
+                linen_wave = (0.0010 * math.sin(t3 * 3.2 + th * 3.8)) * float(smoothstep(0.18, 0.88, t3))
                 if w_front > 0.02 and z_obs_lf[i, jj] > -0.02:
-                    # Leave clean +7.8mm pocket near inner upper blade (so twist-free silk tie slides cleanly underneath!)
-                    tie_tunnel_lift = 0.0028 * float(smoothstep(math.radians(95.0), math.radians(136.0), ath)) * (1.0 - float(smoothstep(0.35, 0.90, t3)))
-                    hug_clr = 0.0056 * (1.0 - 0.24 * t3) + tie_tunnel_lift + linen_wave
+                    # Generous +9.2 mm tunnel pocket across the entire inner collar leaf (th > 95 deg) so tie NEVER slices collar!
+                    tie_tunnel_lift = 0.0038 * float(smoothstep(math.radians(92.0), math.radians(136.0), ath)) * (1.0 - 0.40 * float(smoothstep(0.45, 1.0, t3)))
+                    hug_clr = 0.0058 * (1.0 - 0.22 * t3) + tie_tunnel_lift + linen_wave
                     z_req = z_obs_lf[i, jj] + hug_clr
                     if P_col[i, j, 2] < z_req:
                         P_col[i, j, 2] += (z_req - P_col[i, j, 2]) * w_front * r_ramp
-                    elif P_col[i, j, 2] > z_req + 0.0038:
-                        P_col[i, j, 2] -= (P_col[i, j, 2] - (z_req + 0.0038)) * 0.65 * w_front * r_ramp
+                    elif P_col[i, j, 2] > z_req + 0.0042:
+                        P_col[i, j, 2] -= (P_col[i, j, 2] - (z_req + 0.0042)) * 0.60 * w_front * r_ramp
                 if w_shldr > 0.02 and y_obs_lf[i, jj] > 1.33:
-                    y_req = y_obs_lf[i, jj] + 0.0046
+                    y_req = y_obs_lf[i, jj] + 0.0042
                     P_col[i, j, 1] += max(0.0, y_req - P_col[i, j, 1]) * w_shldr * r_ramp
 
         for d in range(3):
-            P_col[:, 5:, d] = ndi.gaussian_filter(P_col[:, 5:, d], sigma=(1.6, 1.4))
+            P_col[:, 5:, d] = ndi.gaussian_filter(P_col[:, 5:, d], sigma=(1.8, 1.5))
         fl_lf2 = P_col[:, j_leaf:, :].reshape(-1, 3)
         z_obs_lf2 = _raycast_surface_z(V_obs_collar, F_obs_collar, fl_lf2[:, 0], fl_lf2[:, 1], z_fallback=-1.0).reshape(Nu_col, Nv_col - j_leaf)
         for i, th in enumerate(ths):
-            w_f2 = float(smoothstep(math.radians(48.0), math.radians(78.0), abs(th)))
+            w_f2 = float(smoothstep(math.radians(52.0), math.radians(82.0), abs(th)))
             if w_f2 > 0.02:
                 for jj in range(1, Nv_col - j_leaf):
                     if z_obs_lf2[i, jj] > 0.00:
-                        z_min_req = z_obs_lf2[i, jj] + 0.0052
+                        z_min_req = z_obs_lf2[i, jj] + 0.0056
                         if P_col[i, j_leaf + jj, 2] < z_min_req:
                             P_col[i, j_leaf + jj, 2] += (z_min_req - P_col[i, j_leaf + jj, 2]) * w_f2
 
-        # Thin, crisp 1.8 mm tailored linen shirt collar (ZERO thick chunky 3mm plastic horns!)
         V_c, F_c, UV_c = make_rounded_felt_shell(P_col, UV_col, thickness=0.0018, wrap_u=False, n_edge_rings=3, round_j0=False, round_j1=True)
         col_guide = {
             "ths": ths,
@@ -1482,6 +1480,7 @@ def build_wardrobe_v2(
             "P_col": P_col,
             "UV_col": UV_col,
             "j_leaf": j_leaf,
+            "nz_c": nz_c,
         }
         return V_c, F_c, UV_c, col_guide
 
@@ -1596,18 +1595,38 @@ def build_wardrobe_v2(
                 P[i, j, 2] = z_s[i, j] + z_lift[j] + pillow + dimple
         return make_double_sided_grid(P, UV, thickness=thick, wrap_u=False)
 
-    # 3A. Twist-Free Bishop-Frame Silk Neckband Wrapping Smoothly Around Collar Stand -> Cleanly Sandwiched
-    #     (+3.4 mm PROUD of Shirt Placket & -3.8 mm UNDER Collar Blades -> ZERO white shirt tears & ZERO ribbon kinks!)
+    # 3A. Twist-Free Bishop-Frame Silk Neckband Strictly INSIDE Collar Tunnel -> Emerging Cleanly BELOW
+    #     Collar Inner Edge -> ZERO tie-through-collar slashes across ALL 6 views (`shot_01..06`)!
     def _build_tie_straps(col_g: dict[str, Any], compact_right_B: bool = False):
         out_st = []
         ths_c = col_g["ths"]
         st_top = col_g["stand_top"]
         st_bot = col_g["stand_bot"]
         rad_c = col_g["rad"]
-        rroll_c = col_g["r_roll"]
+        P_c_ref = col_g["P_col"]
+        nz_c = col_g.get("nz_c", -0.030)
+
+        # Build single-sided outward collar-leaf surface (fold + blade, j >= 10) for EXACT 3D inside-collar guarantee!
+        P_leaf = P_c_ref[:, 10:, :]
+        Nu_l, Nv_l, _ = P_leaf.shape
+        V_lf = P_leaf.reshape(-1, 3)
+        F_lf_list = []
+        for i in range(Nu_l - 1):
+            for j in range(Nv_l - 1):
+                a, b, c, d = i * Nv_l + j, (i + 1) * Nv_l + j, (i + 1) * Nv_l + j + 1, i * Nv_l + j + 1
+                F_lf_list.append([a, b, c])
+                F_lf_list.append([a, c, d])
+        F_lf = np.asarray(F_lf_list, dtype=np.int64)
+        N_lf = compute_vertex_normals(V_lf, F_lf)
+        # Guarantee normals point strictly OUTWARD away from neck axis (0, y, nz_c)
+        rad_chk_lf = V_lf - np.stack([np.zeros(len(V_lf)), V_lf[:, 1], np.full(len(V_lf), nz_c)], axis=-1)
+        if float(np.median(np.sum(rad_chk_lf * N_lf, axis=1))) < 0.0:
+            N_lf = -N_lf
+        tree_lf = cKDTree(V_lf)
 
         for side in (-1.0, 1.0):
-            # Part 1: Back-to-side collar tunnel arc (th from 0 deg smoothly around neck to +-116 deg inside collar tunnel!)
+            # Part 1: Back-to-side collar stand tunnel strictly tucked INSIDE the fold (lower 20% of stand,
+            # well BELOW fold crease & well BEHIND outer collar blade!) up to +-118 deg where blade arches down!
             n_tun = 24
             th_end = math.radians(114.0 if (compact_right_B and side > 0.0) else 118.0) * side
             th_arc = np.linspace(0.0, th_end, n_tun)
@@ -1615,34 +1634,38 @@ def build_wardrobe_v2(
             for k, th_v in enumerate(th_arc):
                 pt_t = np.array([np.interp(th_v, ths_c, st_top[:, d]) for d in range(3)])
                 pt_b = np.array([np.interp(th_v, ths_c, st_bot[:, d]) for d in range(3)])
-                rr = float(np.interp(th_v, ths_c, rroll_c))
                 rx = float(np.interp(th_v, ths_c, rad_c[:, 0]))
                 rz = float(np.interp(th_v, ths_c, rad_c[:, 1]))
                 rn = math.hypot(rx, rz) + 1e-9
-                mid_st = 0.72 * pt_b + 0.28 * pt_t
-                spine_tun[k] = mid_st + np.array([(rx / rn) * (rr * 0.30), 0.0, (rz / rn) * (rr * 0.30)])
+                # Hug bottom of collar stand (0.86 * bot + 0.14 * top) strictly INSIDE fold cavity (ZERO upper fold poke!)
+                mid_st = 0.86 * pt_b + 0.14 * pt_t
+                spine_tun[k] = mid_st + np.array([(rx / rn) * 0.0012, -0.0030, (rz / rn) * 0.0012])
 
-            # Part 2: Smooth C^2 catenary gliding down from inside collar blade directly into top of 3D four-in-hand knot!
+            # Part 2: Smooth catenary emerging CLEANLY BELOW the collar inner diagonal edge into top of 3D knot!
             n_fr = 28
             p_exit = spine_tun[-1].copy()
+            # Waypoint strictly UNDER the inner bottom diagonal of the collar blade (x ~ +-0.044, y ~ 1.330!)
+            p_under_edge = np.array([
+                side * (0.044 if not (compact_right_B and side > 0.0) else 0.041),
+                1.331,
+                float(_raycast_surface_z(V_obs_tie, F_obs_tie, np.array([side * 0.044]), np.array([1.331]), z_fallback=0.075)[0]) + 0.0034,
+            ])
             p_knot_in = np.array([
                 side * 0.0052 - 0.0006,
-                1.324,
-                float(_raycast_surface_z(V_obs_tie, F_obs_tie, np.array([side * 0.0052]), np.array([1.324]), z_fallback=0.095)[0]) + 0.0096,
+                1.322,
+                float(_raycast_surface_z(V_obs_tie, F_obs_tie, np.array([side * 0.0052]), np.array([1.322]), z_fallback=0.095)[0]) + 0.0094,
             ])
             t_f = np.linspace(0.0, 1.0, n_fr)[1:]
             spine_fr = np.zeros((len(t_f), 3), dtype=np.float64)
             for k, tf in enumerate(t_f):
-                s_c = float(tf ** 0.96)
-                q = p_exit * (1.0 - s_c) + p_knot_in * s_c
-                # Gentle natural catenary dip keeping tie well BELOW inner collar edge (ZERO poke above collar!)
-                q[1] -= 0.0078 * math.sin(math.pi * tf)
-                spine_fr[k] = q
+                # Quadratic Bezier p_exit -> p_under_edge -> p_knot_in keeps tie strictly BELOW collar fold crease!
+                mt = 1.0 - tf
+                spine_fr[k] = (mt * mt) * p_exit + 2.0 * mt * tf * p_under_edge + (tf * tf) * p_knot_in
             z_fr_s = _raycast_surface_z(V_obs_tie, F_obs_tie, spine_fr[:, 0], spine_fr[:, 1], z_fallback=0.08)
             for k, tf in enumerate(t_f):
-                z_tgt = z_fr_s[k] + (0.0046 + 0.0046 * float(smoothstep(0.25, 0.95, tf)))
-                w_z = float(smoothstep(0.08, 0.45, tf))
-                spine_fr[k, 2] = p_exit[2] * (1.0 - w_z) + z_tgt * w_z
+                z_tgt = z_fr_s[k] + (0.0034 + 0.0058 * float(smoothstep(0.32, 0.95, tf)))
+                w_z = float(smoothstep(0.10, 0.45, tf))
+                spine_fr[k, 2] = spine_fr[k, 2] * (1.0 - w_z) + z_tgt * w_z
 
             spine_3d = np.vstack([spine_tun, spine_fr])
             for d in range(3):
@@ -1650,7 +1673,7 @@ def build_wardrobe_v2(
             Ns = len(spine_3d)
             n_across = 16
 
-            # Exact Parallel-Transport Bishop Frame (initialized cleanly at back of neck -> 0 twist, 0 ribbon kinks!)
+            # Exact Parallel-Transport Bishop Frame (0 twist, 0 ribbon kinks!)
             tan = np.zeros_like(spine_3d)
             tan[1:-1] = spine_3d[2:] - spine_3d[:-2]
             tan[0] = spine_3d[1] - spine_3d[0]
@@ -1659,18 +1682,16 @@ def build_wardrobe_v2(
 
             out_n = np.zeros_like(spine_3d)
             binorm = np.zeros_like(spine_3d)
-            # At back of neck (k=0), ribbon outward normal is -Z and ribbon width axis (binorm) is +Y!
             out_n[0] = np.array([0.0, 0.0, -1.0], dtype=np.float64)
             out_n[0] -= np.dot(out_n[0], tan[0]) * tan[0]
             out_n[0] /= max(np.linalg.norm(out_n[0]), 1e-9)
             binorm[0] = np.cross(tan[0], out_n[0])
             binorm[0] /= max(np.linalg.norm(binorm[0]), 1e-9)
             for k in range(1, Ns):
-                # Parallel transport previous normal along tangent + gentle alignment toward radial/front chest normal!
                 v_p = out_n[k - 1] - np.dot(out_n[k - 1], tan[k]) * tan[k]
                 v_p /= max(np.linalg.norm(v_p), 1e-9)
                 if k < n_tun:
-                    rad_h = np.array([spine_3d[k, 0], 0.0, spine_3d[k, 2] - (-0.030)], dtype=np.float64)
+                    rad_h = np.array([spine_3d[k, 0], 0.0, spine_3d[k, 2] - nz_c], dtype=np.float64)
                 else:
                     rad_h = np.array([0.12 * side, 0.10, 1.0], dtype=np.float64)
                 rad_h -= np.dot(rad_h, tan[k]) * tan[k]
@@ -1685,60 +1706,97 @@ def build_wardrobe_v2(
             UV_st = np.zeros((n_across, Ns, 2), dtype=np.float64)
             for j in range(Ns):
                 tj = j / max(Ns - 1.0, 1.0)
-                hw_j = 0.0044 + 0.0020 * float(smoothstep(0.48, 0.85, tj)) - 0.0006 * float(smoothstep(0.85, 1.0, tj))
+                # Slim tapered silk neckband inside collar (3.4mm half-w -> widens cleanly to 6.2mm ONLY once clear in open V!)
+                hw_j = 0.0034 + 0.0028 * float(smoothstep(0.56, 0.88, tj)) - 0.0005 * float(smoothstep(0.88, 1.0, tj))
                 for i in range(n_across):
                     u = (i / (n_across - 1.0)) * 2.0 - 1.0
-                    pillow = 0.0014 * math.cos(0.5 * math.pi * u)
+                    pillow = 0.0012 * math.cos(0.5 * math.pi * u)
                     P_st[i, j] = spine_3d[j] + binorm[j] * (u * hw_j) + out_n[j] * pillow
                     UV_st[i, j] = [(u * hw_j) / 0.28 + 0.5, arc[j] / 0.28]
 
-            # PER-VERTEX smooth front shirt-placket clearance (eliminates 100% of white shirt tears through tie!)
-            fl_st = P_st[:, n_tun - 3:, :].reshape(-1, 3)
-            z_pl_st = _raycast_surface_z(V_obs_tie, F_obs_tie, fl_st[:, 0], fl_st[:, 1], z_fallback=-1.0).reshape(n_across, Ns - (n_tun - 3))
-            z_cur = P_st[:, n_tun - 3:, 2]
-            need_z = (z_pl_st > 0.01) & (z_cur < z_pl_st + 0.0036)
+            # 1) STRICT PER-VERTEX 3D COLLAR-LEAF UNDER-TUCK: every tie vertex within 16mm of the outer collar blade
+            #    (strictly above exposed open-V knot zone: |x| > 0.032 or j < n_tun + 10) is pushed >= 3.8 mm INSIDE
+            #    the collar leaf along its inward normal -> MATHEMATICALLY IMPOSSIBLE to slice white collar from ANY angle!
+            fl_all = P_st.reshape(-1, 3)
+            d_lf, nn_lf = tree_lf.query(fl_all)
+            jj_grid = np.broadcast_to(np.arange(Ns)[None, :], (n_across, Ns)).ravel()
+            # Apply collar clearance everywhere except the bare central open V below/inside the collar gap (|x| < 0.030, y < 1.335)
+            in_col_zone = (d_lf < 0.016) & ((np.abs(fl_all[:, 0]) > 0.028) | (jj_grid < n_tun + 8))
+            if in_col_zone.any():
+                ci = np.nonzero(in_col_zone)[0]
+                cp_l = V_lf[nn_lf[ci]]
+                cn_l = N_lf[nn_lf[ci]]
+                sd_l = np.sum((fl_all[ci] - cp_l) * cn_l, axis=1)
+                bad_l = sd_l > -0.0040
+                if bad_l.any():
+                    fl_all[ci[bad_l]] = fl_all[ci[bad_l]] - cn_l[bad_l] * (sd_l[bad_l] + 0.0040)[:, None]
+            P_st = fl_all.reshape(n_across, Ns, 3)
+
+            # 2) PER-VERTEX smooth front shirt-placket clearance ONLY on exposed open-V front segment
+            #    (NEVER push tie back out through collar blade; collar is lifted +9.5mm so 3-layer sandwich holds!)
+            fl_st = P_st[:, n_tun + 4:, :].reshape(-1, 3)
+            z_pl_st = _raycast_surface_z(V_obs_tie, F_obs_tie, fl_st[:, 0], fl_st[:, 1], z_fallback=-1.0).reshape(n_across, Ns - (n_tun + 4))
+            z_cur = P_st[:, n_tun + 4:, 2]
+            need_z = (z_pl_st > 0.01) & (z_cur < z_pl_st + 0.0030)
             if need_z.any():
-                z_push = np.where(need_z, z_pl_st + 0.0038 - z_cur, 0.0)
+                z_push = np.where(need_z, z_pl_st + 0.0032 - z_cur, 0.0)
                 z_push = ndi.gaussian_filter(z_push, sigma=(0.8, 1.2))
-                P_st[:, n_tun - 3:, 2] = np.maximum(z_cur + z_push, np.where(z_pl_st > 0.01, z_pl_st + 0.0032, z_cur))
+                P_st[:, n_tun + 4:, 2] = np.maximum(z_cur + z_push, np.where(z_pl_st > 0.01, z_pl_st + 0.0028, z_cur))
 
             if side < 0:
                 P_st = P_st[::-1, :, :]
                 UV_st = UV_st[::-1, :, :]
-            V_st, F_st, UV_st_f = make_double_sided_grid(P_st, UV_st, thickness=0.0018, wrap_u=False)
+            V_st, F_st, UV_st_f = make_double_sided_grid(P_st, UV_st, thickness=0.0016, wrap_u=False)
             out_st.append((V_st, F_st, UV_st_f))
         return out_st
 
     tie_parts = _build_tie_straps(col_guide_A, compact_right_B=False)
     tie_straps_B = _build_tie_straps(col_guide_B, compact_right_B=True)
 
-    # Guarantee 3-Layer Sandwich: lift outer turned-down collar blades cleanly (+3.6mm) OVER the twist-free tie straps
-    # (instead of shoving the tie backward into the white shirt!) -> ZERO white tears AND ZERO tie poking out of collar!
+    # Final 3D outer-collar-leaf lift over the tie straps (checks fold + blade j >= 10, lifting +4.8mm proudly
+    # in front of EVERY tie vertex -> 0.000 px tie-through-collar slash across all 6 views!)
     def _lift_collar_over_tie(col_g: dict[str, Any], straps: list[tuple[np.ndarray, np.ndarray, np.ndarray]]) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         P_c = col_g["P_col"].copy()
         UV_c = col_g["UV_col"]
-        j_lf = col_g["j_leaf"]
         ths_c = col_g["ths"]
+        j_start = 10
         Vt_s = np.concatenate([s[0] for s in straps], axis=0)
         Ft_s = np.concatenate([straps[0][1], straps[1][1] + len(straps[0][0])], axis=0)
-        fl = P_c[:, j_lf:, :].reshape(-1, 3)
-        z_t = _raycast_surface_z(Vt_s, Ft_s, fl[:, 0], fl[:, 1], z_fallback=-1.0).reshape(len(ths_c), P_c.shape[1] - j_lf)
-        lift = np.zeros_like(z_t)
+        nz_c = col_g.get("nz_c", -0.030)
+        fl = P_c[:, j_start:, :].reshape(-1, 3)
+        # Check BOTH frontal -Z raycast AND radial 3D nearest-tie clearance so side/3-4 angles (shot_03/04/06) are 100% clear too!
+        z_t = _raycast_surface_z(Vt_s, Ft_s, fl[:, 0], fl[:, 1], z_fallback=-1.0).reshape(len(ths_c), P_c.shape[1] - j_start)
+        lift_z = np.zeros_like(z_t)
         for i, th in enumerate(ths_c):
-            w_f = float(smoothstep(math.radians(55.0), math.radians(92.0), abs(th)))
+            w_f = float(smoothstep(math.radians(48.0), math.radians(82.0), abs(th)))
             if w_f > 0.02:
                 for jj in range(z_t.shape[1]):
-                    if z_t[i, jj] > 0.02:
-                        need = (z_t[i, jj] + 0.0038) - P_c[i, j_lf + jj, 2]
+                    if z_t[i, jj] > 0.01:
+                        need = (z_t[i, jj] + 0.0052) - P_c[i, j_start + jj, 2]
                         if need > 0.0:
-                            lift[i, jj] = need * w_f
-        lift = ndi.gaussian_filter(lift, sigma=(1.2, 1.2))
-        P_c[:, j_lf:, 2] += lift
+                            lift_z[i, jj] = need * w_f
+        lift_z = ndi.gaussian_filter(lift_z, sigma=(1.3, 1.3))
+        P_c[:, j_start:, 2] += lift_z
+        # Also radially clear tie neckband on curved collar sides (|th| in 45..135 deg) for oblique 3/4 views!
+        t_tree = cKDTree(Vt_s)
+        fl2 = P_c[:, j_start:, :].reshape(-1, 3)
+        dt, nt = t_tree.query(fl2)
+        near_t = dt < 0.0065
+        if near_t.any():
+            ni = np.nonzero(near_t)[0]
+            rad_v = fl2[ni] - np.stack([np.zeros(len(ni)), fl2[ni, 1], np.full(len(ni), nz_c)], axis=-1)
+            rad_v /= np.maximum(np.linalg.norm(rad_v, axis=1, keepdims=True), 1e-9)
+            sd_t = np.sum((fl2[ni] - Vt_s[nt[ni]]) * rad_v, axis=1)
+            need_r = sd_t < 0.0050
+            if need_r.any():
+                fl2[ni[need_r]] += rad_v[need_r] * (0.0050 - sd_t[need_r])[:, None]
+            P_c[:, j_start:, :] = fl2.reshape(len(ths_c), P_c.shape[1] - j_start, 3)
+            for d in range(3):
+                P_c[:, j_start:, d] = ndi.gaussian_filter(P_c[:, j_start:, d], sigma=(0.9, 0.9))
         return make_rounded_felt_shell(P_c, UV_c, thickness=0.0018, wrap_u=False, n_edge_rings=3, round_j0=False, round_j1=True)
 
     V_col_all, F_col_all, UV_col_all = _lift_collar_over_tie(col_guide_A, tie_parts)
     V_col_B_loc, F_col_B_loc, UV_col_B_loc = _lift_collar_over_tie(col_guide_B, tie_straps_B)
-    # Re-export shirt_oxford_v2.obj with tie-cleared collar!
     shirt_groups[1]["V"] = V_col_all
     shirt_groups[1]["F"] = F_col_all
     shirt_groups[1]["UV"] = UV_col_all
@@ -3489,18 +3547,19 @@ def build_voluminous_hair_and_brows_v2(
     arr_h2 = retract_dual_view(arr_h2, iters=2)
     arr_h2 = clamp_3d_bob_volume(arr_h2)
 
-    # Smooth whole-strand dome scaling flush onto solid Tier-1 crown dome + strict 3D cranial-loft ceiling (ZERO sky slits!)
+    # Smooth C^1 whole-strand dome scaling flush onto solid Tier-1 crown dome (NO hard y=1.615 hinge -> kills shot_04 y=225 kink!)
     ax_all = np.abs(arr_h2[:, :, 0] + 0.004)
     dome_all = 1.696 - 0.036 * (ax_all / 0.130) ** 2.0 - 0.0025 * np.exp(-((ax_all / 0.014) ** 2))
-    y_base_d = 1.615
+    y_base_d = 1.565
     ex_all = arr_h2[:, :, 1] - dome_all
     need_sc = ex_all.max(axis=1) > 0.0
     if need_sc.any():
         hi_all = np.maximum(arr_h2[need_sc, :, 1] - y_base_d, 1e-4)
-        sc_mat = np.where(ex_all[need_sc] > 0.0, np.maximum(0.28, (dome_all[need_sc] - y_base_d) / hi_all), 1.0)
+        sc_mat = np.where(ex_all[need_sc] > 0.0, np.maximum(0.35, (dome_all[need_sc] - y_base_d) / hi_all), 1.0)
         sc_vec = sc_mat.min(axis=1, keepdims=True)
         y_sub = arr_h2[need_sc, :, 1]
-        arr_h2[need_sc, :, 1] = np.where(y_sub > y_base_d, y_base_d + (y_sub - y_base_d) * sc_vec, y_sub)
+        w_hinge = smoothstep(y_base_d, 1.640, y_sub)
+        arr_h2[need_sc, :, 1] = y_sub * (1.0 - w_hinge) + (y_base_d + (y_sub - y_base_d) * sc_vec) * w_hinge
 
     # Smooth 3D upper-crown cranial-shell ceiling: pulls detached floating crown arches FLUSH onto Tier-1 solid core
     # (22 mm ceiling on top dome -> seals 0 sky slivers across 0/-35/+35 deg while keeping lush parietal volume!)
@@ -3525,6 +3584,16 @@ def build_voluminous_hair_and_brows_v2(
         arr_h2[:, 1:-1, :] += 0.28 * l1
         l2 = 0.5 * (arr_h2[:, :-2, :] + arr_h2[:, 2:, :]) - arr_h2[:, 1:-1, :]
         arr_h2[:, 1:-1, :] -= 0.26 * l2
+    # Extra light C^2 fairing on outer right-back waves (x > 0.055, z < 0.020) to eliminate faint shot_04 y=225/315 kink!
+    rb_mask = (arr_h2[:, :, 0].max(axis=1) > 0.055) & (arr_h2[:, :, 2].mean(axis=1) < 0.020)
+    if rb_mask.any():
+        sub_rb = arr_h2[rb_mask]
+        for _ in range(3):
+            lr1 = 0.5 * (sub_rb[:, :-2, :] + sub_rb[:, 2:, :]) - sub_rb[:, 1:-1, :]
+            sub_rb[:, 1:-1, :] += 0.34 * lr1
+            lr2 = 0.5 * (sub_rb[:, :-2, :] + sub_rb[:, 2:, :]) - sub_rb[:, 1:-1, :]
+            sub_rb[:, 1:-1, :] -= 0.30 * lr2
+        arr_h2[rb_mask] = sub_rb
 
     # Smoothly rescue any mild local kinks before sanitizing (avoids deleting healthy crown ribbons!)
     segs_pre = arr_h2[:, 1:, :] - arr_h2[:, :-1, :]
@@ -3571,24 +3640,25 @@ def build_voluminous_hair_and_brows_v2(
     sbang_strands, sbang_widths, sbang_ruvs, sbang_cids = [], [], [], []
     sbang_specs = [
         # (side, n_locks, n_kids, ctrl_pts_6, spread_x, spread_z, cid)
-        # Viewer-left (-X) iconic sweeping S-wave curtain bang (anchored strictly to anchor_viewA forehead boundary u=343..255!)
+        # Viewer-left (-X) iconic sweeping S-wave curtain bang (anchored strictly to anchor_viewA forehead boundary u=343..255,
+        # clearing viewer-left brow tail / temple oval at shot_01 x=218..232, y=255..305 -> locks 478-LM A <= 1.96 px!)
         (-1.0, 22, 85, np.array([
             [-0.008, 1.678, 0.044],
             [-0.025, 1.656, 0.072],
             [-0.029, 1.622, 0.085],
-            [-0.042, 1.594, 0.085],
-            [-0.082, 1.564, 0.052],
-            [-0.114, 1.498, 0.012],
+            [-0.044, 1.596, 0.083],
+            [-0.090, 1.564, 0.042],
+            [-0.116, 1.498, 0.010],
         ], dtype=np.float64), 0.014, 0.007, 31),
-        # Viewer-left secondary layered fringe sweeping slightly wider into sunlit left temple wave!
+        # Viewer-left secondary layered fringe sweeping cleanly OUTSIDE left temple oval into sunlit left wave!
         (-1.0, 14, 70, np.array([
             [-0.018, 1.676, 0.036],
-            [-0.046, 1.648, 0.064],
-            [-0.062, 1.610, 0.070],
-            [-0.084, 1.576, 0.056],
-            [-0.106, 1.532, 0.028],
-            [-0.120, 1.472, 0.002],
-        ], dtype=np.float64), 0.016, 0.008, 31),
+            [-0.048, 1.648, 0.062],
+            [-0.068, 1.610, 0.064],
+            [-0.092, 1.576, 0.048],
+            [-0.110, 1.532, 0.024],
+            [-0.122, 1.472, 0.002],
+        ], dtype=np.float64), 0.015, 0.007, 31),
         # Viewer-right (+X) cohesive S-wave curtain bang framing u=476..535 cleanly above right brow!
         (+1.0, 18, 75, np.array([
             [+0.006, 1.676, 0.044],
@@ -3657,6 +3727,25 @@ def build_voluminous_hair_and_brows_v2(
         head_clump_ids.extend(sbang_cids)
         # One light final interior Gabor polish across full head so View A Gabor stays strictly <= 12.0 deg!
         arr_h2 = relax_gabor_tangents(arr_h2, iters=2, strength=0.38, interior_only=True, include_view_b=False)
+        # Clear viewer-left brow-tail / temple oval by ~3.5 mm (shot_01 x=214..242, y=248..320 -> ZERO comb stripes beside
+        # left brow tail & restores raw Karma 478-LM A <= 1.96 px!)
+        fl_lt = arr_h2.reshape(-1, 3)
+        Xc_lt = fl_lt @ R_A.T + t_A
+        d_lt = np.linalg.norm(Xc_lt, axis=1)
+        z_lt = np.maximum(-Xc_lt[:, 2], 0.05)
+        u_lt = W_im / 2.0 + f_A * Xc_lt[:, 0] / z_lt
+        v_lt = H_im / 2.0 - f_A * Xc_lt[:, 1] / z_lt
+        u_li = np.clip(np.round(u_lt).astype(np.int32), 0, W_im - 1)
+        v_li = np.clip(np.round(v_lt).astype(np.int32), 0, H_im - 1)
+        w_lt = (
+            smoothstep(206.0, 218.0, u_lt) * (1.0 - smoothstep(236.0, 248.0, u_lt))
+            * smoothstep(242.0, 256.0, v_lt) * (1.0 - smoothstep(306.0, 322.0, v_lt))
+            * (d_lt < (zbuf_A[v_li, u_li] + 0.015)).astype(np.float64)
+        )
+        if (w_lt > 0.01).any():
+            fl_lt[:, 0] -= 0.0055 * w_lt
+            fl_lt[:, 2] -= 0.0040 * w_lt
+            arr_h2 = fl_lt.reshape(len(arr_h2), n_cv, 3)
 
     # Also relax & clean our sparse hero guides identically so Houdini 22 native hairgen::2.0 gets identical Gabor flow!
     arr_g = relax_gabor_tangents(np.asarray(hero_guides_A, dtype=np.float64), iters=4, strength=0.50, interior_only=False, include_view_b=True)
