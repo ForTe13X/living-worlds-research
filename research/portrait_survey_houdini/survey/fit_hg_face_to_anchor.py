@@ -478,14 +478,14 @@ class FaceModel:
             (130, -0.00095, +0.00065, 0.0058), (359, -0.00095, +0.00065, 0.0058),
             (143, +0.00135, +0.00110, 0.0078), (372, +0.00135, +0.00110, 0.0078),
             (226, -0.00085, +0.00055, 0.0062), (446, -0.00085, +0.00055, 0.0062),
-            # Genuine Duchenne zygomatic cheek-apple smile lift (+3.4 mm outward, +3.0 mm up!)
-            (50,  +0.0034, +0.0030, 0.017), (280, +0.0034, +0.0030, 0.017),
-            (101, +0.0030, +0.0026, 0.016), (330, +0.0030, +0.0026, 0.016),
-            (118, +0.0026, +0.0024, 0.015), (347, +0.0026, +0.0024, 0.015),
-            # Crisp curved nasolabial laugh fold crease
-            (203, -0.00235, 0.0, 0.0080), (423, -0.00235, 0.0, 0.0080),
-            (206, -0.00260, 0.0, 0.0080), (426, -0.00260, 0.0, 0.0080),
-            (216, -0.00210, 0.0, 0.0082), (436, -0.00210, 0.0, 0.0082),
+            # Genuine Duchenne zygomatic cheek-apple smile lift (broad, natural ~+1.8mm peak -> radiant shot_02, ZERO shot_06 chipmunk bulge!)
+            (50,  +0.0011, +0.0016, 0.032), (280, +0.0011, +0.0016, 0.032),
+            (101, +0.0009, +0.0014, 0.030), (330, +0.0009, +0.0014, 0.030),
+            (118, +0.0007, +0.0012, 0.028), (347, +0.0007, +0.0012, 0.028),
+            # Soft natural curved nasolabial laugh fold crease (smooth across shot_02 & shot_06!)
+            (203, -0.00175, 0.0, 0.0110), (423, -0.00175, 0.0, 0.0110),
+            (206, -0.00195, 0.0, 0.0110), (426, -0.00195, 0.0, 0.0110),
+            (216, -0.00155, 0.0, 0.0112), (436, -0.00155, 0.0, 0.0112),
             # Warm inner lower-lip lift (+2.8 mm UP strictly on inner lip 14/87/317/178/402, ZERO chin/jaw drift!)
             (14,  +0.0006, +0.0030, 0.0075),
             (87,  +0.0005, +0.0026, 0.0072), (317, +0.0005, +0.0026, 0.0072),
@@ -1119,9 +1119,9 @@ class DualViewSolver:
                 e_sil = self.silhouette(w_id, wfb, Rb, tb, fpx, "B", sculpt_h=sc_tot)
                 lap1 = self.m.laplacian(sc_b)
                 lap2 = self.m.laplacian(lap1)
-                e_lap = 1.6e4 * (lap1 ** 2).sum() + 5.2e4 * (lap2 ** 2).sum()
+                e_lap = 2.4e4 * (lap1 ** 2).sum() + 7.5e4 * (lap2 ** 2).sum()
                 diff_b = sc_b - self.m.smile_prior_B_h
-                e_mag = 55.0 * (diff_b ** 2).sum() + 85.0 * (diff_b[:, 2] ** 2).sum() + 1.8 * (u_expr ** 2).sum()
+                e_mag = 65.0 * (diff_b ** 2).sum() + 220.0 * (diff_b[:, 2] ** 2).sum() + 2.2 * (u_expr ** 2).sum()
                 e_eye = torch.zeros((), dtype=torch.float64)
                 for s, ridx in self.m.lid_ring.items():
                     if s not in eye_cen_shifted:
@@ -1137,7 +1137,7 @@ class DualViewSolver:
             with torch.no_grad():
                 sc_b = self.m.expr_corrective_from_latent(u_expr)
                 bnorm = sc_b.norm(dim=1, keepdim=True).clamp(min=1e-9)
-                sc_b = sc_b * torch.clamp(0.0095 / bnorm, max=1.0)
+                sc_b = sc_b * torch.clamp(0.0062 / bnorm, max=1.0)
                 self.sculpt_expr_B_h = sc_b.numpy().copy()
 
             # Compute exact anatomical maxillary teeth alignment so View B upper incisors sit warmly
@@ -1208,14 +1208,15 @@ class DualViewSolver:
         G = csr_matrix((np.ones(len(rows)), (rows, cols)), shape=(n_up, n_up))
         n_comp, labels = connected_components(G, directed=False)
 
-        # Global parabolic curvature & gentle feminine arch narrowing across upper arch + gums
+        # Global parabolic curvature & full natural feminine smile-arc width (keeps viewer-right premolars gleaming into smile corner!)
         ux = tV0[:n_up, 0]
         ax = np.abs(ux)
-        delta_t[:n_up, 0] = -0.075 * ux  # graceful feminine arch width (~7.5% slimmer, zero boxy wall!)
-        delta_t[:n_up, 2] = -0.0042 * np.minimum(1.6, (ax / 0.017) ** 2.0)  # deep parabolic smile-arc Z curve!
-        delta_t[:n_up, 1] = +0.0022 * np.minimum(1.5, (ax / 0.018) ** 1.8)  # authentic upward gull-wing sweep!
+        delta_t[:n_up, 0] = -0.018 * ux + np.where(ux > 0.013, +0.0009 * np.clip((ux - 0.013) / 0.012, 0.0, 1.0), 0.0)
+        delta_t[:n_up, 2] = -0.0020 * np.minimum(1.5, (ax / 0.018) ** 2.0) + np.where(ux > 0.014, +0.0008 * np.clip((ux - 0.014) / 0.012, 0.0, 1.0), 0.0)
+        delta_t[:n_up, 1] = +0.0009 * np.minimum(1.4, (ax / 0.019) ** 1.8)
 
-        # Per-tooth gull-wing incisal contour + pronounced organic mesial/distal incisal embrasures & crown rounding
+        # Per-tooth smooth harmonious gull-wing incisal contour (central only ~0.50 mm longer than laterals,
+        # softened embrasures -> ZERO buck-tooth step in shot_06 & ZERO dark viewer-right corner gap in shot_02!)
         for ci in range(n_comp):
             idx_c = np.nonzero(labels == ci)[0]
             if len(idx_c) < 25 or len(idx_c) > 400:
@@ -1231,34 +1232,33 @@ class DualViewSolver:
 
             # Local normalized tooth coords: u_lat in [-1, 1] across tooth width, v_edge in [0, 1] at incisal edge
             u_lat = np.clip((pts_c[:, 0] - xc) / x_half, -1.0, 1.0)
-            v_edge = np.clip(1.0 - (pts_c[:, 1] - y_lo) / (0.48 * y_span), 0.0, 1.0)
+            v_edge = np.clip(1.0 - (pts_c[:, 1] - y_lo) / (0.45 * y_span), 0.0, 1.0)
             v_labial = np.clip(1.0 - (z_front - pts_c[:, 2]) / 0.0055, 0.0, 1.0)
 
             if axc < 0.0062:
-                # Central incisors: gently prominent (+1.15 mm longer downward) with softly rounded disto-incisal corners
-                dy_tooth = -0.00115
-                dz_tooth = +0.00055
+                # Central incisors: subtle graceful prominence (~0.50 mm below laterals, ZERO buck-tooth protrusion!)
+                dy_tooth = -0.00035
+                dz_tooth = +0.00018
             elif axc < 0.0125:
-                # Lateral incisors: gracefully shorter (+0.95 mm up) & tucked slightly back -> kills boxy piano keys!
-                dy_tooth = +0.00095
-                dz_tooth = -0.00045
-            elif axc < 0.0172:
-                # Canines: softly tapered natural cusp center, rounded mesial/distal shoulders
-                dy_tooth = -0.00055 + 0.00105 * (u_lat ** 2)
-                dz_tooth = -0.00075
+                # Lateral incisors: smoothly aligned along warm smile arc
+                dy_tooth = +0.00015
+                dz_tooth = -0.00012
+            elif axc < 0.0175:
+                # Canines: delicate natural rounded cusp
+                dy_tooth = -0.00015 + 0.00035 * (u_lat ** 2)
+                dz_tooth = -0.00022
             else:
-                # Premolars/molars: gracefully tucked up & inward along buccal corridor smile arc
-                dy_tooth = +0.00115
-                dz_tooth = -0.00110
+                # Premolars: bright & visible cleanly into viewer-right smile corner (ZERO black corner gap!)
+                dy_tooth = +0.00015 if xc > 0.0 else +0.00035
+                dz_tooth = -0.00015 if xc > 0.0 else -0.00040
 
-            # Organic mesial/distal incisal embrasures (softened 50% at central inter-incisor midline x~0 so
-            # there's a natural pearl separation instead of a dark vertical seam!)
+            # Softened inter-tooth incisal embrasures (65% softer than R7 -> natural pearl line, ZERO jagged V-notches!)
             is_central_mid = (axc < 0.0062) & (np.abs(pts_c[:, 0]) < 0.0018)
-            seam_scale = np.where(is_central_mid, 0.48, 1.0)
-            embrasure_y = +0.00110 * (np.abs(u_lat) ** 2.3) * (v_edge ** 1.3) * seam_scale
-            embrasure_z = (-0.00072 * (u_lat ** 2) * seam_scale + 0.00048 * (1.0 - u_lat ** 2)) * v_labial
-            # Labial enamel crown convexity so each tooth catches a soft individual pearly highlight!
-            crown_bulge_z = +0.00055 * np.sin(np.pi * np.clip((pts_c[:, 1] - y_lo) / y_span, 0.0, 1.0)) * v_labial
+            seam_scale = np.where(is_central_mid, 0.45, 1.0)
+            embrasure_y = +0.00038 * (np.abs(u_lat) ** 2.6) * (v_edge ** 1.4) * seam_scale
+            embrasure_z = (-0.00028 * (u_lat ** 2) * seam_scale + 0.00022 * (1.0 - u_lat ** 2)) * v_labial
+            # Gentle labial enamel crown convexity
+            crown_bulge_z = +0.00032 * np.sin(np.pi * np.clip((pts_c[:, 1] - y_lo) / y_span, 0.0, 1.0)) * v_labial
 
             delta_t[idx_c, 1] += dy_tooth + embrasure_y
             delta_t[idx_c, 2] += dz_tooth + embrasure_z + crown_bulge_z
