@@ -1,7 +1,7 @@
 <h1 align="center">Living Worlds Research</h1>
 
 <p align="center">
-  Open frontier R&amp;D — polyglot kernels, live global illumination, 3D raytraced acoustics, tensor-network simulation &amp; GPU PBD physics powering <a href="https://github.com/ForTe13X/living-town"><strong>Living Town</strong></a> &amp; <a href="https://github.com/ForTe13X/jianghu-showcase"><strong>Jianghu</strong></a>.
+  We study how motion, light, sound and physical contact bring characters and places to life in <a href="https://github.com/ForTe13X/living-town"><strong>Living Town</strong></a> and <a href="https://github.com/ForTe13X/jianghu-showcase"><strong>Jianghu</strong></a>.
 </p>
 
 <p align="center">
@@ -19,57 +19,102 @@
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/charts/kpi-strip-dark.svg">
     <source media="(prefers-color-scheme: light)" srcset="docs/charts/kpi-strip-light.svg">
-    <img src="docs/charts/kpi-strip-light.svg" alt="Living Worlds Research overview: 10 research crates, 3 frontier labs, 3 CC0 pipelines, and 42 technical reports; 0.0395 ms 32-source 3D acoustic raytracing and 108.9 GB/s SIMD; 34.6x UMA readback with 8/8 prompt firewall and zero frame stalls; and 1 million 64-byte CC0 characters in 240 ms" width="100%" />
+    <img src="docs/charts/kpi-strip-light.svg" alt="Living Worlds Research overview: 11 research crates, 5 frontier labs, 3 CC0 pipelines, and 42 technical reports; 0.0395 ms 3D acoustic raytracing and 108.9 GB/s SIMD; 34.6x UMA readback with 8/8 prompt firewall and zero frame stalls; and 1 million 64-byte CC0 characters in 240 ms" width="100%" />
   </picture>
 </p>
 
 <p align="center">
   <a href="docs/SHOWCASE.md#dec-27-next-gen-sota-wave">
-    <img src="docs/media/showcase-hero.webp" alt="Living Worlds Research Next-Gen SOTA highlight reel: Diane Keaton Annie Hall v14 8K hat-brim close-up and Locomotion v5 living autumn park gait, Art Blakey v19 8K five-piece Blue Note trumpet and tenor sax solo handoff, Wuxia Cinema v3 8K Flying Snow portrait and fiery Autumn Rain sword clash, Dugu Jiujian Gen 7 AVBD shatter, and Bevy 0.20 Locomotion v5 real-time courtyard stride" width="100%" />
+    <img src="docs/media/showcase-hero.webp" alt="Highlights from the autumn park, jazz stage, rainy duel and real-time courtyard studies" width="100%" />
   </a>
 </p>
 
-> **[Illustrated Screening Room](docs/SHOWCASE.md)** · Featuring the **[Dec 27 Next-Gen SOTA Frontier Wave](docs/SHOWCASE.md#dec-27-next-gen-sota-wave)** &amp; **[Locomotion v5 Living Gait](docs/SHOWCASE.md#locomotion-v5-living-gait)** (`6` animated flagship previews + `10` `1600×900` progression &amp; frontier lab proof plates), alongside all **44 archived Dec 26 films**, **two comparison sheets**, and **three cleanroom prototype reels**. Download the [screening release (`screenings-2026-12-26`)](https://github.com/ForTe13X/living-worlds-research/releases/tag/screenings-2026-12-26) or the [latest reports and proof plates (`research-2026-12-26`)](https://github.com/ForTe13X/living-worlds-research/releases/tag/research-2026-12-26).
+<p align="center">
+  <a href="docs/SHOWCASE.md"><strong>Visit the screening room</strong></a> ·
+  <a href="showcases/README.md#offline-screening-room">Build the offline player</a> ·
+  <a href="showcases/VALIDATION.md">Review the latest checks</a>
+</p>
 
 ---
 
 ## Showcase
 
-### Next-Gen SOTA Frontier Wave (Dec 27, 2026)
+### Locomotion v6 · Multi-Terrain, Aerial Flight &amp; Capture-Point Recovery
 
-Four graduated flagship screenings (three `8K` Grade `S+` cinema masters paired with `100%` CC0/MIT Blender 5.2 pipelines in [`showcases/`](showcases/README.md), plus real-time `1080p60` Dual-Style Bevy `0.20` martial combat), two **Locomotion v5** real-time &amp; KineFX living-gait previews, and three `100%` permissive frontier R&amp;D foundations (`Apache-2.0 / MIT / CC0`). Finished `.webp` / `.jpg` previews are display-only screenings ([Media credits and licensing](#license)).
+Four graduated tracks (`100%` permissive `MIT / Apache-2.0 / CC0`) extend living gait across carved stone stairs (`17 cm` rise / `28 cm` tread), `10°` ramps, true double-flight aerial jogging, articulated 10-finger hands, predictive foothold gaze, and Capture-Point (`ξ = x + v / ω₀`) lateral push recovery. See the [Locomotion v6 Lab](research/locomotion_v6_lab/README.md) and [Screening Room](docs/SHOWCASE.md#locomotion-v6-multi-terrain-aerial-flight-and-capture-point-recovery).
 
 <table>
   <tr>
     <td width="50%" valign="top">
-      <a href="docs/SHOWCASE.md#locomotion-v5-living-gait"><img src="docs/media/screenings/keaton-v14-hg.webp" alt="Diane Keaton Annie Hall v14 8K Living Gait photoreal master: golden Central Park autumn stroll with Locomotion v5 loading-response knee shock absorption transitioning to 8K fedora brim pinch and laugh" width="100%" /></a>
+      <a href="docs/SHOWCASE.md#locomotion-v6-multi-terrain-aerial-flight-and-capture-point-recovery"><img src="docs/media/screenings/loco-v6-kinefx.webp" alt="NAVER Anny-104J in sewn Northern Song martial garment ascending wet basalt stairs, descending a 10-degree stone ramp, pivoting, and entering double-flight jog in Houdini 22 KineFX Karma XPU" width="100%" /></a>
       <br />
-      <strong>Diane Keaton · <em>Annie Hall</em> v14 (<code>8K</code> + Gait v5 · <code>S+</code> <code>99+</code>)</strong><br />
-      Living Gait v5 (<code>0.0965 mm/fr</code> skate, <code>17.18°</code> LR knee, <code>r=-0.932</code> thorax-pelvis, <code>r=+0.970 @ 84.7 ms</code>), <code>3× 8K</code> skin, <code>46f</code> brim pinch (<code>0.744 mm</code>, <code>0</code> clip) &amp; <code>0/288</code> BVH.<br />
-      <a href="docs/media/screenings/keaton-v14-gait-comparison.jpg">1600×900 Gait Plate</a> · <a href="docs/SHOWCASE.md#locomotion-v5-living-gait">Notes</a> · <a href="showcases/keaton">CC0 v12+v5 Pipeline</a>
+      <strong>Multi-Terrain Parkour</strong> · Houdini 22 KineFX · v6 (Grade <code>S+</code>)<br />
+      Contrapposto idle with 10-finger curl (<code>PIP 35°–53°</code>), <code>27.65 mm</code> stair-nosing clearance, <code>0.001°</code> ramp pitch conformance, and <code>13</code> aerial flight frames (<code>0.0007 mm</code> max sink).<br />
+      <a href="docs/media/screenings/loco-v6-kinefx-plate.jpg">Proof plate</a> · <a href="research/locomotion_v6_lab/houdini_kinefx/README.md">KineFX v6 pipeline</a>
     </td>
     <td width="50%" valign="top">
-      <a href="docs/SHOWCASE.md#dec-27-next-gen-sota-wave"><img src="docs/media/screenings/blakey-v19-hg.webp" alt="Art Blakey and the Jazz Messengers v19 8K photoreal master: five jazz musicians under Blue Note cobalt volumetric smoke with trumpet-to-tenor-sax Steadicam handoff" width="100%" /></a>
+      <a href="docs/SHOWCASE.md#locomotion-v6-multi-terrain-aerial-flight-and-capture-point-recovery"><img src="docs/media/screenings/loco-v6-bevy.webp" alt="Real-time Bevy 0.20 multi-terrain locomotion v6 showing stair ascent, ramp conformance, banked 180-degree cut, aerial jog shadow separation, and Capture-Point push recovery" width="100%" /></a>
       <br />
-      <strong>Art Blakey &amp; Jazz Messengers v19 (<code>8K</code> · <code>S+</code> <code>~98.5</code>)</strong><br />
-      <code>5</code> distinct <code>8K</code> musicians (<code>42,593</code> hair strands, <code>5</code> silk ties), <code>0/288</code> exact BVH overlaps (<code>+5.03 mm</code> bass / <code>+135 mm</code> trumpet), <code>162 BPM</code> (<code>p90 = 3.89 ms</code>) &amp; <code>48 kHz</code> Rust OBVHS (<code>RT60 = 1.51 s</code>, <code>22.63</code>-sample ITD).<br />
-      <a href="docs/media/screenings/blakey-v19-progression.jpg">1600×900 Plate</a> · <a href="docs/SHOWCASE.md#dec-27-next-gen-sota-wave">Notes</a> · <a href="showcases/blakey">CC0 v18 Pipeline</a>
+      <strong>Live Multi-Terrain &amp; Push Recovery</strong> · Bevy 0.20 · v6 (Grade <code>S+</code>)<br />
+      Pure-Rust <code>60 Hz</code> solver (<code>28.5 µs/tick</code>, <code>30</code> live finger entities): <code>29.6 mm</code> nosing clearance, <code>31</code> aerial jog frames, <code>176.2 mm</code> cuff clearance, and 2-step <code>150 N</code> push recovery.<br />
+      <a href="docs/media/screenings/loco-v6-bevy-plate.jpg">Proof plate</a> · <a href="research/locomotion_v6_lab/GAIT_BENCHMARKS_V6.md">Benchmarks</a>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <a href="docs/SHOWCASE.md#dec-27-next-gen-sota-wave"><img src="docs/media/screenings/cinema-v3-hg.webp" alt="Wuxia and Arthouse Cinema SOTA v3 8K CinemaScope master: Flying Snow crimson portrait in golden autumn leaves, Cannes celadon tea rack-focus and rain standoff, and Autumn Rain Damascus sword clash" width="100%" /></a>
+      <a href="docs/media/screenings/loco-v6-physics-proof.jpg"><img src="docs/media/screenings/loco-v6-physics-proof.jpg" alt="RTX 4090 Newton 1.9.0 four-regime zero-cheat forward dynamics proof plate covering steady walk M-curve, 14 double-flight aerial jog intervals, rigid 3D stairs and ramp, and 150 N lateral push recovery" width="100%" /></a>
       <br />
-      <strong>Wuxia &amp; Arthouse Cinema v3 (<code>8K</code> · <code>S+</code> <code>~97.5/100</code>)</strong><br />
-      <code>2560×1080</code> (<code>2.37:1</code>), <code>6× 8K</code> skin, <code>31,209</code> hair strands, <code>63</code> FACS, <code>10/10</code> gates PASS: <code>0.001 mm</code> crossing &amp; <code>0.000 mm</code> spark anchor (<code>50/50</code> clashes), <code>0/288</code> occluders &amp; <code>23.56×</code> doorway LP HF ratio.<br />
-      <a href="docs/media/screenings/cinema-v3-progression.jpg">1600×900 Plate</a> · <a href="docs/SHOWCASE.md#dec-27-next-gen-sota-wave">Notes</a> · <a href="showcases/cinema">CC0 v2 Pipeline</a>
+      <strong>Newton 1.9.0 4-Regime Physics (<code>cuda:0</code> · Free Pelvis Y)</strong><br />
+      Walk M-curve (<code>1.26 → 0.80 → 1.02 BW</code>), Jog (<code>14</code> flights @ <code>0.00 BW</code>, <code>69.9 ms</code>), 3D Stairs/Ramp (<code>0</code> hits, <code>-0.30 BW</code>), and <code>150 N</code> Push (<code>minY 0.87 m / 0.22 s</code> vs baseline collapse <code>0.13 m / 90.3°</code>).<br />
+      <a href="research/locomotion_v6_lab/README.md">v6 Lab &amp; Rust Core</a> · <a href="research/locomotion_v6_lab/GAIT_BENCHMARKS_V6.md">Benchmarks</a>
     </td>
     <td width="50%" valign="top">
-      <a href="docs/SHOWCASE.md#dec-27-next-gen-sota-wave"><img src="docs/media/screenings/dugu-gen7.webp" alt="Dugu Jiujian Gen 7 real-time 1080p60 dual-style Bevy 0.20 showcase: courtyard Jian parry-bind, 192-body AVBD shatter, and 64-sword Bagua Mandala with 65,536-grain GPU PBD vortex" width="100%" /></a>
+      <a href="docs/SHOWCASE.md#pixel-level-portrait-survey-rebel-muse"><img src="docs/media/screenings/portrait-survey-rebel-muse.webp" alt="Dual-view Rebel Muse 3D portrait twin in Houdini 22 Karma XPU rotating across plus and minus 35 degrees and relighting under cool moonlight" width="100%" /></a>
       <br />
-      <strong>Dugu Jiujian · 独孤九剑 Gen 7 (Dual · <code>94.4/94.7 S</code>)</strong><br />
-      Real-time Bevy <code>0.20</code> RTX 4090 (<code>song_photoreal</code> <code>94.4 S</code> &amp; <code>guoman_huijuan</code> <code>94.7 S</code>, <code>84/84</code> R4 PASS, <code>0</code> issues), <code>192</code>-body pure-int AVBD shatter, <code>64</code>-Sword Mandala &amp; <code>65,536</code>-grain GPU PBD (<code>0.26 ms</code>).<br />
-      <a href="docs/media/screenings/dugu-gen7-dual-style.jpg">1600×900 Plate</a> · <a href="docs/SHOWCASE.md#dec-27-next-gen-sota-wave">Notes</a> · <a href="reports/jianghu/17-core3d-64k-gpu-pbd-avbd-destructibles-and-six-weapon-combat.md">Paper 17</a>
+      <strong>Pixel-Level Portrait Survey · Rebel Muse</strong> · Houdini 22 (Grade <code>S</code>)<br />
+      Dual-view differentiable HumGen V4 fit (<code>2.57 / 3.10 px</code> 478-LM, <code>0.971 / 0.964</code> IoU, <code>1.50 / 1.90 px</code> catchlights, <code>68/68</code> live Houdini parms) paired with MIT procedural <a href="research/houdini_22_bridge/SURVEY.md">Atelier</a>. <em>Display-only preview; zero HumGen assets in Git.</em><br />
+      <a href="docs/media/screenings/portrait-survey-rebel-muse-plate.jpg">Verification plate</a> · <a href="research/portrait_survey_houdini/README.md">Survey bridge</a>
+    </td>
+  </tr>
+</table>
+
+### Next-Gen SOTA Frontier Wave (Dec 27, 2026)
+
+Six silent previews pair performance and camera studies with real-time combat and locomotion. Open a comparison plate for the source frames and measurements. The [screening room](docs/SHOWCASE.md) also includes 44 earlier films and three prototype reels.
+
+The films and plates are [display-only](#license). The [open pipelines](showcases/README.md) use CC0 assets. The three Blender screenings use private 8K skin maps in 1920×1080 or 2560×1080 masters.
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="docs/SHOWCASE.md#locomotion-v5-living-gait"><img src="docs/media/screenings/keaton-v14-hg.webp" alt="A walk through autumn trees cuts to a hand at the brim of a dark hat" width="100%" /></a>
+      <br />
+      <strong>Annie Hall</strong> · Performance · v14<br />
+      Watch the shift from a full stride to a fingertip on the brim. On the cut back, the shoulders pick up the rhythm of the walk.<br />
+      <a href="docs/media/screenings/keaton-v14-gait-comparison.jpg">Comparison plate</a> · <a href="showcases/keaton">Park pipeline</a>
+    </td>
+    <td width="50%" valign="top">
+      <a href="docs/SHOWCASE.md#dec-27-next-gen-sota-wave"><img src="docs/media/screenings/blakey-v19-hg.webp" alt="Five musicians on a blue stage, with trumpet and tenor sax on opposite sides of the drums" width="100%" /></a>
+      <br />
+      <strong>The Jazz Messengers</strong> · Ensemble · v19<br />
+      The brass catches the light first. Follow the camera past the drum kit as the solo moves from trumpet to tenor sax.<br />
+      <a href="docs/media/screenings/blakey-v19-progression.jpg">Comparison plate</a> · <a href="showcases/blakey">Stage pipeline</a>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="docs/SHOWCASE.md#dec-27-next-gen-sota-wave"><img src="docs/media/screenings/cinema-v3-hg.webp" alt="A portrait framed by golden leaves, a celadon tea service and two blades crossing in rain" width="100%" /></a>
+      <br />
+      <strong>Autumn Rain</strong> · Wuxia cinema · v3<br />
+      A warm portrait gives way to cool green porcelain. Watch the focus leave the tea service before sparks light the rain.<br />
+      <a href="docs/media/screenings/cinema-v3-progression.jpg">Comparison plate</a> · <a href="showcases/cinema">Cinema pipeline</a>
+    </td>
+    <td width="50%" valign="top">
+      <a href="docs/SHOWCASE.md#dec-27-next-gen-sota-wave"><img src="docs/media/screenings/dugu-gen7.webp" alt="Courtyard duel with a burst of fragments and an airborne ring of swords" width="100%" /></a>
+      <br />
+      <strong>Dugu Jiujian · 独孤九剑</strong> · Real-time combat · Gen 7<br />
+      Follow the space between the fighters. After the impact, the camera opens out to reveal a ring of swords.<br />
+      <a href="docs/media/screenings/dugu-gen7-dual-style.jpg">Comparison plate</a> · <a href="reports/jianghu/17-core3d-64k-gpu-pbd-avbd-destructibles-and-six-weapon-combat.md">Combat report</a>
     </td>
   </tr>
 </table>
@@ -79,18 +124,18 @@ Four graduated flagship screenings (three `8K` Grade `S+` cinema masters paired 
 <table>
   <tr>
     <td width="50%" valign="top">
-      <a href="docs/SHOWCASE.md#locomotion-v5-living-gait"><img src="docs/media/screenings/kinefx-loco-v5.webp" alt="Houdini 22 KineFX Full-Body IK and SecondaryMotion living gait on Apache-2.0 NAVER Anny-104J walking and turning over uneven basalt flagstones rendered in watermark-free Karma XPU" width="100%" /></a>
+      <a href="docs/SHOWCASE.md#locomotion-v5-living-gait"><img src="docs/media/screenings/bevy-loco-v5.webp" alt="A character changes direction on a paved courtyard in the real-time Bevy study" width="100%" /></a>
       <br />
-      <strong>Houdini 22 KineFX FBIK · Locomotion v5 (<code>MIT</code> · <code>S</code>)</strong><br />
-      Apache-2.0 Anny-<code>104J</code> on uneven <code>±12 mm</code> basalt flagstones (<code>solvephysfbik</code> + <code>secondarymotion</code>): <code>18.24°</code> LR knee, <code>65.26°</code> swing, <code>5.11°</code> Trendelenburg, <code>r=-0.910</code> thorax-pelvis, <code>73.2 ms</code> wrist lag, <code>0.166 mm/fr</code> skate &amp; <code>0.000 mm</code> sink (<code>11/11</code> PASS, Karma XPU).<br />
-      <a href="docs/media/screenings/kinefx-loco-v5-plate.jpg">1600×900 Plate</a> · <a href="docs/SHOWCASE.md#locomotion-v5-living-gait">Notes</a> · <a href="research/locomotion_v5_lab/houdini_kinefx">KineFX Pipeline</a>
+      <strong>Courtyard Walk</strong> · Bevy 0.20 · v5<br />
+      Keep a paving joint in view. The foot plants, the hips turn and the shoulders follow.<br />
+      <a href="docs/media/screenings/bevy-loco-v5-plate.jpg">Comparison plate</a> · <a href="research/locomotion_v5_lab">Motion lab</a>
     </td>
     <td width="50%" valign="top">
-      <a href="docs/SHOWCASE.md#locomotion-v5-living-gait"><img src="docs/media/screenings/bevy-loco-v5.webp" alt="Real-time Bevy 0.20.1 Jianghu Locomotion v5 showcase showing 15-clip Holden 27-D 8-way motion matching with C1 inertialization and zero-skate courtyard stride at 1080p60" width="100%" /></a>
+      <a href="docs/SHOWCASE.md#locomotion-v5-living-gait"><img src="docs/media/screenings/kinefx-loco-v5.webp" alt="Full-body walk and turn over uneven basalt flagstones in the KineFX study" width="100%" /></a>
       <br />
-      <strong>Bevy 0.20 Real-Time · Locomotion v5 (<code>1080p60</code> · <code>S</code> <code>94.1</code>)</strong><br />
-      Holden <code>27-D</code> 8-way motion matching (<code>5.31 µs</code> query, <code>19</code> C1 transitions, <code>0</code> pops): <code>14.88°</code> LR knee, <code>5.15°</code> Trendelenburg, <code>r=-0.961</code> thorax-pelvis, <code>r=+0.944 @ 67.5 ms</code>, <code>0.000 mm/fr</code> skate &amp; <code>0.047 mm</code> BVH (<code>14/14</code> PASS, <code>500.7 fps</code> GPU, <code>0</code> issues).<br />
-      <a href="docs/media/screenings/bevy-loco-v5-plate.jpg">1600×900 Plate</a> · <a href="docs/SHOWCASE.md#locomotion-v5-living-gait">Notes</a> · <a href="research/locomotion_v5_lab">Locomotion v5 Lab</a>
+      <strong>Basalt Steps</strong> · Houdini 22 · v5<br />
+      Follow a heel over the uneven flagstones, then look up to catch the wrist trailing the shoulder.<br />
+      <a href="docs/media/screenings/kinefx-loco-v5-plate.jpg">Comparison plate</a> · <a href="research/locomotion_v5_lab/houdini_kinefx">KineFX pipeline</a>
     </td>
   </tr>
 </table>
@@ -102,8 +147,8 @@ Four graduated flagship screenings (three `8K` Grade `S+` cinema masters paired 
     <td width="33%" valign="top">
       <a href="research/locomotion_v5_lab/README.md"><img src="docs/media/screenings/loco-v5-biomech-proof.jpg" alt="Locomotion v5 clinical Perry-Winter gait biomechanics and RTX 4090 Newton 1.9.0 GPU ground-reaction-force double-peak M-curve proof plate" width="100%" /></a>
       <br />
-      <strong>Locomotion v5 Lab (<code>MIT</code> · <code>S</code>)</strong><br />
-      Pure-Rust Perry-Winter gait (<code>17.94°</code> LR, <code>0.0036 mm/fr</code> skate), Holden <code>27-D</code> (<code>1.333 ms / 1k</code>) &amp; Newton <code>1.9.0</code> GRF (<code>1.246→0.887→1.003 BW</code>, <code>53.6%</code> L<sub>y</sub> cancel).<br />
+      <strong>Locomotion v5 Lab</strong><br />
+      Compare the gait solver’s contact predictions with the ground forces measured in a separate Newton simulation.<br />
       <a href="research/locomotion_v5_lab">Lab &amp; Rust Crate</a> · <a href="research/locomotion_v5_lab/GAIT_BENCHMARKS.md">Benchmarks</a>
     </td>
     <td width="33%" valign="top">
@@ -329,13 +374,17 @@ Requires [Rust `1.97+`](https://rustup.rs/). Optional Fortran/ASM targets use `g
 
 | Area | Contents | License |
 | :--- | :--- | :--- |
-| **`research/` (`10` Research Crates)** | [`locomotion_v5_core`](research/locomotion_v5_lab/crates/locomotion_v5_core), [`slm_acoustic_core`](research/slm_acoustic_core), [`rust_resident_dna`](research/rust_resident_dna), [`humanoid_v4_dna`](research/humanoid_v4_lab/crates/humanoid_v4_dna), [`afterlight_hyperion`](research/afterlight_hyperion), [`whiteout_hyperion`](research/whiteout_hyperion), [`aegis_v3`](research/aegis_v3), [`gpu_dual_probe`](research/gpu_dual_probe), [`rust_v13_embodied`](research/rust_v13_embodied), [`rust_v14_zeroclip`](research/rust_v14_zeroclip) (`7` pure-Rust + `3` polyglot) | `MIT` (`0` warnings) |
-| **Frontier Bridges (`3` Labs)** | [`research/locomotion_v5_lab/`](research/locomotion_v5_lab) (`Perry-Winter Gait` + `Holden 27-D Motion Matching` + `Newton 1.9.0 GRF` + `Houdini 22 KineFX`) · [`research/humanoid_v4_lab/`](research/humanoid_v4_lab) (`MHR-127J` + `Anny-104J` + `GarmentCode` + `Newton` + `humanoid_v4_dna`) · [`research/houdini_22_bridge/`](research/houdini_22_bridge) (`Solaris USD` + `Karma XPU` + `Vellum` + `Copernicus` + `RBD`) | `MIT` over `Apache-2.0 / MIT / CC0-1.0` |
+| **`research/` (`11` Research Crates)** | [`locomotion_v6_core`](research/locomotion_v6_lab/crates/locomotion_v6_core), [`locomotion_v5_core`](research/locomotion_v5_lab/crates/locomotion_v5_core), [`slm_acoustic_core`](research/slm_acoustic_core), [`rust_resident_dna`](research/rust_resident_dna), [`humanoid_v4_dna`](research/humanoid_v4_lab/crates/humanoid_v4_dna), [`afterlight_hyperion`](research/afterlight_hyperion), [`whiteout_hyperion`](research/whiteout_hyperion), [`aegis_v3`](research/aegis_v3), [`gpu_dual_probe`](research/gpu_dual_probe), [`rust_v13_embodied`](research/rust_v13_embodied), [`rust_v14_zeroclip`](research/rust_v14_zeroclip) (`8` pure-Rust + `3` polyglot) | `MIT` (`0` warnings) |
+| **Frontier Labs (`5` Labs)** | [`research/locomotion_v6_lab/`](research/locomotion_v6_lab) (`Multi-Terrain` + `Froude Walk/Jog` + `Capture-Point` + `Newton 1.9.0 4-Regime` + `KineFX v6`) · [`research/portrait_survey_houdini/`](research/portrait_survey_houdini) (`Dual-View 478-LM Survey` + `Atelier Schema Bridge` + `Houdini 22 Karma XPU Twin`) · [`research/locomotion_v5_lab/`](research/locomotion_v5_lab) (`Perry-Winter Gait` + `Holden 27-D` + `Newton GRF` + `KineFX`) · [`research/humanoid_v4_lab/`](research/humanoid_v4_lab) (`MHR-127J` + `Anny-104J` + `Newton` + `humanoid_v4_dna`) · [`research/houdini_22_bridge/`](research/houdini_22_bridge) (`Solaris USD` + `Karma XPU` + `Vellum` + `Copernicus` + `RBD` + `Atelier`) | `MIT` code over permissive / local-firewalled assets |
 | **CC0 Cinema Pipelines (`3` Showcases)** | [`showcases/`](showcases/README.md) — [`keaton/`](showcases/keaton) (`v12` + Gait `v5` Grade `S`), [`blakey/`](showcases/blakey) (`v18` Grade `S` + Rust `blakey_acoustics`), [`cinema/`](showcases/cinema) (`v2` Grade `S`) | `100% CC0-1.0 / MIT` |
-| **Reports &amp; Screening Room** | [`reports/INDEX.md`](reports/INDEX.md) (`42` technical reports) · [`docs/SHOWCASE.md`](docs/SHOWCASE.md) (illustrated screening room &amp; `docs/media/`) | `MIT` (docs/reports); display-only renders (`docs/media/`) |
+| **Reports &amp; Screening Room** | [`reports/INDEX.md`](reports/INDEX.md) (`42` technical reports) · [`docs/SHOWCASE.md`](docs/SHOWCASE.md) (illustrated screening room &amp; `docs/media/`) · [`showcases/VALIDATION.md`](showcases/VALIDATION.md) (verified checks &amp; boundaries) | `MIT` (docs/reports); display-only renders (`docs/media/`) |
 
 ```powershell
-# Locomotion v5 Pure-Rust living gait & Holden 27-D 8-way motion matching (1,000 residents in 1.333 ms)
+# Locomotion v6 multi-terrain, aerial jog, Capture-Point & 1,000-resident 32-clip benchmark
+cargo test --release --manifest-path research/locomotion_v6_lab/crates/locomotion_v6_core/Cargo.toml
+cargo run --release --manifest-path research/locomotion_v6_lab/crates/locomotion_v6_core/Cargo.toml --bin bench_locomotion_v6 -- --bench-residents 1000 --audit
+
+# Locomotion v5 gait and 8-way motion matching for 1,000 residents
 cargo test --release --manifest-path research/locomotion_v5_lab/crates/locomotion_v5_core/Cargo.toml
 cargo run --release --manifest-path research/locomotion_v5_lab/crates/locomotion_v5_core/Cargo.toml --bin bench_locomotion_v5 -- --bench-residents 1000 --audit
 
@@ -369,7 +418,7 @@ cargo run --release --manifest-path research/gpu_dual_probe/Cargo.toml
 [Browse the Illustrated Screening Room](docs/SHOWCASE.md) · Dec 27 Next-Gen SOTA Frontier Wave (`Keaton v14 8K + Gait v5`, `Blakey v19 8K`, `Cinema v3 8K`, `Dugu Gen 7`, `Locomotion v5 KineFX & Bevy`, `Humanoid v4`, `Houdini 22`), plus archived Dec 26 screenings (Diane Keaton and *Annie Hall*, Art Blakey, Dugu Jiujian (独孤九剑), Qinghe Four Acts, Cannes Real-Time vs Cycles, *Blade in Autumn Rain*, *Three Colours Red*, *Le Fil Rouge*, Éric Rohmer's zero-clip café, cloth comparisons, and Jianghu VFX).
 
 <details>
-<summary><strong>42 Technical Reports, 10 Research Crates, 3 Frontier Labs, 3 CC0 Pipelines &amp; Release Downloads</strong></summary>
+<summary><strong>42 Technical Reports, 11 Research Crates, 5 Frontier Labs, 3 CC0 Pipelines &amp; Release Downloads</strong></summary>
 
 <br />
 
@@ -420,7 +469,8 @@ Full annotated catalog: [**`reports/INDEX.md`**](reports/INDEX.md)
   [Per-SKU FX, SAT Nav &amp; Dielectric PBR](reports/jianghu/15-per-sku-interaction-fx-analytic-nav-and-dielectric-pbr-overhaul.md) ·
   [Song Flora, GPU Grass &amp; RBD-VAT/POM VFX](reports/jianghu/16-botaniq-song-flora-gpu-grass-and-rbd-vat-vfx-shaders.md) ·
   **[Core3d `64k` GPU PBD, AVBD &amp; `6` Song Weapons](reports/jianghu/17-core3d-64k-gpu-pbd-avbd-destructibles-and-six-weapon-combat.md)**
-- **Cleanroom Research Crates (`10` — `7` Pure-Rust + `3` Polyglot):**
+- **Cleanroom Research Crates (`11` — `8` Pure-Rust + `3` Polyglot):**
+  [`locomotion_v6_core`](research/locomotion_v6_lab/crates/locomotion_v6_core) ·
   [`locomotion_v5_core`](research/locomotion_v5_lab/crates/locomotion_v5_core) ·
   [`slm_acoustic_core`](research/slm_acoustic_core) ·
   [`rust_resident_dna`](research/rust_resident_dna) ·
@@ -431,7 +481,9 @@ Full annotated catalog: [**`reports/INDEX.md`**](reports/INDEX.md)
   [`gpu_dual_probe`](research/gpu_dual_probe) ·
   [`rust_v13_embodied`](research/rust_v13_embodied) ·
   [`rust_v14_zeroclip`](research/rust_v14_zeroclip)
-- **Frontier Labs &amp; CC0 Showcase Pipelines (`6`):**
+- **Frontier Labs &amp; CC0 Showcase Pipelines (`8`):**
+  [`locomotion_v6_lab`](research/locomotion_v6_lab) (`MIT / Apache-2.0 / CC0`) ·
+  [`portrait_survey_houdini`](research/portrait_survey_houdini) (`MIT` code, local-firewalled assets) ·
   [`locomotion_v5_lab`](research/locomotion_v5_lab) (`MIT / Apache-2.0 / CC0`) ·
   [`humanoid_v4_lab`](research/humanoid_v4_lab) (`Apache-2.0 / MIT / CC0`) ·
   [`houdini_22_bridge`](research/houdini_22_bridge) (`MIT`) ·
@@ -452,6 +504,6 @@ Full annotated catalog: [**`reports/INDEX.md`**](reports/INDEX.md)
 
 ## License
 
-The [MIT license](LICENSE) (alongside upstream permissive `Apache-2.0` / `MIT` / `BSD-3-Clause` / `CC0-1.0` dependencies documented in [`research/humanoid_v4_lab/SPDX_MANIFEST.md`](research/humanoid_v4_lab/SPDX_MANIFEST.md) and [`research/locomotion_v5_lab/SPDX_MANIFEST.md`](research/locomotion_v5_lab/SPDX_MANIFEST.md)) covers all first-party code, cleanroom research crates (`research/`), frontier lab bridges (`research/locomotion_v5_lab/`, `research/humanoid_v4_lab/`, `research/houdini_22_bridge/`), `100%` CC0/MIT Blender showcase pipelines (`showcases/`), and technical reports (`reports/`).
+The [MIT license](LICENSE) (alongside upstream permissive `Apache-2.0` / `MIT` / `BSD-3-Clause` / `CC0-1.0` dependencies documented in [`research/humanoid_v4_lab/SPDX_MANIFEST.md`](research/humanoid_v4_lab/SPDX_MANIFEST.md) and [`research/locomotion_v5_lab/SPDX_MANIFEST.md`](research/locomotion_v5_lab/SPDX_MANIFEST.md)) covers all first-party code, cleanroom research crates (`research/`), frontier labs (`research/locomotion_v6_lab/`, `research/portrait_survey_houdini/`, `research/locomotion_v5_lab/`, `research/humanoid_v4_lab/`, `research/houdini_22_bridge/`), `100%` CC0/MIT Blender showcase pipelines (`showcases/`), and technical reports (`reports/`).
 
 Finished visual screening previews and progression/comparison plates in `docs/media/` (including `docs/media/showcase-hero.webp`, `docs/media/screenings/`, and downstream engine proof plates) as well as the [screening release (`screenings-2026-12-26`)](https://github.com/ForTe13X/living-worlds-research/releases/tag/screenings-2026-12-26) are **display-only finished renders** outside that software license. Studies rendered offline with licensed HumGen3D V4, Houdini Indie, or studio character/costume/motion libraries keep **zero extractable third-party 3D assets, textures, `.blend`, or `.hgpack` files** in this repository — all source assets remain strictly private.

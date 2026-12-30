@@ -11,9 +11,10 @@ fn main() {
     println!("cargo:rerun-if-changed=asm/rgba_pack_avx2.s");
 
     let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let out_dir = PathBuf::from(env::var("OUT_DIR").expect("OUT_DIR not set"));
     let gfortran = tool_or("GFORTRAN", "gfortran");
     let f90_src = dir.join("fortran").join("whiteout_arctic_pcg.f90");
-    let f90_lib = dir.join(if cfg!(windows) { "whiteout_pcg.dll" } else { "libwhiteout_pcg.so" });
+    let f90_lib = out_dir.join(if cfg!(windows) { "whiteout_pcg.dll" } else { "libwhiteout_pcg.so" });
 
     let mut c1 = Command::new(&gfortran);
     c1.args(["-O3", "-march=native", "-funroll-loops", "-fno-math-errno", "-Wall", "-Wextra", "-Werror", "-shared"]);
@@ -26,7 +27,7 @@ fn main() {
 
     let gcc = tool_or("GCC_CC", "gcc");
     let asm_src = dir.join("asm").join("rgba_pack_avx2.s");
-    let asm_lib = dir.join(if cfg!(windows) { "whiteout_avx2.dll" } else { "libwhiteout_avx2.so" });
+    let asm_lib = out_dir.join(if cfg!(windows) { "whiteout_avx2.dll" } else { "libwhiteout_avx2.so" });
     let mut c2 = Command::new(&gcc);
     c2.args(["-O3", "-mavx2", "-shared", "-nostdlib"]);
     if cfg!(windows) { c2.arg("-Wl,--export-all-symbols"); } else { c2.arg("-fPIC"); }

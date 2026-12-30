@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 """Build the offline companion to the completed Houdini studies.
 
-    python -B showcases/houdini_premiere.py E:/Review
+    python -B showcases/houdini_premiere.py <review-dir>
 
 La dame de cœur leads the programme when the cut and all its sources are present.
 Select an individual take to inspect the original framing. Use --without-poste

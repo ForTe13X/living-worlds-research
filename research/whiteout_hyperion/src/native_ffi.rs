@@ -39,6 +39,7 @@ fn load_dll(lib: &str) -> Option<*mut c_void> {
                 cands.push(d2.join(lib));
             }
         }
+    cands.push(PathBuf::from(env!("OUT_DIR")).join(lib));
     cands.push(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(lib));
     cands.push(PathBuf::from(lib));
     for p in cands {

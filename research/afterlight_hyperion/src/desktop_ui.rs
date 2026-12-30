@@ -19,15 +19,23 @@ const ACC_CYAN: Color32 = Color32::from_rgb(56, 189, 248);
 const ACC_EMERALD: Color32 = Color32::from_rgb(52, 211, 153);
 const ACC_VIOLET: Color32 = Color32::from_rgb(167, 139, 250);
 
+fn system_font_dir() -> Option<std::path::PathBuf> {
+    std::env::var_os("WINDIR")
+        .or_else(|| std::env::var_os("SystemRoot"))
+        .map(|root| std::path::PathBuf::from(root).join("Fonts"))
+}
+
 pub fn configure_style(ctx: &egui::Context) {
     let mut fonts = egui::FontDefinitions::default();
-    if let Ok(b) = std::fs::read(r"C:\Windows\Fonts\segoeui.ttf") {
-        fonts.font_data.insert("sys_sans".into(), Arc::new(egui::FontData::from_owned(b)));
-        fonts.families.entry(FontFamily::Proportional).or_default().insert(0, "sys_sans".into());
-    }
-    if let Ok(b) = std::fs::read(r"C:\Windows\Fonts\consola.ttf") {
-        fonts.font_data.insert("sys_mono".into(), Arc::new(egui::FontData::from_owned(b)));
-        fonts.families.entry(FontFamily::Monospace).or_default().insert(0, "sys_mono".into());
+    if let Some(font_dir) = system_font_dir() {
+        if let Ok(b) = std::fs::read(font_dir.join("segoeui.ttf")) {
+            fonts.font_data.insert("sys_sans".into(), Arc::new(egui::FontData::from_owned(b)));
+            fonts.families.entry(FontFamily::Proportional).or_default().insert(0, "sys_sans".into());
+        }
+        if let Ok(b) = std::fs::read(font_dir.join("consola.ttf")) {
+            fonts.font_data.insert("sys_mono".into(), Arc::new(egui::FontData::from_owned(b)));
+            fonts.families.entry(FontFamily::Monospace).or_default().insert(0, "sys_mono".into());
+        }
     }
     ctx.set_fonts(fonts);
 

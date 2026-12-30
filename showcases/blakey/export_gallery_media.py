@@ -25,22 +25,39 @@ OUT_DIR = Path(os.environ.get("BLAKEY_OUT_DIR", str(Path(tempfile.gettempdir()) 
 ARCHIVED_WEBP = Path(__file__).resolve().parents[2] / "docs" / "media" / "screenings" / "blakey.webp"
 
 
+def _system_font_dirs() -> list[Path]:
+    windir = os.environ.get("WINDIR") or os.environ.get("SystemRoot")
+    dirs = [Path(windir) / "Fonts"] if windir else []
+    dirs.extend([Path("/usr/share/fonts/truetype/dejavu"), Path("/System/Library/Fonts")])
+    return dirs
+
+
 def _font(size: int, bold: bool = False):
-    cands = (
-        (r"C:\Windows\Fonts\segoeuib.ttf", r"C:\Windows\Fonts\arialbd.ttf")
+    names = (
+        ("segoeuib.ttf", "arialbd.ttf", "DejaVuSans-Bold.ttf")
         if bold
-        else (r"C:\Windows\Fonts\segoeui.ttf", r"C:\Windows\Fonts\arial.ttf")
+        else ("segoeui.ttf", "arial.ttf", "DejaVuSans.ttf")
     )
-    for c in cands:
-        if Path(c).exists():
-            return ImageFont.truetype(c, size)
+    for font_dir in _system_font_dirs():
+        for name in names:
+            cand = font_dir / name
+            if cand.is_file():
+                try:
+                    return ImageFont.truetype(str(cand), size)
+                except OSError:
+                    pass
     return ImageFont.load_default()
 
 
 def _mono_font(size: int):
-    for c in (r"C:\Windows\Fonts\consola.ttf", r"C:\Windows\Fonts\lucon.ttf", r"C:\Windows\Fonts\segoeui.ttf"):
-        if Path(c).exists():
-            return ImageFont.truetype(c, size)
+    for font_dir in _system_font_dirs():
+        for name in ("consola.ttf", "lucon.ttf", "segoeui.ttf", "DejaVuSansMono.ttf"):
+            cand = font_dir / name
+            if cand.is_file():
+                try:
+                    return ImageFont.truetype(str(cand), size)
+                except OSError:
+                    pass
     return ImageFont.load_default()
 
 

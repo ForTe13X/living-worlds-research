@@ -9,7 +9,11 @@
 </p>
 
 <p align="center">
-  <a href="#dec-27-next-gen-sota-wave">Dec 27 SOTA</a> ·
+  <a href="#locomotion-v6-multi-terrain-aerial-flight-and-capture-point-recovery">Locomotion v6</a> ·
+  <a href="#pixel-level-portrait-survey-rebel-muse">Portrait Survey</a> ·
+  <a href="#dec-27-next-gen-sota-wave">Six featured studies</a> ·
+  <a href="../showcases/README.md#offline-screening-room">Offline player</a> ·
+  <a href="../showcases/VALIDATION.md">Latest checks</a> ·
   <a href="#diane-keaton-and-annie-hall">Annie Hall</a> ·
   <a href="#art-blakey-and-the-jazz-messengers">Art Blakey</a> ·
   <a href="#dugu-jiujian--独孤九剑">Dugu Jiujian</a> ·
@@ -21,92 +25,178 @@
   <a href="#cleanroom-prototype-reels">Cleanroom</a>
 </p>
 
-> **Dec 27 Next-Gen SOTA Wave &amp; Locomotion v5 (`6` animated flagships + `10` `1600×900` progression &amp; frontier lab proof plates)** plus all **44 archived Dec 26 full MP4s**, **two high-resolution comparison sheets**, and **three cleanroom prototype reels**. Click any preview to inspect full plates or downloads; alternate takes and exact measurement caveats live in each chapter below.
+Six silent previews and ten comparison plates open the gallery. Select a preview for a 1600×900 plate, or [build the offline screening room](../showcases/README.md#offline-screening-room) to pause, slow down and step through all 18 marked moments. The archive includes 44 earlier films, two comparison sheets and three prototype reels.
 
 ### Where to start
 
 | Focus | Recommended screening | Moment to watch |
 | --- | --- | --- |
-| **Dec 27 Next-Gen SOTA** | [Dec 27 SOTA Wave](#dec-27-next-gen-sota-wave) (`Keaton v14 8K + Gait v5`, `Blakey v19 8K`, `Cinema v3 8K`, `Dugu Gen 7`) | `0/288` exact Triangle-BVH overlaps, `46f` sustained brim pinch (`0.744 mm`), `50/50` exact clash sparks &amp; dual-style `64`-Sword Mandala. |
-| **Locomotion v5 Living Gait** | [Locomotion v5 Gallery](#locomotion-v5-living-gait) (`Pure-Rust Core + Newton 1.9.0`, `Keaton v14`, `Houdini 22 KineFX`, `Bevy 0.20`) | `14.9°–18.2°` LR knee shock absorption, `r = -0.91..-0.96` thorax-pelvis, `0.000–0.166 mm/fr` skate &amp; Newton double-peak GRF (`1.246→0.887→1.003 BW`). |
-| **Permissive Frontier Labs** | [Locomotion v5](../research/locomotion_v5_lab/README.md) · [OSS Humanoid v4](../research/humanoid_v4_lab/README.md) · [Houdini 22 Bridge](../research/houdini_22_bridge/README.md) | `1.333 ms/1k` Holden 27-D motion matching, `19.73 ms/fr` Newton GPU cloth (`50.7 FPS`), `284.8 ms/fr` Vellum silk (`0` OGC clips), Karma XPU. |
+| **Multi-terrain gait &amp; push recovery** | [Locomotion v6](#locomotion-v6-multi-terrain-aerial-flight-and-capture-point-recovery) | Watch stair-nosing clearance, 10° ramp conformance, double-flight jog shadow separation, and 150 N Capture-Point push recovery. |
+| **Dual-view portrait survey** | [Rebel Muse Portrait Survey](#pixel-level-portrait-survey-rebel-muse) | Compare frontal and 3/4 Karma XPU renders with ±35° 3D turns and cool moonlight relighting alongside procedural [Atelier](../research/houdini_22_bridge/SURVEY.md). |
+| **Performance and camera** | [The four opening studies](#dec-27-next-gen-sota-wave) | A hand touches the brim of a hat, the band passes a solo across the stage, and two courtyard duels use very different scales. |
+| **Weight and balance** | [Locomotion v5](#locomotion-v5-living-gait) | Follow a single foot as the walker turns, then compare the shoulder and wrist. |
+| **Rigging and cloth** | [Humanoid v4](../research/humanoid_v4_lab/README.md) · [Houdini 22](../research/houdini_22_bridge/README.md) | Compare the drape of the robe with the underlying joint structure. |
 | **Acting &amp; facial timing (Dec 26)** | [Annie Hall · v7 (16 s)](https://github.com/ForTe13X/living-worlds-research/releases/download/screenings-2026-12-26/annie-hall-performance-v7.mp4) + [Face close-up (6 s)](https://github.com/ForTe13X/living-worlds-research/releases/download/screenings-2026-12-26/annie-hall-facial-close-up.mp4) | Eye-lead gaze shift (`f84 → f94`), hat-brim touch at `0:05`, laugh at `0:09`. |
 | **Ensemble sync &amp; music (Dec 26)** | [Art Blakey · v13 (20 s)](https://github.com/ForTe13X/living-worlds-research/releases/download/screenings-2026-12-26/art-blakey-jazz-messengers-v13.mp4) | Five musicians sharing a `162 BPM` clock; trumpet-to-tenor-sax handoff at `0:10`. |
 | **Zero-clip physics proof (Dec 26)** | [Rohmer · v14 split screen (4 s)](https://github.com/ForTe13X/living-worlds-research/releases/download/screenings-2026-12-26/rohmer-sit-down-v14.mp4) → [v16 Steadicam (4 s)](https://github.com/ForTe13X/living-worlds-research/releases/download/screenings-2026-12-26/rohmer-steadicam-v16.mp4) | Exact BVH overlap drop (`18,903 → 1,093`) and zero table/chair tunnelling in v16. |
 
-*Notice: These films are computer-rendered research studies; names identify artistic references for performance, costume, and cinematography. The [media notice](../README.md#license) separates display-only finished renders from the MIT/Apache-2.0/CC0 research software. Licensed character, costume, and motion libraries remain private (zero `.hgpack`, `.blend`, or proprietary assets in Git).*
+The films are computer-rendered studies. Names identify artistic references for performance, costume and cinematography. See the [media notice](../README.md#license) for the distinction between display-only renders and open research software. Licensed character, costume and motion libraries remain private.
+
+---
+
+## Locomotion v6: Multi-Terrain, Aerial Flight and Capture-Point Recovery
+
+Four graduated `100%` permissive (`MIT / Apache-2.0 / CC0`) tracks advance character locomotion beyond flat-ground walking: contrapposto breathing idle with articulated 10-finger curl, `17 cm / 28 cm` stone stairs and `10°` ramps, true double-flight aerial jogging, `16°` banked plant-and-cut pivots with swing-cuff clearance, predictive foothold gaze, and Capture-Point (`ξ = x + v / ω₀`) lateral push recovery. See [`research/locomotion_v6_lab`](../research/locomotion_v6_lab/README.md) and [`GAIT_BENCHMARKS_V6.md`](../research/locomotion_v6_lab/GAIT_BENCHMARKS_V6.md).
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="media/screenings/loco-v6-kinefx-plate.jpg"><img src="media/screenings/loco-v6-kinefx.webp" alt="NAVER Anny-104J in sewn Northern Song martial garment completing the wet basalt stair, 10-degree ramp, banked pivot, and aerial jog course in Houdini 22 KineFX Karma XPU" width="100%" /></a>
+      <br />
+      <strong>Houdini 22 KineFX + Karma XPU</strong> · v6 (Grade <code>S+</code>)<br />
+      Apache-2.0 NAVER Anny-104J + sewn Song garment on wet basalt stairs &amp; <code>10°</code> ramp: <code>0.0007 mm</code> max sink, <code>27.65 mm</code> stair-nosing clearance, <code>0.001°</code> ramp pitch err, <code>13</code> aerial flight frames, and <code>PIP 35°–53°</code> hand curl.<br />
+      <a href="media/screenings/loco-v6-kinefx-plate.jpg">1600×900 proof plate</a> · <a href="../research/locomotion_v6_lab/houdini_kinefx/README.md">KineFX v6 pipeline</a>
+    </td>
+    <td width="50%" valign="top">
+      <a href="media/screenings/loco-v6-bevy-plate.jpg"><img src="media/screenings/loco-v6-bevy.webp" alt="Real-time Bevy 0.20 Locomotion v6 showcase covering stair ascent, 10-degree ramp conformance, banked cut, double-flight jog, and 150 N lateral push recovery" width="100%" /></a>
+      <br />
+      <strong>Bevy 0.20 Real-Time (<code>--loco-v6</code>)</strong> · v6 (Grade <code>S+</code>)<br />
+      Pure-Rust <code>60 Hz</code> live solver (<code>28.5 µs/tick</code>, <code>30</code> live finger entities): <code>0.000 mm</code> sink, <code>0.019 mm/fr</code> skate, <code>29.6 mm</code> nosing clearance, <code>31</code> aerial jog frames (<code>181.2 mm</code> boot gap), <code>176.2 mm</code> cuff separation, and 2-step <code>150 N</code> push recovery.<br />
+      <a href="media/screenings/loco-v6-bevy-plate.jpg">1600×900 proof plate</a> · <a href="../research/locomotion_v6_lab/GAIT_BENCHMARKS_V6.md">Benchmarks</a>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="media/screenings/loco-v6-physics-proof.jpg"><img src="media/screenings/loco-v6-physics-proof.jpg" alt="1600x900 RTX 4090 Newton 1.9.0 four-regime forward dynamics proof plate showing steady walk M-curve, 14 aerial jog flights at 0.00 BW, 3D rigid stairs and ramp, and 150 N Capture-Point push recovery vs baseline collapse" width="100%" /></a>
+      <br />
+      <strong>RTX 4090 Newton 1.9.0 · 4-Regime Zero-Cheat Physics</strong><br />
+      100% free vertical pelvis Y (<code>ke = 0, kd = 0</code>): Walk <code>1.26 → 0.80 → 1.02 BW</code>; Jog <code>2.11 BW</code> with <code>14</code> <code>0.00 BW</code> flights (<code>69.9 ms</code> mean); 3D Stairs/Ramp <code>0</code> nosing hits &amp; <code>-0.30 BW</code> braking; <code>150 N</code> Push recovers in <code>0.218 s</code> (<code>minY 0.869 m</code>) vs baseline fall (<code>0.126 m / 90.3°</code>).
+    </td>
+    <td width="50%" valign="top">
+      <a href="media/screenings/loco-v6-kinefx-plate.jpg"><img src="media/screenings/loco-v6-kinefx-plate.jpg" alt="1600x900 Houdini 22 KineFX v6 proof plate showing contrapposto idle and articulated hand detail, stair nosing clearance, 10-degree ramp conformance, 180-degree banked pivot, aerial jog flight, and Capture-Point push recovery" width="100%" /></a>
+      <br />
+      <strong>KineFX v6 · 6-Regime Hero &amp; Hand Detail Plate</strong><br />
+      Watermark-free Karma XPU verification of all six course regimes alongside the 10-finger curl macro and diagnostic Capture-Point inset.
+    </td>
+  </tr>
+</table>
+
+| Locomotion v6 Track | License | Scope &amp; Throughput | Contact / Nosing / Cuff | Flight &amp; Push Recovery | Repo Entry |
+| --- | --- | --- | --- | --- | --- |
+| **Pure-Rust Core (`locomotion_v6_core`)** | `MIT` (`#![forbid(unsafe_code)]`) | `32/32` tests · `32` clips / `4,350` fr · `1.24 ms/tick` for `1,000` residents | `0.0000 mm` sink · `0.0001 mm/fr` skate · `36.0 mm` nosing · `184.4 mm` cuff | Jog `DF 0.385` (`83.3 ms` flight) · `35 fr` push (`minY 0.915 m`) | [`locomotion_v6_core`](../research/locomotion_v6_lab/crates/locomotion_v6_core) |
+| **RTX 4090 Newton `1.9.0` (`cuda:0`)** | `MIT / Apache-2.0` | `4/4` zero-cheat free-Y regimes (`240 Hz` XPBD, `mu = 0.95`) | `0` stair-nosing hits (`31.69 mm`) · `-0.303 BW` ramp brake · `100%` ZMP | `14` flights @ `0.0000 BW` (`69.9 ms`) · `150 N` push `0.218 s` (`minY 0.869 m` vs fall `0.126 m`) | [`newton_v6_multiregime_verify.py`](../research/locomotion_v6_lab/python/newton_v6_multiregime_verify.py) |
+| **Houdini 22 KineFX + Karma XPU** | `MIT / Apache-2.0 / CC0` | `240` fr @ `24 fps` · Anny-104J + sewn Song garment · `8.99 ms/fr` FBIK | `0.0007 mm` sink · `27.65 mm` nosing · `0.001°` ramp pitch · `PIP 43.0°` | `13` double-flight frames (`+75.69 mm` both-feet clearance) | [`houdini_kinefx`](../research/locomotion_v6_lab/houdini_kinefx/README.md) |
+| **Bevy `0.20` Live (`jianghu_poc --loco-v6`)** | Real-time engine study (`display-only` media) | `28.5 µs/tick` · `30` live finger ECS entities · `75/75` Rust tests | `0.000 mm` sink · `0.019 mm/fr` skate · `29.6 mm` nosing · `176.2 mm` cuff | `31` aerial jog frames (`100.0 ms`, `181.2 mm` gap) · 2-step `150 N` push (`minY 0.873 m`) | [Proof plate](media/screenings/loco-v6-bevy-plate.jpg) |
+
+---
+
+## Pixel-Level Portrait Survey: Rebel Muse
+
+Dual-view differentiable portrait survey (`research/portrait_survey_houdini/`) fitting a single live Houdini 22.0.508 Indie Solaris/Copernicus/Karma XPU rig (`68` HumGen V4 identity sliders + `89` FACS sliders + `36,750` hair strands + Savile Row waistcoat + tilted wool-felt fedora) simultaneously to frontal neutral (**View A**) and 3/4 open-mouth laugh (**View B**) anchors, complemented by the `100%` MIT/CC0 procedural painterly [`atelier/`](../research/houdini_22_bridge/SURVEY.md) paradigm via [`survey/atelier_bridge.py`](../research/portrait_survey_houdini/survey/atelier_bridge.py).
+
+> **Strict License Firewall**: All scripts and documentation under [`research/portrait_survey_houdini/`](../research/portrait_survey_houdini/README.md) are MIT. The preview and plate below are **display-only finished renders**; zero HumGen3D V4 meshes, 8K skin maps, `.blend`, `.hgpack`, `.hiplc`, `.usd`, or anchor portraits ship in this repository.
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="media/screenings/portrait-survey-rebel-muse-plate.jpg"><img src="media/screenings/portrait-survey-rebel-muse.webp" alt="Rebel Muse 3D portrait twin in Houdini 22 Karma XPU turning across plus and minus 35 degrees and relighting under cool moonlight" width="100%" /></a>
+      <br />
+      <strong>Rebel Muse · ±35° 3D Turnaround &amp; Novel Moonlight Relight</strong> (Grade <code>S</code>)<br />
+      Shadow-free delighted 8K Copernicus skin + textured SSS (<code>weight=0.27, radius=3.2 mm</code>) proves clean 3D sculptural volume and opposite-side cool moonlight relighting without baked anchor shadows.<br />
+      <a href="media/screenings/portrait-survey-rebel-muse-plate.jpg">1600×900 verification plate</a> · <a href="../research/portrait_survey_houdini/README.md">Portrait survey docs</a>
+    </td>
+    <td width="50%" valign="top">
+      <a href="media/screenings/portrait-survey-rebel-muse-plate.jpg"><img src="media/screenings/portrait-survey-rebel-muse-plate.jpg" alt="1600x900 Rebel Muse Portrait Survey verification plate comparing View A frontal, View B 3/4 laugh with fedora, plus and minus 35 degree turnarounds, cool moonlight relight, and R1 quantitative audit" width="100%" /></a>
+      <br />
+      <strong>R1 Graduated Dual-View Verification Plate (<code>96 spp</code> Karma XPU)</strong><br />
+      View A: <code>2.57 px</code> 478-LM (<code>1.90 px</code> E/N/L), <code>0.971</code> IoU, <code>1.50 px</code> catchlight, <code>7-reg ΔE00 9.46 → 5.87</code>.<br />
+      View B: <code>3.10 px</code> 478-LM (<code>2.31 px</code> E/N/L), <code>0.964</code> IoU, <code>1.90 px</code> catchlight, <code>7-reg ΔE00 9.89 → 6.38</code>.<br />
+      Live Houdini parity: <code>68/68</code> unique identity bindings (<code>max_abs_diff = 4.74e-6</code>), <code>0</code> scalp/hat clip.
+    </td>
+  </tr>
+</table>
 
 ---
 
 ## Dec 27 Next-Gen SOTA Wave
 
-Thirteen graduated engineering tracks landing together on **December 27, 2026**: three **100% CC0/MIT Blender 5.2 pipelines** ([`showcases/`](../showcases/README.md)), three **HumGen3D V4 `8K` Photoreal Grade `S+` masters** (display-only previews &amp; progression plates, upgraded to **`Keaton v14` Living Gait**), **Dugu Jiujian Gen 7 Dual-Style** (`1080p60` real-time Bevy `0.20`), all **4 Locomotion v5 tracks** ([`#locomotion-v5-living-gait`](#locomotion-v5-living-gait) &amp; [`research/locomotion_v5_lab/`](../research/locomotion_v5_lab)), the **Permissive OSS Humanoid v4 Foundation** ([`research/humanoid_v4_lab/`](../research/humanoid_v4_lab)), and the **Houdini 22.0.508 Indie SOTA Bridge** ([`research/houdini_22_bridge/`](../research/houdini_22_bridge)).
+The first three screenings use private 8K skin maps. Their masters are 1920×1080 for the park and stage, and 2560×1080 for the rain sequence. The [open Blender pipelines](../showcases/README.md) use CC0 assets. [Current validation](../showcases/VALIDATION.md) covers the revised code separately from the preserved December 27 screenings.
 
 <table>
   <tr>
     <td width="50%" valign="top">
-      <a href="media/screenings/keaton-v14-gait-comparison.jpg"><img src="media/screenings/keaton-v14-hg.webp" alt="Diane Keaton Annie Hall v14 8K Living Gait animated preview" width="100%" /></a>
+      <a href="media/screenings/keaton-v14-gait-comparison.jpg"><img src="media/screenings/keaton-v14-hg.webp" alt="A walk through autumn trees cuts to a hand at the brim of a dark hat" width="100%" /></a>
       <br />
-      <strong>Diane Keaton · <em>Annie Hall</em> v14 (<code>8K</code> + Gait v5 · <code>S+</code> <code>99+</code>)</strong><br />
-      <code>0.0965 mm/fr</code> skate · <code>17.18°</code> LR knee · <code>r=-0.932</code> thorax-pelvis · <code>r=+0.970 @ 84.7 ms</code> · <code>46f</code> brim pinch (<code>0.744 mm</code>, <code>0</code> clip) · <code>0/288</code> BVH. <a href="../showcases/keaton">CC0 v12+v5</a>
+      <strong>Annie Hall</strong> · Performance · v14<br />
+      Diane Keaton study · The brim stays between thumb and finger for 46 source frames. Follow the hand as the face turns.<br />
+      <a href="media/screenings/keaton-v14-gait-comparison.jpg">Comparison plate</a> · <a href="../showcases/keaton">Park pipeline</a>
     </td>
     <td width="50%" valign="top">
-      <a href="media/screenings/blakey-v19-progression.jpg"><img src="media/screenings/blakey-v19-hg.webp" alt="Art Blakey and the Jazz Messengers v19 8K animated preview" width="100%" /></a>
+      <a href="media/screenings/blakey-v19-progression.jpg"><img src="media/screenings/blakey-v19-hg.webp" alt="Five musicians on a blue stage, with trumpet and tenor sax on opposite sides of the drums" width="100%" /></a>
       <br />
-      <strong>Art Blakey &amp; Jazz Messengers v19 (<code>8K</code> · <code>S+</code> <code>~98.5</code>)</strong><br />
-      <code>5</code> distinct <code>8K</code> musicians (<code>42,593</code> hair strands) · <code>0/288</code> BVH (<code>+5.03 mm</code> bass) · <code>162 BPM</code> (<code>p90 = 3.89 ms</code>) · <code>48 kHz</code> Rust OBVHS (<code>RT60 = 1.51 s</code>). <a href="../showcases/blakey">CC0 v18 Pipeline</a>
+      <strong>The Jazz Messengers</strong> · Ensemble · v19<br />
+      Art Blakey study · Use the cymbal at center stage as a reference while the camera gives each soloist room.<br />
+      <a href="media/screenings/blakey-v19-progression.jpg">Comparison plate</a> · <a href="../showcases/blakey">Stage pipeline</a>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <a href="media/screenings/cinema-v3-progression.jpg"><img src="media/screenings/cinema-v3-hg.webp" alt="Wuxia and Arthouse Cinema SOTA v3 8K CinemaScope animated preview" width="100%" /></a>
+      <a href="media/screenings/cinema-v3-progression.jpg"><img src="media/screenings/cinema-v3-hg.webp" alt="A portrait framed by golden leaves, a celadon tea service and two blades crossing in rain" width="100%" /></a>
       <br />
-      <strong>Wuxia &amp; Arthouse Cinema v3 (<code>8K</code> · <code>S+</code> <code>~97.5/100</code>)</strong><br />
-      <code>2560×1080</code> (<code>2.37:1</code>) · <code>6× 8K</code> skin &amp; <code>31,209</code> hair strands · <code>10/10</code> PASS · <code>0.001 mm</code> clash &amp; <code>0.000 mm</code> spark anchor (<code>50/50</code>) · <code>23.56×</code> doorway LP. <a href="../showcases/cinema">CC0 v2 Pipeline</a>
+      <strong>Autumn Rain</strong> · Wuxia cinema · v3<br />
+      In the wide frame, the first change in depth happens at the tea table. Step through the first blade crossing to see where the sparks begin.<br />
+      <a href="media/screenings/cinema-v3-progression.jpg">Comparison plate</a> · <a href="../showcases/cinema">Cinema pipeline</a>
     </td>
     <td width="50%" valign="top">
-      <a href="media/screenings/dugu-gen7-dual-style.jpg"><img src="media/screenings/dugu-gen7.webp" alt="Dugu Jiujian Gen 7 dual-style real-time Bevy 0.20 animated preview" width="100%" /></a>
+      <a href="media/screenings/dugu-gen7-dual-style.jpg"><img src="media/screenings/dugu-gen7.webp" alt="Courtyard duel with a burst of fragments and an airborne ring of swords" width="100%" /></a>
       <br />
-      <strong>Dugu Jiujian · 独孤九剑 Gen 7 (Dual · <code>94.4/94.7 S</code>)</strong><br />
-      <code>song_photoreal</code> (<code>94.4 S</code>) &amp; <code>guoman_huijuan</code> (<code>94.7 S</code>) · <code>84/84</code> R4 PASS · <code>192</code>-body AVBD shatter · <code>64</code>-Sword Bagua Mandala &amp; <code>65,536</code>-grain GPU PBD (<code>0.26 ms</code>).
+      <strong>Dugu Jiujian · 独孤九剑</strong> · Real-time combat · Gen 7<br />
+      Compare the silhouettes in both styles. At the widest point, a ring of 64 swords takes the place of the scattered fragments.<br />
+      <a href="media/screenings/dugu-gen7-dual-style.jpg">Comparison plate</a> · <a href="../reports/jianghu/17-core3d-64k-gpu-pbd-avbd-destructibles-and-six-weapon-combat.md">Combat report</a>
     </td>
   </tr>
 </table>
 
 ### Locomotion v5 Living Gait
 
-Four independently verified **Locomotion v5** tracks uniting clinical Perry-Winter biomechanics (double-flexion loading-response knee shock absorption, 3-rocker foot + MTP toe-break, 3D pelvic Lissajous figure-8 + Trendelenburg obliquity, out-of-phase thoracic counter-rotation, passive distal-lag arm pendulum, and zero-skate ground lock), Holden 27-D 8-way motion matching with C1 inertialization, RTX 4090 **Newton `1.9.0`** physical GRF verification, **Houdini 22 KineFX** full-body IK over uneven `±12 mm` basalt flagstones, **Keaton v14 `8K`** living park gait, and **Bevy `0.20.1`** real-time `1080p60` locomotion.
+The first walk runs in a game engine. The second uses full-body inverse kinematics on uneven stones. Both help show how weight transfers from one leg to the other. The [Rust benchmark](../research/locomotion_v5_lab/GAIT_BENCHMARKS.md) tests a separate 14-clip controller.
 
 <table>
   <tr>
     <td width="50%" valign="top">
-      <a href="media/screenings/kinefx-loco-v5-plate.jpg"><img src="media/screenings/kinefx-loco-v5.webp" alt="Houdini 22 KineFX Full-Body IK and SecondaryMotion living gait animated preview on Apache-2.0 NAVER Anny-104J over uneven basalt flagstones" width="100%" /></a>
+      <a href="media/screenings/bevy-loco-v5-plate.jpg"><img src="media/screenings/bevy-loco-v5.webp" alt="A character changes direction on a paved courtyard in the real-time Bevy study" width="100%" /></a>
       <br />
-      <strong>Houdini 22 KineFX FBIK · Anny-104J (<code>MIT</code> · Grade <code>S</code>)</strong><br />
-      Uneven <code>±12 mm</code> basalt flagstones · <code>18.24°</code> LR knee → <code>6.06°</code> MS → <code>65.26°</code> swing · <code>5.11°</code> Trendelenburg · <code>r=-0.910</code> thorax-pelvis · <code>73.2 ms</code> wrist lag · <code>0.166 mm/fr</code> skate · <code>0.000 mm</code> sink (<code>11/11</code> PASS). <a href="../research/locomotion_v5_lab/houdini_kinefx">KineFX</a>
+      <strong>Courtyard Walk</strong> · Bevy 0.20 · v5<br />
+      The Bevy capture uses a separate 15-clip library. Watch the foot closest to the paving joint as the actor changes direction.<br />
+      <a href="media/screenings/bevy-loco-v5-plate.jpg">Comparison plate</a> · <a href="../research/locomotion_v5_lab">Motion lab</a>
     </td>
     <td width="50%" valign="top">
-      <a href="media/screenings/bevy-loco-v5-plate.jpg"><img src="media/screenings/bevy-loco-v5.webp" alt="Real-time Bevy 0.20.1 Jianghu Locomotion v5 animated preview showing 8-way Holden motion matching and C1 inertialization at 1080p60" width="100%" /></a>
+      <a href="media/screenings/kinefx-loco-v5-plate.jpg"><img src="media/screenings/kinefx-loco-v5.webp" alt="Full-body walk and turn over uneven basalt flagstones in the KineFX study" width="100%" /></a>
       <br />
-      <strong>Bevy 0.20.1 Jianghu · Locomotion v5 (<code>1080p60</code> · <code>94.1 S</code>)</strong><br />
-      <code>15</code>-clip / <code>876f</code> Holden <code>27-D</code> AABB (<code>5.31 µs</code>, <code>19</code> C1 blends, <code>0</code> pops) · <code>14.88°</code> LR knee · <code>5.15°</code> Trendelenburg · <code>r=-0.961</code> thorax-pelvis · <code>r=+0.944 @ 67.5 ms</code> · <code>0.000 mm/fr</code> skate · <code>500.7 fps</code> GPU (<code>14/14</code> PASS).
+      <strong>Basalt Steps</strong> · Houdini 22 · v5<br />
+      The stones vary in height by ±12 mm. Compare the heel at first contact with the trailing toe as the walker moves onto the next slab.<br />
+      <a href="media/screenings/kinefx-loco-v5-plate.jpg">Comparison plate</a> · <a href="../research/locomotion_v5_lab/houdini_kinefx">KineFX pipeline</a>
     </td>
   </tr>
 </table>
 
+#### December 27 comparison plates
+
+These are the measurements and grades recorded with the original captures. The [latest audit](../showcases/VALIDATION.md) distinguishes pose coverage, rendered frames and encoded media.
+
 <table>
   <tr>
     <td width="50%" valign="top">
-      <a href="media/screenings/keaton-v14-gait-comparison.jpg"><img src="media/screenings/keaton-v14-gait-comparison.jpg" alt="1600x900 gait comparison plate upgrading Diane Keaton Annie Hall v13 to v14 with Locomotion v5 living human gait while preserving 99/100 Shot 2 brim pinch" width="100%" /></a>
+      <a href="media/screenings/keaton-v14-gait-comparison.jpg"><img src="media/screenings/keaton-v14-gait-comparison.jpg" alt="Side-by-side park strides in v13 and v14 with the hand contact close-up" width="100%" /></a>
       <br />
-      <strong>Annie Hall · <code>v13</code> → <code>v14</code> Living Gait v5 (<code>S+</code> <code>99+</code>)</strong><br />
-      <code>17.18°</code> LR knee → <code>7.45°</code> MS → <code>58.35°</code> swing · <code>5.04°</code> Trendelenburg · <code>r=-0.932</code> thorax-pelvis · <code>r=+0.970 @ 84.7 ms</code> · <code>28.76°</code> MTP · <code>0.0965 mm/fr</code> skate · <code>46f</code> <code>0.744 mm</code> brim · <code>0/288</code> BVH (<code>10/10</code> PASS).
+      <strong>Annie Hall · Walk and hand contact</strong><br />
+      The v14 park walk changes the knee bend at weight transfer. The 46-frame brim hold stays in the middle shot.
     </td>
     <td width="50%" valign="top">
       <a href="media/screenings/loco-v5-biomech-proof.jpg"><img src="media/screenings/loco-v5-biomech-proof.jpg" alt="1600x900 Locomotion v5 clinical Perry-Winter gait biomechanics and RTX 4090 Newton 1.9.0 physical ground-reaction-force double-peak M-curve proof plate" width="100%" /></a>
       <br />
-      <strong>Core Engine &amp; Newton <code>1.9.0</code> GRF Proof (<code>MIT</code> · Grade <code>S</code>)</strong><br />
-      Pure-Rust <code>locomotion_v5_core</code> (<code>0</code> deps, <code>1.333 ms / 1k</code> residents) &amp; RTX 4090 Newton <code>1.9.0</code> gravity-free GRF: <code>P1=1.246 BW → 0.887 → P2=1.003 BW</code> (<code>M=1.131</code>), <code>100%</code> ZMP, <code>53.6%</code> L<sub>y</sub> cancel. <a href="../research/locomotion_v5_lab">Lab</a>
+      <strong>Locomotion v5 · Gait and ground forces</strong><br />
+      The Newton simulation lets the pelvis move freely under gravity. Read the two force peaks alongside the foot-contact plots. <a href="../research/locomotion_v5_lab">Lab</a>
     </td>
   </tr>
   <tr>
@@ -140,13 +230,13 @@ Four independently verified **Locomotion v5** tracks uniting clinical Perry-Wint
       <a href="media/screenings/keaton-v13-progression.jpg"><img src="media/screenings/keaton-v13-progression.jpg" alt="1600x900 progression plate comparing Diane Keaton Annie Hall v12 100 percent CC0 Grade S against v13 HumGen V4 8K Photoreal Grade S+" width="100%" /></a>
       <br />
       <strong>Annie Hall · <code>v12 CC0 (S)</code> → <code>v13 8K HG (S+)</code></strong><br />
-      2K Ruth Morley PBR + draped tweed blazer, <code>3× 8K</code> skin (<code>IOR 1.41</code>), refractive corneas &amp; <code>46f</code> brim contact (<code>0.743 mm</code>, <code>0/288</code> BVH).
+      The earlier park study shifts attention to the tweed jacket, skin and light reflected in the eyes.
     </td>
     <td width="50%" valign="top">
       <a href="media/screenings/blakey-v19-progression.jpg"><img src="media/screenings/blakey-v19-progression.jpg" alt="1600x900 progression plate comparing Art Blakey v18 100 percent CC0 Grade S against v19 HumGen V4 8K Photoreal Grade S+ with macro clearance cards" width="100%" /></a>
       <br />
       <strong>Art Blakey · <code>v18 CC0 (S)</code> → <code>v19 8K HG (S+)</code></strong><br />
-      <code>42,593</code> Blender <code>CURVES</code> hair strands, <code>5</code> silk ties, optical glasses, <code>0/288</code> BVH (<code>+5.03 mm</code> bass / <code>+135 mm</code> trumpet) &amp; <code>22.63</code>-sample OBVHS ITD.
+      Compare the musicians’ silhouettes in backlight and the highlights on brass, glasses and silk.
     </td>
   </tr>
   <tr>
@@ -154,7 +244,7 @@ Four independently verified **Locomotion v5** tracks uniting clinical Perry-Wint
       <a href="media/screenings/cinema-v3-progression.jpg"><img src="media/screenings/cinema-v3-progression.jpg" alt="1600x900 progression plate for Wuxia and Arthouse Cinema SOTA v3 HumGen V4 8K CinemaScope showing Flying Snow, Cannes tea dolly, rain standoff, and Autumn Rain sword clash" width="100%" /></a>
       <br />
       <strong>Wuxia &amp; Arthouse Cinema · <code>v2 CC0 (S)</code> → <code>v3 8K HG (S+)</code></strong><br />
-      <code>2.37:1</code> CinemaScope · <code>6× 8K</code> skin · <code>31,209</code> hair strands · <code>63</code> FACS · <code>0.001 mm</code> Damascus crossing &amp; <code>≥ 1,637</code> rain filaments (<code>10/10</code> PASS).
+      The v3 capture records 50 blade crossings. The archived data shows active spark trails on 47 of those frames. <a href="../showcases/VALIDATION.md">Revised timing and focus checks</a>
     </td>
     <td width="50%" valign="top">
       <a href="media/screenings/dugu-gen7-dual-style.jpg"><img src="media/screenings/dugu-gen7-dual-style.jpg" alt="1600x900 dual-style plate comparing Dugu Jiujian Gen 7 song_photoreal 94.4 S against guoman_huijuan 94.7 S plus Phase 1, Phase 2, and Phase 3 story strip" width="100%" /></a>
@@ -181,12 +271,14 @@ Four independently verified **Locomotion v5** tracks uniting clinical Perry-Wint
 
 ### Track Comparison: CC0 Pipelines vs `8K` HumGen V4 vs OSS Humanoid v4 vs Houdini 22 Indie
 
-| Track / Stack | License Boundary | Resolution / Engine | Headline Verified Metrics | Repo Entry |
+The figures below describe the December 27 captures. Earlier cinema reports sampled the image checks. A full recheck of the archived frames found missed spark onsets and low local contrast in several subject boxes. See the [coverage and limits](../showcases/VALIDATION.md) for the current tests.
+
+| Track / Stack | License Boundary | Resolution / Engine | Recorded measurements | Repo Entry |
 | --- | --- | --- | --- | --- |
-| **Keaton `v12` CC0 → `v13` → `v14` 8K HG** | `100% CC0/MIT` (`v12`+`v5`) · display-only (`v13/v14`) | `1080p24` Cycles OptiX AgX (`13.66 → 14.38 Mbps`) | Grade `S (94.5) → S+ (99+)` · Living Gait v5 (`0.0965 mm/fr` skate, `17.18°` LR knee, `r=-0.932`) · `46f` brim (`0.744 mm`, `0` clip) · `0/288` BVH · `125 ms` VOR | [`showcases/keaton`](../showcases/keaton) |
+| **Keaton `v12` CC0 → `v13` → `v14`** | Open `v12` and gait code · display-only `v13/v14` | `1080p24` Cycles OptiX AgX (`13.66 → 14.25 → 14.06 Mbps`) | v14 gait `0.0965 mm/fr` skate · `17.18°` knee at loading · 46-frame brim hold, `0.744 mm` maximum gap | [`showcases/keaton`](../showcases/keaton) |
 | **Locomotion v5 Lab (Core + KineFX + Bevy)** | **`100%` Permissive** (`MIT / Apache-2.0 / CC0-1.0`) | Pure-Rust + Newton `1.9.0` CUDA + Houdini 22 KineFX + Bevy `0.20` | Grade `S` (`10/10` + `11/11` + `14/14` PASS) · `1.333 ms/1k` Holden 27-D · Newton GRF `1.246→0.887→1.003 BW` · `0.000–0.166 mm/fr` skate · `500.7 fps` GPU | [`research/locomotion_v5_lab`](../research/locomotion_v5_lab) |
 | **Blakey `v18` CC0 → `v19` 8K HG** | `100% CC0/MIT` (`v18`) · display-only (`v19`) | `1080p24` Cycles OptiX + Rust OBVHS (`16.91 → 16.69 Mbps`) | Grade `S (95.0) → S+ (98.5)` · `0/288` BVH (`+10.31 / +5.03 mm` bass) · `162 BPM` (`p90 = 3.89 ms`) · `42,593` hair strands · `RT60 = 1.46 / 1.51 s` | [`showcases/blakey`](../showcases/blakey) |
-| **Cinema `v2` CC0 → `v3` 8K HG** | `100% CC0/MIT` (`v2`) · display-only (`v3`) | `2560×1080` (`2.37:1`) Cycles OptiX (`23.17 Mbps`) | Grade `S (95.5) → S+ (97.5)` · `9/9 → 10/10` gates PASS · `31,209` hair strands · `0.001 mm` crossing / `0.000 mm` spark (`50/50`) · `23.56×` doorway LP | [`showcases/cinema`](../showcases/cinema) |
+| **Cinema `v2` CC0 → `v3`** | Open `v2` · display-only `v3` | `2560×1080` (`2.37:1`) Cycles OptiX | Both editions recorded `50/50` blade crossings and `47/50` active spark trails. The v3 report measured `23.56×` doorway contrast. | [`showcases/cinema`](../showcases/cinema) |
 | **Dugu Jiujian Gen 7 (Dual-Style)** | Real-time engine study (`display-only` preview) | `1080p60` Bevy `0.20` RTX 4090 (`51.3 / 51.8 Mbps`) | Grade `S` (`94.4 S` photoreal / `94.7 S` guoman, `84/84` R4 PASS) · `192`-body AVBD (`26.2 µs`) · `65,536` GPU PBD (`0.26 ms` / 1 draw) · `64` swords | [Paper 17](../reports/jianghu/17-core3d-64k-gpu-pbd-avbd-destructibles-and-six-weapon-combat.md) |
 | **OSS Humanoid v4 Foundation** | **`100%` Permissive** (`Apache-2.0 / MIT / CC0-1.0`) | MHR-`127J` + Anny-`104J/52` + Newton CUDA + Rust | Grade `S (~95)` · Newton `SolverStyle3D` `19.73 ms/fr` (`50.7 FPS`, `0` BVH clips, `+3.63 mm`) · Rust `humanoid_v4_dna`: `35.0 ns` VOR, `919 ns` retarget, `83.8 µs/1k` OGC | [`research/humanoid_v4_lab`](../research/humanoid_v4_lab) |
 | **Houdini 22.0.508 Indie Bridge** | **`100% MIT` Bridge** over `Apache-2.0 / CC0` meshes | Solaris OpenUSD `0.26.5` + Karma XPU + Vellum OpenCL | Grade `S (~96)` · Vellum multi-layer silk `284.8 ms/fr` (`964 mm` gust, `0` Rust OGC clips at `+5.98..+6.20 mm`) · Copernicus `2K` `2.31 ms` · `62`-shard RBD · Karma XPU `6.55 s/panel` | [`research/houdini_22_bridge`](../research/houdini_22_bridge) |

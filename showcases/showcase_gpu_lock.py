@@ -3,20 +3,135 @@
 
 from __future__ import annotations
 
+import ctypes
 import os
 import re
 import stat
+import sys
 import tempfile
 import threading
 import time
 import uuid
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from pathlib import Path
 
+_INITIAL_TEMP_DIR = Path(tempfile.gettempdir())
+DEFAULT_LOCK_PATH = _INITIAL_TEMP_DIR / "rtx4090_gpu.lock"
+_MARKER_RE = re.compile(r"render-[0-9a-f]{32}\.lock")
+_PID_RE = re.compile(r"(?m)^pid=(\d+)\s*$")
+_DEAD_PID_MIN_AGE_SECONDS = 3.0
+
+
+def resolve_lock_path(
+    lock_path: Path | str | None = None,
+    env: Mapping[str, str] | None = None,
+) -> Path:
+    """Resolve the GPU lock directory, honoring explicit args and RTX4090_GPU_LOCK.
+
+    When neither is set, stay anchored to the temp directory captured at module load
+    so post-import TEMP/TMP isolation cannot split callers onto separate lock paths.
+    """
+    if lock_path is not None:
+        return Path(lock_path)
+    source = os.environ if env is None else env
+    configured = source.get("RTX4090_GPU_LOCK")
+    if configured:
+        return Path(configured)
+    return DEFAULT_LOCK_PATH
+
+
+def _parse_marker_pid(marker: Path) -> int | None:
+    try:
+        text = marker.read_bytes()[:4096].decode("utf-8", errors="replace")
+    except OSError:
+        return None
+    match = _PID_RE.search(text)
+    if not match:
+        return None
+    try:
+        pid = int(match.group(1))
+    except ValueError:
+        return None
+    return pid if pid > 0 else None
+
+
+def _is_pid_alive(pid: int) -> bool | None:
+    """Return False when `pid` is definitely dead, True when alive, or None if uncertain."""
+    if pid <= 0:
+        return None
+    if sys.platform == "win32":
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.OpenProcess.argtypes = [ctypes.c_uint32, ctypes.c_int, ctypes.c_uint32]
+        kernel32.OpenProcess.restype = ctypes.c_void_p
+        kernel32.WaitForSingleObject.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
+        kernel32.WaitForSingleObject.restype = ctypes.c_uint32
+        kernel32.GetExitCodeProcess.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint32)]
+        kernel32.GetExitCodeProcess.restype = ctypes.c_int
+        kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
+        kernel32.CloseHandle.restype = ctypes.c_int
+
+        query_limited = 0x1000
+        synchronize = 0x00100000
+        wait_object_0 = 0x00000000
+        wait_timeout = 0x00000102
+        still_active = 259
+        error_access_denied = 5
+        error_invalid_parameter = 87
+
+        handle = kernel32.OpenProcess(query_limited | synchronize, False, pid)
+        if handle:
+            try:
+                status = kernel32.WaitForSingleObject(handle, 0)
+                if status == wait_object_0:
+                    return False
+                if status == wait_timeout:
+                    return True
+                return None
+            finally:
+                kernel32.CloseHandle(handle)
+
+        err = ctypes.get_last_error()
+        if err == error_invalid_parameter:
+            return False
+        if err == error_access_denied:
+            handle = kernel32.OpenProcess(query_limited, False, pid)
+            if handle:
+                try:
+                    code = ctypes.c_uint32()
+                    if kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
+                        return code.value == still_active
+                    return None
+                finally:
+                    kernel32.CloseHandle(handle)
+            err = ctypes.get_last_error()
+            if err == error_invalid_parameter:
+                return False
+            if err == error_access_denied:
+                return True
+        return None
+
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    except OSError:
+        return None
+    proc_stat = Path(f"/proc/{pid}/stat")
+    if proc_stat.is_file():
+        try:
+            fields = proc_stat.read_text(encoding="ascii", errors="replace").rsplit(")", 1)[-1].split()
+            if fields and fields[0] == "Z":
+                return False
+        except OSError:
+            pass
+    return True
+
 
 def _recover_expired(path: Path, stale_seconds: float) -> bool:
-    """Only reclaim empty directories or expired markers made by this protocol."""
+    """Only reclaim empty expired directories, expired markers, or dead-PID markers from this protocol."""
     try:
         info = path.lstat()
         if (
@@ -24,18 +139,31 @@ def _recover_expired(path: Path, stale_seconds: float) -> bool:
             or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
         ):
             raise ValueError(f"Expected a GPU lock directory at {path}")
-        cutoff = time.time() - stale_seconds
-        if info.st_mtime > cutoff:
-            return False
+        now = time.time()
+        cutoff = now - stale_seconds
         files = list(path.iterdir())
-        if files:
-            if len(files) != 1 or not re.fullmatch(r"render-[0-9a-f]{32}\.lock", files[0].name):
-                # Other GPU jobs may use their own owner markers. Never delete those.
+        if not files:
+            if info.st_mtime > cutoff:
                 return False
-            marker = files[0]
-            if not stat.S_ISREG(marker.lstat().st_mode) or marker.stat().st_mtime > cutoff:
+            path.rmdir()
+            return True
+        if len(files) != 1 or not _MARKER_RE.fullmatch(files[0].name):
+            # Other GPU jobs may use their own owner markers. Never delete those.
+            return False
+        marker = files[0]
+        marker_info = marker.lstat()
+        if not stat.S_ISREG(marker_info.st_mode):
+            return False
+        expired = info.st_mtime <= cutoff and marker_info.st_mtime <= cutoff
+        if not expired:
+            age = now - max(info.st_mtime, marker_info.st_mtime)
+            if age < _DEAD_PID_MIN_AGE_SECONDS:
                 return False
-            marker.unlink()
+            pid = _parse_marker_pid(marker)
+            if pid is None or _is_pid_alive(pid) is not False:
+                return False
+            print(f"[gpu] Reclaiming {path} from exited pid={pid}", flush=True)
+        marker.unlink()
         path.rmdir()
         return True
     except FileNotFoundError:
@@ -93,7 +221,7 @@ def _reserve(path, owner_tag, stale_seconds, poll_seconds, timeout):
 
 @contextmanager
 def acquire_rtx4090_lock(
-    lock_path: Path | None = None,
+    lock_path: Path | str | None = None,
     *,
     owner_tag: str = "showcase",
     stale_seconds: float = 600,
@@ -102,9 +230,7 @@ def acquire_rtx4090_lock(
 ) -> Iterator[Path]:
     if stale_seconds <= 0 or poll_seconds <= 0:
         raise ValueError("GPU lease and poll intervals must be positive")
-    path = Path(
-        lock_path or os.environ.get("RTX4090_GPU_LOCK") or Path(tempfile.gettempdir()) / "rtx4090_gpu.lock"
-    )
+    path = resolve_lock_path(lock_path)
     path.parent.mkdir(parents=True, exist_ok=True)
     _reserve(path, owner_tag, stale_seconds, poll_seconds, timeout)
 

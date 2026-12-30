@@ -1,54 +1,90 @@
-# Showcases — 100% CC0 / MIT Blender 5.2 Reproducible Pipelines
+# Screening room and open production studies
 
-<p>
-  <a href="../README.md">← Back to README</a> ·
-  <a href="../docs/SHOWCASE.md#dec-27-next-gen-sota-wave">Dec 27 SOTA Screening Room</a> ·
-  <a href="../research/humanoid_v4_lab/README.md">Humanoid v4 Lab</a> ·
-  <a href="../research/houdini_22_bridge/README.md">Houdini 22 Bridge</a>
-</p>
+[Gallery](../docs/SHOWCASE.md#dec-27-next-gen-sota-wave) · [Latest validation](VALIDATION.md) · [Motion lab](../research/locomotion_v5_lab/README.md) · [Humanoid rigs](../research/humanoid_v4_lab/README.md) · [Houdini bridge](../research/houdini_22_bridge/README.md)
 
-Three graduated, 100% open-source (`MIT` scripts + `CC0-1.0` procedural/sculpted rigs) **Blender 5.2.2 LTS Cycles OptiX** cinema pipelines. Zero proprietary character packs, `.hgpack`, `.blend`, `.glb`, `.mp4`, or `.wav` binaries live in this directory — all heavy renders and temporary caches stay outside Git via environment variables (`$KEATON_OUT_DIR`, `$BLAKEY_OUT_DIR`, `$CINEMA_OUT_DIR`, `$RTX4090_GPU_LOCK`).
+## Offline screening room
 
----
-
-## Graduated Pipelines Summary
-
-| Pipeline | Directory | Grade | Resolution &amp; Audio | Exact Verified Physics &amp; Audit Metrics |
-| --- | --- | --- | --- | --- |
-| **Diane Keaton · *Annie Hall* v12** | [`keaton/`](keaton) (`7` `.py` files) | **S** (`~94.5/100`) | `1920×1080 @ 24 fps` (`12.0 s`, `13.66 Mbps`) · `48 kHz` stereo (`-9.0 dBFS`, `0` clips) | **`46` consecutive brim-contact frames** (`f120–f165`, max `0.759 mm ≤ 1.5 mm`, `0` clip), **`0 / 288` exact Triangle-BVH overlaps**, **`0 / 288` `4×` CCD tunnels**, `10`-frame (`125 ms`) VOR eye-lead-head (`+18.57° → +12.73°`), LIPM walk `SI = 0.256%`, `0.0 mm` sole error |
-| **Art Blakey &amp; the Jazz Messengers v18** | [`blakey/`](blakey) (`8` `.py` files + Rust `blakey_acoustics/`) | **S** (`~95.0/100`) | `1920×1080 @ 24 fps` (`12.0 s`, `16.91 Mbps`) · `48 kHz` Pure-Rust OBVHS (`-9.00 dBFS`, `0` clips) | **`0 / 288` exact Triangle-BVH overlaps** (`shirt/jacket/bass/cheek`), **`+10.305 mm`** upright-bass arm clearance, `+246.06 mm` trumpet elbow-cheek clearance, **`162 BPM` / `63%` swing** (`max p90 = 3.890 ms`), `5` distinct silk ties, Cycles `Principled Hair BSDF`, OBVHS `RT60 = 1.464 s` &amp; `18.66`-sample ITD parallax |
-| **Wuxia &amp; Arthouse Cinema v2** | [`cinema/`](cinema) (`8` `.py` files) | **S** (`~95.5/100`) | `2560×1080` (`2.37:1` CinemaScope @ `24 fps`, `12.0 s`, `23.17 Mbps`) · `48 kHz` (`-9.0 dBFS`, `0` clips) | **`9 / 9` visual &amp; geometric gates PASS** across *Flying Snow* → *Cannes* celadon tea &amp; rain standoff → *Blade in Autumn Rain* clash (`R0 C 74 → R1 A- 87 → R2 S 95.5`), `0/288` foreground occluders, `125 ms` VOR gaze timing, exact blade-crossing spark anchors |
-
----
-
-## Reproducible Run Commands
-
-Requires **Blender `5.2.2+` LTS** (`blender` on `PATH` or `$env:BLENDER_EXE`), **Python `3.10+`** (`Pillow`, `numpy`), **FFmpeg** (`ffmpeg` / `ffprobe` on `PATH`), and **Rust `1.97+`** (for `blakey_acoustics`). Optional CC0 base `.glb` meshes can be pointed via `$env:CC0_BODY_GLB`, `$env:CC0_WARDROBE_GLB`, and `$env:CC0_PARK_BENCH_GLB`.
+Run from the repository root with Python 3.10+ and Pillow with animated WebP support. A single HTML file holds the six original silent previews, 18 viewing cues and ten comparison plates. It opens locally without a server or network access.
 
 ```powershell
-# Shared output / lock paths (kept outside Git)
-$scratch = "<path-to-scratch-dir>/sota_showcases"
-$env:RTX4090_GPU_LOCK = "<path-to-scratch-dir>/rtx4090_gpu.lock"
-
-# 1. Diane Keaton · Annie Hall v12 (100% CC0/MIT — Grade S)
-$env:KEATON_OUT_DIR = "$scratch/keaton"
-blender --background --factory-startup --python showcases/keaton/render_annie_hall_v12.py -- --round r1 --mode full
-python showcases/keaton/post_contact_and_encode.py --round r1 --webp
-
-# 2. Art Blakey & the Jazz Messengers v18 (100% CC0/MIT + Rust OBVHS — Grade S)
-$env:BLAKEY_OUT_DIR = "$scratch/blakey"
-cargo clippy --manifest-path showcases/blakey/blakey_acoustics/Cargo.toml --all-targets -- -D warnings
-python showcases/blakey/orchestrate_blakey_v18.py --mode full --revision r1 --samples 56
-python showcases/blakey/export_gallery_media.py
-
-# 3. Wuxia & Arthouse Cinema v2 (100% CC0/MIT — Grade S)
-$env:CINEMA_OUT_DIR = "$scratch/cinema"
-python showcases/cinema/run_cinema_pipeline.py --mode full --revision R2 --samples 48
-python showcases/cinema/export_gallery_assets.py
+python -B showcases/build_screening_room.py --out "$env:TEMP/Screening-Room.html"
 ```
 
----
+Open the result in Chrome or Edge. Use **1–6** to change films, **Space** to play or pause, and **← / →** to step through the selected preview. The marked moments use each WebP’s own frame times. Other browsers can use native animated image playback when frame decoding is unavailable.
 
-## Relationship to the Dec 27 `8K` HumGen V4 Screening Previews
+These [display-only previews](../README.md#license) preserve the December 27 editions. The park, jazz and cinema screenings used private HumGen3D V4 character assets and 8K skin maps. Their source assets are excluded. The open studies below use separate CC0 rigs. Results from one edition do not certify another.
 
-Each pipeline in `showcases/` is the **100% open-source CC0/MIT baseline** (`v12` / `v18` / `v2`) verified under strict license isolation. The companion **Dec 27 `8K` Grade `S+` screenings** (`v13`, `v19`, `v3`) shown as compressed `.webp` previews and `1600×900` `.jpg` comparison plates in [`docs/SHOWCASE.md`](../docs/SHOWCASE.md#dec-27-next-gen-sota-wave) were rendered offline on a licensed HumGen3D V4 studio seat; none of those third-party character assets, textures, or `.hgpack` files are distributed in this repository.
+## Open studies
+
+| Study | What to watch | Open source | Master format |
+| --- | --- | --- | --- |
+| Park performance | The eye movement before the head turn, heel roll and contact at the brim | [v12 with gait refinements](keaton) | 1920×1080 |
+| Jazz ensemble | The move from trumpet through drums to tenor sax, with the listener following the camera | [v18 and Rust acoustics](blakey) | 1920×1080 |
+| Autumn Rain | The change of focus across the tea service and the onset of each blade contact | [Cinema v2](cinema) | 2560×1080 |
+
+Each full sequence lasts 12 seconds at 24 fps. The master checks cover 288 video frames and a stereo 48 kHz mix. The MIT scripts require separately supplied meshes. No production meshes, scenes, mixes or masters ship in this directory.
+
+### Setup
+
+The render paths were developed with Blender 5.2.2, Cycles OptiX, Python 3.10+, Pillow, NumPy, FFmpeg and ffprobe. Jazz also uses Rust and Cargo. Set paths to the matching rig and garment kit. A different mesh topology or joint layout can invalidate the measurements. The park bench mesh is optional.
+
+```powershell
+$scratch = Join-Path $env:TEMP "living-worlds-screenings"
+$env:BLENDER_EXE = (Get-Command blender).Source
+$env:CC0_BODY_GLB = "<kit>/cc0_human_v3_sculpt_lod0.glb"
+$env:CC0_WARDROBE_GLB = "<kit>/modular_wardrobe_v3_sculpt.glb"
+$env:KEATON_OUT_DIR = "$scratch/park"
+$env:BLAKEY_OUT_DIR = "$scratch/stage"
+$env:CINEMA_OUT_DIR = "$scratch/rain"
+$env:CARGO_TARGET_DIR = "$scratch/cargo"
+```
+
+All three renderers share a GPU lock in the system temporary directory. Set `RTX4090_GPU_LOCK` to the same file for all workers if your machine has a shared lock location. Use a fresh output root for each edition you want to retain.
+
+### Review before a full render
+
+```powershell
+& $env:BLENDER_EXE --background --factory-startup --python-exit-code 1 --python showcases/keaton/render_annie_hall_v12.py -- --round r1 --mode audit_only
+python -B showcases/blakey/orchestrate_blakey_v18.py --mode lookdev --revision r1 --samples 48
+python -B showcases/cinema/run_cinema_pipeline.py --mode custom --frames 48,112,115,135,184,209,239,265,269 --revision R2 --samples 48
+```
+
+The park audit evaluates poses without rendering or synthesizing audio. Its report is `r1/previews/audit_only/telemetry.json`. For a park contact sheet, use `--mode quick` in both the Blender and post commands. The other previews write `previews/lookdev/preview_telemetry.json` and `previews/custom/preview_telemetry.json` under their respective roots. A missing measurement is left unverified.
+
+### Full runs and gallery exports
+
+```powershell
+& $env:BLENDER_EXE --background --factory-startup --python-exit-code 1 --python showcases/keaton/render_annie_hall_v12.py -- --round r1 --mode full
+python -B showcases/keaton/post_contact_and_encode.py --round r1 --mode full --webp
+
+python -B showcases/blakey/orchestrate_blakey_v18.py --mode full --revision r1 --samples 56
+python -B showcases/blakey/export_gallery_media.py
+
+python -B showcases/cinema/run_cinema_pipeline.py --mode full --revision R2 --samples 48
+python -B showcases/cinema/export_gallery_assets.py
+```
+
+Park and jazz accept `--resume` to reuse frames whose dimensions, checksums and render settings still match. For jazz, `--skip-build` additionally checks the saved scene and revision-specific camera trajectory. Cinema releases the GPU between 48-frame batches. Its master requires all three shots with matching render settings, frame hashes and complete audit coverage. For a historical inspection without encoding, use `audit_and_assemble.py --no-video` on a working copy.
+
+### Regression tests
+
+While editing, choose one area or omit the area to check all five. The fast path uses ordinary Python with NumPy and Pillow. It needs neither a renderer nor a DCC licence.
+
+```powershell
+python -B -m showcases.tests portrait
+python -B -m showcases.tests
+```
+
+The other areas are `films` (Basalt Steps and Crosswind), `motion` (park, stage and cinema), `delivery` (previews, editing masters and packaging) and `workers` (GPU leases and process cleanup).
+
+After the quick run, use `python -B -m showcases.tests --review` on the same revision for the remaining geometry sweeps and file round trips. Use `--full` for both groups in a single process. Standard discovery below also runs both. Pick one complete route per revision.
+
+For paint and grading edits, try [a CPU proof of selected exposures](../research/houdini_22_bridge/README.md#reuse-a-houdini-exposure) before scheduling new Karma renders.
+
+```powershell
+python -B -m unittest discover -s showcases/tests -v
+cargo test --locked --manifest-path showcases/blakey/blakey_acoustics/Cargo.toml
+cargo test --release --locked --manifest-path research/locomotion_v5_lab/crates/locomotion_v5_core/Cargo.toml
+```
+
+The Python tests use local previews and synthetic fixtures. See [validation](VALIDATION.md) for the separate Blender, camera and media checks.

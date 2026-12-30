@@ -139,7 +139,7 @@ From `research/houdini_22_bridge`, use ordinary Python to start Houdini's Python
 
 ```powershell
 $out = Join-Path $env:TEMP "rebel-muse"
-$anchor = "D:/references/Rebel-Muse/Anchor.png"
+$anchor = "<path-to-references>/Rebel-Muse/Anchor.png"
 python -B render_atelier.py --out-dir $out portrait --width 2304 --samples 320 --cast --clay
 python -B render_atelier.py --out-dir $out survey --portraits $out --anchor $anchor --samples 84
 python -B probe_portrait.py "$out/Survey" turn 474 485 --change hinge=0.1

@@ -1294,17 +1294,22 @@ def _run_husk_xpu(
 
 
 def _load_font(size: int, bold: bool = False) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
-    candidates = (
-        [r"C:\Windows\Fonts\segoeuib.ttf", r"C:\Windows\Fonts\consolab.ttf", r"C:\Windows\Fonts\arialbd.ttf"]
+    windir = os.environ.get("WINDIR") or os.environ.get("SystemRoot")
+    font_dirs = [Path(windir) / "Fonts"] if windir else []
+    font_dirs.extend([Path("/usr/share/fonts/truetype/dejavu"), Path("/System/Library/Fonts")])
+    names = (
+        ("segoeuib.ttf", "consolab.ttf", "arialbd.ttf", "DejaVuSans-Bold.ttf")
         if bold
-        else [r"C:\Windows\Fonts\segoeui.ttf", r"C:\Windows\Fonts\consola.ttf", r"C:\Windows\Fonts\arial.ttf"]
+        else ("segoeui.ttf", "consola.ttf", "arial.ttf", "DejaVuSans.ttf")
     )
-    for c in candidates:
-        if Path(c).exists():
-            try:
-                return ImageFont.truetype(c, size)
-            except Exception:
-                pass
+    for font_dir in font_dirs:
+        for name in names:
+            cand = font_dir / name
+            if cand.is_file():
+                try:
+                    return ImageFont.truetype(str(cand), size)
+                except Exception:
+                    pass
     return ImageFont.load_default()
 
 

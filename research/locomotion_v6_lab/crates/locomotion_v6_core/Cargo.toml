@@ -1,0 +1,13 @@
+[package]
+name = "locomotion_v6_core"
+version = "0.6.0"
+edition = "2021"
+license = "MIT"
+description = "Pure-Rust zero-dependency SOTA Living Human Locomotion v6 Engine: 3D Multi-Terrain & Stair-Nosing Guard, Multi-Gait Froude Continuum (Contrapposto Idle / Perry-Winter Walk / Aerial Flight Jog / Stairs & Ramps / Banked Pivots / Capture-Point Push Recovery), Articulated 10-Finger Hands & Predictive Stepping Gaze, and 32-Clip Motion Matching for 1,000+ Residents"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+
+[workspace]

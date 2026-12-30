@@ -36,12 +36,17 @@ OUT_ROOT = Path(os.environ.get("KEATON_OUT_DIR", str(Path(tempfile.gettempdir())
 
 
 def _load_font(size: int = 18):
-    for fp in (r"C:\Windows\Fonts\consola.ttf", r"C:\Windows\Fonts\segoeui.ttf", r"C:\Windows\Fonts\arial.ttf"):
-        if Path(fp).exists():
-            try:
-                return ImageFont.truetype(fp, size)
-            except Exception:
-                pass
+    windir = os.environ.get("WINDIR") or os.environ.get("SystemRoot")
+    font_dirs = [Path(windir) / "Fonts"] if windir else []
+    font_dirs.extend([Path("/usr/share/fonts/truetype/dejavu"), Path("/System/Library/Fonts")])
+    for font_dir in font_dirs:
+        for name in ("consola.ttf", "segoeui.ttf", "arial.ttf", "DejaVuSansMono.ttf"):
+            cand = font_dir / name
+            if cand.is_file():
+                try:
+                    return ImageFont.truetype(str(cand), size)
+                except Exception:
+                    pass
     return ImageFont.load_default()
 
 

@@ -48,9 +48,17 @@ DEFAULT_OUT_DIR = Path(os.environ.get("BLAKEY_OUT_DIR", str(Path(tempfile.gettem
 
 
 def _load_font(size: int):
-    for cand in (r"C:\Windows\Fonts\segoeui.ttf", r"C:\Windows\Fonts\arial.ttf"):
-        if Path(cand).exists():
-            return ImageFont.truetype(cand, size)
+    windir = os.environ.get("WINDIR") or os.environ.get("SystemRoot")
+    font_dirs = [Path(windir) / "Fonts"] if windir else []
+    font_dirs.extend([Path("/usr/share/fonts/truetype/dejavu"), Path("/System/Library/Fonts")])
+    for font_dir in font_dirs:
+        for name in ("segoeui.ttf", "arial.ttf", "DejaVuSans.ttf"):
+            cand = font_dir / name
+            if cand.is_file():
+                try:
+                    return ImageFont.truetype(str(cand), size)
+                except OSError:
+                    pass
     return ImageFont.load_default()
 
 
