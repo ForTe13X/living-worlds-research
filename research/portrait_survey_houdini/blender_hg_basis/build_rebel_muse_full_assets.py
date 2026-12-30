@@ -149,6 +149,90 @@ def make_closed_tube_open_uv(
     return V_all, F_all, UV_out, Fuv_all
 
 
+def make_trouser_tube_with_hem_cuff(
+    P: np.ndarray,
+    UV_open: np.ndarray,
+    hem_cuff_rings: int = 5,
+    thickness: float = 0.0026,
+    drop_septum_j_max: int = 0,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Single-walled outward trouser tube across waist/pelvis/crotch/thighs (ZERO overlapping hidden
+    inner sheet that can poke through under Vellum collisions!) + solid turned-up inner wool hem cuff
+    on the bottom `hem_cuff_rings` (~4.5 cm) at the ankle.
+
+    When `drop_septum_j_max > 0`, drops all interior pelvis septum quads (`j < drop_septum_j_max` on
+    inner half `i < Nu // 4` or `i >= 3 * Nu // 4` in inner-inseam-rolled coords) and compacts unused
+    vertices so Left & Right trouser halves meet cleanly edge-to-edge with 0.000 mm overlap!"""
+    Nu, Nv, _ = P.shape
+    assert UV_open.shape == (Nu + 1, Nv, 2)
+    V_out = P.reshape(-1, 3)
+    UV_out = UV_open.reshape(-1, 2)
+    q1, q3 = Nu // 4, 3 * (Nu // 4)
+    tris = []
+    tuvs = []
+    for i in range(Nu):
+        i1 = (i + 1) % Nu
+        is_sept_i = (i < q1) or (i >= q3)
+        for j in range(Nv - 1):
+            if drop_septum_j_max > 0 and j < drop_septum_j_max and is_sept_i:
+                continue
+            a, b, c, d = i * Nv + j, i1 * Nv + j, i1 * Nv + j + 1, i * Nv + j + 1
+            ua, ub, uc, ud = i * Nv + j, (i + 1) * Nv + j, (i + 1) * Nv + j + 1, i * Nv + j + 1
+            tris.append([a, b, c])
+            tris.append([a, c, d])
+            tuvs.append([ua, ub, uc])
+            tuvs.append([ua, uc, ud])
+    F_out = np.asarray(tris, dtype=np.int64)
+    Fuv_out = np.asarray(tuvs, dtype=np.int64)
+    N_out = v2.compute_vertex_normals(V_out, F_out)
+    # Orient strictly outward using lower-leg rings (below crotch where full 360-deg tube is closed!)
+    j_chk = max(drop_septum_j_max + 2, Nv // 2)
+    ring_c = P.mean(axis=0)
+    rad_chk = (P[:, j_chk:, :] - ring_c[None, j_chk:, :]).reshape(-1, 3)
+    n_chk = N_out.reshape(Nu, Nv, 3)[:, j_chk:, :].reshape(-1, 3)
+    if float(np.median(np.sum(rad_chk * n_chk, axis=1))) < 0.0:
+        N_out = -N_out
+        F_out = F_out[:, ::-1]
+        Fuv_out = Fuv_out[:, ::-1]
+    N_grid = N_out.reshape(Nu, Nv, 3)
+
+    # Folded inner hem cuff strictly on bottom `hem_cuff_rings` (j = Nv - hem_cuff_rings .. Nv - 1)
+    j0 = max(1, Nv - hem_cuff_rings)
+    n_cuff = Nv - j0
+    P_cuff = P[:, j0:, :] - N_grid[:, j0:, :] * thickness
+    n_v = len(V_out)
+    V_cuff = P_cuff.reshape(-1, 3)
+    cuff_f = []
+    cuff_uv = []
+    for i in range(Nu):
+        i1 = (i + 1) % Nu
+        for k in range(n_cuff - 1):
+            a = n_v + i * n_cuff + k
+            b = n_v + i1 * n_cuff + k
+            c = n_v + i1 * n_cuff + k + 1
+            d = n_v + i * n_cuff + k + 1
+            jj = j0 + k
+            ua, ub, uc, ud = i * Nv + jj, (i + 1) * Nv + jj, (i + 1) * Nv + jj + 1, i * Nv + jj + 1
+            cuff_f.append([a, c, b])
+            cuff_f.append([a, d, c])
+            cuff_uv.append([ua, uc, ub])
+            cuff_uv.append([ua, ud, uc])
+        ao, bo = i * Nv + (Nv - 1), i1 * Nv + (Nv - 1)
+        ai, bi = n_v + i * n_cuff + (n_cuff - 1), n_v + i1 * n_cuff + (n_cuff - 1)
+        uao, ubo = i * Nv + (Nv - 1), (i + 1) * Nv + (Nv - 1)
+        cuff_f.append([ao, bo, bi])
+        cuff_f.append([ao, bi, ai])
+        cuff_uv.append([uao, ubo, ubo])
+        cuff_uv.append([uao, ubo, uao])
+    V_raw = np.vstack([V_out, V_cuff])
+    F_raw = np.vstack([F_out, np.asarray(cuff_f, dtype=np.int64)])
+    Fuv_raw = np.vstack([Fuv_out, np.asarray(cuff_uv, dtype=np.int64)])
+    # Compact away all dropped interior-septum vertices & UVs cleanly!
+    uv_v, inv_v = np.unique(F_raw.ravel(), return_inverse=True)
+    uv_t, inv_t = np.unique(Fuv_raw.ravel(), return_inverse=True)
+    return V_raw[uv_v], inv_v.reshape(-1, 3).astype(np.int64), UV_out[uv_t], inv_t.reshape(-1, 3).astype(np.int64)
+
+
 def taubin_smooth_mesh(V: np.ndarray, F: np.ndarray, n_iter: int = 3, lam: float = 0.38, mu: float = -0.39) -> np.ndarray:
     """Volume-preserving Taubin surface fairing on arbitrary triangle mesh `(V, F)`."""
     n = len(V)
@@ -686,18 +770,25 @@ def build_wingtip_oxford_pair(
         f_toe_max = float(f_proj.max())
         f_heel_min = float(f_proj.min())
 
-        # Sleek Savile Row almond-toe oxford length extends +2.5 cm ahead of bare toes AND +1.0 cm behind bare heel
-        # so BOTH closed rounded almond toe cap AND rear heel counter are 100% WATERTIGHT with ZERO holes!
+        # Sleek Savile Row almond-toe oxford length extends +2.5 cm ahead of bare toes AND >= +1.5 cm behind bare heel
+        # so BOTH closed rounded almond toe cap AND rear calcaneus heel counter enclose 100% of bare foot skin!
         if is_toe_off:
-            shoe_len = 0.276
             sole_vec = p_heel_c - p_toe_h
             sole_ang = math.atan2(max(sole_vec[1] - 0.008, 0.05), max(math.hypot(sole_vec[0], sole_vec[2]), 0.06))
             sole_ang = float(np.clip(sole_ang, math.radians(36.0), math.radians(46.0)))
-            ball_dist = max(0.054, (f_toe_max + 0.025) - float(p_toe_h @ fwd_horiz))
-            ball_s = float(np.clip(ball_dist / shoe_len, 0.21, 0.30))
             p_toe_origin = fwd_horiz * (f_toe_max + 0.025) + lat_w * l_cen
+            ball_dist = max(0.054, (f_toe_max + 0.025) - float(p_toe_h @ fwd_horiz))
+            # Measure exact bare calcaneus rear extent along flexed sole axis so rear heel counter NEVER cuts short!
+            p_ball_tmp = p_toe_origin - fwd_horiz * ball_dist
+            back_ax_tmp = -fwd_horiz * math.cos(sole_ang) + up_w * math.sin(sole_ang)
+            norm_ax_tmp = fwd_horiz * math.sin(sole_ang) + up_w * math.cos(sole_ang)
+            rel_tmp = foot_pts - p_ball_tmp[None, :]
+            y_tmp = rel_tmp @ norm_ax_tmp
+            ds_rear = float((rel_tmp[y_tmp < 0.092] @ back_ax_tmp).max()) if (y_tmp < 0.092).any() else 0.21
+            shoe_len = max(0.292, ball_dist + ds_rear + 0.016)
+            ball_s = float(np.clip(ball_dist / shoe_len, 0.19, 0.28))
         else:
-            shoe_len = max(0.275, (f_toe_max - f_heel_min) + 0.038)
+            shoe_len = max(0.278, (f_toe_max - f_heel_min) + 0.042)
             sole_ang = 0.0
             ball_s = 0.28
             p_toe_origin = fwd_horiz * (f_toe_max + 0.026) + lat_w * l_cen
@@ -870,15 +961,17 @@ def build_wingtip_oxford_pair(
                 P_up[i, j] = shoe_to_world(s, x_loc, y_loc)
                 UV_up[i, j] = [u, 1.0 - s]
 
-        # Smooth leather upper first, THEN enforce strict bare-foot clearance ONLY on forefoot/vamp (j < int(Nv_sh*0.64) -> NEVER inflates ankle collar!)
+        # Smooth leather upper first, THEN enforce strict bare-foot clearance on BOTH forefoot/vamp (j < 0.64)
+        # AND rear Achilles heel counter (j >= 0.80 -> ZERO Pose B trail heel lip skin poke, while keeping side ankle low-cut!)
         for d in range(3):
             P_up[:, 1:-1, d] = ndi.gaussian_filter(P_up[:, 1:-1, d], sigma=(0.8, 1.0))
-        fore_mask = np.zeros((Nu_sh, Nv_sh), dtype=bool)
-        fore_mask[:, 1:int(Nv_sh * 0.64)] = True
-        P_up = body_helper.push_outside_body(P_up.reshape(-1, 3), min_clr=0.0038, mask=fore_mask.ravel()).reshape(Nu_sh, Nv_sh, 3)
+        clr_mask = np.zeros((Nu_sh, Nv_sh), dtype=bool)
+        clr_mask[:, 1:int(Nv_sh * 0.64)] = True
+        clr_mask[:, int(Nv_sh * 0.80):] = True
+        P_up = body_helper.push_outside_body(P_up.reshape(-1, 3), min_clr=0.0046, mask=clr_mask.ravel()).reshape(Nu_sh, Nv_sh, 3)
         for d in range(3):
             P_up[:, 1:-1, d] = ndi.gaussian_filter(P_up[:, 1:-1, d], sigma=(0.45, 0.55))
-        P_up = body_helper.push_outside_body(P_up.reshape(-1, 3), min_clr=0.0034, mask=fore_mask.ravel()).reshape(Nu_sh, Nv_sh, 3)
+        P_up = body_helper.push_outside_body(P_up.reshape(-1, 3), min_clr=0.0042, mask=clr_mask.ravel()).reshape(Nu_sh, Nv_sh, 3)
 
         # Lock bottom welt edge cleanly back onto shoe sole seam!
         for j, s in enumerate(ss):
@@ -895,13 +988,17 @@ def build_wingtip_oxford_pair(
             phi = (u - 0.5) * math.pi
             yt = y_toe_bot + (y_toe_top - y_toe_bot) * (math.cos(phi) ** 0.55)
             P_up[i, 0] = shoe_to_world(0.0, 0.0, yt)
-        # SEAL REAR HEEL COUNTER (j = -1, s = 1.0) 100% WATERTIGHT onto centerline x_lat = 0!
+        # SEAL REAR HEEL COUNTER (j = -1, s = 1.0) 100% WATERTIGHT onto centerline x_lat = 0 with +4mm Achilles lip clearance!
         y_heel_bot = sole_thickness(1.0)
-        y_heel_top = y_heel_bot + upper_ridge_height(1.0)
+        y_heel_top = y_heel_bot + upper_ridge_height(1.0) + 0.0045
         for i, u in enumerate(us):
             phi = (u - 0.5) * math.pi
             yh = y_heel_bot + (y_heel_top - y_heel_bot) * (math.cos(phi) ** 0.55)
             P_up[i, -1] = shoe_to_world(1.0, 0.0, yh)
+        # Final rear-heel pushout pass ensuring zero bare Achilles skin sliver on Pose B trail heel lip!
+        heel_lip_m = np.zeros((Nu_sh, Nv_sh), dtype=bool)
+        heel_lip_m[:, int(Nv_sh * 0.84):] = True
+        P_up = body_helper.push_outside_body(P_up.reshape(-1, 3), min_clr=0.0046, mask=heel_lip_m.ravel()).reshape(Nu_sh, Nv_sh, 3)
 
         V_u, F_u, UV_u = v2.make_double_sided_grid(P_up, UV_up, thickness=0.0020, wrap_u=False)
         V_up_all.append(V_u)
@@ -1067,7 +1164,7 @@ def build_double_pleated_trousers_pair(
       - 2 crisp inward-facing front pleats per thigh + center fly overlap + slanted side pocket welts!
       - Pressed front/back vertical leg crease all the way down to tailored hem (y = 0.070 m above insteps)!
     """
-    y_wb_top = 1.046  # tucked cleanly +5.5 cm underneath waistcoat V-notch -> ZERO skin peek in notch!
+    y_wb_top = 1.036  # tucked cleanly +4.5 cm underneath waistcoat hem/V-notch (well below back cinch strap -> ZERO Z-fighting!)
     y_wb_bot = 0.990
     y_crotch = 0.752  # exact high-rise anatomical saddle apex (ZERO sag!)
 
@@ -1083,27 +1180,33 @@ def build_double_pleated_trousers_pair(
         rs = np.minimum(rs, 0.168 if y_val < 0.96 else 0.158)
         rs = ndi.gaussian_filter1d(rs, sigma=2.2, mode="wrap") + extra_pad
         pts = orig + dirs * rs[:, None]
-        # Flatten protruding front belly/pubis curve into a crisp tailored Savile Row flat trouser front!
-        z_flat_front = 0.102 - 0.006 * float(smoothstep(0.96, 0.76, y_val))
+        # Generous front Savile Row drape room over pubis (z_flat_front=0.114 -> >=11mm body clearance, ZERO Vellum crotch crinkle!)
+        z_flat_front = 0.114 - 0.004 * float(smoothstep(0.96, 0.76, y_val))
         is_fr = (dirs[:, 2] > 0.35)
         pts[is_fr, 2] = np.minimum(pts[is_fr, 2], z_flat_front)
         return pts, rs
 
-    # --- A. High Structured Waistband (`o Trousers_Waistband`) ---
+    # --- A. Sleek High Structured Waistband (`o Trousers_Waistband`, tucked cleanly under waistcoat hem all 360 deg -> ZERO Z-fighting!) ---
     Nu_wb, Nv_wb = 96, 8
     phis_wb = np.linspace(0.0, 2.0 * math.pi, Nu_wb, endpoint=False)
     P_wb = np.zeros((Nu_wb, Nv_wb, 3), dtype=np.float64)
     UV_wb = np.zeros((Nu_wb, Nv_wb, 2), dtype=np.float64)
     for j in range(Nv_wb):
         v = j / (Nv_wb - 1.0)
-        yv = y_wb_top * (1.0 - v) + y_wb_bot * v
-        pts_r, _ = _pelvis_ring(yv, phis_wb, extra_pad=0.0115)
+        # Keep +4cm front rise right inside waistcoat center-front V-notch (phi ~ 0), while tapering sides & back
+        # cleanly down to y=1.012m at +3.5mm pad -> >= 14mm clearance inside waistcoat hem all 360 deg (Pose A & B)!
+        fr_notch_w = np.exp(-((np.sin(phis_wb) / 0.34) ** 2)) * np.clip(np.cos(phis_wb), 0.0, 1.0)
+        y_top_phi = 1.010 + 0.024 * fr_notch_w
+        yv_phi = y_top_phi * (1.0 - v) + y_wb_bot * v
+        pts_r, _ = _pelvis_ring(float(yv_phi.mean()), phis_wb, extra_pad=0.0038)
+        pts_r[:, 1] = yv_phi
         P_wb[:, j] = pts_r
         UV_wb[:, j, 0] = phis_wb / (2.0 * math.pi) * 2.2
-        UV_wb[:, j, 1] = (y_wb_top - yv) / 0.38
+        UV_wb[:, j, 1] = (y_wb_top - yv_phi) / 0.38
 
-    P_wb = bodyA.push_outside_body(P_wb.reshape(-1, 3), min_clr=0.0070).reshape(Nu_wb, Nv_wb, 3)
-    V_wb_A, F_wb, UV_wb_s, Fuv_wb = make_tube_mesh(P_wb, UV_wb, wrap_u=True, thickness=0.0032, u_period=2.2)
+    P_wb = bodyA.push_outside_body(P_wb.reshape(-1, 3), min_clr=0.0035).reshape(Nu_wb, Nv_wb, 3)
+    # Single-sided clean waistband shell (eliminates double-wall Vellum pinch against waistcoat!)
+    V_wb_A, F_wb, UV_wb_s, Fuv_wb = make_tube_mesh(P_wb, UV_wb, wrap_u=True, thickness=0.0, u_period=2.2)
 
     # --- B. Bifurcated High-Rise Double-Pleated Legs (`o Trousers_Legs`) ---
     # Key Savile Row trick for ZERO low-crotch sag & 100% seamless waist-to-leg stitching:
@@ -1265,15 +1368,34 @@ def build_double_pleated_trousers_pair(
             sm_pl = ndi.gaussian_filter1d(P_lg[:, :, d], sigma=0.65, axis=0, mode="wrap")
             P_lg[:, :, d] = P_lg[:, :, d] * (1.0 - w_pl_sm[None, :]) + sm_pl * w_pl_sm[None, :]
 
-        # Push strictly outside Pose A bare body skin (zero thigh/hip/calf poke!)
-        flat_A = bodyA.push_outside_body(P_lg.reshape(-1, 3), min_clr=0.0065)
+        # Push ONLY external trouser vertices outside Pose A bare body skin:
+        #   - Top 5 rows under waistcoat hem (`j < 5`, y = 0.96..0.99m): sleek +6.2 mm so trousers tuck cleanly under vest all 360 deg!
+        #   - Hips/crotch/thighs/calves (`j >= 5`): generous +11.0 mm -> ZERO Vellum collision crinkle!
+        ext_top = np.zeros((Nu_lg, Nv_tot), dtype=bool)
+        ext_top[:half_u + 1, :5] = True
+        ext_main = np.ones((Nu_lg, Nv_tot), dtype=bool)
+        ext_main[half_u + 1:, :Nv_up - 1] = False
+        ext_main[:, :5] = False
+        ext_mask = ext_top | ext_main
+        flat_A = bodyA.push_outside_body(P_lg.reshape(-1, 3), min_clr=0.0062, mask=ext_top.ravel())
+        flat_A = bodyA.push_outside_body(flat_A, min_clr=0.0110, mask=ext_main.ravel())
         P_lg_A = flat_A.reshape(Nu_lg, Nv_tot, 3)
 
+        # Strictly enforce 0.000 mm Left-vs-Right pelvic midline overlap on Pose A (true Savile Row sewn fly, seat & crotch arch!):
+        # Pin front fly (i=0), back seat (i=half_u), and crotch saddle arch (i>=half_u, j=Nv_up-1) right onto x=0.0,
+        # and clamp all external pelvis vertices strictly to their own side (sgn * x >= 0.0)!
+        for j in range(Nv_up):
+            P_lg_A[0, j, 0] = 0.0
+            P_lg_A[half_u, j, 0] = 0.0
+            P_lg_A[:half_u + 1, j, 0] = np.where(sgn * P_lg_A[:half_u + 1, j, 0] < 0.0, 0.0, P_lg_A[:half_u + 1, j, 0])
+        # Crotch saddle arch ring (j = Nv_up - 1, inner arch i = half_u + 1 .. Nu_lg - 1) meets cleanly at x = 0.0!
+        P_lg_A[half_u + 1:, Nv_up - 1, 0] = 0.0
+        # Ensure upper inner thigh just below crotch stays cleanly separated on its own side (0 crossover!)
+        for j in range(Nv_up, min(Nv_up + 12, Nv_tot)):
+            min_sep = 0.0020 * float(smoothstep(Nv_up - 1, Nv_up + 4, j))
+            P_lg_A[:, j, 0] = np.where(sgn * P_lg_A[:, j, 0] < min_sep, sgn * min_sep, P_lg_A[:, j, 0])
+
         # --- 100% ANALYTIC STRAIGHT-GRAIN WORLD-SPACE UVs (ZERO UPPER-THIGH / CALF ZIG-ZAG MOIRE!!) ---
-        # Parameterize `u` directly from geometric azimuth around a DEAD-STRAIGHT linear leg grainline
-        # `(x_lin(y), z_lin(y))` (hip -> ankle), completely independent of mesh ring index `i` or `pelv->cyl` blend!
-        # Unwrapped cleanly from hidden inner inseam (`i=0` after roll) -> razor-straight vertical herringbone
-        # from waistband through pleats, crotch, thigh, calf, to hem on Front, Sides, AND 180-deg Back!
         shift_in = 3 * (Nu_lg // 4)
         P_lg_A_rot = np.roll(P_lg_A, -shift_in, axis=0)
         UV_open = np.zeros((Nu_lg + 1, Nv_tot, 2), dtype=np.float64)
@@ -1283,28 +1405,32 @@ def build_double_pleated_trousers_pair(
             y_m = float(ring_p[:, 1].mean())
             t_lin = float(np.clip((p_hipA[1] - y_m) / max(p_hipA[1] - p_ankA[1], 1e-4), -0.15, 1.15))
             c_lin = p_hipA * (1.0 - t_lin) + p_ankA * t_lin
-            # Smoothly shift grainline center toward outer thigh (~+1.2cm) above hip so pleats stay dead-plumb!
             dx = sgn * (ring_p[:, 0] - c_lin[0])
             dz = ring_p[:, 2] - c_lin[2]
-            # Azimuth: 0 = center front (+Z), +pi/2 = outer hip (+sgn*X), +pi = center back (-Z), -pi/2 = inner seam!
             ang = np.arctan2(dx, dz)
-            # Make continuous monotonically increasing around ring starting from i=0 (inner inseam ~ -pi/2)
             ang_c = np.concatenate([ang, [ang[0]]])
             ang_u = np.unwrap(ang_c)
-            # Anchor outer hip (i = Nu_lg // 2, ang ~ +pi/2) to exact +pi/2 so there's zero 2*pi branch drift!
             k_turn = round((ang_u[Nu_lg // 2] - 0.5 * math.pi) / (2.0 * math.pi))
             ang_u -= k_turn * 2.0 * math.pi
             UV_open[:, j, 0] = (ang_u * r_grain) / 0.36 + 0.5
             UV_open[:, j, 1] = (y_wb_top - np.concatenate([ring_p[:, 1], [ring_p[0, 1]]])) / 0.36
 
-        # Transfer Pose A trouser half cleanly to Pose B via exact leg+pelvis skeleton LBS!
+        # Transfer Pose A trouser half cleanly to Pose B via exact leg+pelvis skeleton LBS,
+        # WELDING the pelvis midline (center fly, back seat & crotch saddle arch) identically via `spine`+`spine.001`
+        # so Left & Right halves NEVER diverge or interpenetrate on Pose B's crotch or outer hip (#365)!
         leg_bones = {"spine", "spine.001", f"thigh.{side_lbl}", f"shin.{side_lbl}", f"foot.{side_lbl}"}
-        flat_B = skel.skin_points_A_to_B(P_lg_A_rot.reshape(-1, 3), allowed_bones=leg_bones, k_nn=6)
-        P_lg_B_rot = flat_B.reshape(Nu_lg, Nv_tot, 3)
+        pts_A_flat = P_lg_A_rot.reshape(-1, 3)
+        flat_B_leg = skel.skin_points_A_to_B(pts_A_flat, allowed_bones=leg_bones, k_nn=6).reshape(Nu_lg, Nv_tot, 3)
+        flat_B_spn = skel.skin_points_A_to_B(pts_A_flat, allowed_bones={"spine", "spine.001"}, k_nn=6).reshape(Nu_lg, Nv_tot, 3)
+        j_grid = np.arange(Nv_tot, dtype=np.float64)[None, :]
+        # Smooth weld weight: 1.0 along center-front fly, back seat & crotch arch (`x_A == 0`, `j <= Nv_up - 1`),
+        # fading cleanly to 0.0 over outer hip (`|x_A| > 0.07`) and lower thighs (`j >= Nv_up + 6`)!
+        w_pelv_y = 1.0 - smoothstep(float(Nv_up - 1), float(Nv_up + 6), j_grid)
+        w_mid_x = np.exp(-((P_lg_A_rot[:, :, 0] / 0.045) ** 2))
+        w_weld = (w_pelv_y * w_mid_x)[:, :, None]
+        P_lg_B_rot = flat_B_leg * (1.0 - w_weld) + flat_B_spn * w_weld
 
         # Pose B hem refinement:
-        #   - Lead (R) hem drapes softly over lead brogue collar while leaving almond vamp & laces 100% clear!
-        #   - Trail (L) hem lifts neatly ~4.2 cm along shin so entire angled low-cut brogue + stacked heel shine!
         p_ankB, _, _ = skel.joint_frame("B", f"foot.{side_lbl}")
         if side_lbl == "L":
             _, p_kneeB, _ = skel.joint_frame("B", "thigh.L")
@@ -1316,20 +1442,25 @@ def build_double_pleated_trousers_pair(
         else:
             P_lg_B_rot[:, -6:, 1] = np.maximum(P_lg_B_rot[:, -6:, 1], 0.048)
 
-        # Light fairing across Pose B hip/knee bend + strict Pose B bare body clearance!
+        # Light fairing across Pose B hip/knee bend + sleek upper tuck (+6.2mm) & generous hip clearance (+11.5mm)!
+        ext_top_rot = np.roll(ext_top, -shift_in, axis=0)
+        ext_main_rot = np.roll(ext_main, -shift_in, axis=0)
         for d in range(3):
             P_lg_B_rot[:, 4:-2, d] = ndi.gaussian_filter(P_lg_B_rot[:, 4:-2, d], sigma=(0.9, 1.0))
-        P_lg_B_rot = bodyB.push_outside_body(P_lg_B_rot.reshape(-1, 3), min_clr=0.0070).reshape(Nu_lg, Nv_tot, 3)
+        flat_B_cl = bodyB.push_outside_body(P_lg_B_rot.reshape(-1, 3), min_clr=0.0062, mask=ext_top_rot.ravel())
+        flat_B_cl = bodyB.push_outside_body(flat_B_cl, min_clr=0.0115, mask=ext_main_rot.ravel())
+        P_lg_B_rot = flat_B_cl.reshape(Nu_lg, Nv_tot, 3)
 
-        Va, Fa, UVa, Fuva = make_closed_tube_open_uv(P_lg_A_rot, UV_open, thickness=0.0028)
-        Vb, Fb, UVb, Fuvb = make_closed_tube_open_uv(P_lg_B_rot, UV_open, thickness=0.0028)
+        # Single-walled outward trousers + DROPPED interior pelvis septum + solid 4.5cm folded ankle hem cuff!
+        Va, Fa, UVa, Fuva = make_trouser_tube_with_hem_cuff(P_lg_A_rot, UV_open, hem_cuff_rings=5, thickness=0.0026, drop_septum_j_max=Nv_up - 1)
+        Vb, Fb, UVb, Fuvb = make_trouser_tube_with_hem_cuff(P_lg_B_rot, UV_open, hem_cuff_rings=5, thickness=0.0026, drop_septum_j_max=Nv_up - 1)
         leg_parts_A.append((Va, Fa, UVa, Fuva))
         leg_parts_B.append((Vb, Fb, UVb, Fuvb))
 
-    # Skin Waistband A -> B using spine + spine.001 strictly!
+    # Skin Waistband A -> B using spine + spine.001 strictly (sleek +3.5 mm clearance strictly inside waistcoat hem all 360 deg!)
     V_wb_B = bodyB.push_outside_body(
         skel.skin_points_A_to_B(V_wb_A, allowed_bones={"spine", "spine.001"}, k_nn=6),
-        min_clr=0.0065,
+        min_clr=0.0035,
     )
 
     def _merge_legs(parts):
@@ -1393,11 +1524,13 @@ def build_waistcoat_and_buttons(
     Vb_B, Nb_B = bodyB.V, bodyB.N
     Fb_all = bodyA.F
 
-    # 1. Extract generous upper-torso + full over-the-shoulder + scapulae + upper-waist domain from HumGen V4,
-    #    STRICTLY filtering out arm/elbow/hand bones via exact HumGen skinning weights -> ZERO bicep tweed armbands!
+    # 1. Extract generous upper-torso + full over-the-shoulder + lateral chest/axilla + upper-waist domain from HumGen V4,
+    #    keeping full upper shoulder-seam coverage (`w_arm < 0.48` above y=1.218 -> closes Pose B overscooped chest window!)
+    #    while strictly excluding hanging arms/biceps below y=1.218 (`w_arm < 0.16` -> ZERO bicep armbands!)
     arm_bids = [skel.bmap[bn] for bn in ("upper_arm.L", "upper_arm.R", "forearm.L", "forearm.R", "hand.L", "hand.R") if bn in skel.bmap]
     w_arm_all = np.where(np.isin(skel.w_idx, arm_bids), skel.w_val, 0.0).sum(axis=1)
-    in_dom = (Vb_A[:, 1] >= 0.900) & (Vb_A[:, 1] <= 1.475) & (np.abs(Vb_A[:, 0]) <= 0.235) & (w_arm_all < 0.22)
+    not_arm = ((w_arm_all < 0.42) & (Vb_A[:, 1] > 1.225)) | ((w_arm_all < 0.16) & (Vb_A[:, 1] <= 1.225))
+    in_dom = (Vb_A[:, 1] >= 0.900) & (Vb_A[:, 1] <= 1.475) & (np.abs(Vb_A[:, 0]) <= 0.235) & not_arm
     keep_f = in_dom[Fb_all].all(axis=1)
     F_sub_raw = Fb_all[keep_f]
     uniq_t, inv_t = np.unique(F_sub_raw.ravel(), return_inverse=True)
@@ -1406,16 +1539,16 @@ def build_waistcoat_and_buttons(
     Nt_A = Nb_A[uniq_t].copy()
     Vt_B = Vb_B[uniq_t].copy()
 
-    # 2. Construct tailored Savile Row dressmaker's form on Pose A (sleek menswear flat chest & waist, sloping shoulders!)
+    # 2. Construct tailored Savile Row dressmaker's form on Pose A (sleek menswear flat chest & waist, proud lower hem lip!)
     ax_t = np.abs(Vt_A[:, 0])
     y_t = Vt_A[:, 1]
     z_t = Vt_A[:, 2]
-    # Smooth structured tweed thickness: +12.5 mm over torso/bust/waist, tapering sleekly to +9.5 mm over sloping shoulders!
+    # +13.0mm torso -> tapering to +10.0mm over sloping shoulders -> proud +24.5mm flare over trouser waist all 360 deg (ZERO side/back Z-fighting!)
     pad_t = (
-        0.0124
+        0.0130
         + 0.0022 * smoothstep(1.16, 1.28, y_t) * (1.0 - smoothstep(1.33, 1.41, y_t))
         - 0.0028 * smoothstep(1.355, 1.425, y_t)
-        + 0.0024 * smoothstep(1.04, 0.95, y_t)
+        + 0.0118 * smoothstep(1.088, 0.980, y_t)
     )
     V_form_A = Vt_A + Nt_A * pad_t[:, None]
 
@@ -1495,8 +1628,13 @@ def build_waistcoat_and_buttons(
     # 5. True Over-The-Shoulder Savile Row Pattern SDF (evaluated cleanly on Pose A):
     #    - Front V-neck plunging from inner shoulder straps (|x|=0.068, y=1.39) down to top button (0, 1.198)
     #    - Smooth elliptical collar-neck opening around neck column -> TWO CONTINUOUS CURVED OVER-SHOULDER STRAPS!
-    #    - Smooth curved Savile Row teardrop armscyes (|x| <= 0.138 at top shoulder, curving to 0.125 front / 0.129 back!)
-    #    - Crisp twin-pointed notched front hem + clean tailored waist hem at sides & back!
+    #    - COMPACT ANATOMICAL ARMHOLE centered strictly around actual humeral shoulder joint `(y_sh, z_sh)` ->
+    #      covers 100% of Emma's front/side pectoral wall (`z > +0.035`), COMPLETELY CLOSING Pose B's overscooped chest window!
+    #    - Crisp twin-pointed notched front hem + proud back hem covering trouser waistband!
+    p_sh_ref, _, _ = skel.joint_frame("A", "upper_arm.L")
+    y_arm_c = float(p_sh_ref[1]) - 0.030  # ~1.325 m right at humeral head / armpit center
+    z_arm_c = float(p_sh_ref[2]) + 0.004  # ~-0.024 m right at arm attachment (NOT forward onto breast!)
+
     def _wc_sdf_over_shoulder(V_pts: np.ndarray) -> np.ndarray:
         ax = np.abs(V_pts[:, 0])
         yv = V_pts[:, 1]
@@ -1510,27 +1648,26 @@ def build_waistcoat_and_buttons(
         # (b) Elliptical neck-column cutout + smooth back-collar scoop -> continuous OVER-THE-SHOULDER tweed straps!
         r_neck = np.hypot(ax / 0.068, (zv + 0.015) / 0.066)
         d_neck_cyl = np.maximum((r_neck - 1.0) * 0.068, 1.335 - yv)
-        # Clean rounded back-neck scoop right beneath the back shirt collar (`y = 1.404` at center back)
         y_bk_scoop = 1.406 + 0.045 * smoothstep(0.045, 0.095, ax)
         d_bk_scoop = np.maximum(y_bk_scoop - yv, (zv + 0.025) * 2.5)
         d_neck = np.minimum(d_neck_cyl, d_bk_scoop)
 
-        # (c) Smooth C^2 Savile Row cutaway teardrop armscyes (generous sleek shoulder strap width ~6.8 cm!)
-        # Curves gracefully inward around front/rear deltoid & opens cleanly below armpit y = 1.224!
-        t_arm_y = np.clip((yv - 1.224) / (1.415 - 1.224), 0.0, 1.0)
-        # Subtle curved C-scoop in mid-armhole (`sin(pi*t)` dips ~13 mm inward on front, ~9 mm on back!)
-        scoop_in = (0.014 * smoothstep(-0.02, 0.03, zv) + 0.009 * (1.0 - smoothstep(-0.02, 0.03, zv))) * np.sin(math.pi * t_arm_y)
-        x_arm_lim = 0.139 - scoop_in + 0.004 * smoothstep(0.75, 1.0, t_arm_y)
-        # Smoothly round bottom armpit corner into full lower ribcage width below y = 1.224!
-        under_arm_w = 1.0 - smoothstep(1.202, 1.242, yv)
-        x_arm_eff = x_arm_lim + 0.120 * (under_arm_w ** 1.6)
-        d_arm = x_arm_eff - ax
+        # (c) SMOOTH C^inf COMPACT ANATOMICAL SAVILE ROW ARMSCYE centered on actual shoulder joint `(y_arm_c, z_arm_c)`:
+        #     Covers 100% of front/side pectoral wall (`z > z_arm_c + 0.056`) while cleanly trimming the outer deltoid cap
+        #     (`|x| <= 0.140` above `y = 1.295`) via C^1 soft-min -> ZERO shoulder wing tab, ZERO chest window!
+        r_hole = np.hypot((yv - (y_arm_c + 0.008)) / 0.094, (zv - z_arm_c) / 0.062)
+        x_lim_sh = 0.136 + 0.004 * smoothstep(1.34, 1.41, yv)
+        d_arm_oval = np.maximum((r_hole - 1.0) * 0.065, x_lim_sh - ax)
+        d_sh_cap = np.maximum(0.140 - ax, 1.290 - yv)
+        k_sm = 0.018
+        h_sm = np.clip(0.5 + 0.5 * (d_sh_cap - d_arm_oval) / k_sm, 0.0, 1.0)
+        d_arm = d_sh_cap * (1.0 - h_sm) + d_arm_oval * h_sm - k_sm * h_sm * (1.0 - h_sm)
 
-        # (d) Twin-pointed notched front hem (`y_notch=0.992`, twin points `y=0.955` at `|x|=0.048`, sides/back `y=1.000`!)
+        # (d) Twin-pointed notched front hem (`y_notch=0.990`, twin points `y=0.954` at `|x|=0.048`, crisp back hem `y=0.986` covering waistband!)
         is_front = smoothstep(-0.02, 0.03, zv)
         notch_dip = -0.040 * np.exp(-(((ax - 0.048) / 0.032) ** 2)) + 0.024 * np.exp(-((ax / 0.022) ** 2))
-        y_hem_front = 1.006 + notch_dip
-        y_hem_back = 0.998 - 0.005 * np.exp(-((ax / 0.08) ** 2))
+        y_hem_front = 1.004 + notch_dip
+        y_hem_back = 0.986 - 0.004 * np.exp(-((ax / 0.08) ** 2))
         y_hem = y_hem_back * (1.0 - is_front) + y_hem_front * is_front
         d_hem = yv - y_hem
 
@@ -1907,12 +2044,12 @@ def build_bishop_shirt_and_cuffs(
     y_b = Vb_A[:, 1]
     z_b = Vb_A[:, 2]
     r_nk_b = np.hypot(ax_b / 0.056, (z_b + 0.015) / 0.056)
-    in_upper_torso = (y_b >= 1.160) & (y_b <= 1.448) & (ax_b <= 0.215) & (w_arm_sh < 0.40) & ((y_b < 1.375) | (r_nk_b > 0.96))
+    in_upper_torso = (y_b >= 1.160) & (y_b <= 1.448) & (ax_b <= 0.220) & (w_arm_sh < 0.62) & ((y_b < 1.375) | (r_nk_b > 0.96))
     # Keep FULL front V-neck chest placket, FULL over-shoulder & upper-back yoke (ALL z!), AND full armpit/armscye gusset!
     t_pl_b = np.clip((y_b - 1.165) / (1.425 - 1.165), 0.0, 1.0)
     x_pl_b = 0.036 + 0.082 * t_pl_b
     in_front_pl = (z_b > 0.018) & (ax_b < x_pl_b)
-    in_full_yoke = (y_b > 1.320) & (ax_b < 0.210)
+    in_full_yoke = (y_b > 1.245) & (ax_b < 0.215)
     in_armpit_b = (y_b > 1.200) & (ax_b > 0.112) & (ax_b < 0.215)
     keep_v_bd = in_upper_torso & (in_front_pl | in_full_yoke | in_armpit_b)
     keep_f_bd = keep_v_bd[Fb_all].all(axis=1)
@@ -1936,7 +2073,7 @@ def build_bishop_shirt_and_cuffs(
         x_v_bd = 0.002 + 0.066 * (t_v_bd ** 0.96)
         in_open_v = (Vb_A[uniq_bd, 2] > 0.020) & (np.abs(Vb_A[uniq_bd, 0]) < x_v_bd - 0.005) & (Vb_A[uniq_bd, 1] > 1.202)
         V_s = _recess_under_waistcoat(
-            V_s, wc_ref, b_h, recess_m=0.0052, search_r=0.018, min_body_clr=0.0042, active_mask=(~in_open_v)
+            V_s, wc_ref, b_h, recess_m=0.0064, search_r=0.032, min_body_clr=0.0046, active_mask=(~in_open_v)
         )
         return V_s
 
@@ -2066,12 +2203,12 @@ def build_bishop_shirt_and_cuffs(
                 P_slv[:, 1:-1, d] = ndi.gaussian_filter(P_slv[:, 1:-1, d], sigma=(0.65, 0.75), mode=("wrap", "nearest"))
             slv_pre = b_helper.push_outside_body(P_slv.reshape(-1, 3), min_clr=0.0046)
             slv_rec = _recess_under_waistcoat(
-                slv_pre, wc_ref, b_helper, recess_m=0.0042, search_r=0.015, min_body_clr=0.0050
+                slv_pre, wc_ref, b_helper, recess_m=0.0064, search_r=0.030, min_body_clr=0.0042
             )
-            # Smooth C^1 feathering across j=4..22 eliminates ANY hard seam step or triangular pinch dent on Pose A left sleeve!
-            w_rec_j = 1.0 - smoothstep(4.0, 22.0, np.arange(Nv_sl, dtype=np.float64))
+            # Smooth C^1 feathering across j=4..28 eliminates ANY hard seam step AND Pose B armpit shirt-vs-vest blotches!
+            w_rec_j = 1.0 - smoothstep(4.0, 28.0, np.arange(Nv_sl, dtype=np.float64))
             P_slv = slv_pre.reshape(Nu_sl, Nv_sl, 3) * (1.0 - w_rec_j[None, :, None]) + slv_rec.reshape(Nu_sl, Nv_sl, 3) * w_rec_j[None, :, None]
-            P_slv = b_helper.push_outside_body(P_slv.reshape(-1, 3), min_clr=0.0046).reshape(Nu_sl, Nv_sl, 3)
+            P_slv = b_helper.push_outside_body(P_slv.reshape(-1, 3), min_clr=0.0044).reshape(Nu_sl, Nv_sl, 3)
             Vs, Fs, UVs, Fuvs = make_tube_mesh(P_slv, UV_slv, wrap_u=True, thickness=0.0022, u_period=1.15)
             slv_groups.append({
                 "name": f"Shirt_Sleeve_{side}", "V": Vs, "F": Fs, "UV": UVs, "F_uv": Fuvs,
@@ -2442,6 +2579,19 @@ def transfer_r12_hair_and_fedora(
     h_str_A, h_w_A, h_ruv_A, h_cid_A = _unpack_group("head_hair", use_b_disp=False)
     b_str_A, b_w_A, b_ruv_A, _ = _unpack_group("eyebrows", use_b_disp=False)
     l_str_A, l_w_A, l_ruv_A, _ = _unpack_group("eyelashes", use_b_disp=False)
+
+    # Clear residual 4-tooth viewer-left brow-tail/temple grazing comb stripes on Full-Figure Pose A (#363 #3b)
+    # without touching frozen Portrait R12 `rig_export_v2/`!
+    for si in range(len(h_str_A)):
+        sp = h_str_A[si]
+        wx = np.exp(-(((sp[:, 0] - (-0.060)) / 0.018) ** 2))
+        wy = np.exp(-(((sp[:, 1] - 1.608) / 0.020) ** 2))
+        wz = smoothstep(0.020, 0.058, sp[:, 2])
+        wt = wx * wy * wz
+        if wt.max() > 1e-3:
+            sp[:, 0] -= 0.0070 * wt
+            sp[:, 2] -= 0.0075 * wt
+            h_str_A[si] = sp
 
     # Synthesize 6,000 fine realistic-width upper-crown + rear-occiput cohesive French New Wave S-wave locks
     # covering the FULL top-rear crown apex (`y = 1.48..1.715`, `z < +0.055` near crown!) so 180-deg back view
