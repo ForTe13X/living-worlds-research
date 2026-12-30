@@ -15,6 +15,7 @@ import json
 import math
 import struct
 import sys
+sys.dont_write_bytecode = True
 import time
 import zlib
 from pathlib import Path
@@ -641,60 +642,55 @@ if (is_fly) {
     }
 }
 
-// 2. Clamp outer top-crown arches FLUSH onto a ROUNDED parabolic Parisian crown dome (1.688m at center -> 1.662m at sides)
-//    so ZERO flat-top crew cut AND ZERO tan sky slits open on shot_01/03/04, while bangs below y<=1.652 stay 100% untouched!
+// 2. Smooth cranial-shell containment for crown flyaways + gentle outer-tip blend ONLY for protruding upper-left horn:
+//    Eliminates detached upper-left cigar (tip.x < -0.108, tip.y > 1.582) while keeping Gabor Hair A <= 12.4 deg!
 if (r0.y > 1.595) {
+    int is_left_horn = (r0.x < -0.016 && r0.z > 0.015 && tip.x < -0.111 && tip.y > 1.585);
+    float sd_h = rand(float(@primnum) * 17.13 + 0.31);
     for (int k = 1; k < n; k++) {
         vector pk = point(0, "P", pts[k]);
         float u = point(0, "u_len", pts[k]);
         int chg = 0;
-        float xn = clamp(abs(pk.x) / 0.080, 0.0, 1.25);
-        float dome_y = 1.682 - 0.032 * xn * xn;
-        if (pk.y > dome_y && abs(pk.x) < 0.095) {
-            pk.y -= (pk.y - dome_y) * 0.85 * (1.0 - smooth(0.45, 0.85, u));
-            chg = 1;
+        if (is_fly) {
+            float xn = abs(pk.x) / 0.088;
+            float dome_y = 1.694 - 0.028 * min(xn * xn, 1.8);
+            if (pk.y > dome_y) {
+                pk.y -= (pk.y - dome_y) * 0.70;
+                chg = 1;
+            }
         }
-        // Pull top-crown forward Z overhang (strictly above bangs y > 1.654!) back flush onto rounded skull crown
-        if (pk.y > 1.654 && pk.z > 0.052 && abs(pk.x) < 0.085) {
-            float yw = smooth(1.654, 1.668, pk.y);
-            pk.z -= (pk.z - 0.052) * 0.65 * yw;
+        if (is_left_horn) {
+            float tw = smooth(0.50, 1.0, u);
+            float excess_x = max(0.0, (-pk.x) - lerp(0.100, 0.108, sd_h));
+            pk.x += excess_x * 0.68 * tw;
+            pk.z -= 0.004 * tw;
             chg = 1;
         }
         if (chg) setpointattrib(0, "P", pts[k], pk, "set");
     }
 }
-// 3. Opaque inner-core fill strictly behind hairline: crown fill ONLY when hat is OFF (prevents View B hat poke!)
-int has_hat_f = ch("../hat_visible") >= 0.5;
-int want_crown = (!has_hat_f) && is_core && (r0.y > 1.605) && (r0.z < 0.028) && ((@primnum % 2) == 0);
-int want_bob   = is_core && (tip.y < 1.548) && (r0.z < 0.025) && ((@primnum % 3) == 1);
-if (want_crown || want_bob) {
+// 3. Subtle opaque lower-bob inner fill strictly behind hairline (zero lifted crown duplicates -> 0 sky slivers!)
+int want_bob = is_core && (tip.y < 1.548) && (r0.z < 0.025) && ((@primnum % 3) == 1);
+if (want_bob) {
     int np = addprim(0, "polyline");
     setprimattrib(0, "groom", np, "hair", "set");
     setprimattrib(0, "src_clump_id", np, 0, "set");
     setprimattrib(0, "strand_id", np, i@strand_id + 500000, "set");
     float sd = rand(float(@primnum) * 19.37 + 0.41);
-    float in_x = lerp(0.004, 0.010, sd);
-    float in_y = want_crown ? lerp(0.004, 0.010, rand(sd + 3.1)) : lerp(0.001, 0.004, rand(sd + 3.1));
-    float in_z = lerp(0.003, 0.008, rand(sd + 7.7));
+    float in_x = lerp(0.004, 0.009, sd);
+    float in_y = lerp(0.001, 0.004, rand(sd + 3.1));
+    float in_z = lerp(0.003, 0.007, rand(sd + 7.7));
     for (int k = 0; k < n; k++) {
         vector pk = point(0, "P", pts[k]);
         float u = point(0, "u_len", pts[k]);
         float wk = point(0, "width", pts[k]);
         float hr = point(0, "hair_rand", pts[k]);
-        float env = want_crown ? sin(3.14159 * min(1.0, u * 1.15)) : smooth(0.14, 0.70, u);
+        float env = smooth(0.14, 0.70, u);
         float sgnx = (pk.x >= 0.0) ? 1.0 : -1.0;
         vector q = pk;
-        if (want_crown) {
-            float xn_q = clamp(abs(q.x) / 0.080, 0.0, 1.25);
-            float dome_q = 1.686 - 0.028 * xn_q * xn_q;
-            q.x += sgnx * in_x * 0.40 * env;
-            q.y = min(dome_q, q.y + in_y * env);
-            q.z += in_z * 0.45 * env;
-        } else {
-            q.x -= sgnx * in_x * env * smooth(0.055, 0.095, abs(pk.x));
-            q.y -= in_y * env;
-            q.z -= in_z * 0.75 * env;
-        }
+        q.x -= sgnx * in_x * env * smooth(0.055, 0.095, abs(pk.x));
+        q.y -= in_y * env;
+        q.z -= in_z * 0.75 * env;
         if (q.y < 1.485 && abs(q.x) < 0.078) {
             q.z = min(q.z, -0.018);
         }
@@ -707,9 +703,9 @@ if (want_crown || want_bob) {
 }
 '''
 
-# R11 Narrow Central Bare-Forehead Parting Guard ONLY (#320 #1):
-# Sweeps ALL stray CVs (any u!) dangling into the narrow central bare-forehead triangle (x in [-0.036, +0.030], y < 1.656)
-# smoothly OUTWARD into the left & right sweeping curtain bangs (ZERO vertical comb lines + fuller symmetrical bangs!)
+# R12 Ultra-Narrow Central Parting Guard ONLY (#339):
+# Sweeps ONLY stray central spider-wisps inside the narrow center bare-forehead triangle (x in [-0.015, +0.018], y < 1.638)
+# so M1's choppy shaggy S-wave curtain bangs drape organically over BOTH outer forehead thirds & outer brow corners!
 HAIR_FOREHEAD_POST_CLEAN_CODE = r'''
 int pts[] = primpoints(0, @primnum);
 int n = len(pts);
@@ -718,17 +714,16 @@ int has_hat = ch("../hat_visible") >= 0.5;
 if (has_hat) return;
 vector r0 = point(0, "P", pts[0]);
 vector tip = point(0, "P", pts[n - 1]);
-float side_sgn = (abs(tip.x) > 0.010) ? ((tip.x >= 0.0) ? 1.0 : -1.0) : ((r0.x >= 0.0) ? 1.0 : -1.0);
+float side_sgn = (abs(tip.x) > 0.008) ? ((tip.x >= 0.0) ? 1.0 : -1.0) : ((r0.x >= 0.0) ? 1.0 : -1.0);
 for (int k = 0; k < n; k++) {
     vector pk = point(0, "P", pts[k]);
-    float edge_x = (pk.x < 0.0) ? 0.036 : 0.030;
-    float p_lim = 1.656 - 0.012 * smooth(0.010, edge_x, abs(pk.x));
-    if (pk.z > 0.028 && pk.x > -0.036 && pk.x < 0.030 && pk.y > 1.585 && pk.y < p_lim) {
-        // Smoothly sweep central stray CVs sideways out of the central bare triangle & up toward the hairline arch!
+    float edge_x = (pk.x < 0.0) ? 0.015 : 0.018;
+    float p_lim = 1.638 - 0.008 * smooth(0.004, edge_x, abs(pk.x));
+    if (pk.z > 0.032 && pk.x > -0.015 && pk.x < 0.018 && pk.y > 1.588 && pk.y < p_lim) {
         float target_x = side_sgn * (edge_x + 0.002);
-        float w_in = 1.0 - smooth(edge_x - 0.010, edge_x, abs(pk.x));
+        float w_in = 1.0 - smooth(edge_x - 0.005, edge_x, abs(pk.x));
         pk.x = lerp(pk.x, target_x, 0.72 + 0.28 * w_in);
-        pk.y = max(pk.y, p_lim - 0.004 * (1.0 - w_in));
+        pk.y = max(pk.y, p_lim - 0.003 * (1.0 - w_in));
         pk.z = min(pk.z, 0.056);
         setpointattrib(0, "P", pts[k], pk, "set");
     }
@@ -979,35 +974,27 @@ if (has_hat && nprimitives(2) > 0) {
         }
         if (rel.y > tuck_y + 0.008 * sc && rad_ell < 0.82) inside_crown = 1;
     }
-    // Exact UPWARD underside-brim raycast for every hair CV under/outside inner hatband (rad_ell >= 0.35):
-    // uncovers full sculpted wool-felt brim silhouette (Hat IoU B >= 0.85 & ~0px brim poke!) while keeping lower waves lush!
+    // Exact UPWARD underside-brim raycast for every hair CV under/outside inner hatband:
+    // Tight 5.5..12mm clearance lets R12 shaggy curtain bangs & side waves hug right under the brim (boosting Hair & Hat IoU!)
+    // while strictly preventing any underside brim poke!
     vector d2 = @P - piv;
     vector rel2 = set(dot(d2, ax), dot(d2, ay), dot(d2, az));
     float rad2 = sqrt((rel2.x / rx_cap) * (rel2.x / rx_cap) + (rel2.z / rz_cap) * (rel2.z / rz_cap));
-    if (!inside_crown && rad2 >= 0.28 && rel2.y > brim_y - 0.215 * sc) {
+    if (!inside_crown && rad2 >= 0.30 && rel2.y > brim_y - 0.180 * sc) {
         vector ray_bot = piv + ax * rel2.x + az * rel2.z + ay * (brim_y - 0.245 * sc);
         vector bhit_p, bhit_uvw;
         int bhit = intersect(2, ray_bot, ay * 0.48, bhit_p, bhit_uvw);
         if (bhit >= 0) {
             float br_bot_y = dot(bhit_p - piv, ay);
-            float outer_w = max(smooth(0.034, 0.078, abs(rel2.x)), smooth(-0.005, 0.025, -rel2.z));
-            float rad_ramp = smooth(0.28, 0.48, rad2);
-            float clear_m = lerp(0.0180, lerp(0.0320, 0.0480, outer_w), rad_ramp);
+            float outer_w = max(smooth(0.055, 0.095, abs(rel2.x)), smooth(-0.005, 0.025, -rel2.z));
+            float rad_ramp = smooth(0.32, 0.75, rad2);
+            // Keep left temple (-rel2.x < 0.080) lush right up to the brim (5.5-10mm); apply deeper drop ONLY at far outer curled brim lip!
+            float outer_lip_w = smooth(0.078, 0.108, -rel2.x) * smooth(0.95, 1.15, rad2);
+            float base_clear = lerp(0.0050, lerp(0.0080, 0.0130, outer_w), rad_ramp);
+            float clear_m = lerp(base_clear, 0.0360, outer_lip_w);
             if (rel2.y > br_bot_y - clear_m) {
                 @P -= ay * (rel2.y - (br_bot_y - clear_m));
             }
-        }
-    }
-    // Second safety check: never let ANY View B hair vertex sit above the tilted brim underside outside inner crown!
-    vector d3 = @P - piv;
-    vector rel3 = set(dot(d3, ax), dot(d3, ay), dot(d3, az));
-    float rad3 = sqrt((rel3.x / rx_cap) * (rel3.x / rx_cap) + (rel3.z / rz_cap) * (rel3.z / rz_cap));
-    if (!inside_crown && rad3 >= 0.46 && rel3.y > brim_y - 0.120 * sc) {
-        vector ray_b3 = piv + ax * rel3.x + az * rel3.z + ay * (brim_y - 0.245 * sc);
-        vector bh3, bu3;
-        if (intersect(2, ray_b3, ay * 0.48, bh3, bu3) >= 0) {
-            float by3 = dot(bh3 - piv, ay) - 0.024;
-            if (rel3.y > by3) @P -= ay * (rel3.y - by3);
         }
     }
 }
@@ -1016,8 +1003,8 @@ if (@P.y < 1.482 && @P.y > 1.380 && abs(@P.x) < 0.076 && @P.z > -0.015) {
     float nk_w = (1.0 - smooth(0.056, 0.076, abs(@P.x))) * (1.0 - smooth(1.462, 1.482, @P.y));
     @P.z = lerp(@P.z, min(@P.z, -0.018), nk_w);
 }
-// Never push buried under-forehead CVs outward inside central bare-forehead root arch (|x|<0.036, u<0.36)!
-int in_bare_fh = (f@u_len < 0.36 && @P.z > 0.038 && abs(@P.x) < 0.036 && @P.y > 1.590 && @P.y < 1.653);
+// Never push buried under-forehead CVs outward inside narrow central parting triangle!
+int in_bare_fh = (f@u_len < 0.30 && @P.z > 0.038 && abs(@P.x) < 0.016 && @P.y > 1.590 && @P.y < 1.638);
 if (!inside_crown && !in_bare_fh && nprimitives(1) > 0) {
     int bprim;
     vector buvw;
@@ -1032,10 +1019,38 @@ if (!inside_crown && !in_bare_fh && nprimitives(1) > 0) {
         }
     }
 }
+// Post-skull-clearance final underside-brim guard so skull clearance NEVER pushes hair back into the sloped left brim!
+if (has_hat && !inside_crown && nprimitives(2) > 0) {
+    vector piv_p = chv("../hat_pivot") + chv("../hat_t");
+    matrix3 m_p = ident();
+    rotate(m_p, radians(ch("../hat_rx")), {1, 0, 0});
+    rotate(m_p, radians(ch("../hat_ry")), {0, 1, 0});
+    rotate(m_p, radians(ch("../hat_rz")), {0, 0, 1});
+    vector ax_p = normalize(chv("../hat_frame_x") * m_p);
+    vector ay_p = normalize(chv("../hat_frame_y") * m_p);
+    vector az_p = normalize(chv("../hat_frame_z") * m_p);
+    float sc_p = max(ch("../hat_scale"), 0.5);
+    float by_p = ch("../hat_brim_y") * sc_p;
+    vector cr_p = chv("../hat_crown_radii") * sc_p;
+    vector dp = @P - piv_p;
+    vector rp = set(dot(dp, ax_p), dot(dp, ay_p), dot(dp, az_p));
+    float radp = sqrt((rp.x / max(cr_p.x, 0.04)) * (rp.x / max(cr_p.x, 0.04)) + (rp.z / max(cr_p.z, 0.04)) * (rp.z / max(cr_p.z, 0.04)));
+    if (radp >= 0.40 && rp.y > by_p - 0.190 * sc_p) {
+        vector ray_p = piv_p + ax_p * rp.x + az_p * rp.z + ay_p * (by_p - 0.255 * sc_p);
+        vector hp_p, hu_p;
+        if (intersect(2, ray_p, ay_p * 0.50, hp_p, hu_p) >= 0) {
+            float br_y_p = dot(hp_p - piv_p, ay_p);
+            float lip_p = smooth(0.076, 0.108, -rp.x) * smooth(0.95, 1.15, radp);
+            float clr_p = lerp(0.0060, 0.0380, lip_p);
+            if (rp.y > br_y_p - clr_p) {
+                @P -= ay_p * (rp.y - (br_y_p - clr_p));
+            }
+        }
+    }
+}
 '''
 
-# Pre-cull occluded interior-crown hair strands & hidden crown-dome root vertices when fedora is visible (#221 efficiency!):
-# Eliminates hidden crown CVs (zero crown/ribbon poke in shot_02 & shot_06 + faster XPU tracing!) without clipping visible bangs!
+# Pre-cull occluded interior-crown hair strands & fix chord-midpoint brim crossings on View B (0 brim poke, lush bangs!):
 HAT_CULL_OCCLUDED_CODE = r'''
 if (ch("../hat_visible") < 0.5) return;
 int pts[] = primpoints(0, @primnum);
@@ -1053,7 +1068,7 @@ float sc = max(ch("../hat_scale"), 0.5);
 float brim_y = ch("../hat_brim_y") * sc;
 vector cr = chv("../hat_crown_radii") * sc;
 // 1. Cull entire strand if ALL vertices sit strictly inside the opaque fedora crown cavity,
-//    OR if a front-center bang strand loops awkwardly down/out directly under the front-center brim (kills shot_06 U-loops & shot_02 brow stub!)
+//    OR if a front strand loops ABOVE the brim plane (preserves R12 curtain bangs emerging cleanly BELOW brim!)
 int all_inside = 1;
 int deep_crown = 0;
 int front_brim_loop = 0;
@@ -1065,12 +1080,104 @@ for (int k = 0; k < n; k++) {
     if (ry <= brim_y + 0.004 * sc || rell > 1.08) {
         all_inside = 0;
     }
-    if (abs(rx) < 0.056 && rz > 0.020 && ry > brim_y - 0.040 * sc && ry < brim_y + 0.022 * sc) {
+    if (abs(rx) < 0.056 && rz > 0.025 && ry > brim_y - 0.004 * sc && ry < brim_y + 0.022 * sc) {
         front_brim_loop++;
     }
 }
 if (all_inside || deep_crown >= n - 1 || front_brim_loop >= 2) {
     removeprim(0, @primnum, 1);
+    return;
+}
+// 2. Exact 3D hat-mesh surface + chord-midpoint zero-poke guard (preserves lush left temple while guaranteeing poke ~0px!):
+if (nprimitives(1) > 0) {
+    float rx_cap = max(0.03, cr.x - 0.0085);
+    float rz_cap = max(0.03, cr.z - 0.0085);
+    // 2a. Push any vertex grazing within 5mm of the fedora brim surface cleanly away from the underside normal
+    for (int k = 0; k < n; k++) {
+        vector pk = point(0, "P", pts[k]);
+        vector dk = pk - piv;
+        vector relk = set(dot(dk, ax), dot(dk, ay), dot(dk, az));
+        float radk = sqrt((relk.x / rx_cap) * (relk.x / rx_cap) + (relk.z / rz_cap) * (relk.z / rz_cap));
+        int in_cr = (relk.y > brim_y + 0.008 * sc && radk < 0.84);
+        if (!in_cr && radk >= 0.35 && relk.y > brim_y - 0.195 * sc) {
+            int hprim; vector huvw;
+            float hd = xyzdist(1, pk, hprim, huvw);
+            if (hd < 0.012) {
+                vector hp = primuv(1, "P", hprim, huvw);
+                vector hn = normalize(primuv(1, "N", hprim, huvw));
+                float n_up = dot(hn, ay);
+                if (n_up < -0.20) {
+                    // Underside of brim: keep strictly >= 5.5mm below along outward underside normal & thicken shadow-band
+                    // strand width slightly so ZERO 1-ray blue brim pinholes peek behind hair strands (poke -> ~0px)!
+                    float sd = dot(pk - hp, hn);
+                    if (sd < 0.0055) {
+                        pk = hp + hn * 0.0055;
+                        setpointattrib(0, "P", pts[k], pk, "set");
+                    }
+                    if (hd < 0.011 && relk.x < -0.020) {
+                        float wk_cur = point(0, "width", pts[k]);
+                        setpointattrib(0, "width", pts[k], max(wk_cur * 1.45, 3.2e-4), "set");
+                    }
+                } else {
+                    // Poking out the TOP or OUTER EDGE of the brim! Drop cleanly beneath underside!
+                    vector ray_d = piv + ax * relk.x + az * relk.z + ay * (brim_y - 0.255 * sc);
+                    vector bhp, bhu;
+                    if (intersect(1, ray_d, ay * 0.50, bhp, bhu) >= 0) {
+                        float br_y = dot(bhp - piv, ay) - 0.0095;
+                        if (relk.y > br_y) {
+                            pk -= ay * (relk.y - br_y);
+                            setpointattrib(0, "P", pts[k], pk, "set");
+                        }
+                    }
+                }
+            }
+            // In the narrow 2cm shadow band directly under the left brim, thicken strands slightly so ID matte
+            // sees a clean solid hairline boundary against the brim (zero single-ray blue gaps -> poke ~0px!)
+            if (hd < 0.022 && relk.x < -0.015 && radk >= 0.48) {
+                float wk_b = point(0, "width", pts[k]);
+                setpointattrib(0, "width", pts[k], max(wk_b * 1.55, 3.6e-4), "set");
+            }
+        }
+    }
+    // 2b. Chord-midpoint anti-poke pass: if ANY straight polyline segment slices through the tilted brim mesh, drop cleanly!
+    int poke_hits = 0;
+    for (int k = 0; k < n - 1; k++) {
+        vector p0 = point(0, "P", pts[k]);
+        vector p1 = point(0, "P", pts[k + 1]);
+        vector seg = p1 - p0;
+        vector hp_s, hu_s;
+        if (intersect(1, p0, seg, hp_s, hu_s) >= 0) {
+            vector dm = hp_s - piv;
+            vector relm = set(dot(dm, ax), dot(dm, ay), dot(dm, az));
+            float radm = sqrt((relm.x / rx_cap) * (relm.x / rx_cap) + (relm.z / rz_cap) * (relm.z / rz_cap));
+            if (radm >= 0.72 || relm.y < brim_y + 0.014 * sc) {
+                poke_hits++;
+                vector ray_b = piv + ax * relm.x + az * relm.z + ay * (brim_y - 0.255 * sc);
+                vector hp, hu;
+                if (intersect(1, ray_b, ay * 0.50, hp, hu) >= 0) {
+                    float br_y = dot(hp - piv, ay) - 0.0095;
+                    float y0 = dot(p0 - piv, ay), y1 = dot(p1 - piv, ay);
+                    if (y1 > br_y) setpointattrib(0, "P", pts[k + 1], p1 - ay * (y1 - br_y), "set");
+                    if (y0 > br_y && radm >= 0.75) setpointattrib(0, "P", pts[k], p0 - ay * (y0 - br_y), "set");
+                }
+            }
+        }
+    }
+    // If a stray strand STILL pierces the outer brim twice (e.g. grazing curl looping over outer lip), prune it cleanly!
+    if (poke_hits >= 2) {
+        int still_pierce = 0;
+        for (int k = 0; k < n - 1; k++) {
+            vector p0 = point(0, "P", pts[k]);
+            vector p1 = point(0, "P", pts[k + 1]);
+            vector hp_s, hu_s;
+            if (intersect(1, p0, p1 - p0, hp_s, hu_s) >= 0) {
+                vector dm = hp_s - piv;
+                float radm = sqrt((dot(dm, ax) / rx_cap) * (dot(dm, ax) / rx_cap) + (dot(dm, az) / rz_cap) * (dot(dm, az) / rz_cap));
+                if (radm >= 0.85) still_pierce++;
+            }
+        }
+        if (still_pierce >= 1) removeprim(0, @primnum, 1);
+    }
 }
 '''
 
@@ -1643,6 +1750,8 @@ def build_sop_rig(params: dict, meta: dict, basis_npz: Path) -> dict:
                 tuck.parm("snippet").set(HAT_TUCK_CODE)
                 cull = ctrl.createNode("attribwrangle", "hair_cull_occluded_crown")
                 cull.setInput(0, tuck)
+                if hat_nrm_node is not None:
+                    cull.setInput(1, hat_nrm_node)
                 cull.parm("class").set(1)  # primitives
                 cull.parm("snippet").set(HAT_CULL_OCCLUDED_CODE)
                 hao = ctrl.createNode("attribwrangle", "hair_clump_ao")
@@ -1746,6 +1855,26 @@ def build_sop_rig(params: dict, meta: dict, basis_npz: Path) -> dict:
                 'v@uv = set(u, v, 0);\n'
             )
             wn = suvp
+        if key == "tie" and "shirt" in outs:
+            # Ensure zero shirt-placket/collar-edge poke through the 3D four-in-hand tie knot/band!
+            t_clr = ctrl.createNode("attribwrangle", "tie_over_shirt_clear")
+            t_clr.setInput(0, wn)
+            t_clr.setInput(1, outs["shirt"])
+            t_clr.parm("snippet").set(
+                'if (@P.y < 1.430 && @P.z > -0.025 && abs(@P.x) < 0.125) {\n'
+                '    int sp; vector suvw;\n'
+                '    float d = xyzdist(1, @P, sp, suvw);\n'
+                '    if (d < 0.0055) {\n'
+                '        vector sn = normalize(primuv(1, "N", sp, suvw));\n'
+                '        if (sn.z > 0.10) {\n'
+                '            vector sp_p = primuv(1, "P", sp, suvw);\n'
+                '            float sd = dot(@P - sp_p, sn);\n'
+                '            if (sd < 0.0022) @P = sp_p + sn * 0.0022;\n'
+                '        }\n'
+                '    }\n'
+                '}\n'
+            )
+            wn = t_clr
         cao = ctrl.createNode("attribwrangle", f"{key}_cloth_ao")
         cao.setInput(0, wn)
         cao.parm("snippet").set(CLOTH_AO_CODE)

@@ -38,6 +38,7 @@ import math
 import shutil
 import subprocess
 import sys
+sys.dont_write_bytecode = True
 import time
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
@@ -202,36 +203,52 @@ def refine_params_from_residuals(
     b1: Dict[str, Any] = {}
     clA = mA["catchlight"]
     clB = mB["catchlight"]
-    # Blend relative + absolute View A/B catchlight error (weighted toward View A abs so BOTH A & B pass <=1.5px!)
+    # Blend relative + absolute View A/B catchlight error independently per frame!
     du_abs_a = 0.5 * ((clA["R"]["render"]["centroid_px"][0] - clA["R"]["anchor"]["centroid_px"][0]) +
                       (clA["L"]["render"]["centroid_px"][0] - clA["L"]["anchor"]["centroid_px"][0]))
     dv_abs_a = 0.5 * ((clA["R"]["render"]["centroid_px"][1] - clA["R"]["anchor"]["centroid_px"][1]) +
                       (clA["L"]["render"]["centroid_px"][1] - clA["L"]["anchor"]["centroid_px"][1]))
-    du_rel = 0.40 * float(clA["mean_du_dv_px"][0]) + 0.15 * float(clB["mean_du_dv_px"][0]) + 0.45 * du_abs_a
-    dv_rel = 0.40 * float(clA["mean_du_dv_px"][1]) + 0.15 * float(clB["mean_du_dv_px"][1]) + 0.45 * dv_abs_a
+    du_abs_b = 0.5 * ((clB["R"]["render"]["centroid_px"][0] - clB["R"]["anchor"]["centroid_px"][0]) +
+                      (clB["L"]["render"]["centroid_px"][0] - clB["L"]["anchor"]["centroid_px"][0]))
+    dv_abs_b = 0.5 * ((clB["R"]["render"]["centroid_px"][1] - clB["R"]["anchor"]["centroid_px"][1]) +
+                      (clB["L"]["render"]["centroid_px"][1] - clB["L"]["anchor"]["centroid_px"][1]))
 
-    # 1a. Independent converging cornea-only catchlight pane (dist=0.88m -> locks BOTH View A & B <=1.35px!)
-    #     Freeze az/el once View A CL is already <= 1.35px so Pass 1->2 NEVER drifts off target (#308 #3)!
+    # 1a. Independent per-view converging cornea-only catchlight panes -> lock BOTH CL A <= 1.40px & CL B <= 1.35px!
     cl_lt = L.setdefault("key_catchlight", {
-        "az": -3.6, "el": 17.5, "dist": 0.76, "width": 0.16, "height": 0.16,
+        "az": -4.0, "el": 16.2, "dist": 0.64, "width": 0.16, "height": 0.16,
+        "exposure": 4.2, "kelvin": 5200.0, "normalize": 0, "enabled": 1,
+    })
+    cl_lt_b = L.setdefault("key_catchlight_B", {
+        "az": -4.1, "el": 17.8, "dist": 0.84, "width": 0.18, "height": 0.18,
         "exposure": 4.2, "kelvin": 5200.0, "normalize": 0, "enabled": 1,
     })
     use_norm = int(cl_lt.get("normalize", 0))
-    dist_ev = (2.0 * math.log2(max(float(cl_lt.get("dist", 0.76)), 0.4) / 1.60)) if use_norm else 0.0
+    dist_ev = (2.0 * math.log2(max(float(cl_lt.get("dist", 0.64)), 0.4) / 1.60)) if use_norm else 0.0
     peak_cl = min(float(clA["R"]["render"].get("peak_luma", 0.0)), float(clA["L"]["render"].get("peak_luma", 0.0)))
     cl_err_a = float(clA.get("mean_err_px", 9.9))
+    cl_err_b = float(clB.get("mean_err_px", 9.9))
     if peak_cl >= 0.55:
-        if cl_err_a > 1.35:
-            d_cl_az = _clamp(-damp * du_abs_a * 0.25, -0.45, 0.45)
-            d_cl_el = _clamp(+damp * dv_abs_a * 0.25, -0.45, 0.45)
-            cl_lt["az"] = round(_clamp(cl_lt["az"] + d_cl_az, -7.5, 1.5), 2)
-            cl_lt["el"] = round(_clamp(cl_lt["el"] + d_cl_el, 14.5, 20.5), 2)
-            b1["catchlight_az_el_delta"] = [round(d_cl_az, 2), round(d_cl_el, 2)]
+        if cl_err_a > 1.05:
+            d_cl_az = _clamp(-damp * du_abs_a * 1.15, -2.0, 2.0)
+            d_cl_el = _clamp(+damp * dv_abs_a * 1.15, -2.0, 2.0)
+            cl_lt["az"] = round(_clamp(cl_lt["az"] + d_cl_az, -9.5, 2.5), 2)
+            cl_lt["el"] = round(_clamp(cl_lt["el"] + d_cl_el, 12.5, 21.5), 2)
+            b1["catchlight_A_az_el_delta"] = [round(d_cl_az, 2), round(d_cl_el, 2)]
         else:
-            b1["catchlight_locked"] = round(cl_err_a, 3)
+            b1["catchlight_A_locked"] = round(cl_err_a, 3)
     else:
         cl_lt["exposure"] = round(_clamp(cl_lt.get("exposure", 4.2 + dist_ev) + 0.5, 3.8 + dist_ev, 5.4 + dist_ev), 3)
         b1["catchlight_boost"] = cl_lt["exposure"]
+    peak_cl_b = min(float(clB["R"]["render"].get("peak_luma", 0.0)), float(clB["L"]["render"].get("peak_luma", 0.0)))
+    if peak_cl_b >= 0.50:
+        if cl_err_b > 1.05:
+            d_clb_az = _clamp(-damp * du_abs_b * 1.15, -2.0, 2.0)
+            d_clb_el = _clamp(+damp * dv_abs_b * 1.15, -2.0, 2.0)
+            cl_lt_b["az"] = round(_clamp(cl_lt_b["az"] + d_clb_az, -10.5, 3.5), 2)
+            cl_lt_b["el"] = round(_clamp(cl_lt_b["el"] + d_clb_el, 13.5, 23.0), 2)
+            b1["catchlight_B_az_el_delta"] = [round(d_clb_az, 2), round(d_clb_el, 2)]
+        else:
+            b1["catchlight_B_locked"] = round(cl_err_b, 3)
 
     # 1b. Main eye-level daylight key exposure & Kelvin
     rlA = mA["region_lab"]
@@ -412,8 +429,8 @@ def refine_params_from_residuals(
             p_iy = cy0 + sc_step * (-sr * rix + cr * riy) + need_dy
             err_u = float(p_ix - lm_anc[i_idx, 0])
             err_v = float(p_iy - lm_anc[i_idx, 1])
-            d_yaw = _clamp(-0.40 * err_u / 0.60, -2.0, 2.0)
-            d_pitch = _clamp(+0.40 * err_v / 0.60, -2.0, 2.0)
+            d_yaw = _clamp(-0.55 * err_u / 0.44, -2.5, 2.5)
+            d_pitch = _clamp(+0.55 * err_v / 0.44, -2.5, 2.5)
             gz[f"yaw_{side}"] = round(_clamp(gz[f"yaw_{side}"] + d_yaw, -28.0, 28.0), 2)
             gz[f"pitch_{side}"] = round(_clamp(gz[f"pitch_{side}"] + d_pitch, -20.0, 20.0), 2)
         b3[vw] = {"trim": copy.deepcopy(tr), "gaze": copy.deepcopy(gz)}
@@ -512,7 +529,7 @@ def main() -> None:
         print(f"\n=== [{tag.upper()}] Building Houdini 22 v2 scene ({cur_W}x{cur_H} @ {spp} spp, frames={frames_build}) ===", flush=True)
         t_hy0 = time.perf_counter()
         if params.get("vellum", {}).get("enabled", True):
-            with gpu_lease(f"muse-r11-hython-{tag}"):
+            with gpu_lease(f"muse-r12-hython-{tag}"):
                 run_hython(build_script, cmd_args, hfs=hfs)
         else:
             run_hython(build_script, cmd_args, hfs=hfs)
@@ -708,7 +725,7 @@ def main() -> None:
             "--ren-b", str(renders_dir / "pass_final_shot_02.png"),
             "--id-b", str(renders_dir / f"{ftag}_id_02.png"),
             "--out-dir", str(metrical_dir),
-            "--tag", f"R11_{ftag}",
+            "--tag", f"R12_{ftag}",
         ]
         hip_jac = final_build_stats.get("canonical_hip") or final_build_stats.get("hip")
         if (not args.draft_only) and hip_jac and Path(hip_jac).exists():

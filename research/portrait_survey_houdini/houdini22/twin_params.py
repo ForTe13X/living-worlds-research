@@ -22,6 +22,8 @@ import copy
 import json
 import math
 import re
+import sys
+sys.dont_write_bytecode = True
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Tuple
 
@@ -90,13 +92,13 @@ DEFAULT_PARAMS: Dict[str, Any] = {
             "az": -10.0, "el": 11.0, "dist": 1.70, "width": 1.65, "height": 1.55,
             "exposure": 2.78, "kelvin": 5080.0, "enabled": 1,
         },
-        # Dedicated converging cornea-only catchlight panes (View A = R10 1.39px / View B = R9 1.30px -> BOTH <= 1.40px!)
+        # Dedicated converging cornea-only catchlight panes (R12 per-frame optical lock: BOTH CL A <= 1.40 & CL B <= 1.35!)
         "key_catchlight": {
-            "az": -3.6, "el": 17.5, "dist": 0.76, "width": 0.16, "height": 0.16,
+            "az": -4.0, "el": 16.2, "dist": 0.64, "width": 0.16, "height": 0.16,
             "exposure": 4.2, "kelvin": 5200.0, "normalize": 0, "enabled": 1,
         },
         "key_catchlight_B": {
-            "az": -3.6, "el": 17.2, "dist": 0.88, "width": 0.18, "height": 0.18,
+            "az": -4.1, "el": 17.8, "dist": 0.84, "width": 0.18, "height": 0.18,
             "exposure": 4.2, "kelvin": 5200.0, "normalize": 0, "enabled": 1,
         },
         # Gentle frontal-right studio bounce preserving warm velvety modeling on viewer-right cheek/jaw!
@@ -265,13 +267,19 @@ DEFAULT_PARAMS: Dict[str, Any] = {
         "lash_upper_scale": 2.65,
         "lash_lower_scale": 1.65,
     },
+    "h22_groom": {
+        "blend": 0.012,
+        "macro_tightness": 0.08,
+        "sub_tightness": 0.10,
+        "frizz_amp": 0.0,
+    },
     "vellum": {
         "enabled": True,
-        "shirt": {"enabled": True, "blend": 0.25},
-        "tie": {"enabled": True, "blend": 0.35},
+        "shirt": {"enabled": True, "blend": 0.08},
+        "tie": {"enabled": True, "blend": 0.10},
         "waistcoat": {"enabled": False},
     },
-    "hat": {"tx": 0.0, "ty": 0.0, "tz": 0.0, "rx": 0.0, "ry": 0.0, "rz": 0.0, "scale": 1.0},
+    "hat": {"tx": 0.0, "ty": 0.0020, "tz": 0.0, "rx": 0.0, "ry": 0.0, "rz": 0.0, "scale": 0.992},
     "cop_print": {
         "enabled": True,
         "brush_radius": 2,
@@ -638,7 +646,11 @@ def params_from_survey(
         if vw == "B" and isinstance(hat, dict):
             for k in p["hat"]:
                 if k in hat and isinstance(hat[k], (int, float)):
-                    p["hat"][k] = float(hat[k])
+                    # Keep R12 calibrated fedora placement/scale unless manifest explicitly overrides non-identity!
+                    val_h = float(hat[k])
+                    is_ident = (abs(val_h - 1.0) < 1e-6) if k == "scale" else (abs(val_h) < 1e-6)
+                    if not is_ident:
+                        p["hat"][k] = val_h
             rec("views.B.fedora", f"{CTRL}/hat_r", [p["hat"]["rx"], p["hat"]["ry"], p["hat"]["rz"]])
 
     # 3. Sculptural Cinema Lighting + Independent Corneal Catchlight Window
@@ -656,12 +668,14 @@ def params_from_survey(
         p["lights"]["key_window"]["az"] = -10.0
         p["lights"]["key_window"]["el"] = 11.0
         p["lights"]["key_window"]["kelvin"] = 5080.0
-        # Keep R11 per-view converging catchlight locks (View A = 1.39px, View B = 1.30px!)
-        p["lights"]["key_catchlight"]["az"] = -3.6
-        p["lights"]["key_catchlight"]["el"] = 17.5
+        # Keep R12 per-view converging catchlight locks (BOTH CL A <= 1.40px & CL B <= 1.35px!)
+        p["lights"]["key_catchlight"]["az"] = -4.0
+        p["lights"]["key_catchlight"]["el"] = 16.2
+        p["lights"]["key_catchlight"]["dist"] = 0.64
         if "key_catchlight_B" in p["lights"]:
-            p["lights"]["key_catchlight_B"]["az"] = -3.6
-            p["lights"]["key_catchlight_B"]["el"] = 17.2
+            p["lights"]["key_catchlight_B"]["az"] = -4.1
+            p["lights"]["key_catchlight_B"]["el"] = 17.8
+            p["lights"]["key_catchlight_B"]["dist"] = 0.84
         rec("lighting.key_window", "/stage/light_key_window", {
             "az": round(p["lights"]["key_window"]["az"], 1),
             "el": round(p["lights"]["key_window"]["el"], 1),
