@@ -54,8 +54,8 @@ def parse_args() -> argparse.Namespace:
     ap.add_argument("--age", type=int, default=31)
     ap.add_argument("--height-cm", type=float, default=169.5)
     ap.add_argument("--skin", default="Default 8K/Female 05.png")
-    ap.add_argument("--sole-clearance-m", type=float, default=0.011,
-                    help="Barefoot sole height above y=0 floor to accommodate oxblood oxford leather sole")
+    ap.add_argument("--sole-clearance-m", type=float, default=0.0085,
+                    help="Barefoot sole height above y=0 floor to accommodate sleek oxblood oxford leather sole")
     return ap.parse_args(argv)
 
 
@@ -362,7 +362,50 @@ def ground_root_to_sole_clearance(rig: bpy.types.Object, body: bpy.types.Object,
     return float(to_yup(eval_world(body))[:, 1].min())
 
 
-def apply_pose_A(rig: bpy.types.Object, body: bpy.types.Object, sole_clr: float) -> dict[str, Any]:
+def set_bone_world_yup_rot(rig: bpy.types.Object, bname: str, R_target_yup: np.ndarray) -> None:
+    """Set pose bone `bname` world rotation directly to `R_target_yup` (Houdini Y-up 3x3) keeping pivot fixed."""
+    pb = rig.pose.bones.get(bname)
+    if pb is None:
+        return
+    bpy.context.view_layer.update()
+    R_bl = A_BL2YUP.T @ R_target_yup @ A_BL2YUP
+    M_cur = rig.matrix_world @ pb.matrix
+    M_tgt_w = Matrix.Translation(M_cur.translation) @ Matrix(R_bl.tolist()).to_4x4()
+    M_tgt_pose = rig.matrix_world.inverted() @ M_tgt_w
+    M_loc = rig.convert_space(pose_bone=pb, matrix=M_tgt_pose, from_space="POSE", to_space="LOCAL")
+    pb.rotation_mode = "QUATERNION"
+    pb.rotation_quaternion = M_loc.to_quaternion()
+    bpy.context.view_layer.update()
+
+
+def set_foot_from_rest_yup(
+    rig: bpy.types.Object,
+    bname: str,
+    rest_R_yup: np.ndarray,
+    rest_yaw_deg: float,
+    target_yaw_deg: float,
+    pitch_down_deg: float = 0.0,
+) -> None:
+    """Orient foot/toe bone from its EXACT dead-flat rest orientation via pure vertical yaw + optional
+    transverse pitch (ZERO side-roll / ankle inversion, keeping bare toes 100% flat at ~2.2 cm height!)."""
+    dyaw = target_yaw_deg - rest_yaw_deg
+    R_yaw = euler_xyz_yup(0.0, dyaw, 0.0)
+    if abs(pitch_down_deg) > 1e-4:
+        F_tgt = euler_xyz_yup(0.0, target_yaw_deg, 0.0)
+        # Positive rx in character frame (+Z fwd, +X left, +Y up) pitches +Z DOWN toward -Y!
+        R_pitch = F_tgt @ euler_xyz_yup(pitch_down_deg, 0.0, 0.0) @ F_tgt.T
+        R_tgt = R_pitch @ R_yaw @ rest_R_yup
+    else:
+        R_tgt = R_yaw @ rest_R_yup
+    set_bone_world_yup_rot(rig, bname, R_tgt)
+
+
+def apply_pose_A(
+    rig: bpy.types.Object,
+    body: bpy.types.Object,
+    sole_clr: float,
+    foot_rest: dict[str, tuple[np.ndarray, float]],
+) -> dict[str, Any]:
     """Pose A — Relaxed Editorial Standing Neutral Frontal matching `anchor_full_poseA_stand.png` & #337."""
     reset_rig_pose(rig)
     # Subtle natural editorial standing poise (upright, confident, very slight relaxed contrapposto)
@@ -373,17 +416,17 @@ def apply_pose_A(rig: bpy.types.Object, body: bpy.types.Object, sole_clr: float)
     apply_yup_world_rot(rig, "neck", rx_deg=0.3, ry_deg=0.0, rz_deg=0.0)
     apply_yup_world_rot(rig, "head", rx_deg=-0.3, ry_deg=0.0, rz_deg=0.0)
 
-    # Legs: natural editorial standing stance (~15.1 cm ankle spacing matching #337, flat soles)
-    # Viewer-left (char R) straight & grounded; viewer-right (char L) subtly angled ~11 deg outward!
+    # Legs: natural editorial standing stance (~15.1 cm ankle spacing matching #337, 100% ZERO-ROLL flat soles!)
+    # Viewer-left (char R) straight & grounded; viewer-right (char L) subtly angled ~12 deg outward!
     aim_bone_direction_yup(rig, "thigh.R", np.array([+0.040, -0.998, +0.015]), twist_deg=-2.0)
     aim_bone_direction_yup(rig, "shin.R",  np.array([+0.018, -0.998, -0.020]), twist_deg=0.0)
-    aim_bone_direction_yup(rig, "foot.R",  np.array([-0.045, -0.320, +0.946]), twist_deg=0.0)
-    aim_bone_direction_yup(rig, "toe.R",   np.array([-0.045, -0.080, +0.995]), twist_deg=0.0)
+    set_foot_from_rest_yup(rig, "foot.R", *foot_rest["foot.R"], target_yaw_deg=-3.0, pitch_down_deg=0.0)
+    set_foot_from_rest_yup(rig, "toe.R",  *foot_rest["toe.R"],  target_yaw_deg=-3.0, pitch_down_deg=0.0)
 
     aim_bone_direction_yup(rig, "thigh.L", np.array([-0.038, -0.998, +0.022]), twist_deg=+10.0)
     aim_bone_direction_yup(rig, "shin.L",  np.array([-0.016, -0.998, -0.018]), twist_deg=0.0)
-    aim_bone_direction_yup(rig, "foot.L",  np.array([+0.205, -0.320, +0.925]), twist_deg=0.0)
-    aim_bone_direction_yup(rig, "toe.L",   np.array([+0.215, -0.080, +0.973]), twist_deg=0.0)
+    set_foot_from_rest_yup(rig, "foot.L", *foot_rest["foot.L"], target_yaw_deg=+12.5, pitch_down_deg=0.0)
+    set_foot_from_rest_yup(rig, "toe.L",  *foot_rest["toe.L"],  target_yaw_deg=+12.5, pitch_down_deg=0.0)
 
     # Arms: relaxed natural hanging at sides (wrists cleanly alongside outer hips, gentle room for voluminous bishop sleeves!)
     aim_bone_direction_yup(rig, "upper_arm.R", np.array([-0.185, -0.975, -0.115]), twist_deg=-10.0)
@@ -411,7 +454,12 @@ def apply_pose_A(rig: bpy.types.Object, body: bpy.types.Object, sole_clr: float)
     }
 
 
-def apply_pose_B(rig: bpy.types.Object, body: bpy.types.Object, sole_clr: float) -> dict[str, Any]:
+def apply_pose_B(
+    rig: bpy.types.Object,
+    body: bpy.types.Object,
+    sole_clr: float,
+    foot_rest: dict[str, tuple[np.ndarray, float]],
+) -> dict[str, Any]:
     """Pose B — Dynamic 3/4 Mid-Stride Joyful Walk matching `anchor_full_poseB_walk.png` & #337.
 
     Torso yaws ~+66 deg toward viewer-right (+X); character RIGHT (near) leg steps FORWARD with
@@ -442,11 +490,11 @@ def apply_pose_B(rig: bpy.types.Object, body: bpy.types.Object, sole_clr: float)
     apply_yup_world_rot(rig, "eyeball.R", rx_deg=-2.0, ry_deg=-13.0, frame_R_yup=F_head)
 
     # Lead / Near Leg (Character RIGHT) stepping FORWARD (+Z in character frame -> viewer-right!)
-    # Calibrated strictly to #337 ankle stride dx = 0.446 m!
+    # Calibrated strictly to #337 ankle stride dx = 0.446 m, 100% ZERO-ROLL flat grounded foot!
     aim_bone_direction_yup(rig, "thigh.R", _d([+0.055, -0.955, +0.292], F_root), twist_deg=-2.0)
     aim_bone_direction_yup(rig, "shin.R",  _d([+0.032, -0.974, +0.222], F_root), twist_deg=0.0)
-    aim_bone_direction_yup(rig, "foot.R",  _d([+0.015, -0.320, +0.947], F_root), twist_deg=0.0)
-    aim_bone_direction_yup(rig, "toe.R",   _d([+0.015, -0.060, +0.998], F_root), twist_deg=0.0)
+    set_foot_from_rest_yup(rig, "foot.R", *foot_rest["foot.R"], target_yaw_deg=root_yaw + 1.0, pitch_down_deg=0.0)
+    set_foot_from_rest_yup(rig, "toe.R",  *foot_rest["toe.R"],  target_yaw_deg=root_yaw + 1.0, pitch_down_deg=0.0)
 
     # Trail / Far Leg (Character LEFT) extended BACKWARD in a graceful nearly-straight line with ~48-51 deg sole lift!
     def _set_trail_leg(shin_back_deg: float) -> tuple[float, float]:
@@ -460,11 +508,9 @@ def apply_pose_B(rig: bpy.types.Object, body: bpy.types.Object, sole_clr: float)
         aim_bone_direction_yup(rig, "thigh.L", _d([-0.050, -math.cos(th_rad), -math.sin(th_rad)], F_root), twist_deg=+2.0)
         sh_rad = math.radians(shin_back_deg)
         aim_bone_direction_yup(rig, "shin.L",  _d([-0.030, -math.cos(sh_rad), -math.sin(sh_rad)], F_root), twist_deg=0.0)
-        # Steep ~50 deg plantarflexed sole (foot bone slopes at ~72 deg down-forward -> sole angle ~48-51 deg matching #337!)
-        ft_rad = math.radians(72.0)
-        aim_bone_direction_yup(rig, "foot.L",  _d([-0.010, -math.sin(ft_rad), +math.cos(ft_rad)], F_root), twist_deg=0.0)
-        # Toes press FLAT onto studio floor!
-        aim_bone_direction_yup(rig, "toe.L",   _d([-0.010, -0.060, +0.998], F_root), twist_deg=0.0)
+        # Steep ~47-49 deg plantarflexed sole with ZERO side-roll; toes press 100% FLAT onto floor!
+        set_foot_from_rest_yup(rig, "foot.L", *foot_rest["foot.L"], target_yaw_deg=root_yaw - 1.0, pitch_down_deg=55.5)
+        set_foot_from_rest_yup(rig, "toe.L",  *foot_rest["toe.L"],  target_yaw_deg=root_yaw - 1.0, pitch_down_deg=0.0)
 
         V_cur = to_yup(eval_world(body))
         p_fr = to_yup(np.array(rig.matrix_world @ rig.pose.bones["foot.R"].tail))
@@ -724,9 +770,17 @@ def main() -> None:
     objs_meta["body_rest"] = write_obj(out / "hg_full_body_rest.obj", Vb_rest, topo_b, header=hdr)
     print(f"[fullbody-rig] Exported Rest pose ({len(bone_names)} skeleton joints)", flush=True)
 
+    # Record exact dead-flat rest foot/toe orientations & horizontal azimuths (ZERO roll when yawed!)
+    foot_rest: dict[str, tuple[np.ndarray, float]] = {}
+    for fb in ("foot.R", "toe.R", "foot.L", "toe.L"):
+        bi = bmap[fb]
+        v_r = skel_rest["tails"][bi] - skel_rest["heads"][bi]
+        yaw_r = math.degrees(math.atan2(float(v_r[0]), float(v_r[2])))
+        foot_rest[fb] = (skel_rest["xforms"][bi][:3, :3].astype(np.float64).copy(), yaw_r)
+
     # ---- 2. Pose A — Standing Neutral Frontal ----
     set_identity_mode("A")
-    poseA_info = apply_pose_A(rig, body, args.sole_clearance_m)
+    poseA_info = apply_pose_A(rig, body, args.sole_clearance_m, foot_rest)
     Vb_A = to_yup(eval_world(body))
     Ve_A = to_yup(eval_world(eyes))
     Vt_A = to_yup(np.vstack([eval_world(t_up), eval_world(t_lo)]))
@@ -740,7 +794,7 @@ def main() -> None:
 
     # ---- 3. Pose B — 3/4 Mid-Stride Joyful Walk (with View B Duchenne smile!) ----
     set_identity_mode("B")
-    poseB_info = apply_pose_B(rig, body, args.sole_clearance_m)
+    poseB_info = apply_pose_B(rig, body, args.sole_clearance_m, foot_rest)
     Vb_B = to_yup(eval_world(body))
     Ve_B = to_yup(eval_world(eyes))
     Vt_B = to_yup(np.vstack([eval_world(t_up), eval_world(t_lo)]))
