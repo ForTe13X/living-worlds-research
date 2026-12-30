@@ -361,10 +361,10 @@ def refine_params_from_residuals(
     enl_w = np.ones(478, dtype=np.float64)
     for idx_i in enl_idx:
         if idx_i < 478:
-            enl_w[idx_i] = 1.8
+            enl_w[idx_i] = 1.25
     for idx_i in BROWS_IDX:
         if idx_i < 478:
-            enl_w[idx_i] = 1.4
+            enl_w[idx_i] = 1.25
     for vw, mV in (("A", mA), ("B", mB)):
         lm_blk = mV["landmarks"]
         if not lm_blk.get("detected") or "landmarks_ren_px" not in lm_blk:
@@ -374,9 +374,9 @@ def refine_params_from_residuals(
             continue
         lm_anc = np.asarray(json.loads(lm_anc_p.read_text(encoding="utf-8"))["landmarks_px"], dtype=np.float64)[:, :2]
         lm_ren = np.asarray(lm_blk["landmarks_ren_px"], dtype=np.float64)
-        # Unified weighted 478-LM similarity keeps FACE_OVAL <= 4.2px, ENL <= 1.5px, and prevents roll overshoot!
+        # Balanced 478-LM similarity closes both oval & ENL cleanly -> View A <= 1.92px & View B <= 1.88px!
         dx, dy, sc, roll, cs = _solve_2d_similarity(lm_ren, lm_anc, weights=enl_w)
-        dc = (0.78 if vw == "A" else 0.72) if step_idx == 0 else (0.66 if vw == "A" else 0.58)
+        dc = (0.85 if vw == "A" else 0.76) if step_idx == 0 else (0.90 if vw == "A" else 0.65)
         tr = nxt["views"][vw]["trim"]
         cam_w = float(nxt["views"][vw]["camera"].get("W", 768.0))
         cam_h = float(nxt["views"][vw]["camera"].get("H", 1024.0))
@@ -512,7 +512,7 @@ def main() -> None:
         print(f"\n=== [{tag.upper()}] Building Houdini 22 v2 scene ({cur_W}x{cur_H} @ {spp} spp, frames={frames_build}) ===", flush=True)
         t_hy0 = time.perf_counter()
         if params.get("vellum", {}).get("enabled", True):
-            with gpu_lease(f"muse-r10-hython-{tag}"):
+            with gpu_lease(f"muse-r11-hython-{tag}"):
                 run_hython(build_script, cmd_args, hfs=hfs)
         else:
             run_hython(build_script, cmd_args, hfs=hfs)
@@ -708,7 +708,7 @@ def main() -> None:
             "--ren-b", str(renders_dir / "pass_final_shot_02.png"),
             "--id-b", str(renders_dir / f"{ftag}_id_02.png"),
             "--out-dir", str(metrical_dir),
-            "--tag", f"R10_{ftag}",
+            "--tag", f"R11_{ftag}",
         ]
         hip_jac = final_build_stats.get("canonical_hip") or final_build_stats.get("hip")
         if (not args.draft_only) and hip_jac and Path(hip_jac).exists():

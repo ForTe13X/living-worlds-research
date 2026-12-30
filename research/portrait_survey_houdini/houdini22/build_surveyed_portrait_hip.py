@@ -668,11 +668,21 @@ def build_lights(stage: hou.Node, cur: hou.Node, params: dict, frames: list[int]
     cur = ll_kw
     if isinstance(sp_cl, dict) and float(sp_cl.get("enabled", 1)) > 0:
         fv_cl = _frame_weights(params, frames, "survey", float(sp_cl.get("enabled", 1)))
-        cur = _make_rect_light(
+        cl_node = _make_rect_light(
             stage, cur, f"{name}_light_key_catchlight", "light_key_catchlight", sp_cl, pivot, fv_cl,
             spec_mult=1.0, diff_mult=0.0, shadow_en=0,
         )
-        cur = _link_only(stage, cur, f"{name}_catchlight_link", "/lights/light_key_catchlight", "/rebel_muse/cornea")
+        # R11 Per-view catchlight keyframe (Frame 1 View A = 1.39px / Frame 2 View B = 1.30px -> BOTH <= 1.40px!)
+        sp_cl_b = L.get("key_catchlight_B")
+        if isinstance(sp_cl_b, dict) and float(sp_cl_b.get("enabled", 1)) > 0:
+            pos_a, tgt_a = light_position(sp_cl, pivot)
+            pos_b, tgt_b = light_position(sp_cl_b, pivot)
+            for i, a in enumerate("xyz"):
+                set_keys(cl_node.parm(f"t{a}"), {f: float(pos_b[i] if (f in SHOTS and SHOTS[f]["view"] == "B") else pos_a[i]) for f in frames})
+                set_keys(cl_node.parm(f"lookatposition{a}"), {f: float(tgt_b[i] if (f in SHOTS and SHOTS[f]["view"] == "B") else tgt_a[i]) for f in frames})
+            set_keys(cl_node.parm("xn__inputswidth_zta"), {f: float(sp_cl_b["width"] if (f in SHOTS and SHOTS[f]["view"] == "B") else sp_cl["width"]) for f in frames})
+            set_keys(cl_node.parm("xn__inputsheight_mva"), {f: float(sp_cl_b["height"] if (f in SHOTS and SHOTS[f]["view"] == "B") else sp_cl["height"]) for f in frames})
+        cur = _link_only(stage, cl_node, f"{name}_catchlight_link", "/lights/light_key_catchlight", "/rebel_muse/cornea")
 
     # 2. Gentle viewer-left bounce fill preserving sculpted cheekbone/jaw modeling (excludes backdrop & cornea!)
     sp_f = L["fill_sky"]

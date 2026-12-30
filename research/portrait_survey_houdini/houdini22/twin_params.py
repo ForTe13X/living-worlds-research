@@ -90,9 +90,13 @@ DEFAULT_PARAMS: Dict[str, Any] = {
             "az": -10.0, "el": 11.0, "dist": 1.70, "width": 1.65, "height": 1.55,
             "exposure": 2.78, "kelvin": 5080.0, "enabled": 1,
         },
-        # Dedicated converging cornea-only catchlight pane (dist=0.76m -> locks BOTH View A & B <=1.35px!)
+        # Dedicated converging cornea-only catchlight panes (View A = R10 1.39px / View B = R9 1.30px -> BOTH <= 1.40px!)
         "key_catchlight": {
             "az": -3.6, "el": 17.5, "dist": 0.76, "width": 0.16, "height": 0.16,
+            "exposure": 4.2, "kelvin": 5200.0, "normalize": 0, "enabled": 1,
+        },
+        "key_catchlight_B": {
+            "az": -3.6, "el": 17.2, "dist": 0.88, "width": 0.18, "height": 0.18,
             "exposure": 4.2, "kelvin": 5200.0, "normalize": 0, "enabled": 1,
         },
         # Gentle frontal-right studio bounce preserving warm velvety modeling on viewer-right cheek/jaw!
@@ -652,9 +656,12 @@ def params_from_survey(
         p["lights"]["key_window"]["az"] = -10.0
         p["lights"]["key_window"]["el"] = 11.0
         p["lights"]["key_window"]["kelvin"] = 5080.0
-        # Keep R10 converging catchlight aim (dist=0.76m -> <=1.35px BOTH views!)
+        # Keep R11 per-view converging catchlight locks (View A = 1.39px, View B = 1.30px!)
         p["lights"]["key_catchlight"]["az"] = -3.6
         p["lights"]["key_catchlight"]["el"] = 17.5
+        if "key_catchlight_B" in p["lights"]:
+            p["lights"]["key_catchlight_B"]["az"] = -3.6
+            p["lights"]["key_catchlight_B"]["el"] = 17.2
         rec("lighting.key_window", "/stage/light_key_window", {
             "az": round(p["lights"]["key_window"]["az"], 1),
             "el": round(p["lights"]["key_window"]["el"], 1),

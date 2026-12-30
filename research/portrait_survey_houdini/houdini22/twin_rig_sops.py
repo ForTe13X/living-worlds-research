@@ -641,20 +641,31 @@ if (is_fly) {
     }
 }
 
-// 2. Preserve R10 sculpted Parisian crown dome & proud sweeping S-wave curtain bangs 100% untouched,
-//    only gently settling sparse sky-arch peaks above y > 1.676m by 32%!
-if (!is_fly && r0.y > 1.600 && r0.z > -0.015) {
+// 2. Clamp outer top-crown arches FLUSH onto a ROUNDED parabolic Parisian crown dome (1.688m at center -> 1.662m at sides)
+//    so ZERO flat-top crew cut AND ZERO tan sky slits open on shot_01/03/04, while bangs below y<=1.652 stay 100% untouched!
+if (r0.y > 1.595) {
     for (int k = 1; k < n; k++) {
         vector pk = point(0, "P", pts[k]);
         float u = point(0, "u_len", pts[k]);
-        if (pk.y > 1.676) {
-            pk.y -= (pk.y - 1.676) * 0.34 * (1.0 - smooth(0.45, 0.85, u));
-            setpointattrib(0, "P", pts[k], pk, "set");
+        int chg = 0;
+        float xn = clamp(abs(pk.x) / 0.080, 0.0, 1.25);
+        float dome_y = 1.682 - 0.032 * xn * xn;
+        if (pk.y > dome_y && abs(pk.x) < 0.095) {
+            pk.y -= (pk.y - dome_y) * 0.85 * (1.0 - smooth(0.45, 0.85, u));
+            chg = 1;
         }
+        // Pull top-crown forward Z overhang (strictly above bangs y > 1.654!) back flush onto rounded skull crown
+        if (pk.y > 1.654 && pk.z > 0.052 && abs(pk.x) < 0.085) {
+            float yw = smooth(1.654, 1.668, pk.y);
+            pk.z -= (pk.z - 0.052) * 0.65 * yw;
+            chg = 1;
+        }
+        if (chg) setpointattrib(0, "P", pts[k], pk, "set");
     }
 }
-// 3. Opaque inner-core fill strictly behind hairline (r0.z < 0.028) sealing the 2 tiny top sky crescents & lower bob!
-int want_crown = is_core && (r0.y > 1.600) && (r0.z < 0.028) && ((@primnum % 2) == 0);
+// 3. Opaque inner-core fill strictly behind hairline: crown fill ONLY when hat is OFF (prevents View B hat poke!)
+int has_hat_f = ch("../hat_visible") >= 0.5;
+int want_crown = (!has_hat_f) && is_core && (r0.y > 1.605) && (r0.z < 0.028) && ((@primnum % 2) == 0);
 int want_bob   = is_core && (tip.y < 1.548) && (r0.z < 0.025) && ((@primnum % 3) == 1);
 if (want_crown || want_bob) {
     int np = addprim(0, "polyline");
@@ -662,8 +673,8 @@ if (want_crown || want_bob) {
     setprimattrib(0, "src_clump_id", np, 0, "set");
     setprimattrib(0, "strand_id", np, i@strand_id + 500000, "set");
     float sd = rand(float(@primnum) * 19.37 + 0.41);
-    float in_x = lerp(0.005, 0.011, sd);
-    float in_y = want_crown ? lerp(0.005, 0.011, rand(sd + 3.1)) : lerp(0.001, 0.004, rand(sd + 3.1));
+    float in_x = lerp(0.004, 0.010, sd);
+    float in_y = want_crown ? lerp(0.004, 0.010, rand(sd + 3.1)) : lerp(0.001, 0.004, rand(sd + 3.1));
     float in_z = lerp(0.003, 0.008, rand(sd + 7.7));
     for (int k = 0; k < n; k++) {
         vector pk = point(0, "P", pts[k]);
@@ -674,12 +685,11 @@ if (want_crown || want_bob) {
         float sgnx = (pk.x >= 0.0) ? 1.0 : -1.0;
         vector q = pk;
         if (want_crown) {
-            q.x -= sgnx * in_x * 0.50 * env;
-            q.y -= in_y * env;
-            q.z += in_z * 0.65 * env;
-            if (q.z > 0.026 && abs(q.x) < 0.040) {
-                q.y = max(q.y, 1.656);
-            }
+            float xn_q = clamp(abs(q.x) / 0.080, 0.0, 1.25);
+            float dome_q = 1.686 - 0.028 * xn_q * xn_q;
+            q.x += sgnx * in_x * 0.40 * env;
+            q.y = min(dome_q, q.y + in_y * env);
+            q.z += in_z * 0.45 * env;
         } else {
             q.x -= sgnx * in_x * env * smooth(0.055, 0.095, abs(pk.x));
             q.y -= in_y * env;
@@ -689,7 +699,7 @@ if (want_crown || want_bob) {
             q.z = min(q.z, -0.018);
         }
         int pt = addpoint(0, q);
-        setpointattrib(0, "width", pt, min(wk * 1.10, 3.0e-4), "set");
+        setpointattrib(0, "width", pt, min(wk * 1.12, 3.0e-4), "set");
         setpointattrib(0, "u_len", pt, u, "set");
         setpointattrib(0, "hair_rand", pt, hr, "set");
         addvertex(0, np, pt);
@@ -697,9 +707,9 @@ if (want_crown || want_bob) {
 }
 '''
 
-# R10 Narrow Central-Triangle Root Cleanup ONLY (#314 #1):
-# Strictly cleans stray root dots (u < 0.08) along the central forehead arch (|x| < 0.038, y < 1.644)
-# — NEVER touches ANY mid/outer curtain bang body (u >= 0.08), keeping lush S-wave bangs 100% intact!
+# R11 Narrow Central Bare-Forehead Parting Guard ONLY (#320 #1):
+# Sweeps ALL stray CVs (any u!) dangling into the narrow central bare-forehead triangle (x in [-0.036, +0.030], y < 1.656)
+# smoothly OUTWARD into the left & right sweeping curtain bangs (ZERO vertical comb lines + fuller symmetrical bangs!)
 HAIR_FOREHEAD_POST_CLEAN_CODE = r'''
 int pts[] = primpoints(0, @primnum);
 int n = len(pts);
@@ -707,19 +717,19 @@ if (n < 2) return;
 int has_hat = ch("../hat_visible") >= 0.5;
 if (has_hat) return;
 vector r0 = point(0, "P", pts[0]);
-float r_lim = 1.645 - 0.012 * smooth(0.018, 0.038, abs(r0.x));
-if (r0.z > 0.044 && abs(r0.x) < 0.038 && r0.y > 1.590 && r0.y < r_lim) {
-    removeprim(0, @primnum, 1);
-    return;
-}
-for (int k = 0; k < min(n, 3); k++) {
-    float u = point(0, "u_len", pts[k]);
-    if (u >= 0.08) break;
+vector tip = point(0, "P", pts[n - 1]);
+float side_sgn = (abs(tip.x) > 0.010) ? ((tip.x >= 0.0) ? 1.0 : -1.0) : ((r0.x >= 0.0) ? 1.0 : -1.0);
+for (int k = 0; k < n; k++) {
     vector pk = point(0, "P", pts[k]);
-    float p_lim = 1.646 - 0.012 * smooth(0.018, 0.038, abs(pk.x));
-    if (pk.z > 0.044 && abs(pk.x) < 0.038 && pk.y > 1.590 && pk.y < p_lim) {
-        pk.y = p_lim + 0.001;
-        pk.z -= 0.004;
+    float edge_x = (pk.x < 0.0) ? 0.036 : 0.030;
+    float p_lim = 1.656 - 0.012 * smooth(0.010, edge_x, abs(pk.x));
+    if (pk.z > 0.028 && pk.x > -0.036 && pk.x < 0.030 && pk.y > 1.585 && pk.y < p_lim) {
+        // Smoothly sweep central stray CVs sideways out of the central bare triangle & up toward the hairline arch!
+        float target_x = side_sgn * (edge_x + 0.002);
+        float w_in = 1.0 - smooth(edge_x - 0.010, edge_x, abs(pk.x));
+        pk.x = lerp(pk.x, target_x, 0.72 + 0.28 * w_in);
+        pk.y = max(pk.y, p_lim - 0.004 * (1.0 - w_in));
+        pk.z = min(pk.z, 0.056);
         setpointattrib(0, "P", pts[k], pk, "set");
     }
 }
@@ -974,18 +984,30 @@ if (has_hat && nprimitives(2) > 0) {
     vector d2 = @P - piv;
     vector rel2 = set(dot(d2, ax), dot(d2, ay), dot(d2, az));
     float rad2 = sqrt((rel2.x / rx_cap) * (rel2.x / rx_cap) + (rel2.z / rz_cap) * (rel2.z / rz_cap));
-    if (!inside_crown && rad2 >= 0.30 && rel2.y > brim_y - 0.215 * sc) {
+    if (!inside_crown && rad2 >= 0.28 && rel2.y > brim_y - 0.215 * sc) {
         vector ray_bot = piv + ax * rel2.x + az * rel2.z + ay * (brim_y - 0.245 * sc);
         vector bhit_p, bhit_uvw;
         int bhit = intersect(2, ray_bot, ay * 0.48, bhit_p, bhit_uvw);
         if (bhit >= 0) {
             float br_bot_y = dot(bhit_p - piv, ay);
-            float outer_w = max(smooth(0.036, 0.080, abs(rel2.x)), smooth(-0.005, 0.025, -rel2.z));
-            float rad_ramp = smooth(0.30, 0.52, rad2);
-            float clear_m = lerp(0.0140, lerp(0.0290, 0.0450, outer_w), rad_ramp);
+            float outer_w = max(smooth(0.034, 0.078, abs(rel2.x)), smooth(-0.005, 0.025, -rel2.z));
+            float rad_ramp = smooth(0.28, 0.48, rad2);
+            float clear_m = lerp(0.0180, lerp(0.0320, 0.0480, outer_w), rad_ramp);
             if (rel2.y > br_bot_y - clear_m) {
                 @P -= ay * (rel2.y - (br_bot_y - clear_m));
             }
+        }
+    }
+    // Second safety check: never let ANY View B hair vertex sit above the tilted brim underside outside inner crown!
+    vector d3 = @P - piv;
+    vector rel3 = set(dot(d3, ax), dot(d3, ay), dot(d3, az));
+    float rad3 = sqrt((rel3.x / rx_cap) * (rel3.x / rx_cap) + (rel3.z / rz_cap) * (rel3.z / rz_cap));
+    if (!inside_crown && rad3 >= 0.46 && rel3.y > brim_y - 0.120 * sc) {
+        vector ray_b3 = piv + ax * rel3.x + az * rel3.z + ay * (brim_y - 0.245 * sc);
+        vector bh3, bu3;
+        if (intersect(2, ray_b3, ay * 0.48, bh3, bu3) >= 0) {
+            float by3 = dot(bh3 - piv, ay) - 0.024;
+            if (rel3.y > by3) @P -= ay * (rel3.y - by3);
         }
     }
 }
@@ -994,8 +1016,8 @@ if (@P.y < 1.482 && @P.y > 1.380 && abs(@P.x) < 0.076 && @P.z > -0.015) {
     float nk_w = (1.0 - smooth(0.056, 0.076, abs(@P.x))) * (1.0 - smooth(1.462, 1.482, @P.y));
     @P.z = lerp(@P.z, min(@P.z, -0.018), nk_w);
 }
-// Never push buried under-forehead CVs outward inside central bare-forehead root arch (|x|<0.038, u<0.12)!
-int in_bare_fh = (f@u_len < 0.12 && @P.z > 0.044 && abs(@P.x) < 0.038 && @P.y > 1.590 && @P.y < 1.646);
+// Never push buried under-forehead CVs outward inside central bare-forehead root arch (|x|<0.036, u<0.36)!
+int in_bare_fh = (f@u_len < 0.36 && @P.z > 0.038 && abs(@P.x) < 0.036 && @P.y > 1.590 && @P.y < 1.653);
 if (!inside_crown && !in_bare_fh && nprimitives(1) > 0) {
     int bprim;
     vector buvw;
@@ -1030,19 +1052,24 @@ vector az = normalize(chv("../hat_frame_z") * m);
 float sc = max(ch("../hat_scale"), 0.5);
 float brim_y = ch("../hat_brim_y") * sc;
 vector cr = chv("../hat_crown_radii") * sc;
-// 1. Cull entire strand if ALL vertices sit strictly inside the opaque fedora crown cavity
+// 1. Cull entire strand if ALL vertices sit strictly inside the opaque fedora crown cavity,
+//    OR if a front-center bang strand loops awkwardly down/out directly under the front-center brim (kills shot_06 U-loops & shot_02 brow stub!)
 int all_inside = 1;
 int deep_crown = 0;
+int front_brim_loop = 0;
 for (int k = 0; k < n; k++) {
     vector d = point(0, "P", pts[k]) - piv;
     float rx = dot(d, ax), ry = dot(d, ay), rz = dot(d, az);
     float rell = sqrt((rx / max(cr.x, 0.04)) * (rx / max(cr.x, 0.04)) + (rz / max(cr.z, 0.04)) * (rz / max(cr.z, 0.04)));
-    if (ry > brim_y + 0.015 * sc && rell < 1.05) deep_crown++;
+    if (ry > brim_y + 0.012 * sc && rell < 1.05) deep_crown++;
     if (ry <= brim_y + 0.004 * sc || rell > 1.08) {
         all_inside = 0;
     }
+    if (abs(rx) < 0.056 && rz > 0.020 && ry > brim_y - 0.040 * sc && ry < brim_y + 0.022 * sc) {
+        front_brim_loop++;
+    }
 }
-if (all_inside || deep_crown >= n - 1) {
+if (all_inside || deep_crown >= n - 1 || front_brim_loop >= 2) {
     removeprim(0, @primnum, 1);
 }
 '''
