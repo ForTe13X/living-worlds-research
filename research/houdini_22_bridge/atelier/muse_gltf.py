@@ -279,10 +279,11 @@ def chart(prim, positions):
     normals = np.asarray(prim.GetAttribute("normals").Get())
     indices = np.arange(len(positions))
     name = prim.GetName()
-    # Dense hidden oral and ear charts cost more than all of the exterior
-    # clothes combined. Sample their original parametric rows and retain
-    # both ends at open seams, with the same selection for every morph.
-    if "Tooth" in name or name.endswith(("Ear", "Gingiva", "Buccal", "Tongue")) or name == "Mouth":
+    # Keep every row of the inner lip. Across the philtrum the distance
+    # between the lining and the face can be under a millimetre. Coarse
+    # chords cross the skin there and at both corners of the closed mouth.
+    # Decimate only the separate dental and ear charts.
+    if "Tooth" in name or name.endswith(("Ear", "Gingiva", "Buccal", "Tongue")):
         stride = int(faces[0].max() - 1)
         if stride > 9 and len(positions) % stride == 0:
             rows = len(positions) // stride

@@ -12,6 +12,31 @@ from atelier import muse_motion, muse_performance, muse_tailor
 
 
 class Promenade(unittest.TestCase):
+    def test_inner_lip_keeps_each_meridian_in_the_smile_and_the_rest_pose(self):
+        from types import SimpleNamespace
+
+        from atelier import muse_gltf
+        from atelier.forms import quad_grid
+
+        # The lining returns into the face within a millimetre. Bridging
+        # the first three rings with a chord exposes it through the skin.
+        rows, cols = 102, 136
+        quads = quad_grid((rows, cols), True)
+        positions = np.arange(rows * cols * 3).reshape(-1, 3)
+        attrs = {
+            "faceVertexCounts": np.full(len(quads), 4),
+            "faceVertexIndices": quads.ravel(),
+            "normals": np.ones_like(positions),
+        }
+        prim = SimpleNamespace(
+            GetName=lambda: "Mouth",
+            GetAttribute=lambda name: SimpleNamespace(Get=lambda: attrs[name]),
+        )
+        points, _, faces, samples = muse_gltf.chart(prim, positions)
+        np.testing.assert_array_equal(points, positions)
+        np.testing.assert_array_equal(faces, quads)
+        np.testing.assert_array_equal(samples, np.arange(len(positions)))
+
     def test_weight_moves_during_the_swing_only(self):
         loaded = np.ones((144, 2), dtype=bool)
         loaded[47:60, 1] = False
