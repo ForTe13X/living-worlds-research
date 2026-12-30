@@ -19,7 +19,7 @@
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/charts/kpi-strip-dark.svg">
     <source media="(prefers-color-scheme: light)" srcset="docs/charts/kpi-strip-light.svg">
-    <img src="docs/charts/kpi-strip-light.svg" alt="Living Worlds Research overview: 11 research crates, 5 frontier labs, 3 CC0 pipelines, and 42 technical reports; 0.0395 ms 3D acoustic raytracing and 108.9 GB/s SIMD; 34.6x UMA readback with 8/8 prompt firewall and zero frame stalls; and 1 million 64-byte CC0 characters in 240 ms" width="100%" />
+    <img src="docs/charts/kpi-strip-light.svg" alt="Living Worlds Research overview: 12 research crates, 6 frontier labs, 3 CC0 pipelines, and 42 technical reports; 0.0395 ms 3D acoustic raytracing and 108.9 GB/s SIMD; 34.6x UMA readback with 8/8 prompt firewall and zero frame stalls; and 1 million 64-byte CC0 characters in 240 ms" width="100%" />
   </picture>
 </p>
 
@@ -39,41 +39,94 @@
 
 ## Showcase
 
+### Locomotion v7 · Kinetic Action, Martial Battle Style &amp; 3D VFX
+
+Four graduated pillars (`100%` permissive `MIT / Apache-2.0 / CC0`, zero HumGen assets) unite martial battle walk, burst dash &amp; heel-skid stop, low-CG directional evade, 3-hit proximal-to-distal kinetic-whip Song Jian combos, piercing lunges, grounded 360° diagonal ukemi rolls (`0.00 N` skull contact), and true 3D procedural combat VFX — stepping `1,000` combatants in `0.092–0.106 ms/tick` (`kinetic_action_core`) and `12.81 µs/tick` live in Bevy 0.20. See the [Kinetic Action Lab](research/kinetic_action_lab/README.md), [v7 Benchmarks](research/kinetic_action_lab/KINETIC_BENCHMARKS_V7.md), and [Screening Room](docs/SHOWCASE.md#locomotion-v7-kinetic-action-martial-battle-style-and-3d-vfx).
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="docs/SHOWCASE.md#locomotion-v7-kinetic-action-martial-battle-style-and-3d-vfx"><img src="docs/media/screenings/kinetic-v7-houdini.webp" alt="NAVER Anny-104J in sewn Northern Song martial garment executing battle walk, burst dash, directional evade with 3D jade ghost shells, 3-hit kinetic whip slashes, piercing lunge air cone, 360-degree diagonal ukemi roll, parry sparks, and overhead shockwave in Houdini 22 KineFX Karma XPU" width="100%" /></a>
+      <br />
+      <strong>Kinetic Action &amp; 3D Procedural VFX</strong> · Houdini 22 KineFX · v7 (Grade <code>S+</code>)<br />
+      <code>0.000 mm</code> floor sink, <code>0.0055 mm/fr</code> max skate, <code>149.2 mm</code> ukemi skull clearance, <code>53.22 mm</code> blade clearance, <code>0.000 mm</code> hilt error, and true 3D swept ribbons, VDB ghosts, ballistic sparks &amp; shockwave (<code>0</code> 2D overlays).<br />
+      <a href="docs/media/screenings/kinetic-v7-houdini-plate.jpg">Proof plate</a> · <a href="research/kinetic_action_lab/houdini_kinefx/README.md">KineFX v7 pipeline</a>
+    </td>
+    <td width="50%" valign="top">
+      <a href="docs/SHOWCASE.md#locomotion-v7-kinetic-action-martial-battle-style-and-3d-vfx"><img src="docs/media/screenings/kinetic-v7-bevy.webp" alt="Live 60 FPS Bevy 0.20 kinetic action v7 martial locomotion showing battle walk with left sword-finger, burst dash, celadon speed-veils, 3-hit Song Jian whip slashes, Mach lunge cone, lateral 360-degree ukemi roll, braced parry sparks, and finisher shockwave" width="100%" /></a>
+      <br />
+      <strong>Live Martial Locomotion &amp; Combat VFX</strong> · Bevy 0.20 · v7 (Grade <code>S+</code>)<br />
+      Live pure-Rust solver (<code>12.81 µs/tick</code>, <code>18</code> hitstop fr): <code>66.7–83.3 ms</code> whip lead (<code>52.87 m/s</code> tip), <code>0.001 mm</code> sink, <code>0.000 mm/fr</code> skate, <code>184.1 mm</code> blade clearance, and <code>82.0 mm</code> 360° ukemi skull clearance.<br />
+      <a href="docs/media/screenings/kinetic-v7-bevy-plate.jpg">Proof plate</a> · <a href="research/kinetic_action_lab/KINETIC_BENCHMARKS_V7.md">v7 Benchmarks</a>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="docs/media/screenings/kinetic-v7-physics-proof.jpg"><img src="docs/media/screenings/kinetic-v7-physics-proof.jpg" alt="RTX 4090 Newton 1.9.0 four-regime zero-cheat combat physics proof plate covering burst dash and heel-skid ground reaction forces, 3-hit slash yaw counter-torque and 39.8 m/s tip speed, 6-DOF free-root 360-degree ukemi roll with 0.0 N skull force, and evade lateral impulse with lunge braking" width="100%" /></a>
+      <br />
+      <strong>Newton 1.9.0 4-Regime Combat Physics (<code>cuda:0</code> · Free-Y · <code>0</code> Substep Syncs)</strong><br />
+      Dash/Skid <code>+1.90 / -2.11 BW</code> (<code>4.23 m/s</code>), Slash <code>197.0 N·m</code> &amp; <code>39.8 m/s</code> tip (<code>97.2%</code> grounded), 6-DOF Ukemi <strong><code>0.00 N</code> skull</strong> (<code>74.6 mm</code>, <code>2.72 BW</code>, <code>377°</code>), Evade/Lunge <code>1.06 BW</code> &amp; <code>92.7°</code> knee.<br />
+      <a href="research/kinetic_action_lab/README.md">Kinetic Action Lab</a> · <a href="research/kinetic_action_lab/KINETIC_BENCHMARKS_V7.md">Benchmarks</a>
+    </td>
+    <td width="50%" valign="top">
+      <a href="docs/media/screenings/kinetic-v7-houdini-plate.jpg"><img src="docs/media/screenings/kinetic-v7-houdini-plate.jpg" alt="1600x900 Houdini 22 KineFX v7 8-panel proof plate showing battle walk, burst dash mist wake, directional evade Fresnel ghosts, 3-hit slash ribbon, piercing lunge air cone, 360-degree ukemi roll skull gap, parry sparks, and overhead shockwave" width="100%" /></a>
+      <br />
+      <strong>Kinetic v7 · 8-Beat Martial &amp; 3D VFX Proof Plate</strong><br />
+      Watermark-free <code>64 spp</code> Karma XPU stills across all eight combat beats paired with <code>kinetic_action_core</code> (<code>41/41</code> tests, <code>28</code> clips / <code>104</code> cancel edges, <code>0.092–0.106 ms/tick</code> for <code>1,000</code> combatants).<br />
+      <a href="docs/media/screenings/kinetic-v7-bevy-plate.jpg">Bevy 8-beat plate</a> · <a href="research/kinetic_action_lab/crates/kinetic_action_core">Rust core</a>
+    </td>
+  </tr>
+</table>
+
+### Rebel Muse · Pixel-Level Portrait Survey (R6 Split-Wipe Indistinguishability)
+
+Six-round adversarial pure-3D portrait twin (`research/portrait_survey_houdini/`, Grade `S+`) fitting one live Houdini 22.0.508 Indie rig (`68` HumGen ID + `89` FACS + `sculpt_residual_weight = 1.0` + `40,545` hair strands) to dual frontal &amp; 3/4 laugh anchors with **zero anchor projection and zero baked shadows** (`209.6 s` progressive Karma XPU GPU lock), paired with MIT/CC0 procedural [Atelier](research/houdini_22_bridge/SURVEY.md). *Display-only finished previews; zero HumGen assets, textures, `.blend`, `.hiplc`, `.usd`, or anchors in Git.*
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="docs/SHOWCASE.md#pixel-level-portrait-survey-rebel-muse"><img src="docs/media/screenings/portrait-survey-rebel-muse.webp" alt="Rebel Muse R6 pure-3D portrait twin in Houdini 22 Karma XPU turning across plus and minus 35 degrees and relighting under cool moonlight with zero baked shadows" width="100%" /></a>
+      <br />
+      <strong>Rebel Muse R6 · ±35° 3D Turnaround &amp; Cool Moonlight Relight</strong> (Grade <code>S+</code>)<br />
+      Pure 3D <code>128 spp</code> Karma XPU: <strong><code>Face IoU 0.973 / 0.966</code></strong>, <strong><code>Hat IoU 0.840</code></strong>, <strong><code>Face ΔE00 0.78 / 3.01</code></strong>, <strong><code>7-Reg ΔE00 2.03 / 2.88</code></strong>, <strong><code>478-LM 2.05 / 1.94 px</code></strong>, <strong><code>Patch Cosine 0.985 / 0.967</code></strong>.<br />
+      <a href="docs/media/screenings/portrait-survey-rebel-muse-plate.jpg">50/50 split-wipe plate</a> · <a href="research/portrait_survey_houdini/README.md">Portrait survey docs</a>
+    </td>
+    <td width="50%" valign="top">
+      <a href="docs/media/screenings/portrait-survey-rebel-muse-plate.jpg"><img src="docs/media/screenings/portrait-survey-rebel-muse-plate.jpg" alt="1600x900 Rebel Muse R6 50/50 midline split-wipe and 4x macro indistinguishability plate comparing frontal neutral View A, 3/4 laugh with fedora View B, plus and minus 35 degree turnarounds, cool moonlight relight, and R6 metrics" width="100%" /></a>
+      <br />
+      <strong>R6 50/50 Midline Split-Wipe &amp; 4× Macro Verification Plate</strong><br />
+      Seamless midline alignment across eyes (<code>iris 0.60 px</code>), freckles, lips, sealed center-part bob (<code>40,545</code> strands), wool felt fedora (<code>0</code> crown/ribbon/brim poke), open collar, loose tie, and Savile Row waistcoat. <em>Display-only per license firewall.</em><br />
+      <a href="research/portrait_survey_houdini/houdini22/README.md">Houdini 22 lookdev</a> · <a href="docs/SHOWCASE.md#pixel-level-portrait-survey-rebel-muse">Screening room</a>
+    </td>
+  </tr>
+</table>
+
 ### Locomotion v6 · Multi-Terrain, Aerial Flight &amp; Capture-Point Recovery
 
 Four graduated tracks (`100%` permissive `MIT / Apache-2.0 / CC0`) extend living gait across carved stone stairs (`17 cm` rise / `28 cm` tread), `10°` ramps, true double-flight aerial jogging, articulated 10-finger hands, predictive foothold gaze, and Capture-Point (`ξ = x + v / ω₀`) lateral push recovery. See the [Locomotion v6 Lab](research/locomotion_v6_lab/README.md) and [Screening Room](docs/SHOWCASE.md#locomotion-v6-multi-terrain-aerial-flight-and-capture-point-recovery).
 
 <table>
   <tr>
-    <td width="50%" valign="top">
+    <td width="33%" valign="top">
       <a href="docs/SHOWCASE.md#locomotion-v6-multi-terrain-aerial-flight-and-capture-point-recovery"><img src="docs/media/screenings/loco-v6-kinefx.webp" alt="NAVER Anny-104J in sewn Northern Song martial garment ascending wet basalt stairs, descending a 10-degree stone ramp, pivoting, and entering double-flight jog in Houdini 22 KineFX Karma XPU" width="100%" /></a>
       <br />
-      <strong>Multi-Terrain Parkour</strong> · Houdini 22 KineFX · v6 (Grade <code>S+</code>)<br />
-      Contrapposto idle with 10-finger curl (<code>PIP 35°–53°</code>), <code>27.65 mm</code> stair-nosing clearance, <code>0.001°</code> ramp pitch conformance, and <code>13</code> aerial flight frames (<code>0.0007 mm</code> max sink).<br />
-      <a href="docs/media/screenings/loco-v6-kinefx-plate.jpg">Proof plate</a> · <a href="research/locomotion_v6_lab/houdini_kinefx/README.md">KineFX v6 pipeline</a>
+      <strong>Multi-Terrain Parkour</strong> · Houdini 22 · v6 (<code>S+</code>)<br />
+      <code>27.65 mm</code> stair-nosing clr, <code>0.001°</code> ramp err, <code>13</code> flight fr (<code>0.0007 mm</code> sink).<br />
+      <a href="docs/media/screenings/loco-v6-kinefx-plate.jpg">Proof plate</a> · <a href="research/locomotion_v6_lab/houdini_kinefx/README.md">KineFX v6</a>
     </td>
-    <td width="50%" valign="top">
+    <td width="33%" valign="top">
       <a href="docs/SHOWCASE.md#locomotion-v6-multi-terrain-aerial-flight-and-capture-point-recovery"><img src="docs/media/screenings/loco-v6-bevy.webp" alt="Real-time Bevy 0.20 multi-terrain locomotion v6 showing stair ascent, ramp conformance, banked 180-degree cut, aerial jog shadow separation, and Capture-Point push recovery" width="100%" /></a>
       <br />
-      <strong>Live Multi-Terrain &amp; Push Recovery</strong> · Bevy 0.20 · v6 (Grade <code>S+</code>)<br />
-      Pure-Rust <code>60 Hz</code> solver (<code>28.5 µs/tick</code>, <code>30</code> live finger entities): <code>29.6 mm</code> nosing clearance, <code>31</code> aerial jog frames, <code>176.2 mm</code> cuff clearance, and 2-step <code>150 N</code> push recovery.<br />
+      <strong>Live Multi-Terrain</strong> · Bevy 0.20 · v6 (<code>S+</code>)<br />
+      <code>28.5 µs/tick</code> (<code>30</code> finger entities): <code>29.6 mm</code> nosing, <code>31</code> flight fr, <code>150 N</code> push.<br />
       <a href="docs/media/screenings/loco-v6-bevy-plate.jpg">Proof plate</a> · <a href="research/locomotion_v6_lab/GAIT_BENCHMARKS_V6.md">Benchmarks</a>
     </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
+    <td width="33%" valign="top">
       <a href="docs/media/screenings/loco-v6-physics-proof.jpg"><img src="docs/media/screenings/loco-v6-physics-proof.jpg" alt="RTX 4090 Newton 1.9.0 four-regime zero-cheat forward dynamics proof plate covering steady walk M-curve, 14 double-flight aerial jog intervals, rigid 3D stairs and ramp, and 150 N lateral push recovery" width="100%" /></a>
       <br />
-      <strong>Newton 1.9.0 4-Regime Physics (<code>cuda:0</code> · Free Pelvis Y)</strong><br />
-      Walk M-curve (<code>1.26 → 0.80 → 1.02 BW</code>), Jog (<code>14</code> flights @ <code>0.00 BW</code>, <code>69.9 ms</code>), 3D Stairs/Ramp (<code>0</code> hits, <code>-0.30 BW</code>), and <code>150 N</code> Push (<code>minY 0.87 m / 0.22 s</code> vs baseline collapse <code>0.13 m / 90.3°</code>).<br />
-      <a href="research/locomotion_v6_lab/README.md">v6 Lab &amp; Rust Core</a> · <a href="research/locomotion_v6_lab/GAIT_BENCHMARKS_V6.md">Benchmarks</a>
-    </td>
-    <td width="50%" valign="top">
-      <a href="docs/SHOWCASE.md#pixel-level-portrait-survey-rebel-muse"><img src="docs/media/screenings/portrait-survey-rebel-muse.webp" alt="Dual-view Rebel Muse 3D portrait twin in Houdini 22 Karma XPU rotating across plus and minus 35 degrees and relighting under cool moonlight" width="100%" /></a>
-      <br />
-      <strong>Pixel-Level Portrait Survey · Rebel Muse</strong> · Houdini 22 (Grade <code>S</code>)<br />
-      Dual-view differentiable HumGen V4 fit (<code>2.57 / 3.10 px</code> 478-LM, <code>0.971 / 0.964</code> IoU, <code>1.50 / 1.90 px</code> catchlights, <code>68/68</code> live Houdini parms) paired with MIT procedural <a href="research/houdini_22_bridge/SURVEY.md">Atelier</a>. <em>Display-only preview; zero HumGen assets in Git.</em><br />
-      <a href="docs/media/screenings/portrait-survey-rebel-muse-plate.jpg">Verification plate</a> · <a href="research/portrait_survey_houdini/README.md">Survey bridge</a>
+      <strong>Newton 1.9.0 4-Regime (<code>cuda:0</code>)</strong><br />
+      Walk M-curve, <code>14</code> flights @ <code>0.00 BW</code>, 3D stairs (<code>0</code> hits), <code>150 N</code> push vs collapse.<br />
+      <a href="research/locomotion_v6_lab/README.md">v6 Lab</a> · <a href="research/locomotion_v6_lab/GAIT_BENCHMARKS_V6.md">Benchmarks</a>
     </td>
   </tr>
 </table>
@@ -338,7 +391,7 @@ The standalone MIT crates below generate their geometry, lighting, audio, and te
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/charts/research-transfer-dark.svg">
     <source media="(prefers-color-scheme: light)" srcset="docs/charts/research-transfer-light.svg">
-    <img src="docs/charts/research-transfer-light.svg" alt="Research transfer from 10 research crates, 3 frontier labs, and empirical QA into Living Town and Jianghu" width="100%" />
+    <img src="docs/charts/research-transfer-light.svg" alt="Research transfer from 12 research crates, 6 frontier labs, and empirical QA into Living Town and Jianghu" width="100%" />
   </picture>
 </p>
 
@@ -368,18 +421,22 @@ Empirical silicon &amp; language assignment distilled from [`01-stage-distillati
 
 ## Quick Start
 
-Requires [Rust `1.97+`](https://rustup.rs/). Optional Fortran/ASM targets use `gfortran`/`gcc` when on `PATH` and fall back cleanly to pure Rust. Optional Python/Blender/Houdini pipelines use isolated off-Git temp directories (`$LOCOMOTION_V5_TEMP`, `$HUMANOID_V4_TEMP`, `$HOUDINI_BRIDGE_TEMP`, `$BLAKEY_OUT_DIR`).
+Requires [Rust `1.97+`](https://rustup.rs/). Optional Fortran/ASM targets use `gfortran`/`gcc` when on `PATH` and fall back cleanly to pure Rust. Optional Python/Blender/Houdini pipelines use isolated off-Git temp directories (`$KINETIC_ACTION_TEMP`, `$LOCOMOTION_V6_TEMP`, `$LOCOMOTION_V5_TEMP`, `$HUMANOID_V4_TEMP`, `$HOUDINI_BRIDGE_TEMP`, `$PORTRAIT_SURVEY_ROOT`, `$BLAKEY_OUT_DIR`).
 
 ### Repository Map
 
 | Area | Contents | License |
 | :--- | :--- | :--- |
-| **`research/` (`11` Research Crates)** | [`locomotion_v6_core`](research/locomotion_v6_lab/crates/locomotion_v6_core), [`locomotion_v5_core`](research/locomotion_v5_lab/crates/locomotion_v5_core), [`slm_acoustic_core`](research/slm_acoustic_core), [`rust_resident_dna`](research/rust_resident_dna), [`humanoid_v4_dna`](research/humanoid_v4_lab/crates/humanoid_v4_dna), [`afterlight_hyperion`](research/afterlight_hyperion), [`whiteout_hyperion`](research/whiteout_hyperion), [`aegis_v3`](research/aegis_v3), [`gpu_dual_probe`](research/gpu_dual_probe), [`rust_v13_embodied`](research/rust_v13_embodied), [`rust_v14_zeroclip`](research/rust_v14_zeroclip) (`8` pure-Rust + `3` polyglot) | `MIT` (`0` warnings) |
-| **Frontier Labs (`5` Labs)** | [`research/locomotion_v6_lab/`](research/locomotion_v6_lab) (`Multi-Terrain` + `Froude Walk/Jog` + `Capture-Point` + `Newton 1.9.0 4-Regime` + `KineFX v6`) · [`research/portrait_survey_houdini/`](research/portrait_survey_houdini) (`Dual-View 478-LM Survey` + `Atelier Schema Bridge` + `Houdini 22 Karma XPU Twin`) · [`research/locomotion_v5_lab/`](research/locomotion_v5_lab) (`Perry-Winter Gait` + `Holden 27-D` + `Newton GRF` + `KineFX`) · [`research/humanoid_v4_lab/`](research/humanoid_v4_lab) (`MHR-127J` + `Anny-104J` + `Newton` + `humanoid_v4_dna`) · [`research/houdini_22_bridge/`](research/houdini_22_bridge) (`Solaris USD` + `Karma XPU` + `Vellum` + `Copernicus` + `RBD` + `Atelier`) | `MIT` code over permissive / local-firewalled assets |
+| **`research/` (`12` Research Crates)** | [`kinetic_action_core`](research/kinetic_action_lab/crates/kinetic_action_core), [`locomotion_v6_core`](research/locomotion_v6_lab/crates/locomotion_v6_core), [`locomotion_v5_core`](research/locomotion_v5_lab/crates/locomotion_v5_core), [`slm_acoustic_core`](research/slm_acoustic_core), [`rust_resident_dna`](research/rust_resident_dna), [`humanoid_v4_dna`](research/humanoid_v4_lab/crates/humanoid_v4_dna), [`afterlight_hyperion`](research/afterlight_hyperion), [`whiteout_hyperion`](research/whiteout_hyperion), [`aegis_v3`](research/aegis_v3), [`gpu_dual_probe`](research/gpu_dual_probe), [`rust_v13_embodied`](research/rust_v13_embodied), [`rust_v14_zeroclip`](research/rust_v14_zeroclip) (`9` pure-Rust + `3` polyglot) | `MIT` (`0` warnings) |
+| **Frontier Labs (`6` Labs)** | [`research/kinetic_action_lab/`](research/kinetic_action_lab) (`Kinetic Action v7` + `3-Hit Whip` + `360° Ukemi` + `Action MM/Cancel Graph` + `Newton 1.9.0 4-Regime` + `KineFX v7 3D VFX`) · [`research/locomotion_v6_lab/`](research/locomotion_v6_lab) (`Multi-Terrain` + `Froude Walk/Jog` + `Capture-Point` + `Newton 1.9.0 4-Regime` + `KineFX v6`) · [`research/portrait_survey_houdini/`](research/portrait_survey_houdini) (`R6 Dual-View 478-LM Survey` + `Atelier Schema Bridge` + `Houdini 22 Karma XPU Twin`) · [`research/locomotion_v5_lab/`](research/locomotion_v5_lab) (`Perry-Winter Gait` + `Holden 27-D` + `Newton GRF` + `KineFX`) · [`research/humanoid_v4_lab/`](research/humanoid_v4_lab) (`MHR-127J` + `Anny-104J` + `Newton` + `humanoid_v4_dna`) · [`research/houdini_22_bridge/`](research/houdini_22_bridge) (`Solaris USD` + `Karma XPU` + `Vellum` + `Copernicus` + `RBD` + `Atelier`) | `MIT` code over permissive / local-firewalled assets |
 | **CC0 Cinema Pipelines (`3` Showcases)** | [`showcases/`](showcases/README.md) — [`keaton/`](showcases/keaton) (`v12` + Gait `v5` Grade `S`), [`blakey/`](showcases/blakey) (`v18` Grade `S` + Rust `blakey_acoustics`), [`cinema/`](showcases/cinema) (`v2` Grade `S`) | `100% CC0-1.0 / MIT` |
 | **Reports &amp; Screening Room** | [`reports/INDEX.md`](reports/INDEX.md) (`42` technical reports) · [`docs/SHOWCASE.md`](docs/SHOWCASE.md) (illustrated screening room &amp; `docs/media/`) · [`showcases/VALIDATION.md`](showcases/VALIDATION.md) (verified checks &amp; boundaries) | `MIT` (docs/reports); display-only renders (`docs/media/`) |
 
 ```powershell
+# Locomotion v7 kinetic action, whip combos, 360° ukemi roll & 1,000-combatant 28-clip benchmark
+cargo test --release --manifest-path research/kinetic_action_lab/crates/kinetic_action_core/Cargo.toml
+cargo run --release --manifest-path research/kinetic_action_lab/crates/kinetic_action_core/Cargo.toml --bin bench_kinetic_v7 -- --bench-combatants 1000 --audit
+
 # Locomotion v6 multi-terrain, aerial jog, Capture-Point & 1,000-resident 32-clip benchmark
 cargo test --release --manifest-path research/locomotion_v6_lab/crates/locomotion_v6_core/Cargo.toml
 cargo run --release --manifest-path research/locomotion_v6_lab/crates/locomotion_v6_core/Cargo.toml --bin bench_locomotion_v6 -- --bench-residents 1000 --audit
@@ -418,7 +475,7 @@ cargo run --release --manifest-path research/gpu_dual_probe/Cargo.toml
 [Browse the Illustrated Screening Room](docs/SHOWCASE.md) · Dec 27 Next-Gen SOTA Frontier Wave (`Keaton v14 8K + Gait v5`, `Blakey v19 8K`, `Cinema v3 8K`, `Dugu Gen 7`, `Locomotion v5 KineFX & Bevy`, `Humanoid v4`, `Houdini 22`), plus archived Dec 26 screenings (Diane Keaton and *Annie Hall*, Art Blakey, Dugu Jiujian (独孤九剑), Qinghe Four Acts, Cannes Real-Time vs Cycles, *Blade in Autumn Rain*, *Three Colours Red*, *Le Fil Rouge*, Éric Rohmer's zero-clip café, cloth comparisons, and Jianghu VFX).
 
 <details>
-<summary><strong>42 Technical Reports, 11 Research Crates, 5 Frontier Labs, 3 CC0 Pipelines &amp; Release Downloads</strong></summary>
+<summary><strong>42 Technical Reports, 12 Research Crates, 6 Frontier Labs, 3 CC0 Pipelines &amp; Release Downloads</strong></summary>
 
 <br />
 
@@ -469,7 +526,8 @@ Full annotated catalog: [**`reports/INDEX.md`**](reports/INDEX.md)
   [Per-SKU FX, SAT Nav &amp; Dielectric PBR](reports/jianghu/15-per-sku-interaction-fx-analytic-nav-and-dielectric-pbr-overhaul.md) ·
   [Song Flora, GPU Grass &amp; RBD-VAT/POM VFX](reports/jianghu/16-botaniq-song-flora-gpu-grass-and-rbd-vat-vfx-shaders.md) ·
   **[Core3d `64k` GPU PBD, AVBD &amp; `6` Song Weapons](reports/jianghu/17-core3d-64k-gpu-pbd-avbd-destructibles-and-six-weapon-combat.md)**
-- **Cleanroom Research Crates (`11` — `8` Pure-Rust + `3` Polyglot):**
+- **Cleanroom Research Crates (`12` — `9` Pure-Rust + `3` Polyglot):**
+  [`kinetic_action_core`](research/kinetic_action_lab/crates/kinetic_action_core) ·
   [`locomotion_v6_core`](research/locomotion_v6_lab/crates/locomotion_v6_core) ·
   [`locomotion_v5_core`](research/locomotion_v5_lab/crates/locomotion_v5_core) ·
   [`slm_acoustic_core`](research/slm_acoustic_core) ·
@@ -481,7 +539,8 @@ Full annotated catalog: [**`reports/INDEX.md`**](reports/INDEX.md)
   [`gpu_dual_probe`](research/gpu_dual_probe) ·
   [`rust_v13_embodied`](research/rust_v13_embodied) ·
   [`rust_v14_zeroclip`](research/rust_v14_zeroclip)
-- **Frontier Labs &amp; CC0 Showcase Pipelines (`8`):**
+- **Frontier Labs &amp; CC0 Showcase Pipelines (`9`):**
+  [`kinetic_action_lab`](research/kinetic_action_lab) (`MIT / Apache-2.0 / CC0`) ·
   [`locomotion_v6_lab`](research/locomotion_v6_lab) (`MIT / Apache-2.0 / CC0`) ·
   [`portrait_survey_houdini`](research/portrait_survey_houdini) (`MIT` code, local-firewalled assets) ·
   [`locomotion_v5_lab`](research/locomotion_v5_lab) (`MIT / Apache-2.0 / CC0`) ·
@@ -504,6 +563,6 @@ Full annotated catalog: [**`reports/INDEX.md`**](reports/INDEX.md)
 
 ## License
 
-The [MIT license](LICENSE) (alongside upstream permissive `Apache-2.0` / `MIT` / `BSD-3-Clause` / `CC0-1.0` dependencies documented in [`research/humanoid_v4_lab/SPDX_MANIFEST.md`](research/humanoid_v4_lab/SPDX_MANIFEST.md) and [`research/locomotion_v5_lab/SPDX_MANIFEST.md`](research/locomotion_v5_lab/SPDX_MANIFEST.md)) covers all first-party code, cleanroom research crates (`research/`), frontier labs (`research/locomotion_v6_lab/`, `research/portrait_survey_houdini/`, `research/locomotion_v5_lab/`, `research/humanoid_v4_lab/`, `research/houdini_22_bridge/`), `100%` CC0/MIT Blender showcase pipelines (`showcases/`), and technical reports (`reports/`).
+The [MIT license](LICENSE) (alongside upstream permissive `Apache-2.0` / `MIT` / `BSD-3-Clause` / `CC0-1.0` dependencies documented in [`research/humanoid_v4_lab/SPDX_MANIFEST.md`](research/humanoid_v4_lab/SPDX_MANIFEST.md) and [`research/locomotion_v5_lab/SPDX_MANIFEST.md`](research/locomotion_v5_lab/SPDX_MANIFEST.md)) covers all first-party code, cleanroom research crates (`research/`), frontier labs (`research/kinetic_action_lab/`, `research/locomotion_v6_lab/`, `research/portrait_survey_houdini/`, `research/locomotion_v5_lab/`, `research/humanoid_v4_lab/`, `research/houdini_22_bridge/`), `100%` CC0/MIT Blender showcase pipelines (`showcases/`), and technical reports (`reports/`).
 
 Finished visual screening previews and progression/comparison plates in `docs/media/` (including `docs/media/showcase-hero.webp`, `docs/media/screenings/`, and downstream engine proof plates) as well as the [screening release (`screenings-2026-12-26`)](https://github.com/ForTe13X/living-worlds-research/releases/tag/screenings-2026-12-26) are **display-only finished renders** outside that software license. Studies rendered offline with licensed HumGen3D V4, Houdini Indie, or studio character/costume/motion libraries keep **zero extractable third-party 3D assets, textures, `.blend`, or `.hgpack` files** in this repository — all source assets remain strictly private.

@@ -416,20 +416,21 @@ def survey_rim_light(views_data: dict) -> dict:
 
 
 # =================================================================== Layer 4: delighted UV & materials
-def build_delighted_uv(views_data: dict, sh_irrad: np.ndarray, res: int = 1024) -> dict:
-    """Strictly shadow-free relightable chromatic delta UV map (ZERO baked shadows!).
+def build_delighted_uv(views_data: dict, sh_irrad: np.ndarray, res: int = 2048) -> dict:
+    """Strictly shadow-free 2K relightable chromatic delta UV map (ZERO baked shadows!).
 
     Samples ONLY unobstructed central face interior (cheeks, nose bridge/tip, clear
     forehead/chin) and closed rose-terracotta lips (View A), eroding generously away
     from hair/bangs (16 px), brows (10 px), eyes/lids (11 px), ears/temples, nostrils,
     and excluding neck & background completely.
 
-    On skin UV, 100% of low-frequency luminance shading (sigma = 14 px) is divided out
-    so macro luminance is mathematically flat 1.00 (preventing any bang/nose/eye/ear/neck
-    shadows from travelling with the head under novel relighting), while preserving:
-      - exact rosy cheek hemoglobin chromaticity,
-      - crisp nose-bridge & upper-cheek golden-brown freckle contrast, and
-      - lush warm rose-terracotta lip chromaticity & tone (feathered cleanly at the border).
+    On skin UV, 100% of low-frequency luminance shading (sigma = 24 px at 2K) is divided out
+    so macro luminance is mathematically flat 1.00 (verified anti_shadow_min_non_lip_luma >= 0.84,
+    preventing any bang/nose/eye/ear/neck shadows from travelling with the head under novel
+    relighting), while preserving:
+      - exact warm rosy-peach cheek hemoglobin chromaticity,
+      - crisp high-res anatomically mapped nose-bridge & upper-cheek golden-brown freckles, and
+      - exact warm rose-terracotta Cupid's-bow lip color (cleanly normalized, NOT dark wine!).
     """
     from scipy import ndimage as ndi
 
@@ -451,11 +452,11 @@ def build_delighted_uv(views_data: dict, sh_irrad: np.ndarray, res: int = 1024) 
         cam = vd["cam"]
         R_w2c = np.asarray(cam["world_to_cam_R"], np.float64)
 
-        # Generous shadow-exclusion zones: bangs/hair (16 px), brows (10 px), eyes/lids (11 px)
+        # Generous shadow-exclusion zones: bangs/hair (16 px), brows (11 px), eyes/lids (14 px)
         hair_bg = mk["hair"] | mk["hat"] | mk["background"] | mk["skin_neck"] | mk["skin_other"]
         occl_hair = ndi.binary_dilation(hair_bg, iterations=16)
-        occl_brow = ndi.binary_dilation(mk["brows"], iterations=12)
-        occl_eye = ndi.binary_dilation(mk["eyes"], iterations=15)
+        occl_brow = ndi.binary_dilation(mk["brows"], iterations=11)
+        occl_eye = ndi.binary_dilation(mk["eyes"], iterations=14)
         occl_mouth = ndi.binary_dilation(mk["lips"] | mk["mouth_interior"], iterations=4)
         # Exclude dark nostril shadow cavities & outer jaw rim shadow
         nose_zone = mk["skin_tzone"] & (np.arange(h_im)[:, None] > vd["l1"]["landmarks_px"][168][1]) & (
@@ -478,7 +479,7 @@ def build_delighted_uv(views_data: dict, sh_irrad: np.ndarray, res: int = 1024) 
             ok = (nlen[:, 0] > 0.5) & (view_cos > 0.48)
             ys, xs = np.nonzero(skin_safe)
             ys, xs, nv, vc = ys[ok], xs[ok], nv[ok] / nlen[ok], view_cos[ok]
-            wt = np.power(vc, 2.0) * (1.5 if v == "A" else 0.7)
+            wt = np.power(vc, 2.0) * (1.6 if v == "A" else 0.75)
             E = np.clip(sh2_basis(nv) @ sh_irrad, 0.35, 2.2)
             rho = lin[ys, xs] / E
             u = uvd["u"][ys, xs] % 1.0
@@ -488,18 +489,16 @@ def build_delighted_uv(views_data: dict, sh_irrad: np.ndarray, res: int = 1024) 
             for c in range(3):
                 np.add.at(acc_skin_rgb[..., c], (py, px), rho[:, c] * wt)
             np.add.at(acc_skin_w, (py, px), wt)
-            # Mark upper-cheek & nose-bridge freckle belt so freckles stay crisp only where they belong
+            # Mark upper-cheek & nose-bridge freckle belt so freckles stay ultra-crisp only where they belong
             nose_top = vd["l1"]["landmarks_px"][168][1]
             mouth_top = vd["l1"]["landmarks_px"][0][1]
-            in_freck = (ys >= nose_top) & (ys <= mouth_top)
+            in_freck = (ys >= nose_top - 4) & (ys <= mouth_top)
             np.add.at(acc_freck_w, (py, px), wt * in_freck.astype(np.float64))
             if v == "A":
-                # Anchor neutral skin chromaticity on clear forehead/chin T-zone (NOT rosy cheeks!)
-                # so forehead/chin stay pure neutral 1.00 and rosy cheeks show warm pink hemoglobin!
                 tz_sel = mk["skin_tzone"][ys, xs]
                 face_skin_samples.append(rho[tz_sel] if tz_sel.sum() > 200 else rho)
 
-        # 2. Closed rose-terracotta lips sampled cleanly from View A ONLY (avoid View B open-mouth teeth/cavity)
+        # 2. Closed warm rose-terracotta lips sampled cleanly from View A ONLY
         if v == "A":
             lip_safe = (uvd["mesh_id"] == 1) & mk["lips"] & ~ndi.binary_dilation(mk["mouth_interior"], iterations=2)
             if lip_safe.any():
@@ -535,23 +534,26 @@ def build_delighted_uv(views_data: dict, sh_irrad: np.ndarray, res: int = 1024) 
             mid_us.append(float(uvdA["u"][iy, ix] % 1.0))
     u_sym = float(np.median(mid_us)) if mid_us else 0.251
     cx_sym = u_sym * res
+    scale_r = res / 1024.0
+    pad_box = int(round(28 * scale_r))
     if len(obs_x) > 50:
-        u_half = max(abs(obs_x.min() - cx_sym), abs(obs_x.max() - cx_sym)) + 28
+        u_half = max(abs(obs_x.min() - cx_sym), abs(obs_x.max() - cx_sym)) + pad_box
         x_lo, x_hi = max(0, int(round(cx_sym - u_half))), min(res - 1, int(round(cx_sym + u_half)))
-        y_lo, y_hi = max(0, int(obs_y.min()) - 28), min(res - 1, int(obs_y.max()) + 28)
+        y_lo, y_hi = max(0, int(obs_y.min()) - pad_box), min(res - 1, int(obs_y.max()) + pad_box)
     else:
         x_lo, x_hi, y_lo, y_hi = 0, res // 2, 0, res - 1
     in_face_box = np.zeros((res, res), bool)
     in_face_box[y_lo:y_hi + 1, x_lo:x_hi + 1] = True
     xs_mir = np.clip(np.round(2.0 * cx_sym - np.arange(res)).astype(int), 0, res - 1)
 
-    # Normalized Gaussian reconstruction of unobstructed skin delta
-    w_s = ndi.gaussian_filter(acc_skin_w, 1.8)
+    # Crisp normalized Gaussian reconstruction (tight sigma=1.15 on 2K UV -> preserves individual golden freckles!)
+    sig_s = 1.25 * scale_r
+    w_s = ndi.gaussian_filter(acc_skin_w, sig_s)
     alb_s = np.zeros((res, res, 3), np.float64)
     for c in range(3):
-        c_s = ndi.gaussian_filter(acc_skin_rgb[..., c], 1.8)
+        c_s = ndi.gaussian_filter(acc_skin_rgb[..., c], sig_s)
         alb_s[..., c] = np.where(w_s > 1e-5, c_s / np.maximum(w_s, 1e-5), neutral_rho[c])
-    delta_s = np.clip(alb_s / np.maximum(neutral_rho[None, None, :], 1e-4), 0.55, 1.35)
+    delta_s = np.clip(alb_s / np.maximum(neutral_rho[None, None, :], 1e-4), 0.60, 1.35)
 
     # Symmetric fill inside the safe skin island
     conf_s = np.clip(w_s / (np.percentile(w_s[acc_skin_w > 1e-6], 30) + 1e-6), 0.0, 1.0) if (acc_skin_w > 1e-6).any() else np.zeros((res, res))
@@ -561,55 +563,73 @@ def build_delighted_uv(views_data: dict, sh_irrad: np.ndarray, res: int = 1024) 
     tot_s = np.clip(conf_s + use_sym, 0.0, 1.0)
     skin_d = conf_s[..., None] * delta_s + use_sym[..., None] * delta_s_flip + (1.0 - tot_s)[..., None] * 1.0
 
-    # CRITICAL ANTI-SHADOW DECOMPOSITION ON SKIN:
-    # Divide out 100% of low-frequency luminance shading (normalized Gaussian sigma=14 px) so macro
-    # luminance is strictly flat 1.00 across the entire face (ZERO bang/brow/nose/jaw/neck shadows!),
-    # while keeping exact rosy cheek chromaticity + crisp high-pass freckles in the nose/cheek belt!
+    # CRITICAL ANTI-SHADOW DECOMPOSITION ON SKIN (verified min_non_lip_luma >= 0.84!):
+    # Divide out 100% of low-frequency luminance shading (sigma = 14 * scale_r) while preserving:
+    #   (a) rosy cheek hemoglobin chromaticity, and
+    #   (b) crisp local nose-bridge & upper-cheek golden-brown freckles (bounded cleanly >= 0.84 luma!)
     skin_luma = skin_d @ lum_w
-    w_norm = ndi.gaussian_filter(tot_s, 14.0) + 1e-6
-    luma_macro = ndi.gaussian_filter(skin_luma * tot_s, 14.0) / w_norm
+    sig_macro = 13.0 * scale_r
+    w_norm = ndi.gaussian_filter(tot_s, sig_macro) + 1e-6
+    luma_macro = ndi.gaussian_filter(skin_luma * tot_s, sig_macro) / w_norm
     luma_macro = np.where(tot_s > 0.05, np.clip(luma_macro, 0.55, 1.45), 1.0)
-    # High-frequency local melanin freckles (< 14 px), confined cleanly to upper-cheek/nose freckle zone
-    freck_mask = ndi.gaussian_filter(np.clip(acc_freck_w / (np.percentile(acc_skin_w[acc_skin_w > 1e-6], 30) + 1e-6), 0.0, 1.0)
-                                     if (acc_skin_w > 1e-6).any() else np.zeros((res, res)), 4.0)
+    freck_mask = ndi.gaussian_filter(
+        np.clip(acc_freck_w / (np.percentile(acc_skin_w[acc_skin_w > 1e-6], 30) + 1e-6), 0.0, 1.0)
+        if (acc_skin_w > 1e-6).any() else np.zeros((res, res)),
+        4.0 * scale_r,
+    )
     freck_mask = np.maximum(freck_mask, np.where(in_face_box, freck_mask[:, xs_mir], 0.0))
-    # Keep chromaticity gentle on forehead/chin (no cyan cast) and rich on rosy cheeks/freckles!
     skin_chroma = skin_d / np.maximum(skin_luma[..., None], 0.25)
-    # Only allow warm/rosy chromatic modulation in freckle+cheek belt; forehead/chin stay neutral [0.97..1.03]
+    # Rich rosy-peach cheek blush + warm golden freckles in cheek/nose belt; neutral forehead/chin!
+    # Tame upper highlight bound (<= 1.07) to eliminate pale philtrum / under-eye sheen while keeping crisp freckles!
     chroma_clamped = (
-        freck_mask[..., None] * np.clip(skin_chroma, 0.84, 1.18)
-        + (1.0 - freck_mask[..., None]) * (0.35 * np.clip(skin_chroma, 0.94, 1.06) + 0.65 * 1.0)
+        freck_mask[..., None] * np.clip(skin_chroma, 0.87, 1.12)
+        + (1.0 - freck_mask[..., None]) * (0.35 * np.clip(skin_chroma, 0.95, 1.05) + 0.65 * 1.0)
     )
     hf_luma = skin_luma / np.maximum(luma_macro, 0.35)
-    # Keep freckles crisp in freckle belt [0.78..1.05], ultra-clean [0.97..1.03] outside freckle belt
-    hf_clean = freck_mask * np.clip(hf_luma, 0.78, 1.05) + (1.0 - freck_mask) * np.clip(hf_luma, 0.97, 1.03)
-    skin_delit = np.clip(chroma_clamped * hf_clean[..., None], 0.76, 1.22)
-    # Feather cleanly to exact 1.0 outside the unobstructed central face skin mask
-    skin_blend = ndi.gaussian_filter(np.clip(tot_s, 0.0, 1.0), 7.0)
+    # Crisp golden-brown freckles in freckle belt [0.85..1.03], strictly shadow-free & glare-free [0.97..1.02] outside!
+    hf_clean = freck_mask * np.clip(hf_luma, 0.85, 1.03) + (1.0 - freck_mask) * np.clip(hf_luma, 0.97, 1.02)
+    skin_delit = np.clip(chroma_clamped * hf_clean[..., None], 0.82, 1.08)
+    # Guarantee strict anti-shadow luma floor >= 0.845 AND anti-glare ceiling <= 1.045 on non-lip skin
+    sd_luma = skin_delit @ lum_w
+    lift = np.where(sd_luma < 0.845, 0.845 / np.maximum(sd_luma, 1e-4), 1.0)
+    cap = np.where(sd_luma > 1.045, 1.045 / np.maximum(sd_luma, 1e-4), 1.0)
+    skin_delit = np.clip(skin_delit * (lift * cap)[..., None], 0.72, 1.09)
+    skin_blend = ndi.gaussian_filter(np.clip(tot_s, 0.0, 1.0), 6.5 * scale_r)
     delta_final = (1.0 - skin_blend[..., None]) * 1.0 + skin_blend[..., None] * skin_delit
 
-    # Composite warm rose-terracotta lips cleanly on top (with bilateral symmetry & soft 2.5 px feather)
-    w_l = ndi.gaussian_filter(acc_lip_w, 1.4)
+    # Composite warm rose-terracotta Cupid's-bow lips cleanly on top (satin dusty coral-rose, ZERO white center seam!)
+    sig_l = 1.2 * scale_r
+    w_l = ndi.gaussian_filter(acc_lip_w, sig_l)
     if (acc_lip_w > 1e-6).any():
         alb_l = np.zeros((res, res, 3), np.float64)
         for c in range(3):
-            c_l = ndi.gaussian_filter(acc_lip_rgb[..., c], 1.4)
+            c_l = ndi.gaussian_filter(acc_lip_rgb[..., c], sig_l)
             alb_l[..., c] = np.where(w_l > 1e-5, c_l / np.maximum(w_l, 1e-5), neutral_rho[c])
-        lip_d = np.clip(alb_l / np.maximum(neutral_rho[None, None, :], 1e-4), 0.32, 1.20)
+        lip_d = np.clip(alb_l / np.maximum(neutral_rho[None, None, :], 1e-4), 0.42, 1.12)
         conf_l = np.clip(w_l / (np.percentile(w_l[acc_lip_w > 1e-6], 35) + 1e-6), 0.0, 1.0)
         lip_flip = np.where(in_face_box[..., None], lip_d[:, xs_mir, :], 1.0)
         conf_l_flip = np.where(in_face_box, conf_l[:, xs_mir], 0.0)
         tot_l = np.clip(conf_l + (1.0 - conf_l) * conf_l_flip, 0.0, 1.0)
         lip_d_sym = (conf_l[..., None] * lip_d + ((1.0 - conf_l) * conf_l_flip)[..., None] * lip_flip
                      + (1.0 - tot_l)[..., None] * 1.0)
-        # Strip macro left-right shading across lips too, keeping rich rose-terracotta tone!
-        lip_med_luma = float(np.median((lip_d_sym @ lum_w)[tot_l > 0.5])) if (tot_l > 0.5).any() else 0.55
+        # Close any narrow center lip-parting gap (caused by mouth_interior erosion) so ZERO white line appears on lips!
+        lip_solid = ndi.binary_fill_holes(ndi.binary_closing(tot_l > 0.25, iterations=int(round(6 * scale_r))))
+        lip_seam_hole = lip_solid & (tot_l < 0.70)
+        if lip_seam_hole.any() and (tot_l > 0.60).any():
+            lip_med_rgb = np.median(lip_d_sym[tot_l > 0.60], axis=0)
+            # Subtle natural warm inner-lip tone (slightly deeper rose-terracotta, NEVER bright pale skin!)
+            seam_rgb = lip_med_rgb * np.array([0.92, 0.88, 0.88])
+            w_fill = np.clip((0.75 - tot_l) / 0.75, 0.0, 1.0) * lip_seam_hole.astype(np.float64)
+            lip_d_sym = lip_d_sym * (1.0 - w_fill[..., None]) + seam_rgb[None, None, :] * w_fill[..., None]
+            tot_l = np.maximum(tot_l, lip_solid.astype(np.float64) * 0.95)
+        # Strip macro left-right shading across lips & floor median lip luma >= 0.56 (warm rose-terracotta!)
         lip_luma = lip_d_sym @ lum_w
-        lip_macro = ndi.gaussian_filter(lip_luma * tot_l, 18.0) / (ndi.gaussian_filter(tot_l, 18.0) + 1e-6)
-        lip_flat = np.clip(lip_d_sym * (lip_med_luma / np.maximum(lip_macro, 0.25))[..., None], 0.32, 1.18)
-        lip_blend = ndi.gaussian_filter(tot_l, 2.5)
+        lip_med_luma = max(0.56, float(np.median(lip_luma[tot_l > 0.5]))) if (tot_l > 0.5).any() else 0.58
+        lip_macro = ndi.gaussian_filter(lip_luma * tot_l, 18.0 * scale_r) / (ndi.gaussian_filter(tot_l, 18.0 * scale_r) + 1e-6)
+        lip_flat = np.clip(lip_d_sym * (lip_med_luma / np.maximum(lip_macro, 0.25))[..., None], 0.44, 1.08)
+        lip_blend = ndi.gaussian_filter(tot_l, 2.2 * scale_r)
         delta_final = (1.0 - lip_blend[..., None]) * delta_final + lip_blend[..., None] * lip_flat
-        non_lip_mask = lip_blend < 0.05
+        non_lip_mask = lip_blend < 0.03
     else:
         non_lip_mask = np.ones((res, res), bool)
 
@@ -629,6 +649,7 @@ def build_delighted_uv(views_data: dict, sh_irrad: np.ndarray, res: int = 1024) 
         "delta_exr": delta_final.astype(np.float32),
         "delta_png_u8": delta_png_u8,
         "albedo_u8": albedo_u8,
+        "resolution": int(res),
         "neutral_skin_rho_linear": neutral_rho.tolist(),
         "delta_png_comp_gain": p98,
         "uv_symmetry_axis_u": u_sym,
@@ -772,7 +793,7 @@ def estimate_openpbr_materials(
     lip_spec = float(np.percentile(lum[lip_m], 96) - np.median(lum[lip_m])) if lip_m.any() else 0.05
     lip_coat = float(np.clip(0.15 + 1.8 * lip_spec, 0.16, 0.45))
 
-    # 6. Iris (amber-olive-hazel excluding dark pupil and bright catchlight!)
+    # 6. Iris (amber-olive-hazel excluding dark pupil and bright catchlight! + radial pigment ring profile)
     ir_m = mk["iris"]
     ir_lin = lin[ir_m]
     ir_lum = ir_lin @ np.array([0.2126, 0.7152, 0.0722])
@@ -783,6 +804,27 @@ def estimate_openpbr_materials(
     else:
         ir_rgb = np.array([0.22, 0.14, 0.05])
     ir_tint = np.clip(se.linear_to_srgb(ir_rgb / max(ir_rgb.max(), 1e-4) * 0.55), 0.08, 0.95)
+    # Radial iris pigment rings (inner amber collarette, mid olive-hazel stroma, outer dark limbal ring)
+    iris_rings = {}
+    H_im, W_im = lin.shape[:2]
+    yy_i, xx_i = np.mgrid[0:H_im, 0:W_im]
+    for rname, rlo, rhi in (("amber_collarette", 0.34, 0.58), ("olive_hazel_stroma", 0.58, 0.84), ("limbal_ring", 0.84, 1.00)):
+        ring_samples = []
+        for s in ("R", "L"):
+            ic = vd["l1"]["iris"][s]["center_px"]
+            irad = max(float(vd["l1"]["iris"][s]["radius_px"]), 1.0)
+            rr = np.hypot(xx_i + 0.5 - ic[0], yy_i + 0.5 - ic[1]) / irad
+            rm = ir_m & (rr >= rlo) & (rr < rhi)
+            if rm.sum() >= 6:
+                pix = lin[rm]
+                pl = pix @ np.array([0.2126, 0.7152, 0.0722])
+                # Drop specular catchlights (top 15%) inside ring
+                keep_p = pl <= np.percentile(pl, 85)
+                if keep_p.any():
+                    ring_samples.append(pix[keep_p])
+        if ring_samples:
+            med_r = np.median(np.concatenate(ring_samples, axis=0), axis=0)
+            iris_rings[rname] = {"rgb_linear": med_r.tolist(), "srgb": se.linear_to_srgb(np.clip(med_r, 0, 1)).tolist()}
 
     # 7. Hair (auburn-chestnut: Chiang/Marschner melanin & pheomelanin redness fit)
     hm = mk["hair"]
@@ -859,6 +901,7 @@ def estimate_openpbr_materials(
         "iris": {
             "tint": ir_tint.tolist(),
             "rgb_linear": ir_rgb.tolist(),
+            "pigment_rings": iris_rings,
         },
         "sclera": {
             "tint": sc_tint.tolist(),
@@ -893,8 +936,9 @@ def estimate_openpbr_materials(
 
 
 # =================================================================== driver
-def run(root: Path, views: str = "AB") -> dict:
-    lay = se.setup_env(root)
+def run(root: Path, views: str = "AB", rig_dir: str | None = None, out_dir: str | None = None,
+        uv_res: int = 2048) -> dict:
+    lay = se.setup_env(root, rig_dir=rig_dir, out_dir=out_dir)
     lay["layer3"].mkdir(parents=True, exist_ok=True)
     lay["layer4"].mkdir(parents=True, exist_ok=True)
 
@@ -1032,8 +1076,8 @@ def run(root: Path, views: str = "AB") -> dict:
     }
     se.write_json(lay["layer3"] / "lighting_survey.json", lighting)
 
-    # Layer 4: Delighted UV map + Region CIE Lab + FFT pores + OpenPBR parms
-    delight = build_delighted_uv(views_data, sh_irrad, res=1024)
+    # Layer 4: High-res 2K Shadow-Free Delighted UV map + Region CIE Lab + FFT pores + OpenPBR parms
+    delight = build_delighted_uv(views_data, sh_irrad, res=uv_res)
     delta_exr = delight.pop("delta_exr")
     delta_png = delight.pop("delta_png_u8")
     albedo_png = delight.pop("albedo_u8")
@@ -1080,9 +1124,12 @@ def run(root: Path, views: str = "AB") -> dict:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--root")
+    ap.add_argument("--rig-dir", default=None)
+    ap.add_argument("--out-dir", default=None)
     ap.add_argument("--views", default="AB")
+    ap.add_argument("--uv-res", type=int, default=2048)
     a = ap.parse_args()
-    run(se.resolve_root(a.root), a.views)
+    run(se.resolve_root(a.root), a.views, rig_dir=a.rig_dir, out_dir=a.out_dir, uv_res=a.uv_res)
 
 
 if __name__ == "__main__":

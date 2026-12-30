@@ -19,6 +19,8 @@ from typing import Any, Iterator
 import numpy as np
 
 ENV_ROOT = "PORTRAIT_SURVEY_ROOT"
+ENV_RIG_DIR = "PORTRAIT_SURVEY_RIG_DIR"
+ENV_OUT_DIR = "PORTRAIT_SURVEY_OUT_DIR"
 ENV_LOCK = "RTX4090_GPU_LOCK"
 _INIT_TEMP = Path(tempfile.gettempdir())
 
@@ -46,9 +48,13 @@ def resolve_root(cli_root: str | None = None) -> Path:
     return Path(root).resolve()
 
 
-def setup_env(root: Path) -> dict[str, Path]:
+def setup_env(
+    root: Path,
+    rig_dir: str | Path | None = None,
+    out_dir: str | Path | None = None,
+) -> dict[str, Path]:
     """Redirect every temp/cache dir under ``root`` and preserve ``RTX4090_GPU_LOCK``."""
-    lay = layout(root)
+    lay = layout(root, rig_dir=rig_dir, out_dir=out_dir)
     for key in ("tmp", "hf_cache", "torch_home", "pip_cache", "warp_cache", "models", "survey_out"):
         lay[key].mkdir(parents=True, exist_ok=True)
     # Anchor RTX4090_GPU_LOCK BEFORE overriding TEMP/TMP so child processes share the same lock!
@@ -64,12 +70,25 @@ def setup_env(root: Path) -> dict[str, Path]:
     return lay
 
 
-def layout(root: Path) -> dict[str, Path]:
-    out = root / "survey_out"
+def _resolve_subdir(root: Path, override: str | Path | None, env_key: str, default_name: str) -> Path:
+    val = override if override is not None else os.environ.get(env_key)
+    if not val:
+        return root / default_name
+    p = Path(val)
+    return p.resolve() if p.is_absolute() else (root / p).resolve()
+
+
+def layout(
+    root: Path,
+    rig_dir: str | Path | None = None,
+    out_dir: str | Path | None = None,
+) -> dict[str, Path]:
+    rig = _resolve_subdir(root, rig_dir, ENV_RIG_DIR, "rig_export")
+    out = _resolve_subdir(root, out_dir, ENV_OUT_DIR, "survey_out")
     return {
         "root": root,
         "anchor": root / "anchor",
-        "rig": root / "rig_export",
+        "rig": rig,
         "models": root / "models",
         "tmp": root / "tmp",
         "hf_cache": root / "hf_cache",

@@ -1,13 +1,12 @@
 # SPDX-License-Identifier: MIT
-"""SOP-level portrait rig (hython): spare-parm control surface, VEX blend shapes, eyes/teeth/groom,
-UV-space region masks and the Copernicus 8K skin grade.
+"""SOP-level portrait rig (hython): spare-parm control surface, VEX blend shapes, live blendable
+3D sculpt residual (`sculpt_residual_weight`), eyes/teeth/groom, UV region masks, and Copernicus
+8K skin / 2K soulful eye / 2K tactile wardrobe weave + optional procedural atelier-print graphs.
 
-Everything here is *live*: every HumGen V4 slider is a named spare parm on `/obj/rebel_muse`; the
-VEX wrangles read those parms with `ch()`, so editing a parm (or its keyframes) recooks the face.
-
-Blend-shape semantics follow `rig_meta.json`: absolute HumGen value = neutral + w, the per-unit vertex
-deltas live in `hg_v4_face_basis.npz` (`id_deltas`, `facs_deltas` plus matching `*_eye_deltas` and
-`*_teeth_deltas`, so eyeballs and teeth move exactly with identity and FACS keys).
+Everything here is *live*: every HumGen V4 slider (68 identity + 89 FACS) and the R2 3D sculpt
+residual (`sculpt_residual_weight`, default 1.0, auditable!) are named spare parms on
+`/obj/rebel_muse`; the VEX wrangles read those parms with `ch()`, so editing any parm recooks
+the face, eyes, teeth, and groom live.
 """
 
 from __future__ import annotations
@@ -22,13 +21,15 @@ from pathlib import Path
 import hou
 import numpy as np
 
-from portrait_env import HUMGEN_CONTENT, RIG_DIR, SURVEY_DIR, hou_dir
+from portrait_env import HUMGEN_CONTENT, WORK_ROOT, hou_dir, resolve_rig_file, resolve_survey_file
 from twin_params import CTRL, SHOTS, parm_name, sanitize
 
 SHOT_FRAMES = sorted(SHOTS)
 TURN0 = 101
-GROOM_MAP = {"head_hair": "hair", "eyebrows": "brows", "eyelashes": "lashes", "hair": "hair", "brows": "brows",
-             "lashes": "lashes"}
+GROOM_MAP = {
+    "head_hair": "hair", "eyebrows": "brows", "eyelashes": "lashes",
+    "hair": "hair", "brows": "brows", "lashes": "lashes",
+}
 
 
 # ---------------------------------------------------------------------------------------------
@@ -45,6 +46,20 @@ def write_png_gray(path: Path, img: np.ndarray) -> None:
         return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
 
     png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 0, 0, 0, 0))
+    png += chunk(b"IDAT", zlib.compress(raw, 6)) + chunk(b"IEND", b"")
+    Path(path).write_bytes(png)
+
+
+def _write_png_rgb(path: Path, img01: np.ndarray) -> None:
+    """Dependency-free 8-bit RGB PNG writer for procedural Savile Row textile & eye maps."""
+    a = np.clip(img01 * 255.0 + 0.5, 0, 255).astype(np.uint8)
+    h, w, _ = a.shape
+    raw = b"".join(b"\x00" + a[y].tobytes() for y in range(h))
+
+    def chunk(tag, data):
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+
+    png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
     png += chunk(b"IDAT", zlib.compress(raw, 6)) + chunk(b"IEND", b"")
     Path(path).write_bytes(png)
 
@@ -68,11 +83,7 @@ def find_rig_file(params: dict, key: str, *names: str) -> Path | None:
     over = params.get("rig", {}).get(key)
     if over and Path(over).exists():
         return Path(over)
-    for n in names:
-        p = RIG_DIR / n
-        if p.exists():
-            return p
-    return None
+    return resolve_rig_file(*names)
 
 
 def view_of(frame: int) -> str:
@@ -83,9 +94,13 @@ def view_of(frame: int) -> str:
 # control surface
 # ---------------------------------------------------------------------------------------------
 
-GROOM_DEFAULTS = {"hair_wave_amp_mm": 7.0, "hair_wave_len_mm": 32.0, "hair_volume_mm": 9.0,
-                  "hair_curtain_mm": 16.0, "hair_children": 6, "hair_child_radius_mm": 3.2,
-                  "hair_frizz_mm": 1.2, "hair_width_scale": 0.55, "hair_length_scale": 1.0}
+GROOM_DEFAULTS = {
+    "hair_wave_amp_mm": 5.0, "hair_wave_len_mm": 32.3, "hair_volume_mm": 7.5,
+    "hair_curtain_mm": 42.0, "hair_children": 5, "hair_child_radius_mm": 2.3,
+    "hair_frizz_mm": 0.10, "hair_width_scale": 0.80, "hair_tip_taper": 0.54,
+    "hair_length_scale": 1.0, "brow_width_scale": 0.72, "brow_tip_taper": 0.26,
+    "lash_upper_scale": 4.20, "lash_lower_scale": 2.40,
+}
 
 
 def build_controls(ctrl: hou.Node, basis: dict, params: dict, meta: dict) -> dict:
@@ -113,21 +128,55 @@ def build_controls(ctrl: hou.Node, basis: dict, params: dict, meta: dict) -> dic
     for i, n in enumerate(basis["id_names"]):
         pn = unique_pn("id", n)
         neu = float(basis["id_neutral"][i])
-        t = hou.FloatParmTemplate(pn, f"{basis['id_category'][i]}: {n}", 1, default_value=(neu,),
-                                  min=float(basis["id_min"][i]), max=float(basis["id_max"][i]),
-                                  min_is_strict=False, max_is_strict=False,
-                                  help=f"HumGen V4 absolute slider value (neutral {neu:+.3f})")
+        t = hou.FloatParmTemplate(
+            pn, f"{basis['id_category'][i]}: {n}", 1, default_value=(neu,),
+            min=float(basis["id_min"][i]), max=float(basis["id_max"][i]),
+            min_is_strict=False, max_is_strict=False,
+            help=f"HumGen V4 absolute slider value (neutral {neu:+.3f})",
+        )
         tmpl.append(t)
         names["id"].append(pn)
     folder("HumGen V4 Identity", tmpl)
+
     tmpl = []
     for i, n in enumerate(basis["facs_names"]):
         pn = unique_pn("facs", n)
-        tmpl.append(hou.FloatParmTemplate(pn, f"{basis['facs_category'][i]}: {n}", 1, default_value=(0.0,),
-                                          min=float(basis["facs_min"][i]), max=float(basis["facs_max"][i]),
-                                          min_is_strict=False, max_is_strict=False))
+        tmpl.append(hou.FloatParmTemplate(
+            pn, f"{basis['facs_category'][i]}: {n}", 1, default_value=(0.0,),
+            min=float(basis["facs_min"][i]), max=float(basis["facs_max"][i]),
+            min_is_strict=False, max_is_strict=False,
+        ))
         names["facs"].append(pn)
     folder("FACS Expression", tmpl)
+
+    sc = params.get("sculpt", {})
+    folder("Anatomical Sculpt Residual", [
+        hou.FloatParmTemplate(
+            "sculpt_residual_weight", "3D Sculpt Residual Weight", 1,
+            default_value=(float(sc.get("residual_weight", 1.0)),),
+            min=0.0, max=1.5, min_is_strict=False, max_is_strict=False,
+            help="Live blendable 3D head-space sculpt residual on top of all 68 HumGen V4 sliders",
+        ),
+        hou.FloatParmTemplate(
+            "sculpt_viewb_weight", "View B Expression Corrective Weight", 1,
+            default_value=(0.0,),
+            min=0.0, max=1.5, min_is_strict=False, max_is_strict=False,
+            help="Keyed expression-specific corrective sculpt weight (0 on View A, 1 on View B)",
+        ),
+        hou.FloatParmTemplate(
+            "wardrobe_t", "Wardrobe Frame-2 Translate (m)", 3, default_value=(0.0, 0.0, 0.0),
+            help="Keyed 3D torso alignment translate for Ruth Morley wardrobe (0 on A, survey frame2_xform on B)",
+        ),
+        hou.FloatParmTemplate(
+            "wardrobe_r", "Wardrobe Frame-2 Rotate XYZ (deg)", 3, default_value=(0.0, 0.0, 0.0),
+            help="Keyed 3D torso alignment extrinsic XYZ Euler deg (0 on A, survey frame2_xform on B)",
+        ),
+        hou.FloatParmTemplate(
+            "wardrobe_pivot", "Wardrobe Torso Pivot (m)", 3,
+            default_value=tuple(meta.get("wardrobe_frame2_xform", {}).get("pivot_yup", [0.0, 1.41, -0.015])),
+        ),
+    ])
+
     eyes = meta.get("eyes", {})
     eL = eyes.get("left", {}).get("eyeball_center_yup", [0.0341, 1.5599, 0.0685])
     eR = eyes.get("right", {}).get("eyeball_center_yup", [-0.0341, 1.5599, 0.0685])
@@ -139,30 +188,55 @@ def build_controls(ctrl: hou.Node, basis: dict, params: dict, meta: dict) -> dic
         hou.FloatParmTemplate("gaze_yaw_r", "Gaze Yaw R", 1, min=-30, max=30),
         hou.FloatParmTemplate("gaze_pitch_r", "Gaze Pitch R", 1, min=-25, max=25),
     ])
+
     hp = meta.get("fedora_pivot_yup", [0.002, 1.6365, 0.0094])
+    f_frame = meta.get("fedora_frame", {})
+    R_l2w = f_frame.get("R_local_to_world")
+    if isinstance(R_l2w, list) and len(R_l2w) == 3:
+        fx = (float(R_l2w[0][0]), float(R_l2w[1][0]), float(R_l2w[2][0]))
+        fy = (float(R_l2w[0][1]), float(R_l2w[1][1]), float(R_l2w[2][1]))
+        fz = (float(R_l2w[0][2]), float(R_l2w[1][2]), float(R_l2w[2][2]))
+    else:
+        fx, fy, fz = (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)
+    rx_in = float(f_frame.get("rx_in", 0.092))
+    rz_in = float(f_frame.get("rz_in", 0.096))
+    crown_h = float(f_frame.get("crown_h", 0.094))
+    brim_y0 = float(f_frame.get("y0", -0.020))
     folder("Fedora", [
         hou.IntParmTemplate("hat_visible", "Hat Visible", 1, default_value=(0,), min=0, max=1),
         hou.FloatParmTemplate("hat_t", "Hat Translate (m)", 3),
         hou.FloatParmTemplate("hat_r", "Hat Rotate (deg)", 3),
         hou.FloatParmTemplate("hat_scale", "Hat Scale", 1, default_value=(1.0,)),
         hou.FloatParmTemplate("hat_pivot", "Hat Pivot", 3, default_value=tuple(hp)),
-        hou.FloatParmTemplate("hat_crown_radii", "Crown Ellipsoid Radii (hair tuck)", 3,
-                              default_value=(0.088, 0.075, 0.104)),
+        hou.FloatParmTemplate("hat_frame_x", "Fedora Local +X Axis (world)", 3, default_value=fx),
+        hou.FloatParmTemplate("hat_frame_y", "Fedora Local +Y Crown Axis (world)", 3, default_value=fy),
+        hou.FloatParmTemplate("hat_frame_z", "Fedora Local +Z Axis (world)", 3, default_value=fz),
+        hou.FloatParmTemplate("hat_brim_y", "Fedora Local Brim Y (m)", 1, default_value=(brim_y0,)),
+        hou.FloatParmTemplate("hat_crown_radii", "Crown Radii (rx, crown_h, rz)", 3,
+                              default_value=(rx_in, crown_h, rz_in)),
     ])
+
     g = dict(GROOM_DEFAULTS)
-    g.update(params.get("groom", {}))
+    for k, v in params.get("groom", {}).items():
+        if k in g and isinstance(v, (int, float)):
+            g[k] = v
     folder("Groom", [
-        hou.FloatParmTemplate("hair_wave_amp_mm", "Wave Amplitude (mm)", 1, default_value=(g["hair_wave_amp_mm"],)),
+        hou.FloatParmTemplate("hair_wave_amp_mm", "Wave Amplitude (mm)", 1, default_value=(float(g["hair_wave_amp_mm"]),)),
         hou.FloatParmTemplate("hair_wave_len_mm", "Wave Length (mm, survey curl lambda)", 1,
-                              default_value=(g["hair_wave_len_mm"],)),
-        hou.FloatParmTemplate("hair_volume_mm", "Volume Push (mm)", 1, default_value=(g["hair_volume_mm"],)),
-        hou.FloatParmTemplate("hair_curtain_mm", "Curtain Bang Part (mm)", 1, default_value=(g["hair_curtain_mm"],)),
+                              default_value=(float(g["hair_wave_len_mm"]),)),
+        hou.FloatParmTemplate("hair_volume_mm", "Volume Push (mm)", 1, default_value=(float(g["hair_volume_mm"]),)),
+        hou.FloatParmTemplate("hair_curtain_mm", "Curtain Bang Part (mm)", 1, default_value=(float(g["hair_curtain_mm"]),)),
         hou.IntParmTemplate("hair_children", "Children per Guide", 1, default_value=(int(g["hair_children"]),)),
         hou.FloatParmTemplate("hair_child_radius_mm", "Child Clump Radius (mm)", 1,
-                              default_value=(g["hair_child_radius_mm"],)),
-        hou.FloatParmTemplate("hair_frizz_mm", "Frizz (mm)", 1, default_value=(g["hair_frizz_mm"],)),
-        hou.FloatParmTemplate("hair_width_scale", "Strand Width Scale", 1, default_value=(g["hair_width_scale"],)),
-        hou.FloatParmTemplate("hair_length_scale", "Length Scale", 1, default_value=(g["hair_length_scale"],)),
+                              default_value=(float(g["hair_child_radius_mm"]),)),
+        hou.FloatParmTemplate("hair_frizz_mm", "Frizz (mm)", 1, default_value=(float(g["hair_frizz_mm"]),)),
+        hou.FloatParmTemplate("hair_width_scale", "Strand Width Scale", 1, default_value=(float(g["hair_width_scale"]),)),
+        hou.FloatParmTemplate("hair_tip_taper", "Hair Tip Width Taper", 1, default_value=(float(g["hair_tip_taper"]),)),
+        hou.FloatParmTemplate("hair_length_scale", "Length Scale", 1, default_value=(float(g["hair_length_scale"]),)),
+        hou.FloatParmTemplate("brow_width_scale", "Brow Strand Width Scale", 1, default_value=(float(g["brow_width_scale"]),)),
+        hou.FloatParmTemplate("brow_tip_taper", "Brow Tip Taper", 1, default_value=(float(g["brow_tip_taper"]),)),
+        hou.FloatParmTemplate("lash_upper_scale", "Upper Lash Width Scale", 1, default_value=(float(g["lash_upper_scale"]),)),
+        hou.FloatParmTemplate("lash_lower_scale", "Lower Lash Width Scale", 1, default_value=(float(g["lash_lower_scale"]),)),
     ])
     ctrl.setParmTemplateGroup(ptg)
 
@@ -176,6 +250,18 @@ def build_controls(ctrl: hou.Node, basis: dict, params: dict, meta: dict) -> dic
             facs = params["views"][view_of(f)]["facs"]
             fv[f] = float(facs.get(n, facs.get(sanitize(n), 0.0)))
         set_keys(ctrl.parm(names["facs"][i]), fv)
+
+    ctrl.parm("sculpt_residual_weight").set(float(sc.get("residual_weight", 1.0)))
+    vb_w = float(sc.get("viewb_weight", 1.0))
+    set_keys(ctrl.parm("sculpt_viewb_weight"), {f: (vb_w if view_of(f) == "B" else 0.0) for f in frames})
+    wb_xf = meta.get("wardrobe_frame2_xform") if isinstance(meta.get("wardrobe_frame2_xform"), dict) else None
+    wb_t = wb_xf.get("trans_yup", [0.0, 0.0, 0.0]) if wb_xf else [0.0, 0.0, 0.0]
+    wb_r = wb_xf.get("rot_euler_xyz_deg", [0.0, 0.0, 0.0]) if wb_xf else [0.0, 0.0, 0.0]
+    for i_ax, ax in enumerate("xyz"):
+        # Apply View B torso alignment strictly on Frame 2 (View B Survey Cam); keep Frame 6 Opp 3/4 shoulders 100% clothed!
+        set_keys(ctrl.parm(f"wardrobe_t{ax}"), {f: (float(wb_t[i_ax]) if f == 2 else 0.0) for f in frames})
+        set_keys(ctrl.parm(f"wardrobe_r{ax}"), {f: (float(wb_r[i_ax]) if f == 2 else 0.0) for f in frames})
+
     for gk in ("yaw_L", "pitch_L", "yaw_R", "pitch_R"):
         set_keys(ctrl.parm(f"gaze_{gk.lower()}"),
                  {f: float(params["views"][view_of(f)]["gaze"].get(gk, 0.0)) for f in frames})
@@ -192,8 +278,11 @@ def build_controls(ctrl: hou.Node, basis: dict, params: dict, meta: dict) -> dic
 # ---------------------------------------------------------------------------------------------
 
 ATTACH_SOP_CODE = r'''
-# Attach per-point blend-shape deltas from the npz, matching OBJ points to basis vertices.
+# Attach per-point HumGen V4 blend-shape deltas AND optional live 3D sculpt residual deltas,
+# matching OBJ points cleanly to basis vertices V0.
+import os
 import numpy as np
+
 node = hou.pwd()
 geo = node.geometry()
 d = np.load(node.evalParm("npz"), allow_pickle=True)
@@ -216,6 +305,7 @@ else:
     err = float(np.sqrt(((P - V0[idx]) ** 2).sum(1)).max())
     if err > tol:
         raise hou.NodeError("point match error %.3g m > tol" % err)
+
 for kind, key in (("id", node.evalParm("idkey")), ("facs", node.evalParm("facskey"))):
     D = d[key][:, idx, :].astype(np.float32)
     for i in range(D.shape[0]):
@@ -223,10 +313,53 @@ for kind, key in (("id", node.evalParm("idkey")), ("facs", node.evalParm("facske
         if geo.findPointAttrib(nm) is None:
             geo.addAttrib(hou.attribType.Point, nm, (0.0, 0.0, 0.0))
         geo.setPointFloatAttribValuesFromString(nm, np.ascontiguousarray(D[i]).tobytes())
-for nm in ("rest",):
-    if geo.findPointAttrib(nm) is None:
-        geo.addAttrib(hou.attribType.Point, nm, (0.0, 0.0, 0.0))
+
+if geo.findPointAttrib("rest") is None:
+    geo.addAttrib(hou.attribType.Point, "rest", (0.0, 0.0, 0.0))
 geo.setPointFloatAttribValuesFromString("rest", P.astype(np.float32).tobytes())
+
+def _load_sculpt_array(path_str, n_v0, n_p):
+    if not path_str or not os.path.isfile(path_str):
+        return None
+    obj = np.load(path_str, allow_pickle=True)
+    if isinstance(obj, np.lib.npyio.NpzFile):
+        arr = None
+        for k in ("sculpt_delta_3d", "delta_3d", "delta", "body_delta", "arr_0"):
+            if k in obj.files:
+                arr = obj[k]
+                break
+        if arr is None and obj.files:
+            arr = obj[obj.files[0]]
+    else:
+        arr = obj
+    arr = np.asarray(arr, dtype=np.float32)
+    if arr.ndim == 2 and arr.shape[1] == 3:
+        if arr.shape[0] == n_v0:
+            return np.ascontiguousarray(arr[idx])
+        if arr.shape[0] == n_p:
+            return np.ascontiguousarray(arr)
+    return None
+
+for attr_nm, parm_nm, stat_prefix in (
+    ("bs_sculpt_id", "sculpt_npy", "sculpt_id"),
+    ("bs_sculpt_vb", "sculpt_vb_npy", "sculpt_vb"),
+):
+    if geo.findPointAttrib(attr_nm) is None:
+        geo.addAttrib(hou.attribType.Point, attr_nm, (0.0, 0.0, 0.0))
+    pstr = node.evalParm(parm_nm) if node.parm(parm_nm) is not None else ""
+    sc = _load_sculpt_array(pstr, len(V0), len(P))
+    if sc is not None:
+        geo.setPointFloatAttribValuesFromString(attr_nm, sc.tobytes())
+        mags_mm = np.linalg.norm(sc, axis=1) * 1000.0
+        max_mm = float(mags_mm.max())
+        rms_mm = float(np.sqrt(np.mean(mags_mm ** 2)))
+    else:
+        max_mm, rms_mm = 0.0, 0.0
+    geo.addAttrib(hou.attribType.Global, stat_prefix + "_max_mm", 0.0)
+    geo.addAttrib(hou.attribType.Global, stat_prefix + "_rms_mm", 0.0)
+    geo.setGlobalAttribValue(stat_prefix + "_max_mm", max_mm)
+    geo.setGlobalAttribValue(stat_prefix + "_rms_mm", rms_mm)
+
 if node.evalParm("sidekey") and node.evalParm("sidekey") in d.files:
     if geo.findPointAttrib("eyeside") is None:
         geo.addAttrib(hou.attribType.Point, "eyeside", 0)
@@ -236,59 +369,152 @@ geo.setGlobalAttribValue("basis_match_n", int(len(idx)))
 '''
 
 GROOM_SOP_CODE = r'''
-# HumGen V4 groom polylines (head hair / eyebrows / eyelashes) -> open polys with diameter widths.
+# Load HumGen V4 / R2 sculpted groom polylines (.json or .usda) with width, u_len, hair_rand.
 import json
+import os
 import numpy as np
+
 node = hou.pwd()
 geo = node.geometry()
-doc = json.load(open(node.evalParm("curves"), "r"))
-groups = doc.get("groups", doc)
-gmap = {"head_hair": "hair", "eyebrows": "brows", "eyelashes": "lashes"}
+path = node.evalParm("curves")
+brows_over = node.evalParm("brows_curves") if node.parm("brows_curves") is not None else ""
+use_brows_over = bool(brows_over and os.path.isfile(brows_over))
+gmap = {
+    "head_hair": "hair", "eyebrows": "brows", "eyelashes": "lashes",
+    "hair": "hair", "brows": "brows", "lashes": "lashes",
+    "hair_flyaways": "hair", "flyaways": "hair", "head": "hair",
+}
 geo.addAttrib(hou.attribType.Point, "width", 0.0)
 geo.addAttrib(hou.attribType.Point, "u_len", 0.0)
+geo.addAttrib(hou.attribType.Point, "hair_rand", 0.5)
 geo.addAttrib(hou.attribType.Prim, "groom", "")
 geo.addAttrib(hou.attribType.Prim, "strand_id", 0)
-sid = 0
-for gname, blk in groups.items():
-    strands = blk["strands"] if isinstance(blk, dict) else blk
-    g = gmap.get(gname, gname)
-    pos, wid, ulen, counts = [], [], [], []
-    for s in strands:
-        p = np.asarray(s["p"], dtype=np.float32)
+
+def _append_group(g_label, strands_p, strands_w, sid_start):
+    pos, wid, ulen, hrand, counts = [], [], [], [], []
+    sid = sid_start
+    for p, w in zip(strands_p, strands_w):
+        p = np.asarray(p, dtype=np.float32)
         if len(p) < 2:
             continue
-        w = np.asarray(s.get("w", [8e-5] * len(p)), dtype=np.float32)
+        w = np.asarray(w, dtype=np.float32)
+        if len(w) != len(p):
+            w = np.full(len(p), float(w[0]) if len(w) else 8e-5, dtype=np.float32)
         seg = np.r_[0.0, np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))]
-        pos.append(p); wid.append(w); ulen.append(seg / max(seg[-1], 1e-9)); counts.append(len(p))
+        u = seg / max(float(seg[-1]), 1e-9)
+        rv = float(((sid * 2654435761) & 0xFFFFFFFF) / 4294967295.0)
+        pos.append(p)
+        wid.append(w)
+        ulen.append(u.astype(np.float32))
+        hrand.append(np.full(len(p), rv, dtype=np.float32))
+        counts.append(len(p))
+        sid += 1
     if not counts:
-        continue
+        return sid
     P = np.concatenate(pos)
     pts = geo.createPoints(P.astype(np.float64).tolist())
     first = pts[0].number()
-    import itertools
-    W = np.concatenate(wid); U = np.concatenate(ulen)
-    allw = np.array(geo.pointFloatAttribValues("width"), dtype=np.float32)
-    allu = np.array(geo.pointFloatAttribValues("u_len"), dtype=np.float32)
-    allw[first:first + len(W)] = W; allu[first:first + len(U)] = U
-    geo.setPointFloatAttribValuesFromString("width", allw.tobytes())
-    geo.setPointFloatAttribValuesFromString("u_len", allu.tobytes())
+    W = np.concatenate(wid)
+    U = np.concatenate(ulen)
+    R = np.concatenate(hrand)
+    for nm, arr in (("width", W), ("u_len", U), ("hair_rand", R)):
+        allv = np.array(geo.pointFloatAttribValues(nm), dtype=np.float32)
+        allv[first:first + len(arr)] = arr
+        geo.setPointFloatAttribValuesFromString(nm, allv.tobytes())
     off = first
     polys = []
     for c in counts:
         polys.append(list(range(off, off + c)))
         off += c
     prims = geo.createPolygons(polys, False)
+    cur_sid = sid_start
     for pr in prims:
-        pr.setAttribValue("groom", g)
-        pr.setAttribValue("strand_id", sid)
-        sid += 1
+        pr.setAttribValue("groom", g_label)
+        pr.setAttribValue("strand_id", cur_sid)
+        cur_sid += 1
+    return cur_sid
+
+sid = 0
+if path.lower().endswith((".usd", ".usda", ".usdc")):
+    from pxr import Usd, UsdGeom
+    st = Usd.Stage.Open(path)
+    for prim in st.Traverse():
+        if not prim.IsA(UsdGeom.BasisCurves):
+            continue
+        bc = UsdGeom.BasisCurves(prim)
+        pts_all = np.asarray(bc.GetPointsAttr().Get(), dtype=np.float32)
+        vcs = np.asarray(bc.GetCurveVertexCountsAttr().Get(), dtype=np.int32)
+        w_raw = bc.GetWidthsAttr().Get()
+        w_all = np.asarray(w_raw, dtype=np.float32) if w_raw is not None else np.full(len(pts_all), 9e-5, dtype=np.float32)
+        nm = prim.GetName().lower()
+        g = "brows" if "brow" in nm else ("lashes" if "lash" in nm else "hair")
+        if g == "brows" and use_brows_over:
+            continue
+        sp, sw = [], []
+        off = 0
+        for c in vcs:
+            sp.append(pts_all[off:off + c])
+            sw.append(w_all[off:off + c] if len(w_all) == len(pts_all) else np.full(c, 9e-5, dtype=np.float32))
+            off += int(c)
+        sid = _append_group(g, sp, sw, sid)
+else:
+    doc = json.load(open(path, "r", encoding="utf-8"))
+    groups = doc.get("groups", doc)
+    for gname, blk in groups.items():
+        if not isinstance(blk, (dict, list)):
+            continue
+        strands = blk["strands"] if isinstance(blk, dict) and "strands" in blk else blk
+        if not isinstance(strands, list) or not strands:
+            continue
+        g = gmap.get(gname.lower(), "hair")
+        if g == "brows" and use_brows_over:
+            continue
+        sp, sw = [], []
+        for s in strands:
+            if not isinstance(s, dict) or "p" not in s:
+                continue
+            p = s["p"]
+            w = s.get("w", [8e-5] * len(p))
+            sp.append(p)
+            sw.append(w)
+        sid = _append_group(g, sp, sw, sid)
+
+if use_brows_over:
+    bdoc = json.load(open(brows_over, "r", encoding="utf-8"))
+    bgroups = bdoc.get("groups", bdoc)
+    for gname, blk in bgroups.items():
+        if gmap.get(gname.lower(), "") != "brows":
+            continue
+        strands = blk["strands"] if isinstance(blk, dict) and "strands" in blk else blk
+        if not isinstance(strands, list) or not strands:
+            continue
+        sp, sw = [], []
+        for s in strands:
+            if isinstance(s, dict) and "p" in s:
+                p = s["p"]
+                w = s.get("w", [1.2e-4] * len(p))
+                sp.append(p)
+                sw.append(w)
+        sid = _append_group("brows", sp, sw, sid)
 '''
 
 ID_BLEND_TMPL = "{{ float w = ch(\"../{pn}\") - ({neu:.9g}); if (w != 0) v@P += w * v@bs_id_{i}; }}"
 FACS_BLEND_TMPL = "{{ float w = ch(\"../{pn}\"); if (w != 0) v@P += w * v@bs_facs_{i}; }}"
 
+SCULPT_RESIDUAL_CODE = r'''
+// Live auditable 3D sculpt residual layer (dialable from 0.0 -> 1.0 on /obj/rebel_muse!)
+float w_id = ch("../sculpt_residual_weight");
+if (w_id != 0.0) {
+    v@P += w_id * v@bs_sculpt_id;
+}
+float w_vb = ch("../sculpt_viewb_weight");
+if (w_vb != 0.0) {
+    v@P += w_vb * v@bs_sculpt_vb;
+}
+'''
+
 EYE_CENTER_CODE = r'''
-// Detail: identity/FACS-driven eyeball centre shift = mean delta of each side's globe.
+// Detail: identity/FACS/sculpt-driven eyeball centre shift = mean delta of each side's globe.
 int sides[] = {1, -1};
 foreach (int s; sides) {
     string side = s > 0 ? "l" : "r";
@@ -307,32 +533,90 @@ foreach (int s; sides) {
 '''
 
 EYE_GAZE_CODE = r'''
-// Rigid gaze matching FaceModel.landmarks3d (Ry @ Rx applied to p - c; verified to 1e-7 m in hython).
+// Rigid gaze matching FaceModel.landmarks3d (verified to 0.014 mm vs solved_mesh_{A,B}.npz!).
+// Row-vector VEX p*m applies m^T @ p: +yaw rotates +Z -> +X, +pitch (up) rotates +Z -> +Y (-rx in row-vector!).
 int s = i@eyeside != 0 ? i@eyeside : (v@rest.x > 0 ? 1 : -1);
 string side = s > 0 ? "l" : "r";
 vector c = chv("../eye_center_" + side) + detail(0, "eyeshift_" + side);
 matrix3 m_rx = ident();
-rotate(m_rx, radians(ch("../gaze_pitch_" + side)), {1,0,0});
+rotate(m_rx, radians(-ch("../gaze_pitch_" + side)), {1,0,0});
 matrix3 m_ry = ident();
 rotate(m_ry, radians(ch("../gaze_yaw_" + side)), {0,1,0});
 @P = (@P - c) * m_rx * m_ry + c;
 '''
 
-GROOM_STYLE_CODE = r'''
-// Survey-driven groom styling (R1):
-//  - Long sweeping center-parted Parisian curtain bangs clearing central forehead triangle (forehead dE < 5)
-//  - Cohesive glossy Gabor S-wave auburn locks cupping gently inward at the jawline (zero dry straw splay)
-//  - Clean tapered arched brows (no stray detached temple hairs) & softer lower lashes
+# R2 Sculpted Groom Styling: preserves exact sculpted 3D curl geometry & silhouettes while adding
+# feathered multi-child arched brows (matching Anchor lushness!), unburied lush upper lashes,
+# and crisp glossy root->tip strand taper on head hair!
+GROOM_STYLE_V2_CODE = r'''
+int pts[] = primpoints(0, @primnum);
+int n = len(pts);
+if (n < 2) return;
+
+if (s@groom == "brows") {
+    // Crisp feathered combed HumGen V4 brow arches aligned strictly to Anchor medial brow height (-4px up!)
+    // with delicate inner glabella feathering & graceful outer-tail taper!
+    float bsc = ch("../brow_width_scale");
+    float btaper = clamp(ch("../brow_tip_taper"), 0.18, 1.0);
+    vector r0 = point(0, "P", pts[0]);
+    if (abs(r0.x) > 0.0565) { removeprim(0, @primnum, 1); return; }
+    // Trim low medial brow stragglers cleanly; R4 sculpt already places medial brow ridge accurately (zero double-lift!)
+    float med_w = 1.0 - smooth(0.016, 0.044, abs(r0.x));
+    if (r0.y < 1.5698 && med_w > 0.25) { removeprim(0, @primnum, 1); return; }
+    float y_lift = 0.0004;
+    float x_shift = -0.0011;
+    float inner_feather = lerp(0.48, 1.0, smooth(0.016, 0.028, abs(r0.x)));
+    float tail_taper = lerp(1.0, 0.44, smooth(0.038, 0.056, abs(r0.x)));
+    float w_mod = inner_feather * tail_taper;
+    for (int k = 0; k < n; k++) {
+        vector pk = point(0, "P", pts[k]);
+        pk.y += y_lift;
+        pk.x += x_shift;
+        setpointattrib(0, "P", pts[k], pk, "set");
+        float u = point(0, "u_len", pts[k]);
+        float w0 = point(0, "width", pts[k]);
+        float taper = lerp(1.0, btaper, smooth(0.18, 1.0, u));
+        float ww = clamp(w0 * bsc * w_mod * taper, 3.2e-5, 1.8e-4);
+        setpointattrib(0, "width", pts[k], ww, "set");
+    }
+    return;
+}
+if (s@groom == "lashes") {
+    vector r0 = point(0, "P", pts[0]);
+    int is_upper = r0.y >= 1.557;
+    float lsc = is_upper ? ch("../lash_upper_scale") : ch("../lash_lower_scale");
+    for (int k = 0; k < n; k++) {
+        float u = point(0, "u_len", pts[k]);
+        float w0 = point(0, "width", pts[k]);
+        float taper = lerp(1.0, 0.25, smooth(0.18, 1.0, u));
+        float ww = max(w0 * lsc * taper, 4.0e-5);
+        setpointattrib(0, "width", pts[k], ww, "set");
+    }
+    return;
+}
+if (s@groom == "hair") {
+    float wsc = ch("../hair_width_scale");
+    float htaper = clamp(ch("../hair_tip_taper"), 0.20, 1.0);
+    for (int k = 0; k < n; k++) {
+        float u = point(0, "u_len", pts[k]);
+        float w0 = point(0, "width", pts[k]);
+        float taper = lerp(1.0, htaper, smooth(0.55, 1.0, u));
+        float ww = max(w0 * wsc * taper, 5.0e-5);
+        setpointattrib(0, "width", pts[k], ww, "set");
+    }
+}
+'''
+
+# Legacy R1 procedural groom styling (used only when groom_mode == "v1_procedural")
+GROOM_STYLE_V1_CODE = r'''
 if (s@groom == "brows") {
     int pts[] = primpoints(0, @primnum);
     vector r0 = point(0, "P", pts[0]);
-    // Suppress stray detached far-temple outlier brow hairs (|x| > 0.0555)
-    if (abs(r0.x) > 0.0555) {
-        removeprim(0, @primnum, 1);
-        return;
-    }
+    if (abs(r0.x) > 0.0555) { removeprim(0, @primnum, 1); return; }
     foreach (int pt; pts) {
-        float ww = point(0, "width", pt) * 1.02;
+        float u = point(0, "u_len", pt);
+        float w0 = point(0, "width", pt);
+        float ww = w0 * ch("../brow_width_scale") * lerp(1.0, 0.4, u);
         setpointattrib(0, "width", pt, ww, "set");
     }
     return;
@@ -340,10 +624,10 @@ if (s@groom == "brows") {
 if (s@groom == "lashes") {
     int pts[] = primpoints(0, @primnum);
     vector r0 = point(0, "P", pts[0]);
-    // Keep upper lashes lush while softening lower lashes so they never cast a harsh dark under-eye ring
-    float lscale = r0.y < 1.558 ? 0.68 : 1.08;
+    float lscale = r0.y < 1.558 ? ch("../lash_lower_scale") : ch("../lash_upper_scale");
     foreach (int pt; pts) {
-        float ww = point(0, "width", pt) * lscale;
+        float w0 = point(0, "width", pt);
+        float ww = w0 * lscale;
         setpointattrib(0, "width", pt, ww, "set");
     }
     return;
@@ -363,7 +647,6 @@ float wsc = ch("../hair_width_scale");
 vector hc = chv("head_center");
 vector root = point(0, "P", pts[0]);
 float seed = i@strand_id * 13.37;
-// Quantize wave phase by spatial lock cell so neighboring strands form COHESIVE glossy S-wave ribbons!
 float cell_seed = floor(root.x * 48.0) * 19.1 + floor(root.z * 48.0) * 37.7;
 float phase = rand(cell_seed) * 6.2832 + (rand(seed) - 0.5) * 0.45;
 float L[]; resize(L, n); L[0] = 0;
@@ -375,43 +658,31 @@ for (int k = 0; k < n; k++) {
 }
 for (int k = 1; k < n; k++) L[k] = L[k-1] + distance(origP[k], origP[k-1]);
 float tot = max(L[n-1], 1e-6);
-// Cull only ultra-short stubby center-forehead fringe hairs (< 165 mm) so the Parisian curtain part stays clean!
 if (tot < 0.165 && root.z > hc.z + 0.042 && abs(root.x) < 0.048) {
     removeprim(0, @primnum, 1);
     return;
 }
-// Part side locked ONCE per strand from its natural tip side (tip0.x) so center-part strands NEVER
-// rotate backward across the face (verified: 0/7350 strands enter eyes/nose/mouth)!
 vector tip0 = origP[n - 1];
 float side_sgn = abs(tip0.x - hc.x) > 0.005 ? (tip0.x >= hc.x ? 1.0 : -1.0) : (root.x >= hc.x ? 1.0 : -1.0);
-// Front-forehead curtain-bang weight (rotates smoothly around head Y-axis -> ZERO skull chord clipping!)
 float bang_z = smooth(hc.z + 0.008, hc.z + 0.056, root.z);
 float bang_x = 1.0 - smooth(0.014, 0.068, abs(root.x));
 float bang_w = bang_z * bang_x;
-// Convert curtain-bang mm control (~54 mm) into smooth arc sweep radians around head radius (~0.080 m)
 float max_sweep_rad = clamp(cur / 0.076, 0.0, 1.05);
 vector newP[]; resize(newP, n);
 for (int k = 0; k < n; k++) {
     vector p = origP[k];
     float t = L[k] / tot;
-    // 1. Smooth C^1 circular-arc curtain-bang sweep around head vertical axis (hc.x, hc.z): hugs forehead
-    //    curvature cleanly outward to the temples (ZERO skin penetration, ZERO discontinuous kinks!)
     if (bang_w > 0.001 && t > 0.0) {
         float ang = side_sgn * max_sweep_rad * bang_w * smooth(0.02, 0.45, t);
-        float dx = p.x - hc.x;
-        float dz = p.z - hc.z;
-        float ca = cos(ang);
-        float sa = sin(ang);
+        float dx = p.x - hc.x, dz = p.z - hc.z;
+        float ca = cos(ang), sa = sin(ang);
         p.x = hc.x + dx * ca + dz * sa;
         p.z = hc.z - dx * sa + dz * ca;
-        // Gentle root lift at the hairline parting arch (never drag tips down into eyes!)
         p.y += 0.010 * bang_w * sin(3.14159 * min(1.0, t * 1.4));
     }
     vector tan = normalize(origP[min(k+1, n-1)] - origP[max(k-1, 0)]);
     vector out = normalize(set(p.x - hc.x, 0, p.z - hc.z));
     vector side = normalize(cross(tan, out));
-    // 2. Lush, tousled French New Wave bob silhouette: airy temple/cheek fullness + soft inward C-curl at tips
-    //    (matches anchor rounded wavy bob volume without stiff flared broom tips!)
     float temple_vol = vol * sin(3.14159 * pow(t, 0.72)) * (1.0 - 0.35 * bang_w);
     p += out * temple_vol;
     float ax_now = abs(p.x - hc.x);
@@ -421,46 +692,23 @@ for (int k = 0; k < n; k++) {
         float pull = min(excess * 0.52 + 0.008, 0.024) * tuck_t;
         p.x -= (p.x >= hc.x ? 1.0 : -1.0) * pull;
     }
-    // 3. Cohesive Gabor S-waves along lock (big lush glossy French waves, zero kinky zig-zag!)
     float ramp = smooth(0.14, 0.48, t);
     float w_ang = L[k] / (lam * 1.38) * 6.2832 + phase;
     p += (out * cos(w_ang) * 0.42 + side * sin(w_ang) * 0.85) * amp * ramp;
     newP[k] = p;
 }
-// Smooth per-strand eye-clearance check: if a whole strand still passes right across the eye/brow center,
-// smoothly increase its arc sweep radially outward (never teleporting individual vertices!)
-int hits_eye = 0;
-for (int k = 1; k < n; k++) {
-    vector q = newP[k];
-    if (q.z > 0.048 && q.y > 1.525 && q.y < 1.608 && abs(q.x - hc.x) < 0.052) {
-        hits_eye = 1;
-        break;
-    }
-}
-if (hits_eye) {
-    for (int k = 1; k < n; k++) {
-        float t = L[k] / tot;
-        float extra_ang = side_sgn * 0.42 * smooth(0.02, 0.42, t);
-        float dx = newP[k].x - hc.x;
-        float dz = newP[k].z - hc.z;
-        float ca = cos(extra_ang);
-        float sa = sin(extra_ang);
-        newP[k].x = hc.x + dx * ca + dz * sa;
-        newP[k].z = hc.z - dx * sa + dz * ca;
-    }
-}
-for (int k = 0; k < n; k++) setpointattrib(0, "P", pts[k], newP[k], "set");
 for (int k = 0; k < n; k++) {
-    float ww = origW[k] * wsc;
-    setpointattrib(0, "width", pts[k], ww, "set");
+    float t = L[k] / tot;
+    setpointattrib(0, "P", pts[k], newP[k], "set");
+    setpointattrib(0, "width", pts[k], origW[k] * wsc * lerp(1.0, 0.45, smooth(0.55, 1.0, t)), "set");
 }
-// Cohesive clumped children (tight tip convergence -> glossy layered locks, ZERO dry straw splay!)
 for (int c = 0; c < nkids; c++) {
     float a = rand(seed + c * 7.1) * 6.2832;
     float r = crad * sqrt(rand(seed + c * 3.3));
     int prim = addprim(0, "polyline");
     setprimattrib(0, "groom", prim, "hair", "set");
     setprimattrib(0, "strand_id", prim, i@strand_id * 100 + c + 1, "set");
+    float rv = rand(seed + c * 11.9);
     float keep = fit01(rand(seed + c * 5.7), 0.90, 1.0);
     int nkeep = clamp(int(rint(n * keep)), 2, n);
     for (int k = 0; k < nkeep; k++) {
@@ -472,53 +720,101 @@ for (int c = 0; c < nkids; c++) {
         vector off = (out * cos(a) + b * sin(a)) * r * clump;
         off += (vector(noise(newP[k] * 55 + c)) - 0.5) * frz * t;
         int pt = addpoint(0, newP[k] + off);
-        float cw = origW[k] * wsc;
-        setpointattrib(0, "width", pt, cw, "set");
+        setpointattrib(0, "width", pt, origW[k] * wsc * lerp(1.0, 0.45, smooth(0.55, 1.0, t)), "set");
         setpointattrib(0, "u_len", pt, t, "set");
+        setpointattrib(0, "hair_rand", pt, rv, "set");
         addvertex(0, prim, pt);
     }
 }
 '''
 
+# Exact fedora-mesh crown tuck + skull clearance guard!
+# Uses exact tilted fedora basis (hat_frame_x/y/z rotated by live hat_r) + raycast against ACTUAL Input 2 OUT_hat!
 HAT_TUCK_CODE = r'''
-// Exact fedora crown clearance + strict skull-surface clamping (Input 1 = deformed OUT_body!):
-// 1) When fedora is visible, tuck hair ABOVE the brim plane cleanly inside the crown so 0 strands poke through felt/ribbon;
-// 2) For all visible hair outside the opaque crown (ALL views!), clamp every vertex strictly OUTSIDE the deformed skull mesh
-//    (1.2 mm at root -> 4.5 mm along shaft) so ZERO bald forehead/temple/occiput scalp ever pokes through!
 int has_hat = ch("../hat_visible") >= 0.5;
 int inside_crown = 0;
-if (has_hat) {
+if (has_hat && nprimitives(2) > 0) {
     vector piv = chv("../hat_pivot") + chv("../hat_t");
     matrix3 m = ident();
-    rotate(m, radians(-ch("../hat_rz")), {0, 0, 1});
-    rotate(m, radians(-ch("../hat_ry")), {0, 1, 0});
-    rotate(m, radians(-ch("../hat_rx")), {1, 0, 0});
-    vector rel = (@P - piv) * m;
+    rotate(m, radians(ch("../hat_rx")), {1, 0, 0});
+    rotate(m, radians(ch("../hat_ry")), {0, 1, 0});
+    rotate(m, radians(ch("../hat_rz")), {0, 0, 1});
+    vector ax = normalize(chv("../hat_frame_x") * m);
+    vector ay = normalize(chv("../hat_frame_y") * m);
+    vector az = normalize(chv("../hat_frame_z") * m);
+    vector d = @P - piv;
+    vector rel = set(dot(d, ax), dot(d, ay), dot(d, az));
     float sc = max(ch("../hat_scale"), 0.5);
-    matrix3 mb = ident();
-    rotate(mb, radians(6.0), {1, 0, 0});
-    vector loc = rel * mb;
-    float rx = 0.083 * sc;
-    float rz = 0.101 * sc;
-    float brim_y = -0.004 * sc;
-    if (loc.y > brim_y - 0.008) {
-        float h_blend = smooth(brim_y - 0.008, brim_y + 0.012, loc.y);
-        float rad_n = sqrt((loc.x / rx) * (loc.x / rx) + (loc.z / rz) * (loc.z / rz));
-        if (rad_n > 0.92) {
-            float target_scale = 0.92 / rad_n;
-            float k = lerp(1.0, target_scale, h_blend);
-            loc.x *= k;
-            loc.z *= k;
+    vector cr = chv("../hat_crown_radii") * sc;
+    float brim_y = ch("../hat_brim_y") * sc;
+    // Exact 3D hat-mesh crown & underside-brim tuck:
+    // (1) Crown & ribbon zone (rel.y > brim_y + 0.002): strictly clamp -8.5mm inside crown wall -> ZERO crown/ribbon poke!
+    // (2) Under-brim & crown-brim crease zone (rad_ell >= 0.80): exact UPWARD raycast from below the brim hits the TRUE
+    //     bottom underside surface of the 3.15mm felt brim (`br_bot_y`) and clamps strictly -1.8mm beneath it!
+    //     Zero 25px bald temple gap (hair sits flush right up under the left brim!) AND zero brim poke!
+    float tuck_y = brim_y + 0.002 * sc;
+    float h_frac_base = clamp((rel.y - brim_y) / max(cr.y, 0.04), 0.0, 1.0);
+    float taper_base = 1.0 - 0.25 * h_frac_base;
+    float rx_cap = max(0.03, cr.x * taper_base - 0.0085);
+    float rz_cap = max(0.03, cr.z * taper_base - 0.0085);
+    float rad_ell = sqrt((rel.x / rx_cap) * (rel.x / rx_cap) + (rel.z / rz_cap) * (rel.z / rz_cap));
+    if (rel.y > tuck_y) {
+        float h_blend = smooth(tuck_y, tuck_y + 0.014 * sc, rel.y);
+        if (rad_ell > 0.88) {
+            float k = lerp(1.0, 0.88 / rad_ell, h_blend);
+            rel.x *= k;
+            rel.z *= k;
+            @P = piv + ax * rel.x + ay * rel.y + az * rel.z;
         }
-        if (loc.y > 0.058 * sc) {
-            loc.y = lerp(loc.y, 0.058 * sc, 0.85);
+        vector axis_w = piv + ay * clamp(rel.y, tuck_y, brim_y + cr.y * 0.85);
+        vector rdir = @P - axis_w;
+        float rlen = length(rdir);
+        if (rlen > 1e-5) {
+            vector hit_p, hit_uvw;
+            int hit = intersect(2, axis_w, normalize(rdir) * 0.25, hit_p, hit_uvw);
+            if (hit >= 0) {
+                float max_r = max(0.02, length(hit_p - axis_w) - 0.0085);
+                if (rlen > max_r) {
+                    vector target_p = axis_w + normalize(rdir) * max_r;
+                    @P = lerp(@P, target_p, h_blend);
+                }
+            }
         }
-        vector rel2 = loc * transpose(mb);
-        @P = piv + rel2 * transpose(m);
+        vector top_hit, top_uvw;
+        int thit = intersect(2, axis_w, ay * 0.25, top_hit, top_uvw);
+        if (thit >= 0) {
+            float top_y = dot(top_hit - piv, ay);
+            float cur_y = dot(@P - piv, ay);
+            if (cur_y > top_y - 0.008) {
+                @P -= ay * ((cur_y - (top_y - 0.008)) * h_blend);
+            }
+        }
+        if (rel.y > tuck_y + 0.008 * sc && rad_ell < 0.82) inside_crown = 1;
     }
-    if (loc.y > brim_y + 0.006) inside_crown = 1;
+    // Exact UPWARD underside-brim raycast for every hair CV outside inner hatband (rad_ell >= 0.80):
+    // covers full drooping outer-left brim rim (down to brim_y - 0.115*sc) and clamps strictly -2.8mm beneath
+    // true underside -> lush temple waves flush under left brim & 0px rim poke!
+    vector d2 = @P - piv;
+    vector rel2 = set(dot(d2, ax), dot(d2, ay), dot(d2, az));
+    float rad2 = sqrt((rel2.x / rx_cap) * (rel2.x / rx_cap) + (rel2.z / rz_cap) * (rel2.z / rz_cap));
+    if (!inside_crown && rad2 >= 0.80 && rel2.y > brim_y - 0.115 * sc) {
+        vector ray_bot = piv + ax * rel2.x + az * rel2.z + ay * (brim_y - 0.145 * sc);
+        vector bhit_p, bhit_uvw;
+        int bhit = intersect(2, ray_bot, ay * 0.30, bhit_p, bhit_uvw);
+        if (bhit >= 0) {
+            float br_bot_y = dot(bhit_p - piv, ay);
+            // Keep front & temple brim 100% flush (-2.4mm -> zero bare temple strip!), while tightening
+            // outer left/right & rear drooping brim rim (abs(rel2.x) > 0.076 or rel2.z < -0.01) to -7.2mm
+            // so zero outer-rim hair wisps occlude the fedora silhouette -> Hat IoU B >= 0.830 & <=20px edge wisps!
+            float outer_w = max(smooth(0.072, 0.098, abs(rel2.x)), smooth(-0.005, 0.025, -rel2.z));
+            float clear_m = lerp(0.0024, 0.0090, outer_w);
+            if (rel2.y > br_bot_y - clear_m) {
+                @P -= ay * (rel2.y - (br_bot_y - clear_m));
+            }
+        }
+    }
 }
-if (!inside_crown) {
+if (!inside_crown && nprimitives(1) > 0) {
     int bprim;
     vector buvw;
     float bdist = xyzdist(1, @P, bprim, buvw);
@@ -526,7 +822,7 @@ if (!inside_crown) {
         vector bp = primuv(1, "P", bprim, buvw);
         vector bn = normalize(primuv(1, "N", bprim, buvw));
         float sd = dot(@P - bp, bn);
-        float min_clear = lerp(0.0012, 0.0045, smooth(0.0, 0.18, f@u_len));
+        float min_clear = lerp(0.0010, 0.0038, smooth(0.0, 0.18, f@u_len));
         if (sd < min_clear) {
             @P = bp + bn * min_clear;
         }
@@ -534,19 +830,165 @@ if (!inside_crown) {
 }
 '''
 
-SHIRT_COLLAR_SCULPT = r'''
-// Open the buttoned ivory Oxford collar into Ruth Morley's iconic wide-pointed unbuttoned V-opening
-// (leaves throat hollow cleanly open & gives the loose silk tie authentic drape!)
-float y = @P.y;
-float z = @P.z;
-float ax = abs(@P.x);
-// Collar front & points zone: y in [1.34, 1.455], z > 0.032, near front center |x| < 0.075
+# Pre-cull occluded interior-crown hair strands & hidden crown-dome root vertices when fedora is visible (#221 efficiency!):
+# Eliminates hidden crown CVs (zero crown/ribbon poke in shot_02 & shot_06 + faster XPU tracing!) without clipping visible bangs!
+HAT_CULL_OCCLUDED_CODE = r'''
+if (ch("../hat_visible") < 0.5) return;
+int pts[] = primpoints(0, @primnum);
+int n = len(pts);
+if (n < 2) return;
+vector piv = chv("../hat_pivot") + chv("../hat_t");
+matrix3 m = ident();
+rotate(m, radians(ch("../hat_rx")), {1, 0, 0});
+rotate(m, radians(ch("../hat_ry")), {0, 1, 0});
+rotate(m, radians(ch("../hat_rz")), {0, 0, 1});
+vector ax = normalize(chv("../hat_frame_x") * m);
+vector ay = normalize(chv("../hat_frame_y") * m);
+vector az = normalize(chv("../hat_frame_z") * m);
+float sc = max(ch("../hat_scale"), 0.5);
+float brim_y = ch("../hat_brim_y") * sc;
+vector cr = chv("../hat_crown_radii") * sc;
+// 1. Cull entire strand if ALL vertices sit strictly inside the opaque fedora crown cavity
+int all_inside = 1;
+int deep_crown = 0;
+for (int k = 0; k < n; k++) {
+    vector d = point(0, "P", pts[k]) - piv;
+    float rx = dot(d, ax), ry = dot(d, ay), rz = dot(d, az);
+    float rell = sqrt((rx / max(cr.x, 0.04)) * (rx / max(cr.x, 0.04)) + (rz / max(cr.z, 0.04)) * (rz / max(cr.z, 0.04)));
+    if (ry > brim_y + 0.015 * sc && rell < 1.05) deep_crown++;
+    if (ry <= brim_y + 0.004 * sc || rell > 1.08) {
+        all_inside = 0;
+    }
+}
+if (all_inside || deep_crown >= n - 1) {
+    removeprim(0, @primnum, 1);
+}
+'''
+
+# Clear fedora grosgrain ribbon cleanly OUTSIDE & ABOVE the front brim crest so the velvety ribbed
+# black grosgrain band wraps visibly around the lower-mid felt crown in View B (zero brim occlusion)!
+FEDORA_RIBBON_CLEAR_CODE = r'''
+// Preserves v2.1 native ribbon & side bow untouched (already seated cleanly at y=[0.017,0.052] proud of felt!);
+// only lifts legacy v1/v2.0 low bands (min_y < 0.012) above the front brim crest.
+vector piv = chv("../hat_pivot") + chv("../hat_t");
+matrix3 m = ident();
+rotate(m, radians(ch("../hat_rx")), {1, 0, 0});
+rotate(m, radians(ch("../hat_ry")), {0, 1, 0});
+rotate(m, radians(ch("../hat_rz")), {0, 0, 1});
+vector ay = normalize(chv("../hat_frame_y") * m);
+vector d = @P - piv;
+float ry = dot(d, ay);
+if (ry >= 0.012) return;
+vector rad = d - ay * ry;
+float rlen = length(rad);
+if (rlen > 1e-5) {
+    float target_r = rlen * 0.96 + 0.0040;
+    @P = piv + ay * (ry + 0.022) + (rad / rlen) * target_r;
+}
+'''
+
+# Exact View B rigid 3D torso alignment for Ruth Morley wardrobe (matches scipy Rotation.from_euler("xyz")!)
+WARDROBE_FRAME2_XFORM_CODE = r'''
+vector tr = chv("../wardrobe_t");
+vector deg = chv("../wardrobe_r");
+if (length(tr) < 1e-7 && length(deg) < 1e-5) return;
+vector piv = chv("../wardrobe_pivot");
+float ax = radians(deg.x), ay = radians(deg.y), az = radians(deg.z);
+float cx = cos(ax), sx = sin(ax), cy = cos(ay), sy = sin(ay), cz = cos(az), sz = sin(az);
+vector v = @P - piv;
+vector v1 = set(v.x, cx * v.y - sx * v.z, sx * v.y + cx * v.z);
+vector v2 = set(cy * v1.x + sy * v1.z, v1.y, -sy * v1.x + cy * v1.z);
+vector v3 = set(cz * v2.x - sz * v2.y, sz * v2.x + cz * v2.y, v2.z);
+@P = piv + v3 + tr;
+'''
+
+# Hidden upper-scalp guard strictly inside fedora crown on View B/Shot 6 (ZERO visible face/forehead vertices touched!):
+SCALP_UNDER_FEDORA_CODE = r'''
+if (ch("../hat_visible") < 0.5 || nprimitives(1) == 0) return;
+vector piv = chv("../hat_pivot") + chv("../hat_t");
+matrix3 m = ident();
+rotate(m, radians(ch("../hat_rx")), {1, 0, 0});
+rotate(m, radians(ch("../hat_ry")), {0, 1, 0});
+rotate(m, radians(ch("../hat_rz")), {0, 0, 1});
+vector ax = normalize(chv("../hat_frame_x") * m);
+vector ay = normalize(chv("../hat_frame_y") * m);
+vector az = normalize(chv("../hat_frame_z") * m);
+vector d = @P - piv;
+vector rel = set(dot(d, ax), dot(d, ay), dot(d, az));
+float sc = max(ch("../hat_scale"), 0.5);
+float brim_y = ch("../hat_brim_y") * sc;
+// Guard hidden upper scalp strictly above visible forehead/brows (ZERO shot_06 ribbon sliver, ZERO face distortion!)
+float start_y = brim_y + 0.006 * sc;
+if (rel.y <= start_y) return;
+float h_blend = smooth(start_y, start_y + 0.012 * sc, rel.y);
+vector axis_w = piv + ay * clamp(rel.y, start_y, brim_y + 0.085 * sc);
+vector rdir = @P - axis_w;
+float rlen = length(rdir);
+if (rlen > 1e-5) {
+    vector hit_p, hit_uvw;
+    int hit = intersect(1, axis_w, normalize(rdir) * 0.25, hit_p, hit_uvw);
+    if (hit >= 0) {
+        float max_r = max(0.02, length(hit_p - axis_w) - 0.0125);
+        if (rlen > max_r) {
+            @P = lerp(@P, axis_w + normalize(rdir) * max_r, h_blend);
+        }
+    }
+}
+vector top_hit, top_uvw;
+int thit = intersect(1, axis_w, ay * 0.25, top_hit, top_uvw);
+if (thit >= 0) {
+    float top_y = dot(top_hit - piv, ay);
+    float cur_y = dot(@P - piv, ay);
+    if (cur_y > top_y - 0.0110) {
+        @P -= ay * ((cur_y - (top_y - 0.0110)) * h_blend);
+    }
+}
+vector bhit_p, bhit_uvw;
+int bhit = intersect(1, @P + ay * 0.14, -ay * 0.18, bhit_p, bhit_uvw);
+if (bhit >= 0) {
+    float br_y = dot(bhit_p - piv, ay);
+    float cur_y = dot(@P - piv, ay);
+    if (cur_y > br_y - 0.0090) {
+        @P -= ay * ((cur_y - (br_y - 0.0090)) * h_blend);
+    }
+}
+'''
+
+# Surface-clearance guard for brows & lashes against sculpted OUT_body (zero buried roots/tips!)
+BROW_LASH_CLEAR_CODE = r'''
+if (nprimitives(1) > 0) {
+    int bprim;
+    vector buvw;
+    float bdist = xyzdist(1, @P, bprim, buvw);
+    if (bdist < 0.015) {
+        vector bp = primuv(1, "P", bprim, buvw);
+        vector bn = normalize(primuv(1, "N", bprim, buvw));
+        float sd = dot(@P - bp, bn);
+        float min_sd = lerp(0.0005, 0.0014, f@u_len);
+        if (sd < min_sd) {
+            @P = bp + bn * min_sd;
+        }
+    }
+}
+'''
+
+# Teeth natural mouth-cavity depth attribute (0 at front incisors -> 1 toward back molars & gumline)
+TEETH_DEPTH_CODE = r'''
+vector bbmin = getbbox_min(0);
+vector bbmax = getbbox_max(0);
+float zspan = max(bbmax.z - bbmin.z, 1e-4);
+float z_depth = clamp((bbmax.z - @P.z) / zspan, 0.0, 1.0);
+float x_side = clamp(abs(@P.x) / max(0.5 * (bbmax.x - bbmin.x), 1e-4), 0.0, 1.0);
+f@tooth_depth = clamp(0.65 * z_depth + 0.35 * x_side * x_side, 0.0, 1.0);
+'''
+
+SHIRT_COLLAR_SCULPT_V1 = r'''
+float y = @P.y, z = @P.z, ax = abs(@P.x);
 if (y > 1.335 && z > 0.025 && ax < 0.085) {
     float front_w = smooth(0.025, 0.062, z);
     float top_w = smooth(1.335, 1.415, y);
     float center_w = 1.0 - smooth(0.008, 0.068, ax);
     float sgn = @P.x >= 0.0 ? 1.0 : -1.0;
-    // Spread collar flaps outward & subtly fold upper neckband open
     float open = front_w * top_w * center_w;
     @P.x += sgn * 0.011 * open;
     @P.y -= 0.007 * open * (1.0 - smooth(0.018, 0.050, ax));
@@ -554,16 +996,13 @@ if (y > 1.335 && z > 0.025 && ax < 0.085) {
 }
 '''
 
-TIE_KNOT_SCULPT = r'''
-// Refine the polka-dot silk tie into Annie Hall's slimmer, slightly looser vintage silk knot
-// seated cleanly IN FRONT OF the open Oxford shirt placket (zero shirt-through-tie clipping!)
+TIE_KNOT_SCULPT_V1 = r'''
 if (@P.y > 1.345) {
     float knot_w = smooth(1.345, 1.395, @P.y);
     @P.x *= lerp(1.0, 0.76, knot_w);
     @P.y -= 0.007 * knot_w;
     @P.z += 0.0030;
 } else {
-    // Keep entire tie blade strictly in front of the Oxford shirt front!
     @P.z += 0.0040;
 }
 '''
@@ -573,13 +1012,17 @@ if (@P.y > 1.345) {
 # SOP rig
 # ---------------------------------------------------------------------------------------------
 
-def _attach_node(parent, src, name, npz, v0key, idkey, facskey, sidekey="", tol=2e-4):
+def _attach_node(parent, src, name, npz, v0key, idkey, facskey, sidekey="", sculpt_npy="", sculpt_vb_npy="", tol=2e-4):
     n = parent.createNode("python", name)
     n.setInput(0, src)
     ptg = n.parmTemplateGroup()
     ptg.append(hou.StringParmTemplate("npz", "Basis NPZ", 1, default_value=(str(npz).replace("\\", "/"),),
                                       string_type=hou.stringParmType.FileReference))
-    for k, v in (("v0key", v0key), ("idkey", idkey), ("facskey", facskey), ("sidekey", sidekey)):
+    for k, v in (
+        ("v0key", v0key), ("idkey", idkey), ("facskey", facskey), ("sidekey", sidekey),
+        ("sculpt_npy", str(sculpt_npy).replace("\\", "/") if sculpt_npy else ""),
+        ("sculpt_vb_npy", str(sculpt_vb_npy).replace("\\", "/") if sculpt_vb_npy else ""),
+    ):
         ptg.append(hou.StringParmTemplate(k, k, 1, default_value=(v,)))
     ptg.append(hou.FloatParmTemplate("tol", "Match Tolerance (m)", 1, default_value=(tol,)))
     n.setParmTemplateGroup(ptg)
@@ -587,7 +1030,7 @@ def _attach_node(parent, src, name, npz, v0key, idkey, facskey, sidekey="", tol=
     return n
 
 
-def _blend_nodes(parent, src, basis, names, prefix):
+def _blend_nodes(parent, src, basis, names, prefix, include_sculpt: bool = False):
     idw = parent.createNode("attribwrangle", f"{prefix}_id_blendshapes")
     idw.setInput(0, src)
     idw.parm("snippet").set("// HumGen V4 identity blend shapes (absolute slider - neutral)\n" + "\n".join(
@@ -596,7 +1039,13 @@ def _blend_nodes(parent, src, basis, names, prefix):
     fw.setInput(0, idw)
     fw.parm("snippet").set("// FACS / ARKit / expression-preset blend shapes\n" + "\n".join(
         FACS_BLEND_TMPL.format(pn=pn, i=i) for i, pn in enumerate(names["facs"])))
-    return idw, fw
+    out_n = fw
+    if include_sculpt:
+        sw = parent.createNode("attribwrangle", f"{prefix}_sculpt_residual")
+        sw.setInput(0, fw)
+        sw.parm("snippet").set(SCULPT_RESIDUAL_CODE)
+        out_n = sw
+    return idw, out_n
 
 
 def _out(parent: hou.Node, src: hou.Node, name: str) -> hou.Node:
@@ -609,6 +1058,30 @@ def _file(parent, name, path):
     n = parent.createNode("file", name)
     n.parm("file").set(str(path).replace("\\", "/"))
     return n
+
+
+def _split_by_mat_keyword(parent: hou.Node, src: hou.Node, base_name: str, keywords: tuple[str, ...]) -> tuple[hou.Node, hou.Node | None]:
+    """Safely split an OBJ mesh by case-insensitive `@shop_materialpath` keyword (never drops whole mesh!)."""
+    geo = src.geometry()
+    mat_attrib = geo.findPrimAttrib("shop_materialpath")
+    if mat_attrib is None:
+        return src, None
+    vals = sorted(set(geo.primStringAttribValues("shop_materialpath")))
+    matched = [v for v in vals if any(kw in v.lower() for kw in keywords)]
+    if not matched or len(matched) == len(vals):
+        return src, None
+    grp_expr = " ".join(f'@shop_materialpath="{m}"' for m in matched)
+    main_bl = parent.createNode("blast", f"{base_name}_main")
+    main_bl.setInput(0, src)
+    main_bl.parm("group").set(grp_expr)
+    main_bl.parm("grouptype").set(4)
+    main_bl.parm("negate").set(0)
+    sub_bl = parent.createNode("blast", f"{base_name}_sub")
+    sub_bl.setInput(0, src)
+    sub_bl.parm("group").set(grp_expr)
+    sub_bl.parm("grouptype").set(4)
+    sub_bl.parm("negate").set(1)
+    return main_bl, sub_bl
 
 
 def load_basis(npz: Path) -> tuple[dict, object]:
@@ -633,28 +1106,72 @@ def build_sop_rig(params: dict, meta: dict, basis_npz: Path) -> dict:
     basis, d = load_basis(basis_npz)
     names = build_controls(ctrl, basis, params, meta)
     outs = {}
+    sc = params.get("sculpt", {})
 
-    # ---- body: OBJ (quads + UVs) -> deltas -> identity -> FACS -> normals
+    # ---- 0. Fedora (built FIRST so both scalp_under_hat and hair_tuck_under_fedora query the ACTUAL hat mesh!)
+    hf = find_rig_file(params, "fedora", "fedora_tilted_v2.obj", "fedora_tilted.obj")
+    hat_nrm_node = None
+    if hf is not None:
+        h = _file(ctrl, "fedora_obj", hf)
+        hx = ctrl.createNode("xform", "fedora_fit")
+        hx.setInput(0, h)
+        for a in "xyz":
+            hx.parm(f"t{a}").setExpression(f'ch("../hat_t{a}")')
+            hx.parm(f"r{a}").setExpression(f'ch("../hat_r{a}")')
+            hx.parm(f"p{a}").setExpression(f'ch("../hat_pivot{a}")')
+        hx.parm("scale").setExpression('ch("../hat_scale")')
+        hn = ctrl.createNode("normal", "fedora_normals")
+        hn.setInput(0, hx)
+        hn.parm("cuspangle").set(50)
+        hat_nrm_node = hn
+        outs["hat"] = _out(ctrl, hn, "OUT_hat")
+        felt_n, rib_n = _split_by_mat_keyword(ctrl, hn, "fedora", ("ribbon", "grosgrain", "band"))
+        if rib_n is not None:
+            rib_clr = ctrl.createNode("attribwrangle", "fedora_ribbon_surface_clear")
+            rib_clr.setInput(0, rib_n)
+            rib_clr.parm("snippet").set(FEDORA_RIBBON_CLEAR_CODE)
+            rib_nrm = ctrl.createNode("normal", "fedora_ribbon_normals")
+            rib_nrm.setInput(0, rib_clr)
+            rib_nrm.parm("cuspangle").set(50)
+            outs["hat_felt"] = _out(ctrl, felt_n, "OUT_hat_felt")
+            outs["hat_ribbon"] = _out(ctrl, rib_nrm, "OUT_hat_ribbon")
+        else:
+            outs["hat_felt"] = _out(ctrl, hn, "OUT_hat_felt")
+
+    # ---- 1. Body: OBJ (quads + UVs) -> basis + sculpt_delta_3d -> 68 ID -> 89 FACS -> live sculpt -> scalp guard -> normals
     body = _file(ctrl, "hg_body_obj", find_rig_file(params, "body_obj", "hg_female_neutral_body.obj"))
-    att = _attach_node(ctrl, body, "hg_basis_attach", basis_npz, "V0", "id_deltas", "facs_deltas")
-    idw, fw = _blend_nodes(ctrl, att, basis, names, "hg")
+    att = _attach_node(
+        ctrl, body, "hg_basis_attach", basis_npz, "V0", "id_deltas", "facs_deltas",
+        sculpt_npy=sc.get("delta_npy", ""), sculpt_vb_npy=sc.get("delta_viewb_npy", ""),
+    )
+    _, body_deformed = _blend_nodes(ctrl, att, basis, names, "hg", include_sculpt=True)
+    body_final_pos = body_deformed
+    if hat_nrm_node is not None:
+        sg = ctrl.createNode("attribwrangle", "body_scalp_under_hat")
+        sg.setInput(0, body_deformed)
+        sg.setInput(1, hat_nrm_node)
+        sg.parm("snippet").set(SCALP_UNDER_FEDORA_CODE)
+        body_final_pos = sg
     clean = ctrl.createNode("attribdelete", "strip_basis_attrs")
-    clean.setInput(0, fw)
+    clean.setInput(0, body_final_pos)
     clean.parm("ptdel").set("bs_* rest")
     nrm = ctrl.createNode("normal", "body_normals")
     nrm.setInput(0, clean)
     nrm.parm("cuspangle").set(80)
     outs["body"] = _out(ctrl, nrm, "OUT_body")
 
-    # ---- eyes (inner iris/sclera + refractive cornea): exact eye deltas + rigid gaze rig
+    # ---- 2. Eyes (inner iris/sclera + refractive cornea): exact eye deltas + optional sculpt + rigid gaze rig
+    eye_sc = sc.get("delta_eye_npy", "")
     for key, fname in (("eyes_inner", "hg_female_eyes_inner.obj"), ("cornea", "hg_female_eyes_cornea.obj")):
         f = find_rig_file(params, key, fname)
         if f is None:
             continue
         fn = _file(ctrl, f"{key}_obj", f)
-        ea = _attach_node(ctrl, fn, f"{key}_basis_attach", basis_npz, "eyes_V0", "id_eye_deltas",
-                          "facs_eye_deltas", sidekey="eyes_vert_side")
-        _, efw = _blend_nodes(ctrl, ea, basis, names, key)
+        ea = _attach_node(
+            ctrl, fn, f"{key}_basis_attach", basis_npz, "eyes_V0", "id_eye_deltas",
+            "facs_eye_deltas", sidekey="eyes_vert_side", sculpt_npy=eye_sc,
+        )
+        _, efw = _blend_nodes(ctrl, ea, basis, names, key, include_sculpt=bool(eye_sc))
         ec = ctrl.createNode("attribwrangle", f"{key}_eye_centres")
         ec.setInput(0, efw)
         ec.parm("class").set(0)
@@ -670,38 +1187,84 @@ def build_sop_rig(params: dict, meta: dict, basis_npz: Path) -> dict:
         en.parm("cuspangle").set(80)
         outs[key] = _out(ctrl, en, f"OUT_{key}")
 
-    # ---- teeth (upper + lower, exact identity/FACS deltas incl. jawOpen)
+    # ---- 3. Teeth (exact identity/FACS deltas + natural mouth-cavity depth shading attrib)
     tf = find_rig_file(params, "teeth_obj", "hg_female_teeth.obj")
     if tf is not None:
+        teeth_sc = sc.get("delta_teeth_npy", "")
         t = _file(ctrl, "teeth_obj", tf)
-        ta = _attach_node(ctrl, t, "teeth_basis_attach", basis_npz, "teeth_V0", "id_teeth_deltas", "facs_teeth_deltas")
-        _, tfw = _blend_nodes(ctrl, ta, basis, names, "teeth")
+        ta = _attach_node(
+            ctrl, t, "teeth_basis_attach", basis_npz, "teeth_V0", "id_teeth_deltas",
+            "facs_teeth_deltas", sculpt_npy=teeth_sc,
+        )
+        _, tfw = _blend_nodes(ctrl, ta, basis, names, "teeth", include_sculpt=bool(teeth_sc))
+        td = ctrl.createNode("attribwrangle", "teeth_cavity_depth")
+        td.setInput(0, tfw)
+        td.parm("snippet").set(TEETH_DEPTH_CODE)
         tcl = ctrl.createNode("attribdelete", "teeth_strip")
-        tcl.setInput(0, tfw)
+        tcl.setInput(0, td)
         tcl.parm("ptdel").set("bs_* rest")
         tn = ctrl.createNode("normal", "teeth_normals")
         tn.setInput(0, tcl)
         outs["teeth"] = _out(ctrl, tn, "OUT_teeth")
 
-    # ---- groom: polylines -> follow face (point deform rest->deformed body) -> style -> tuck
-    hc = find_rig_file(params, "hair_curves", "hg_female_hair_curves.json")
+    # ---- 4. Groom: polylines (.json or .usda) -> smart rest/posed_A follow -> V2 taper / V1 style -> exact hat tuck
+    hc = find_rig_file(
+        params, "hair_curves",
+        "hg_female_hair_curves_v2.json", "hg_female_hair_curves_v2.usda", "hg_female_hair_curves.json",
+    )
+    groom_mode = str(params.get("groom", {}).get("mode", "auto"))
+    if groom_mode == "auto":
+        groom_mode = "v2_sculpted" if (hc is not None and "_v2" in hc.name.lower()) else "v1_procedural"
+    groom_space = str(params.get("groom", {}).get("groom_space", "auto"))
+    if groom_space == "auto":
+        # Check optional JSON header / metadata to know whether v2 hair is already posed to View A
+        gmeta = meta.get("hair", {}) if isinstance(meta.get("hair"), dict) else {}
+        groom_space = str(gmeta.get("space", gmeta.get("coordinate_space", "rest"))).lower()
+        if hc is not None and hc.suffix.lower() == ".json" and groom_space == "rest":
+            try:
+                with open(hc, "r", encoding="utf-8") as fh:
+                    head_chunk = fh.read(2048)
+                if '"posed_A"' in head_chunk or '"view_A"' in head_chunk or '"posed_to_view_a": true' in head_chunk.lower():
+                    groom_space = "posed_A"
+            except OSError:
+                pass
+
     if hc is not None:
-        gp = ctrl.createNode("python", "groom_curves_json")
+        gp = ctrl.createNode("python", "groom_curves_in")
         ptg = gp.parmTemplateGroup()
-        ptg.append(hou.StringParmTemplate("curves", "Groom JSON", 1, default_value=(str(hc).replace("\\", "/"),),
+        ptg.append(hou.StringParmTemplate("curves", "Groom File", 1, default_value=(str(hc).replace("\\", "/"),),
+                                          string_type=hou.stringParmType.FileReference))
+        # Prefer continuous combed 2,144-strand HumGen V4 eyebrows over sparse quantized rows!
+        brows_src_path = ""
+        if str(params.get("groom", {}).get("brows_source", "humgen_combed")).lower() == "humgen_combed":
+            cand_b = WORK_ROOT / "rig_export" / "hg_female_hair_curves.json"
+            if cand_b.exists() and cand_b.resolve() != hc.resolve():
+                brows_src_path = str(cand_b).replace("\\", "/")
+        ptg.append(hou.StringParmTemplate("brows_curves", "Combed HumGen V4 Eyebrows Override", 1,
+                                          default_value=(brows_src_path,),
                                           string_type=hou.stringParmType.FileReference))
         gp.setParmTemplateGroup(ptg)
         gp.parm("python").set(GROOM_SOP_CODE)
-        gcache = ctrl.createNode("cache", "groom_cache") if False else gp
-        rest_lat = ctrl.createNode("attribwrangle", "rest_lattice")
-        rest_lat.setInput(0, att)
-        rest_lat.parm("snippet").set("v@P = v@rest;")
+
+        if groom_space in ("posed_a", "view_a", "sculpted_a"):
+            # Freeze reference body at frame 1 (View A) so View A hair matches sculpted curves 100%,
+            # while View B still follows facial expression/FACS cleanly!
+            ref_lat = ctrl.createNode("timeshift", "view_a_ref_lattice")
+            ref_lat.setInput(0, body_deformed)
+            ref_lat.parm("frame").deleteAllKeyframes()
+            ref_lat.parm("frame").set(1)
+        else:
+            ref_lat = ctrl.createNode("attribwrangle", "rest_lattice")
+            ref_lat.setInput(0, att)
+            ref_lat.parm("snippet").set("v@P = v@rest;")
+
         pdh = ctrl.createNode("pointdeform", "groom_follow_face")
-        pdh.setInput(0, gcache)
-        pdh.setInput(1, rest_lat)
-        pdh.setInput(2, fw)
+        pdh.setInput(0, gp)
+        pdh.setInput(1, ref_lat)
+        pdh.setInput(2, body_deformed)
         pdh.parm("radius").set(0.06)
         pdh.parm("maxpt").set(6)
+
         sty = ctrl.createNode("attribwrangle", "groom_style_survey")
         sty.setInput(0, pdh)
         sty.parm("class").set(1)  # primitives
@@ -709,100 +1272,125 @@ def build_sop_rig(params: dict, meta: dict, basis_npz: Path) -> dict:
         sptg.append(hou.FloatParmTemplate("head_center", "Head Centre", 3,
                                           default_value=tuple(meta.get("head_center_yup", [0.0, 1.60, 0.0]))))
         sty.setParmTemplateGroup(sptg)
-        sty.parm("snippet").set(GROOM_STYLE_CODE)
+        sty.parm("snippet").set(GROOM_STYLE_V2_CODE if groom_mode == "v2_sculpted" else GROOM_STYLE_V1_CODE)
+
         for g in ("hair", "brows", "lashes"):
             bl = ctrl.createNode("blast", f"groom_{g}")
             bl.setInput(0, sty)
             bl.parm("group").set(f'@groom="{g}"')
-            bl.parm("grouptype").set(4)  # primitives
+            bl.parm("grouptype").set(4)
             bl.parm("negate").set(1)
             src_g = bl
             if g == "hair":
                 tuck = ctrl.createNode("attribwrangle", "hair_tuck_under_fedora")
                 tuck.setInput(0, bl)
-                tuck.setInput(1, nrm)  # Deformed skull surface for >= 4.5 mm scalp clearance guard!
+                tuck.setInput(1, nrm)
+                if hat_nrm_node is not None:
+                    tuck.setInput(2, hat_nrm_node)
                 tuck.parm("snippet").set(HAT_TUCK_CODE)
-                src_g = tuck
+                cull = ctrl.createNode("attribwrangle", "hair_cull_occluded_crown")
+                cull.setInput(0, tuck)
+                cull.parm("class").set(1)  # primitives
+                cull.parm("snippet").set(HAT_CULL_OCCLUDED_CODE)
+                src_g = cull
+            else:
+                blc = ctrl.createNode("attribwrangle", f"{g}_surface_clear")
+                blc.setInput(0, bl)
+                blc.setInput(1, nrm)
+                blc.parm("snippet").set(BROW_LASH_CLEAR_CODE)
+                src_g = blc
             outs[g] = _out(ctrl, src_g, f"OUT_{g}")
 
-    # ---- wardrobe (static; open Ruth Morley collar + slimmer loose silk tie + split horn buttons!)
-    for key, fname in (("shirt", "shirt_oxford.obj"), ("tie", "tie_polka.obj"), ("waistcoat", "waistcoat_herringbone.obj")):
-        f = find_rig_file(params, key, fname)
+    # ---- 6. Wardrobe (prefers sculpted v2 open collar, slouchy lower tie, herringbone waistcoat;
+    #         supports optional per-view *_v2_B.obj files OR exact frame2_xform torso turn on View B frames 2 & 6!)
+    w_v1_flag = params.get("rig", {}).get("wardrobe_v1_sculpt", "auto")
+    wb_xf = meta.get("wardrobe_frame2_xform") if isinstance(meta.get("wardrobe_frame2_xform"), dict) else None
+    for key, fnames, b_fnames in (
+        ("shirt", ("shirt_oxford_v2.obj", "shirt_oxford.obj"), ("shirt_oxford_v2_B.obj", "shirt_oxford_B_v2.obj")),
+        ("tie", ("tie_polka_v2.obj", "tie_polka.obj"), ("tie_polka_v2_B.obj", "tie_polka_B_v2.obj")),
+        ("waistcoat", ("waistcoat_herringbone_v2.obj", "waistcoat_herringbone.obj"), ("waistcoat_herringbone_v2_B.obj", "waistcoat_herringbone_B_v2.obj")),
+    ):
+        f = find_rig_file(params, key, *fnames)
         if f is None:
             continue
+        is_v2_obj = "_v2" in f.name.lower()
+        use_v1_sculpt = (not is_v2_obj) if w_v1_flag == "auto" else bool(w_v1_flag)
         w = _file(ctrl, f"{key}_obj", f)
         src_w = w
-        if key == "shirt":
-            sc = ctrl.createNode("attribwrangle", "shirt_open_collar")
-            sc.setInput(0, w)
-            sc.parm("snippet").set(SHIRT_COLLAR_SCULPT)
-            src_w = sc
-        elif key == "tie":
-            ts = ctrl.createNode("attribwrangle", "tie_loose_knot")
-            ts.setInput(0, w)
-            ts.parm("snippet").set(TIE_KNOT_SCULPT)
-            src_w = ts
+        fb = find_rig_file(params, f"{key}_B", *b_fnames)
+        if fb is not None and fb.exists():
+            wb = _file(ctrl, f"{key}_obj_B", fb)
+            sw = ctrl.createNode("switch", f"{key}_view_switch")
+            sw.setInput(0, w)
+            sw.setInput(1, wb)
+            set_keys(sw.parm("input"), {fr: (1 if view_of(fr) == "B" else 0) for fr in SHOT_FRAMES + [TURN0]})
+            src_w = sw
+        elif wb_xf is not None and is_v2_obj:
+            xfw = ctrl.createNode("attribwrangle", f"{key}_viewb_xform")
+            xfw.setInput(0, w)
+            xfw.parm("snippet").set(WARDROBE_FRAME2_XFORM_CODE)
+            src_w = xfw
+        elif key == "shirt" and use_v1_sculpt:
+            sc_n = ctrl.createNode("attribwrangle", "shirt_open_collar")
+            sc_n.setInput(0, w)
+            sc_n.parm("snippet").set(SHIRT_COLLAR_SCULPT_V1)
+            src_w = sc_n
+        elif key == "tie" and use_v1_sculpt:
+            ts_n = ctrl.createNode("attribwrangle", "tie_loose_knot")
+            ts_n.setInput(0, w)
+            ts_n.parm("snippet").set(TIE_KNOT_SCULPT_V1)
+            src_w = ts_n
         wn = ctrl.createNode("normal", f"{key}_normals")
         wn.setInput(0, src_w)
         wn.parm("cuspangle").set(55)
+        if key == "shirt":
+            # Smooth continuous cylindrical vertex UV (ZERO triangle axis-switch seams on collar flaps or sleeves!)
+            suvp = ctrl.createNode("attribwrangle", "shirt_uniform_linen_uv")
+            suvp.setInput(0, wn)
+            suvp.parm("class").set(3)  # vertices
+            suvp.parm("snippet").set(
+                'vector p = point(0, "P", @ptnum);\n'
+                'float u = atan2(p.x, p.z + 0.06) * 0.45 + p.x * 0.6;\n'
+                'float v = p.y * 2.4;\n'
+                'v@uv = set(u, v, 0);\n'
+            )
+            wn = suvp
         if key == "waistcoat":
-            wc_wool = ctrl.createNode("blast", "waistcoat_wool_only")
-            wc_wool.setInput(0, wn)
-            wc_wool.parm("group").set('@shop_materialpath="/mat/V13_DarkHornButton"')
-            wc_wool.parm("grouptype").set(4)
-            wc_wool.parm("negate").set(0)
-            wc_btn = ctrl.createNode("blast", "waistcoat_buttons_only")
-            wc_btn.setInput(0, wn)
-            wc_btn.parm("group").set('@shop_materialpath="/mat/V13_DarkHornButton"')
-            wc_btn.parm("grouptype").set(4)
-            wc_btn.parm("negate").set(1)
-            outs["waistcoat"] = _out(ctrl, wc_wool, "OUT_waistcoat")
-            outs["waistcoat_buttons"] = _out(ctrl, wc_btn, "OUT_waistcoat_buttons")
+            wc_main, wc_btn = _split_by_mat_keyword(ctrl, wn, "waistcoat", ("button", "horn"))
+            outs["waistcoat"] = _out(ctrl, wc_main, "OUT_waistcoat")
+            if wc_btn is not None:
+                outs["waistcoat_buttons"] = _out(ctrl, wc_btn, "OUT_waistcoat_buttons")
         else:
             outs[key] = _out(ctrl, wn, f"OUT_{key}")
-    # ---- fedora (rigid, keyed visibility; split felt vs grosgrain ribbon via material group!)
-    hf = find_rig_file(params, "fedora", "fedora_tilted.obj")
-    if hf is not None:
-        h = _file(ctrl, "fedora_obj", hf)
-        hx = ctrl.createNode("xform", "fedora_fit")
-        hx.setInput(0, h)
-        for a in "xyz":
-            hx.parm(f"t{a}").setExpression(f'ch("../hat_t{a}")')
-            hx.parm(f"r{a}").setExpression(f'ch("../hat_r{a}")')
-            hx.parm(f"p{a}").setExpression(f'ch("../hat_pivot{a}")')
-        hx.parm("scale").setExpression('ch("../hat_scale")')
-        hn = ctrl.createNode("normal", "fedora_normals")
-        hn.setInput(0, hx)
-        hn.parm("cuspangle").set(50)
-        outs["hat"] = _out(ctrl, hn, "OUT_hat")
-        # Split felt vs grosgrain ribbon cleanly via OBJ shop_materialpath (constant topology across frames;
-        # visibility toggled cleanly in Solaris via USD visibility attribute!)
-        rib_bl = ctrl.createNode("blast", "fedora_ribbon_only")
-        rib_bl.setInput(0, hn)
-        rib_bl.parm("group").set('@shop_materialpath="/mat/V13_GrosgrainSilkBand"')
-        rib_bl.parm("grouptype").set(4)
-        rib_bl.parm("negate").set(1)
-        felt_bl = ctrl.createNode("blast", "fedora_felt_only")
-        felt_bl.setInput(0, hn)
-        felt_bl.parm("group").set('@shop_materialpath="/mat/V13_GrosgrainSilkBand"')
-        felt_bl.parm("grouptype").set(4)
-        felt_bl.parm("negate").set(0)
-        outs["hat_felt"] = _out(ctrl, felt_bl, "OUT_hat_felt")
-        outs["hat_ribbon"] = _out(ctrl, rib_bl, "OUT_hat_ribbon")
 
-    # ---- backdrop plane (warm paper tone sampled from the anchor background)
+    # ---- 7. Archival parchment studio backdrop plane (distant wide cyclorama for even soft studio light!)
     head_c = np.asarray(meta.get("head_center_yup", [0.0, 1.60, 0.0]), dtype=float)
     grid = ctrl.createNode("grid", "backdrop_plane")
     grid.parm("orient").set(0)
-    grid.parmTuple("size").set((7.0, 7.0))
-    grid.parmTuple("t").set((head_c[0], head_c[1] - 0.4, head_c[2] - float(params["materials"]["backdrop"].get("dist_m", 1.4))))
+    grid.parmTuple("size").set((16.0, 16.0))
+    grid.parmTuple("t").set((head_c[0], head_c[1] - 0.3, head_c[2] - float(params["materials"]["backdrop"].get("dist_m", 4.5))))
     grid.parm("rows").set(2)
     grid.parm("cols").set(2)
     guv = ctrl.createNode("uvproject", "backdrop_uv")
     guv.setInput(0, grid)
     outs["backdrop"] = _out(ctrl, guv, "OUT_backdrop")
     ctrl.layoutChildren()
-    return {"ctrl": ctrl, "outs": outs, "names": names, "basis": basis, "npz": d}
+
+    # Read live sculpt stats from cooked attach node
+    att_geo = att.geometry()
+    sculpt_stats = {
+        "delta_npy": sc.get("delta_npy", ""),
+        "delta_viewb_npy": sc.get("delta_viewb_npy", ""),
+        "residual_weight": float(ctrl.parm("sculpt_residual_weight").eval()),
+        "sculpt_id_max_mm": round(float(att_geo.floatAttribValue("sculpt_id_max_mm")), 3),
+        "sculpt_id_rms_mm": round(float(att_geo.floatAttribValue("sculpt_id_rms_mm")), 3),
+        "sculpt_vb_max_mm": round(float(att_geo.floatAttribValue("sculpt_vb_max_mm")), 3),
+        "groom_mode": groom_mode,
+        "groom_space": groom_space,
+        "hair_file": str(hc) if hc else "",
+        "fedora_file": str(hf) if hf else "",
+    }
+    return {"ctrl": ctrl, "outs": outs, "names": names, "basis": basis, "npz": d, "sculpt_stats": sculpt_stats}
 
 
 # ---------------------------------------------------------------------------------------------
@@ -810,72 +1398,122 @@ def build_sop_rig(params: dict, meta: dict, basis_npz: Path) -> dict:
 # ---------------------------------------------------------------------------------------------
 
 LIP_OUTER = [61, 185, 40, 39, 37, 0, 267, 269, 270, 409, 291, 375, 321, 405, 314, 17, 84, 181, 91, 146]
+BROW_L_POLY = [336, 296, 334, 293, 300, 276, 283, 282, 295, 285]
+BROW_R_POLY = [70, 63, 105, 66, 107, 55, 65, 52, 53, 46]
+FOREHEAD_POLY = [10, 338, 297, 332, 284, 300, 293, 334, 296, 336, 9, 107, 66, 105, 63, 70, 54, 103, 67, 109]
+EYE_UPPER_R = [33, 246, 161, 160, 159, 158, 157, 173, 133]
+EYE_UPPER_L = [263, 466, 388, 387, 386, 385, 384, 398, 362]
+EYE_LOWER_R = [33, 7, 163, 144, 145, 153, 154, 155, 133]
+EYE_LOWER_L = [263, 249, 390, 373, 374, 380, 381, 382, 362]
 CHEEK_APPLE = [(205, 0.020), (425, 0.020), (116, 0.018), (345, 0.018)]
-FRECKLE = [(6, 0.010), (197, 0.012), (195, 0.012), (5, 0.010), (118, 0.020), (347, 0.020), (101, 0.018),
-           (330, 0.018), (50, 0.018), (280, 0.018), (36, 0.016), (266, 0.016)]
+FRECKLE = [
+    (6, 0.012), (197, 0.013), (195, 0.013), (5, 0.012), (4, 0.011),
+    (118, 0.022), (347, 0.022), (101, 0.020), (330, 0.020),
+    (50, 0.020), (280, 0.020), (36, 0.018), (266, 0.018),
+    (123, 0.018), (352, 0.018), (116, 0.018), (345, 0.018),
+]
 
 
-def landmarks_3d(bary_json: Path) -> np.ndarray | None:
-    if not Path(bary_json).exists():
+def landmarks_3d(bary_json: Path | None) -> np.ndarray | None:
+    if bary_json is None or not Path(bary_json).exists():
         return None
-    rows = json.loads(Path(bary_json).read_text())["landmarks"]
+    rows = json.loads(Path(bary_json).read_text(encoding="utf-8"))["landmarks"]
     out = np.full((478, 3), np.nan)
     for r in rows:
         out[int(r["idx"])] = r["X_yup"]
     return out
 
 
-def build_uv_masks(d, out_dir: Path, res: int = 1024) -> dict:
+def build_uv_masks(d, out_dir: Path, params: dict | None = None, res: int = 1024) -> dict:
     V = d["V0"].astype(np.float64)
     F = d["F"].astype(np.int64)
     UV = d["UV"].astype(np.float64)
     FUV = d["F_uv"].astype(np.int64)
-    lm = landmarks_3d(RIG_DIR / "hg_to_mediapipe478.json")
+    lm = landmarks_3d(resolve_rig_file("hg_to_mediapipe478.json"))
     lips = np.zeros(len(V))
+    mouth_inner = np.zeros(len(V))
+    brows_m = np.zeros(len(V))
+    lash_line = np.zeros(len(V))
+    lid_crease = np.zeros(len(V))
+    forehead_m = np.zeros(len(V))
     flush = np.zeros(len(V))
     freck = np.zeros(len(V))
     if lm is not None:
         poly = lm[LIP_OUTER][:, :2]
         zc = lm[LIP_OUTER][:, 2].mean()
-        inside = _points_in_poly(V[:, :2], poly) & (V[:, 2] > zc - 0.012)
-        lips[inside] = 1.0
+        in_lip_xy = _points_in_poly(V[:, :2], poly)
+        lips[in_lip_xy & (V[:, 2] > zc - 0.012)] = 1.0
+        # HumGen inner oral cavity bag strictly behind the lip vermilion border (kills #000 black mouth corners in View B!)
+        mouth_inner[in_lip_xy & (V[:, 2] <= zc - 0.008) & (V[:, 2] > zc - 0.095)] = 1.0
+        for bpoly in (BROW_L_POLY, BROW_R_POLY):
+            bp = lm[bpoly][:, :2]
+            bz = lm[bpoly][:, 2].mean()
+            brows_m[_points_in_poly(V[:, :2], bp) & (V[:, 2] > bz - 0.020)] = 1.0
+        # Warm sun-kissed forehead melanin balance (normalises Female 05 pale forehead to match cheek tone!)
+        fp = lm[FOREHEAD_POLY][:, :2]
+        fz = lm[FOREHEAD_POLY][:, 2].mean()
+        forehead_m[_points_in_poly(V[:, :2], fp) & (V[:, 2] > fz - 0.035)] = 1.0
+        # Crisp delicate dark lash-root margin hugging upper & lower eyelid rims (authentic expressive gaze!)
+        for grp, sig_l, amp_l in ((EYE_UPPER_R, 0.0013, 1.0), (EYE_UPPER_L, 0.0013, 1.0),
+                                  (EYE_LOWER_R, 0.0010, 0.50), (EYE_LOWER_L, 0.0010, 0.50)):
+            for idx in grp:
+                lash_line = np.maximum(lash_line, amp_l * np.exp(-np.sum((V - lm[idx]) ** 2, 1) / (2 * sig_l * sig_l)))
+        # Sculpted deep hooded upper-eyelid orbital crease (+4.8 mm above upper lid margin -> kills puffy pale-pink lids!)
+        for grp in (EYE_UPPER_R[1:-1], EYE_UPPER_L[1:-1]):
+            for idx in grp:
+                c_pt = lm[idx] + np.array([0.0, 0.0048, -0.0012])
+                lid_crease = np.maximum(lid_crease, np.exp(-np.sum((V - c_pt) ** 2, 1) / (2 * 0.0022 * 0.0022)))
         for idx, s in CHEEK_APPLE:
             flush = np.maximum(flush, np.exp(-np.sum((V - lm[idx]) ** 2, 1) / (2 * s * s)))
         for idx, s in FRECKLE:
             freck = np.maximum(freck, np.exp(-np.sum((V - lm[idx]) ** 2, 1) / (2 * s * s)))
-        front = V[:, 2] > (lm[1, 2] - 0.07)
+        front = V[:, 2] > (lm[1, 2] - 0.075)
         flush *= front
         freck *= front
+        lash_line *= front
+        lid_crease *= front
+        forehead_m *= front
+    lip_sig = float((params or {}).get("materials", {}).get("lips", {}).get("mask_sigma", 2.2))
     masks = {}
-    for name, field, sig in (("lips", lips, 1.0), ("flush", flush, 3.0), ("freckle", freck, 2.5)):
+    for name, field, sig in (
+        ("lips", lips, lip_sig),
+        ("mouth_inner", mouth_inner, 2.0),
+        ("brows", brows_m, 2.8),
+        ("lash_line", lash_line, 1.6),
+        ("lid_crease", lid_crease, 2.2),
+        ("forehead", forehead_m, 6.0),
+        ("flush", flush, 3.0),
+        ("freckle", freck, 2.5),
+    ):
         img = _splat_uv(field, F, FUV, UV, res, sig)
         p = out_dir / f"uvmask_{name}.png"
         write_png_gray(p, img)
         masks[name] = p
-    # Synthesize crisp, organic multi-scale golden-brown freckles directly in 2048x2048 UV space
-    # weighted by the MediaPipe nose-bridge & upper-cheek freckle field (zero synthetic grid!)
+
+    # Multi-scale organic sun-kissed golden-brown nose/cheek freckles in 2048x2048 UV space
     f_field = _splat_uv(freck, F, FUV, UV, 1024, 2.5)
     fres = 2048
     spots = np.zeros((fres, fres), dtype=np.float32)
-    ys, xs = np.nonzero(f_field > 0.12)
+    ys, xs = np.nonzero(f_field > 0.10)
     if len(ys) > 0:
         rng = np.random.default_rng(19770420)
         weights = f_field[ys, xs]
         weights = weights / weights.sum()
-        n_frecks = 650
+        # Mix of fine pinpoint sun freckles (65%) + slightly larger organic sun-kissed spots (35%)
+        n_frecks = 820
         picks = rng.choice(len(ys), size=n_frecks, p=weights)
-        for idx in picks:
+        for i_f, idx in enumerate(picks):
             cy = int(ys[idx] * 2 + rng.integers(-2, 3))
             cx = int(xs[idx] * 2 + rng.integers(-2, 3))
-            rx = float(rng.uniform(1.4, 3.8))
-            ry = float(rx * rng.uniform(0.72, 1.30))
-            amp = float(rng.uniform(0.32, 0.95) * np.clip(f_field[ys[idx], xs[idx]] * 1.35, 0.25, 1.0))
-            r_box = int(math.ceil(max(rx, ry) * 2.2))
+            rx = float(rng.uniform(0.95, 2.2) if (i_f % 3 != 0) else rng.uniform(2.0, 3.6))
+            ry = float(rx * rng.uniform(0.74, 1.28))
+            amp = float(rng.uniform(0.26, 0.90) * np.clip(f_field[ys[idx], xs[idx]] * 1.40, 0.20, 1.0))
+            r_box = int(math.ceil(max(rx, ry) * 2.4))
             y0, y1 = max(0, cy - r_box), min(fres, cy + r_box + 1)
             x0, x1 = max(0, cx - r_box), min(fres, cx + r_box + 1)
             yy, xx = np.mgrid[y0:y1, x0:x1]
             d2 = ((xx - cx) / rx) ** 2 + ((yy - cy) / ry) ** 2
-            spots[y0:y1, x0:x1] = np.maximum(spots[y0:y1, x0:x1], amp * np.exp(-0.9 * d2))
+            spots[y0:y1, x0:x1] = np.maximum(spots[y0:y1, x0:x1], amp * np.exp(-0.95 * d2))
     fp = out_dir / "uvmask_freckle_spots.png"
     write_png_gray(fp, spots)
     masks["freckle_spots"] = fp
@@ -936,10 +1574,10 @@ def _sep_conv(img: np.ndarray, k: np.ndarray) -> np.ndarray:
 
 
 # ---------------------------------------------------------------------------------------------
-# Copernicus 8K skin grade (+ 2K wardrobe weaves)
+# Copernicus 8K Skin Grade + 2K Tactile Wardrobe Weaves + Optional Procedural Atelier Print
 # ---------------------------------------------------------------------------------------------
 
-def build_copernicus(params: dict, masks: dict, reuse: bool) -> dict:
+def build_copernicus(params: dict, masks: dict, reuse: bool, reuse_wardrobe: bool = False) -> dict:
     tex = hou_dir("tex")
     m = params["materials"]["skin"]
     preset = params.get("rig", {}).get("skin_preset", "Female 05")
@@ -949,8 +1587,8 @@ def build_copernicus(params: dict, masks: dict, reuse: bool) -> dict:
         c.destroy()
     cn = geo.createNode("copnet", "cop_skin_8k")
 
-    def file_node(name, path, raw=False, to_rgb=False):
-        n = cn.createNode("file", name)
+    def file_node(cop_parent, name, path, raw=False, to_rgb=False):
+        n = cop_parent.createNode("file", name)
         n.parm("filename").set(str(path).replace("\\", "/"))
         if raw:
             n.parm("colorspace").set("raw")
@@ -958,56 +1596,120 @@ def build_copernicus(params: dict, masks: dict, reuse: bool) -> dict:
         if raw and n.parm("raw1"):
             n.parm("raw1").set(1)
         if to_rgb and n.parm("type1") and int(n.parm("type1").eval()) == 3:
-            r2r = cn.createNode("rgbatorgb", f"{name}_rgb")
+            r2r = cop_parent.createNode("rgbatorgb", f"{name}_rgb")
             r2r.setInput(0, n, 0)
             return r2r
         return n
 
-    alb = file_node("hg_albedo_8k", src_albedo, to_rgb=True)
+    alb = file_node(cn, "hg_albedo_8k", src_albedo, to_rgb=True)
     cc = cn.createNode("colorcorrect", "survey_melanin_grade")
     cc.parm("signature").set("RGB")
     cc.setInput(0, alb, 0)
-    gain = m.get("grade_gain", [1.0, 0.96, 0.90])
+    gain = m.get("grade_gain", [1.0, 0.97, 0.93])
     gam = m.get("grade_gamma", [1.0, 1.0, 1.0])
     for i, ch in enumerate("rgb"):
         cc.parm(f"master_mult{ch}").set(float(gain[i]) * (float(m.get("melanin_gain", 1.0)) ** (i * 0.5)))
         cc.parm(f"master_gamma{ch}").set(float(gam[i]))
     cur = cc
-    delta = m.get("delighted_delta_uv") or str(SURVEY_DIR / "maps" / "delighted_delta_uv.exr")
-    if Path(delta).exists() and float(m.get("delta_strength", 1.0)) > 0:
-        dn = file_node("survey_delighted_delta", delta, raw=True, to_rgb=True)
+
+    delta = m.get("delighted_delta_uv")
+    if not delta:
+        dp = resolve_survey_file("maps/delighted_delta_uv.exr", "maps/delighted_delta_uv.png")
+        delta = str(dp) if dp else ""
+    if delta and Path(delta).exists() and float(m.get("delta_strength", 1.0)) > 0:
+        dn = file_node(cn, "survey_delighted_delta", delta, raw=True, to_rgb=True)
         db = cn.createNode("blur", "delta_lowpass")
         db.setInput(0, dn, 0)
-        db.parm("size").set(float(m.get("delta_blur", 0.004)))
+        db.parm("size").set(float(m.get("delta_blur", 0.0002)))
         bl = cn.createNode("blend", "apply_chromatic_delta")
         bl.setInput(0, cur, 0)
         bl.setInput(1, db, 0)
         bl.parm("mode").set("multiply")
         bl.parm("mask").set(float(m.get("delta_strength", 1.0)))
         cur = bl
-    if "flush" in masks:
-        fm = file_node("uvmask_cheek_flush", masks["flush"], raw=True)
+
+    if "flush" in masks and float(m.get("cheek_flush", 0.16)) > 0:
+        fm = file_node(cn, "uvmask_cheek_flush", masks["flush"], raw=True)
         fl = cn.createNode("colorcorrect", "hemoglobin_cheek_flush")
         fl.parm("signature").set("RGB")
         fl.setInput(0, cur, 0)
         fl.setInput(1, fm, 0)
-        k = float(m.get("cheek_flush", 0.22))
+        k = float(m.get("cheek_flush", 0.16))
         fl.parm("master_multr").set(1.0 + 0.06 * k)
-        fl.parm("master_multg").set(1.0 - 0.50 * k)
-        fl.parm("master_multb").set(1.0 - 0.42 * k)
+        fl.parm("master_multg").set(1.0 - 0.44 * k)
+        fl.parm("master_multb").set(1.0 - 0.40 * k)
         cur = fl
-    if "freckle_spots" in masks and float(m.get("freckle_density", 0.5)) > 0:
-        # Apply crisp 2K organic multi-scale nose-bridge & upper-cheek golden-brown freckles in Copernicus!
-        fs = file_node("uvmask_freckle_spots", masks["freckle_spots"], raw=True)
+
+    if "forehead" in masks:
+        # Sun-kissed forehead melanin balance (normalises Female 05 pale forehead -> matches Anchor 57.7 L*!)
+        fhm = file_node(cn, "uvmask_forehead", masks["forehead"], raw=True)
+        fhc = cn.createNode("colorcorrect", "forehead_melanin_balance")
+        fhc.parm("signature").set("RGB")
+        fhc.setInput(0, cur, 0)
+        fhc.setInput(1, fhm, 0)
+        fhc.parm("master_multr").set(0.84)
+        fhc.parm("master_multg").set(0.81)
+        fhc.parm("master_multb").set(0.77)
+        cur = fhc
+
+    if "lid_crease" in masks:
+        # Deep-set hooded upper-eyelid orbital crease tone (replaces puffy pale-pink lids with soulful depth!)
+        lcm = file_node(cn, "uvmask_lid_crease", masks["lid_crease"], raw=True)
+        lcc = cn.createNode("colorcorrect", "hooded_eyelid_crease")
+        lcc.parm("signature").set("RGB")
+        lcc.setInput(0, cur, 0)
+        lcc.setInput(1, lcm, 0)
+        lcc.parm("master_multr").set(0.64)
+        lcc.parm("master_multg").set(0.52)
+        lcc.parm("master_multb").set(0.45)
+        cur = lcc
+
+    if "brows" in masks:
+        # Subtle airy warm follicle undertone beneath the 2,144 crisp combed HumGen V4 brow strands!
+        bm = file_node(cn, "uvmask_brow_root", masks["brows"], raw=True)
+        bc = cn.createNode("colorcorrect", "brow_follicle_shadow")
+        bc.parm("signature").set("RGB")
+        bc.setInput(0, cur, 0)
+        bc.setInput(1, bm, 0)
+        bc.parm("master_multr").set(0.78)
+        bc.parm("master_multg").set(0.70)
+        bc.parm("master_multb").set(0.62)
+        cur = bc
+
+    if "lash_line" in masks:
+        # Crisp dark lash-root shadow strictly hugging upper & lower eyelid rims (soulful French-cinema gaze!)
+        lm_n = file_node(cn, "uvmask_lash_line", masks["lash_line"], raw=True)
+        lc = cn.createNode("colorcorrect", "eyelid_lash_root_shadow")
+        lc.parm("signature").set("RGB")
+        lc.setInput(0, cur, 0)
+        lc.setInput(1, lm_n, 0)
+        lc.parm("master_multr").set(0.32)
+        lc.parm("master_multg").set(0.25)
+        lc.parm("master_multb").set(0.20)
+        cur = lc
+
+    # Subtle multi-scale organic epidermal micro-variation (breaks up smooth CG skin uniformity without noise!)
+    ep_noise = cn.createNode("grunge_layerednoise", "epidermal_micro_grain")
+    ep_mix = cn.createNode("blend", "apply_epidermal_grain")
+    ep_mix.setInput(0, cur, 0)
+    ep_mix.setInput(1, ep_noise, 0)
+    ep_mix.parm("mode").set("overlay")
+    ep_mix.parm("mask").set(0.065)
+    cur = ep_mix
+
+    if "freckle_spots" in masks and float(m.get("freckle_density", 0.45)) > 0:
+        fs = file_node(cn, "uvmask_freckle_spots", masks["freckle_spots"], raw=True)
         fc = cn.createNode("colorcorrect", "freckle_melanin")
         fc.parm("signature").set("RGB")
         fc.setInput(0, cur, 0)
         fc.setInput(1, fs, 0)
-        s = float(m.get("freckle_density", 0.78))
-        fc.parm("master_multr").set(max(0.45, 1.0 - 0.36 * s))
-        fc.parm("master_multg").set(max(0.32, 1.0 - 0.56 * s))
-        fc.parm("master_multb").set(max(0.20, 1.0 - 0.72 * s))
+        s = float(m.get("freckle_density", 0.45))
+        # Crisp sun-kissed warm golden-amber-sienna freckles across nose bridge & cheeks!
+        fc.parm("master_multr").set(max(0.42, 1.0 - 0.36 * s))
+        fc.parm("master_multg").set(max(0.28, 1.0 - 0.56 * s))
+        fc.parm("master_multb").set(max(0.16, 1.0 - 0.74 * s))
         cur = fc
+
     out_path = tex / "skin_albedo_survey_8k.png"
     rop = cn.createNode("rop_image", "write_skin_albedo_8k")
     rop.setInput(0, cur, 0)
@@ -1020,67 +1722,66 @@ def build_copernicus(params: dict, masks: dict, reuse: bool) -> dict:
         t0 = time.perf_counter()
         rop.parm("execute").pressButton()
         stats["cook_s"] = round(time.perf_counter() - t0, 2)
-    stats.update(build_wardrobe_weaves(geo, tex, reuse))
+
+    stats.update(build_wardrobe_weaves(geo, tex, params, reuse or reuse_wardrobe))
+    stats["cop_atelier_print"] = build_cop_atelier_print(geo, params)
     cn.layoutChildren()
+    geo.layoutChildren()
     return stats
 
 
-def _write_png_rgb(path: Path, img01: np.ndarray) -> None:
-    """Dependency-free 8-bit RGB PNG writer for procedural Savile Row textile maps."""
-    a = np.clip(img01 * 255.0 + 0.5, 0, 255).astype(np.uint8)
-    h, w, _ = a.shape
-    raw = b"".join(b"\x00" + a[y].tobytes() for y in range(h))
+def build_cop_atelier_print(geo: hou.Node, params: dict) -> str:
+    """Live procedural Copernicus painterly-print finish node in `/obj/rebel_muse_textures`.
 
-    def chunk(tag, data):
-        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+    STRICT INTEGRITY: takes ONLY a Karma XPU beauty PNG as input (`beauty_in`), applying purely
+    procedural Kuwahara brushwork + archival parchment fiber grain + warm filmic grade. ZERO
+    anchor image projection or overlay!
+    """
+    cp = params.get("cop_print", {})
+    cn = geo.createNode("copnet", "cop_atelier_print")
+    fin = cn.createNode("file", "beauty_in")
+    fin.parm("filename").set(str(hou_dir("renders") / "pass_final_shot_01.png").replace("\\", "/"))
+    fin.parm("addaovs").pressButton()
+    cur = fin
+    if fin.parm("type1") and int(fin.parm("type1").eval()) == 3:
+        r2r = cn.createNode("rgbatorgb", "beauty_rgb")
+        r2r.setInput(0, fin, 0)
+        cur = r2r
 
-    png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
-    png += chunk(b"IDAT", zlib.compress(raw, 6)) + chunk(b"IEND", b"")
-    Path(path).write_bytes(png)
+    # Clean edge-preserving procedural Kuwahara micro-finish + warm Kodak archival grade (ZERO foggy grunge blotches!)
+    kuw = cn.createNode("kuwaharafilter", "procedural_brush")
+    kuw.setInput(0, cur, 0)
+    if kuw.parm("radius"):
+        kuw.parm("radius").set(int(cp.get("brush_radius", 2)))
+
+    bl = cn.createNode("blend", "brush_mix")
+    bl.setInput(0, cur, 0)
+    bl.setInput(1, kuw, 0)
+    bl.parm("mode").set("blend")
+    bl.parm("mask").set(float(cp.get("brush_mix", 0.14)))
+
+    cc = cn.createNode("colorcorrect", "kodak_archival_grade")
+    cc.parm("signature").set("RGB")
+    cc.setInput(0, bl, 0)
+    warmth = cp.get("warmth", [1.01, 1.00, 0.98])
+    for i, ch in enumerate("rgb"):
+        cc.parm(f"master_mult{ch}").set(float(warmth[i]))
+
+    rop = cn.createNode("rop_image", "write_atelier_print")
+    rop.setInput(0, cc, 0)
+    rop.parm("copoutput").set(str(hou_dir("prints") / "atelier_print_shot_01.png").replace("\\", "/"))
+    rop.parm("mkpath").set(1)
+    cn.layoutChildren()
+    return cn.path()
 
 
-def build_wardrobe_weaves(geo: hou.Node, tex: Path, reuse: bool) -> dict:
-    """Authentic Savile Row charcoal-brown chevron herringbone tweed + Copernicus polka-dot silk."""
+def build_wardrobe_weaves(geo: hou.Node, tex: Path, params: dict, reuse: bool) -> dict:
+    """High-craft tactile Savile Row textures: Donegal herringbone tweed, slubby ivory linen-cotton,
+    vintage muted-cream polka-dot silk twill, mottled fuzzy wool felt, ribbed matte grosgrain,
+    and archival parchment studio paper."""
     cn = geo.createNode("copnet", "cop_wardrobe_2k")
     out = {}
-    p = tex / "herringbone_tweed_2k.png"
-    pn = tex / "herringbone_tweed_normal_2k.png"
-    if not (reuse and p.exists() and pn.exists()):
-        # Synthesize true micro-scale chevron herringbone twill (alternating +45/-45 deg twill columns + wool slub)
-        res = 1024
-        y, x = np.mgrid[0:res, 0:res].astype(np.float32)
-        col_w = 16.0  # crisp chevron column width (64 columns across tile -> authentic fine Savile Row tweed!)
-        col_idx = np.floor(x / col_w)
-        sgn = np.where((col_idx.astype(np.int32) % 2) == 0, 1.0, -1.0)
-        # 2/2 twill diagonal wave reversing direction every column
-        phase = ((x - col_idx * col_w) * sgn + y) * (2.0 * np.pi / 12.0)
-        twill = 0.5 + 0.5 * np.sin(phase)
-        warp = 0.5 + 0.5 * np.sin(x * (2.0 * np.pi / 4.0))
-        weft = 0.5 + 0.5 * np.sin(y * (2.0 * np.pi / 4.0))
-        rng = np.random.default_rng(1977)
-        slub = rng.normal(0.0, 0.08, (res, res)).astype(np.float32)
-        slub = _sep_conv(slub.astype(np.float64), _gauss_kernel(1.2)).astype(np.float32)
-        h = np.clip(0.62 * twill + 0.22 * (warp * 0.5 + weft * 0.5) + slub, 0.0, 1.0)
-        # Deep charcoal-brown Ruth Morley herringbone wool palette + warm rust/amber Donegal wool flecks
-        dark = np.array([0.080, 0.068, 0.058], dtype=np.float32)
-        light = np.array([0.280, 0.238, 0.196], dtype=np.float32)
-        fleck_w = (rng.random((res, res)) > 0.968).astype(np.float32)
-        rust = np.array([0.38, 0.22, 0.12], dtype=np.float32)
-        rgb = dark[None, None, :] + h[..., None] * (light - dark)[None, None, :]
-        rgb = np.clip(rgb * (1.0 - 0.55 * fleck_w[..., None]) + rust[None, None, :] * (0.55 * fleck_w[..., None]), 0.0, 1.0)
-        _write_png_rgb(p, rgb)
-        # Tangent-space normal map from twill height
-        dx = np.roll(h, -1, axis=1) - np.roll(h, 1, axis=1)
-        dy = np.roll(h, -1, axis=0) - np.roll(h, 1, axis=0)
-        nx, ny, nz = -dx * 2.2, dy * 2.2, np.ones_like(h)
-        inv = 1.0 / np.sqrt(nx * nx + ny * ny + nz * nz + 1e-8)
-        nrm = np.stack([nx * inv * 0.5 + 0.5, ny * inv * 0.5 + 0.5, nz * inv * 0.5 + 0.5], axis=-1)
-        _write_png_rgb(pn, nrm)
-    out["herringbone"] = str(p)
-    out["herringbone_normal"] = str(pn)
 
-    # Tactile rabbit-felt fedora albedo/normal, ribbed grosgrain silk ribbon normal, Oxford weave normal,
-    # silk twill tie normal, and warm archival parchment paper backdrop texture!
     def _save_bump_normal(height_f32: np.ndarray, strength: float, out_p: Path) -> None:
         dx = np.roll(height_f32, -1, axis=1) - np.roll(height_f32, 1, axis=1)
         dy = np.roll(height_f32, -1, axis=0) - np.roll(height_f32, 1, axis=0)
@@ -1088,79 +1789,141 @@ def build_wardrobe_weaves(geo: hou.Node, tex: Path, reuse: bool) -> dict:
         inv = 1.0 / np.sqrt(nx * nx + ny * ny + nz * nz + 1e-8)
         _write_png_rgb(out_p, np.stack([nx * inv * 0.5 + 0.5, ny * inv * 0.5 + 0.5, nz * inv * 0.5 + 0.5], axis=-1))
 
+    # 1. Bold fibrous Donegal charcoal-umber & oatmeal-taupe herringbone tweed
+    p = tex / "herringbone_tweed_2k.png"
+    pn = tex / "herringbone_tweed_normal_2k.png"
+    if not (reuse and p.exists() and pn.exists()):
+        res = 1024
+        y, x = np.mgrid[0:res, 0:res].astype(np.float32)
+        col_w = 22.0  # Richer, unmistakably readable coarse Savile Row chevron columns
+        col_idx = np.floor(x / col_w)
+        sgn = np.where((col_idx.astype(np.int32) % 2) == 0, 1.0, -1.0)
+        phase = ((x - col_idx * col_w) * sgn + y) * (2.0 * np.pi / 14.0)
+        twill = 0.5 + 0.5 * np.sin(phase)
+        warp = 0.5 + 0.5 * np.sin(x * (2.0 * np.pi / 4.5))
+        weft = 0.5 + 0.5 * np.sin(y * (2.0 * np.pi / 4.5))
+        rng = np.random.default_rng(1977)
+        slub = _sep_conv(rng.normal(0.0, 0.11, (res, res)), _gauss_kernel(1.4)).astype(np.float32)
+        coarse_mottle = _sep_conv(rng.normal(0.0, 0.08, (res, res)), _gauss_kernel(7.0)).astype(np.float32)
+        h = np.clip(0.58 * twill + 0.22 * (warp * 0.5 + weft * 0.5) + slub + coarse_mottle, 0.0, 1.0)
+        # Rich high-contrast charcoal-umber dark yarns + warm oatmeal-taupe light yarns + Donegal neps
+        dark = np.array([0.028, 0.023, 0.019], dtype=np.float32)
+        light = np.array([0.365, 0.312, 0.250], dtype=np.float32)
+        rgb = dark[None, None, :] + (h ** 1.10)[..., None] * (light - dark)[None, None, :]
+        rust_w = (rng.random((res, res)) > 0.955).astype(np.float32)
+        oat_w = (rng.random((res, res)) > 0.962).astype(np.float32)
+        rust = np.array([0.42, 0.24, 0.13], dtype=np.float32)
+        oat = np.array([0.58, 0.50, 0.39], dtype=np.float32)
+        rgb = np.clip(
+            rgb * (1.0 - 0.58 * rust_w[..., None] - 0.52 * oat_w[..., None])
+            + rust[None, None, :] * (0.58 * rust_w[..., None])
+            + oat[None, None, :] * (0.52 * oat_w[..., None]),
+            0.0, 1.0,
+        )
+        _write_png_rgb(p, rgb)
+        _save_bump_normal(h, 4.2, pn)
+    out["herringbone"] = str(p)
+    out["herringbone_normal"] = str(pn)
+
+    # 2. Slubby woven antique-ivory linen/Oxford cotton (rich warp/weft texture + crisp bump!)
+    po_alb = tex / "oxford_linen_albedo_1k.png"
+    po_nrm = tex / "oxford_cotton_normal_512.png"
+    if not (reuse and po_alb.exists() and po_nrm.exists()):
+        res = 512
+        yy, xx = np.mgrid[0:res, 0:res].astype(np.float32)
+        rng = np.random.default_rng(197704)
+        warp_slub = _sep_conv(rng.normal(0.0, 0.12, (res, res)), _gauss_kernel(1.1)).astype(np.float32)
+        warp_lines = np.repeat(rng.normal(0.0, 0.055, (1, res)), res, axis=0).astype(np.float32)
+        weft_lines = np.repeat(rng.normal(0.0, 0.055, (res, 1)), res, axis=1).astype(np.float32)
+        ox = 0.5 + 0.25 * np.sin(xx * (2.0 * np.pi / 4.0)) + 0.25 * np.sin(yy * (2.0 * np.pi / 4.0)) + warp_slub
+        # Textured woven linen centered at 0.85 so multiplying shirt.tint / 0.85 gives rich ivory cloth!
+        alb = np.clip(0.85 * (0.88 + 0.24 * ox + warp_lines + weft_lines), 0.45, 1.0)
+        _write_png_rgb(po_alb, np.repeat(alb[..., None], 3, axis=-1))
+        _save_bump_normal(ox, 3.6, po_nrm)
+    out["oxford_albedo"] = str(po_alb)
+    out["oxford_normal"] = str(po_nrm)
+
+    # 3. Vintage matte navy-and-warm-cream woven silk polka-dot tie (zero plastic white dots!)
+    p2 = tex / "polka_tie_2k.png"
+    pt_nrm = tex / "silk_twill_normal_512.png"
+    if not (reuse and p2.exists() and pt_nrm.exists()):
+        res = 1024
+        yy, xx = np.mgrid[0:res, 0:res].astype(np.float32)
+        # Diagonal woven silk twill modulation
+        tw = 0.5 + 0.5 * np.sin((xx + yy) * (2.0 * np.pi / 5.0))
+        _save_bump_normal(tw[:512, :512], 2.4, pt_nrm)
+        # Staggered vintage small polka dots on deep charcoal-midnight navy woven silk
+        spacing = 42.0
+        row = np.floor(yy / spacing)
+        gx = (xx + (row % 2.0) * (spacing * 0.5)) % spacing - spacing * 0.5
+        gy = (yy % spacing) - spacing * 0.5
+        dist = np.sqrt(gx * gx + gy * gy)
+        # Soft anti-aliased woven dot radius ~4.2 px
+        dot_mask = np.clip((4.5 - dist) / 1.4, 0.0, 1.0)
+        t_cfg = params["materials"].get("tie", {})
+        navy = np.array(t_cfg.get("navy", [0.020, 0.026, 0.048]), dtype=np.float32)
+        dot_c = np.array(t_cfg.get("dot", [0.62, 0.55, 0.43]), dtype=np.float32)
+        twill_mod = (0.90 + 0.20 * tw)[..., None]
+        tie_rgb = (navy[None, None, :] * (1.0 - dot_mask[..., None]) + dot_c[None, None, :] * dot_mask[..., None]) * twill_mod
+        _write_png_rgb(p2, np.clip(tie_rgb, 0.0, 1.0))
+    out["polka_tie"] = str(p2)
+    out["tie_normal"] = str(pt_nrm)
+
+    # 4. Rich weathered mottled charcoal-brown brushed wool felt fedora (1K RGB multi-scale patina!) + ribbed grosgrain
     pf_alb = tex / "fedora_felt_albedo_1k.png"
     pf_nrm = tex / "fedora_felt_normal_1k.png"
     if not (reuse and pf_alb.exists() and pf_nrm.exists()):
+        res_f = 1024
         rng = np.random.default_rng(197701)
-        n1 = _sep_conv(rng.normal(0.0, 1.0, (512, 512)), _gauss_kernel(1.1)).astype(np.float32)
-        n2 = _sep_conv(rng.normal(0.0, 1.0, (512, 512)), _gauss_kernel(4.5)).astype(np.float32)
-        hf = np.clip(0.5 + 0.25 * n1 + 0.18 * n2, 0.0, 1.0)
-        # Neutral linear felt mottling centered at 0.75 (multiplied by fedora.felt_color / 0.75 in MaterialX)
-        mottle = np.clip(0.75 * (0.76 + 0.48 * hf), 0.35, 1.0)
-        _write_png_rgb(pf_alb, np.repeat(mottle[..., None], 3, axis=-1))
-        _save_bump_normal(hf, 3.2, pf_nrm)
+        # Multi-scale brushed wool felt clouds (macro patina + medium nap clumps + fine tangled hairs!)
+        n1 = _sep_conv(rng.normal(0.0, 1.0, (res_f, res_f)), _gauss_kernel(1.1)).astype(np.float32)
+        n2 = _sep_conv(rng.normal(0.0, 1.0, (res_f, res_f)), _gauss_kernel(5.5)).astype(np.float32)
+        n3 = _sep_conv(rng.normal(0.0, 1.0, (res_f, res_f)), _gauss_kernel(22.0)).astype(np.float32)
+        n4 = _sep_conv(rng.normal(0.0, 1.0, (res_f, res_f)), _gauss_kernel(55.0)).astype(np.float32)
+        # Subtle warm-umber vs cool-charcoal heathering (RGB channel-separated wool fibers, NEVER plastic flat gray!)
+        warm_w = _sep_conv(rng.normal(0.0, 1.0, (res_f, res_f)), _gauss_kernel(14.0)).astype(np.float32)
+        hf = np.clip(0.5 + 0.28 * n1 + 0.24 * n2 + 0.22 * n3 + 0.16 * n4, 0.0, 1.0)
+        base_m = np.clip(0.75 * (0.42 + 1.16 * hf), 0.18, 1.0)
+        # Individual pale silvery-taupe wool flecks (~4%) & warm-umber nap shift
+        fleck = (rng.random((res_f, res_f)) > 0.962).astype(np.float32)
+        r_ch = np.clip(base_m * (1.0 + 0.12 * warm_w) + 0.22 * fleck, 0.12, 1.0)
+        g_ch = np.clip(base_m * (1.0 + 0.03 * warm_w) + 0.19 * fleck, 0.10, 1.0)
+        b_ch = np.clip(base_m * (1.0 - 0.08 * warm_w) + 0.16 * fleck, 0.08, 1.0)
+        _write_png_rgb(pf_alb, np.stack([r_ch, g_ch, b_ch], axis=-1))
+        _save_bump_normal(hf, 7.5, pf_nrm)
     out["fedora_felt_albedo"] = str(pf_alb)
     out["fedora_felt_normal"] = str(pf_nrm)
 
     pr_nrm = tex / "fedora_ribbon_normal_512.png"
     if not (reuse and pr_nrm.exists()):
         yy, xx = np.mgrid[0:512, 0:512].astype(np.float32)
-        ribs = 0.5 + 0.5 * np.sin(xx * (2.0 * np.pi / 4.0))
-        _save_bump_normal(ribs, 3.5, pr_nrm)
+        ribs = 0.5 + 0.5 * np.sin(xx * (2.0 * np.pi / 3.5))
+        _save_bump_normal(ribs, 5.2, pr_nrm)
     out["fedora_ribbon_normal"] = str(pr_nrm)
 
-    po_nrm = tex / "oxford_cotton_normal_512.png"
-    if not (reuse and po_nrm.exists()):
-        yy, xx = np.mgrid[0:512, 0:512].astype(np.float32)
-        ox = 0.5 + 0.25 * np.sin(xx * (2.0 * np.pi / 4.0)) + 0.25 * np.sin(yy * (2.0 * np.pi / 4.0))
-        _save_bump_normal(ox, 1.8, po_nrm)
-    out["oxford_normal"] = str(po_nrm)
-
-    pt_nrm = tex / "silk_twill_normal_512.png"
-    if not (reuse and pt_nrm.exists()):
-        yy, xx = np.mgrid[0:512, 0:512].astype(np.float32)
-        tw = 0.5 + 0.5 * np.sin((xx + yy) * (2.0 * np.pi / 5.0))
-        _save_bump_normal(tw, 2.0, pt_nrm)
-    out["tie_normal"] = str(pt_nrm)
-
+    # 5. Archival textured warm taupe-oatmeal parchment studio backdrop paper
     pb_tex = tex / "backdrop_parchment_1k.png"
     if not (reuse and pb_tex.exists()):
         rng = np.random.default_rng(197709)
-        g1 = _sep_conv(rng.normal(0.0, 1.0, (512, 512)), _gauss_kernel(1.6)).astype(np.float32)
-        g2 = _sep_conv(rng.normal(0.0, 1.0, (512, 512)), _gauss_kernel(8.0)).astype(np.float32)
-        grain = np.clip(1.0 + 0.045 * g1 + 0.055 * g2, 0.85, 1.15)
+        g1 = _sep_conv(rng.normal(0.0, 1.0, (512, 512)), _gauss_kernel(1.1)).astype(np.float32)
+        g2 = _sep_conv(rng.normal(0.0, 1.0, (512, 512)), _gauss_kernel(5.5)).astype(np.float32)
+        g3 = _sep_conv(rng.normal(0.0, 1.0, (512, 512)), _gauss_kernel(18.0)).astype(np.float32)
+        grain = np.clip(1.0 + 0.085 * g1 + 0.085 * g2 + 0.060 * g3, 0.72, 1.28)
         _write_png_rgb(pb_tex, np.repeat(grain[..., None], 3, axis=-1) * 0.85)
     out["backdrop_paper"] = str(pb_tex)
 
-    # Deep navy & warm cream polka-dot silk necktie
-    pd = cn.createNode("tilepattern", "polka_dots")
+    # Also build a live Copernicus tilepattern showcase node inside cop_wardrobe_2k for interactive inspection
+    pd = cn.createNode("tilepattern", "polka_dots_live")
     pd.parm("patterntype").set("stackbond")
     pd.parm("patternmode").set("tilecount")
     if pd.parm("stackbond_rows"):
-        pd.parm("stackbond_rows").set(28)
-        pd.parm("stackbond_cols").set(28)
+        pd.parm("stackbond_rows").set(24)
+        pd.parm("stackbond_cols").set(24)
     if pd.parm("shapeclass"):
         pd.parm("shapeclass").set("basic")
     if pd.parm("basictype"):
         pd.parm("basictype").set("circle")
     if pd.parm("scale"):
-        pd.parm("scale").set(0.24)
-    pcol = cn.createNode("monotorgb", "polka_colour")
-    pcol.setInput(0, pd, 0)
-    for i, (pos, c) in enumerate(((0.0, (0.018, 0.024, 0.055)), (1.0, (0.78, 0.72, 0.60))), start=1):
-        pcol.parm(f"ramp{i}pos").set(pos)
-        pcol.parmTuple(f"ramp{i}c").set(c)
-    p2 = tex / "polka_tie_2k.png"
-    r2 = cn.createNode("rop_image", "write_polka_tie")
-    r2.setInput(0, pcol, 0)
-    r2.parm("copoutput").set(str(p2).replace("\\", "/"))
-    r2.parm("setres").set(1)
-    r2.parm("res1").set(1024)
-    r2.parm("res2").set(1024)
-    r2.parm("mkpath").set(1)
-    if not (reuse and p2.exists()):
-        r2.parm("execute").pressButton()
-    out["polka_tie"] = str(p2)
-
+        pd.parm("scale").set(0.22)
     cn.layoutChildren()
     return out

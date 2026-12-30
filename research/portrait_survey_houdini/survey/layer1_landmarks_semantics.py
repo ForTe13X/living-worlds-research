@@ -282,8 +282,17 @@ def semantic_parse(rgb: np.ndarray, pts: np.ndarray, seg: np.ndarray, iris: dict
     tie = ndi.binary_fill_holes(ndi.binary_closing(tie, iterations=4)) & cloth
     if tie.any():  # grow the knot upward inside the dark central column (bounded geodesic dilation)
         tx = float(np.median(np.nonzero(tie)[1]))
-        colm = dark & (np.abs(np.arange(w)[None, :] - tx) < 0.45 * span) & (np.arange(h)[:, None] > chin_y)
-        tie = ndi.binary_dilation(tie, iterations=25, mask=colm | tie)
+        # Capture the loose diagonal polka-dot collar straps (V-shaped dark navy bands hugging the open shirt V)
+        # while avoiding the darker waistcoat outer body!
+        shirt_near = ndi.binary_dilation(shirt_s, iterations=18)
+        neck_near = ndi.binary_dilation(neck, iterations=22)
+        colm = (
+            dark
+            & (np.abs(np.arange(w)[None, :] - tx) < 0.72 * span)
+            & (np.arange(h)[:, None] > chin_y + 0.15 * span)
+            & ((np.abs(np.arange(w)[None, :] - tx) < 0.42 * span) | (shirt_near & neck_near))
+        )
+        tie = ndi.binary_dilation(tie, iterations=35, mask=colm | tie)
         tie = ndi.binary_fill_holes(ndi.binary_closing(tie, iterations=3)) & cloth
     shirt &= ~tie
     waistcoat = cloth & ~shirt & ~tie
@@ -453,10 +462,12 @@ def run_view(lay: dict, view: str) -> dict:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--root")
+    ap.add_argument("--rig-dir", default=None)
+    ap.add_argument("--out-dir", default=None)
     ap.add_argument("--views", default="AB")
     a = ap.parse_args()
     root = se.resolve_root(a.root)
-    lay = se.setup_env(root)
+    lay = se.setup_env(root, rig_dir=a.rig_dir, out_dir=a.out_dir)
     for v in a.views:
         r = run_view(lay, v)
         print(f"[layer1] view {v}: {r['n_landmarks']} lm, ipd3={r['iris']['ipd_px_3d']:.1f}px "

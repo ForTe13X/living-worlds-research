@@ -26,13 +26,22 @@ def sanitize(name: str) -> str:
     return s or "unnamed"
 
 
-def build_manifest_and_bindings(root: Path, views: str = "AB") -> tuple[dict, dict]:
-    lay = se.setup_env(root)
+def build_manifest_and_bindings(
+    root: Path,
+    views: str = "AB",
+    rig_dir: str | None = None,
+    out_dir: str | None = None,
+) -> tuple[dict, dict]:
+    lay = se.setup_env(root, rig_dir=rig_dir, out_dir=out_dir)
     l1 = {v: se.read_json(lay["layer1"] / f"landmarks_{v}.json") for v in views}
     fit = se.read_json(lay["layer2"] / "fit_result.json")
     light = se.read_json(lay["layer3"] / "lighting_survey.json")
     mat = se.read_json(lay["layer4"] / "materials_survey.json")
     rig_meta = se.read_json(lay["rig"] / "rig_meta.json")
+    wh_meta_p = lay["rig"] / "wardrobe_hair_meta_v2.json"
+    if not wh_meta_p.exists():
+        wh_meta_p = lay["rig"] / "wardrobe_hair_meta.json"
+    wh_meta = se.read_json(wh_meta_p) if wh_meta_p.exists() else {}
     z = np.load(lay["rig"] / "hg_v4_face_basis.npz", allow_pickle=True)
     id_neutral = dict(zip([str(s) for s in z["id_names"]], [float(x) for x in z["id_neutral_value"]]))
     id_min_abs = dict(zip([str(s) for s in z["id_names"]], [float(x) for x in z["id_min"]]))
@@ -72,32 +81,58 @@ def build_manifest_and_bindings(root: Path, views: str = "AB") -> tuple[dict, di
             "hair_flow_gabor_png": se.rel(lay["maps"] / f"hair_flow_gabor_{v}.png", root),
         }
 
-    # Groom parms inferred from View A Gabor curl wavelength + strand structure
+    # Groom parms inferred from View A Gabor curl wavelength + v2 pre-styled groom metadata
     curl_mm = float(l1["A"]["hair_flow"].get("dominant_curl_lambda_mm", 28.0))
+    hair_v2 = wh_meta.get("hair", {})
     groom_block = {
         "hair_wave_len_mm": float(np.clip(curl_mm, 18.0, 48.0)),
         "hair_wave_amp_mm": 7.5,
         "hair_volume_mm": 10.0,
         "hair_curtain_mm": 16.0,
-        "hair_width_scale": 0.55,
+        "hair_width_scale": 0.95 if hair_v2.get("pre_styled_v2") else 0.55,
+        "pre_styled_v2": bool(hair_v2.get("pre_styled_v2", False)),
+        "hat_tuck_frame": hair_v2.get("hat_tuck_frame"),
+        "hair_iou_A": hair_v2.get("hair_iou_A"),
+        "hair_iou_B": hair_v2.get("hair_iou_B"),
+        "hat_poke_violations": hair_v2.get("hat_poke_violations"),
     }
 
+    # Resolve v2 wardrobe & hair asset paths cleanly (fallback to v1 if absent)
+    def _pick_rig(v2_name: str, v1_name: str) -> str | None:
+        if (lay["rig"] / v2_name).exists():
+            return se.rel(lay["rig"] / v2_name, root)
+        if (lay["rig"] / v1_name).exists():
+            return se.rel(lay["rig"] / v1_name, root)
+        return None
+
+    sculpt_blk = fit.get("sculpt", {})
     manifest = {
-        "schema": "portrait_survey_bundle/v1",
+        "schema": "portrait_survey_bundle/v2" if sculpt_blk.get("enabled") else "portrait_survey_bundle/v1",
         "subject": "Annie Hall x Juliet Berto (The Rebel Muse) - Dual-View Portrait Survey",
         "coordinate_convention": {
             "world": "Houdini/USD Y-up metres; +X character left (viewer right), +Y up, +Z face forward",
             "camera_K_R_t": "OpenCV pinhole (+Z forward, +Y down); cam_to_world is Houdini/USD (-Z forward, +Y up)",
             "lighting": light["convention"],
             "identity_sliders": "w_id = offset from neutral V0; live Houdini parm value = id_neutral_value + w_id",
+            "sculpt_residual": "V_final = V0 + sum w_id*B_id + sum w_facs*B_facs + sculpt_residual_weight*sculpt_delta_3d + sculpt_expr_b_weight*sculpt_delta_B_expr",
         },
         "rig_inputs": {
+            "rig_dir": se.rel(lay["rig"], root),
             "basis_npz": se.rel(lay["rig"] / "hg_v4_face_basis.npz", root),
             "mediapipe_map_json": se.rel(lay["rig"] / "hg_to_mediapipe478.json", root),
             "rig_meta_json": se.rel(lay["rig"] / "rig_meta.json", root),
+            "wardrobe_hair_meta_json": se.rel(wh_meta_p, root) if wh_meta_p.exists() else None,
+            "shirt_obj": _pick_rig("shirt_oxford_v2.obj", "shirt_oxford.obj"),
+            "tie_obj": _pick_rig("tie_polka_v2.obj", "tie_polka.obj"),
+            "waistcoat_obj": _pick_rig("waistcoat_herringbone_v2.obj", "waistcoat_herringbone.obj"),
+            "fedora_obj": _pick_rig("fedora_tilted_v2.obj", "fedora_tilted.obj"),
+            "hair_curves_json": _pick_rig("hg_female_hair_curves_v2.json", "hg_female_hair_curves.json"),
+            "hair_curves_usda": _pick_rig("hg_female_hair_curves_v2.usda", "hg_female_hair_curves.usda"),
             "head_origin_yup": rig_meta.get("head_origin_yup"),
             "eye_midpoint_yup": rig_meta.get("eye_midpoint_yup"),
             "cornea_radius_m": rig_meta.get("cornea_radius_m"),
+            "fedora_pivot_yup": wh_meta.get("fedora_pivot_yup"),
+            "wardrobe_frame2_xform": wh_meta.get("wardrobe", {}).get("frame2_xform"),
             "K_id": fit["rig"]["K_id"],
             "K_facs": fit["rig"]["K_facs"],
         },
@@ -105,6 +140,10 @@ def build_manifest_and_bindings(root: Path, views: str = "AB") -> tuple[dict, di
             "w_id": fit["w_id"],
             "w_id_abs_humgen": {k: float(id_neutral[k] + v) for k, v in fit["w_id"].items()},
             "categories": fit["id_categories"],
+            "sculpt": sculpt_blk,
+            "sculpt_delta_3d_npy": sculpt_blk.get("sculpt_delta_3d_npy"),
+            "sculpt_delta_B_expr_npy": sculpt_blk.get("sculpt_delta_B_expr_npy"),
+            "sculpt_teeth_delta_3d_npy": sculpt_blk.get("sculpt_teeth_delta_3d_npy"),
         },
         "views": views_block,
         "lighting": {
@@ -134,10 +173,15 @@ def build_manifest_and_bindings(root: Path, views: str = "AB") -> tuple[dict, di
         },
         "metrics": {
             **fit["metrics"],
+            "hair_iou_A": hair_v2.get("hair_iou_A"),
+            "hair_iou_B": hair_v2.get("hair_iou_B"),
+            "hat_poke_violations": hair_v2.get("hat_poke_violations"),
+            "wardrobe_ious": wh_meta.get("wardrobe", {}).get("ious"),
             "corneal_probe_agreement_deg": light["corneal_probe_agreement_deg"],
             "sh_r2_rgb": light["sh_order2"]["r2_rgb"],
             "key_to_fill_ratio": light["sh_order2"]["key_to_fill_ratio"],
             "uv_observed_fraction": mat["delighting"]["uv_observed_fraction"],
+            "anti_shadow_min_non_lip_luma": mat["delighting"].get("anti_shadow_min_non_lip_luma"),
             "targets": fit["targets"],
         },
         "diagnostics_plate": se.rel(lay["survey_out"] / "survey_diagnostics_plate.png", root),
@@ -181,6 +225,21 @@ def build_manifest_and_bindings(root: Path, views: str = "AB") -> tuple[dict, di
              [id_min_abs[k], id_max_abs[k]], rm, 1.0, "slider",
              f"offset_from_neutral={w:+.4f}, neutral={id_neutral[k]:+.4f}, category={cat}")
 
+    # 1b. Live blendable 3D anatomical sculpt residual SOP layers
+    if sculpt_blk.get("enabled"):
+        bind("sculpt", "identity.sculpt_delta_3d_npy", f"{CTRL}/sculpt_residual_weight", 1.0,
+             [0.0, 1.5], "face_oval", 1.0, "0..1",
+             f"file={sculpt_blk.get('sculpt_delta_3d_npy')} rms={sculpt_blk.get('rms_mm', 0):.2f}mm sym_err={sculpt_blk.get('bilateral_sym_err_mm', 0):.5f}mm")
+        bind("sculpt", "identity.sculpt_delta_B_expr_npy", f"{CTRL}/sculpt_expr_b_weight@f1", 0.0,
+             [0.0, 1.2], "face_oval", 1.0, "0..1", "View A neutral -> 0.0")
+        bind("sculpt", "identity.sculpt_delta_B_expr_npy", f"{CTRL}/sculpt_expr_b_weight@f2", 1.0,
+             [0.0, 1.2], "face_oval", 1.0, "0..1",
+             f"file={sculpt_blk.get('sculpt_delta_B_expr_npy')} max={sculpt_blk.get('expr_B_max_mm', 0):.2f}mm")
+        if sculpt_blk.get("sculpt_teeth_delta_3d_npy"):
+            bind("sculpt", "identity.sculpt_teeth_delta_3d_npy", f"{CTRL}/sculpt_teeth_weight", 1.0,
+                 [0.0, 1.2], "mouth_interior", 1.0, "0..1",
+                 f"file={sculpt_blk.get('sculpt_teeth_delta_3d_npy')} shift_mm={sculpt_blk.get('teeth_shift_mm')}")
+
     # 2. Per-view FACS, gaze, camera & fedora
     for v, fr_idx in (("A", 1), ("B", 2)):
         if v not in views_block:
@@ -213,6 +272,14 @@ def build_manifest_and_bindings(root: Path, views: str = "AB") -> tuple[dict, di
                  [hx["rx"], hx["ry"], hx["rz"]], [-35.0, 35.0], "hat", 1.0, "deg")
             bind("hat_view_B", "views.B.hat_xform.scale", f"{CTRL}/hat_scale@f{fr_idx}",
                  float(hx["scale"]), [0.82, 1.25], "hat", 1.0, "ratio")
+        wb_xf = wh_meta.get("wardrobe", {}).get("frame2_xform")
+        if wb_xf is not None:
+            bind(f"wardrobe_view_{v}", f"rig_inputs.wardrobe_frame2_xform.trans_yup", f"{CTRL}/wardrobe_t@f{fr_idx}",
+                 [0.0, 0.0, 0.0] if v == "A" else wb_xf["trans_yup"], [-0.08, 0.08], "collar_shirt", 1.0, "m",
+                 f"pivot={wb_xf['pivot_yup']}")
+            bind(f"wardrobe_view_{v}", f"rig_inputs.wardrobe_frame2_xform.rot_euler_xyz_deg", f"{CTRL}/wardrobe_r@f{fr_idx}",
+                 [0.0, 0.0, 0.0] if v == "A" else wb_xf["rot_euler_xyz_deg"], [-36.0, 36.0], "collar_shirt", 1.0, "deg",
+                 f"pivot={wb_xf['pivot_yup']}")
 
     # 3. Lighting (Corneal Catchlight Light-Probe + Order-2 SH)
     for lk, node in (("key", "/stage/light_key_window"), ("fill", "/stage/light_fill_sky"),
@@ -293,14 +360,21 @@ def build_manifest_and_bindings(root: Path, views: str = "AB") -> tuple[dict, di
 
 
 # =================================================================== Diagnostic plate
-def render_diagnostics_plate(root: Path, manifest: dict, out_path: Path, brain_copy: Path | None = None) -> None:
+def render_diagnostics_plate(
+    root: Path,
+    manifest: dict,
+    out_path: Path,
+    brain_copy: Path | None = None,
+    rig_dir: str | None = None,
+    out_dir: str | None = None,
+) -> None:
     """Render high-res 2x4 Portrait Survey Diagnostics Plate for visual verification."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     from matplotlib.patches import Circle, Ellipse
 
-    lay = se.layout(root)
+    lay = se.layout(root, rig_dir=rig_dir, out_dir=out_dir)
     fit = se.read_json(lay["layer2"] / "fit_result.json")
     l1A = se.read_json(lay["layer1"] / "landmarks_A.json")
     l1B = se.read_json(lay["layer1"] / "landmarks_B.json")
@@ -481,17 +555,19 @@ def render_diagnostics_plate(root: Path, manifest: dict, out_path: Path, brain_c
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--root")
+    ap.add_argument("--rig-dir", default=None)
+    ap.add_argument("--out-dir", default=None)
     ap.add_argument("--views", default="AB")
     ap.add_argument("--brain-copy", default=None, help="Optional extra copy of diagnostics plate for brain/review")
     a = ap.parse_args()
     root = se.resolve_root(a.root)
-    lay = se.setup_env(root)
-    manifest, bindings = build_manifest_and_bindings(root, a.views)
-    # Self-verify EXR round-trip integrity + anti-shadow floor on delighted_delta_uv.exr
+    lay = se.setup_env(root, rig_dir=a.rig_dir, out_dir=a.out_dir)
+    manifest, bindings = build_manifest_and_bindings(root, a.views, rig_dir=a.rig_dir, out_dir=a.out_dir)
+    # Self-verify EXR round-trip integrity + strict anti-shadow floor (>= 0.82) on delighted_delta_uv.exr
     for exr_p in sorted(lay["maps"].glob("*.exr")):
         chs = exr_io.read_exr(exr_p)
         assert chs and all(np.isfinite(arr).all() for arr in chs.values()), f"Non-finite EXR: {exr_p}"
-    assert manifest["delighting"].get("anti_shadow_min_non_lip_luma", 1.0) >= 0.72, (
+    assert manifest["delighting"].get("anti_shadow_min_non_lip_luma", 1.0) >= 0.82, (
         f"Baked dark shadow detected in delighted_delta_uv: min_luma={manifest['delighting'].get('anti_shadow_min_non_lip_luma')}"
     )
     # Verify ZERO duplicate Houdini parm paths across all bindings
@@ -499,7 +575,7 @@ def main() -> None:
     assert len(hp_paths) == len(set(hp_paths)), "Duplicate Houdini parm path in bindings!"
     plate = lay["survey_out"] / "survey_diagnostics_plate.png"
     bcopy = Path(a.brain_copy) if a.brain_copy else None
-    render_diagnostics_plate(root, manifest, plate, bcopy)
+    render_diagnostics_plate(root, manifest, plate, bcopy, rig_dir=a.rig_dir, out_dir=a.out_dir)
     print(f"[layer5] wrote survey_manifest.json, houdini_parm_bindings.json ({bindings['n_bindings']} bindings), "
           f"and {plate.name}")
 

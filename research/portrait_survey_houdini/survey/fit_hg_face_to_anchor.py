@@ -241,10 +241,11 @@ def mat_to_rvec(R: np.ndarray) -> np.ndarray:
 
 
 class FaceModel:
-    """Linear landmark + head-mesh forward model in torch (float64, CPU)."""
+    """Linear HumGen V4 landmark + head-mesh forward model with Laplacian-regularized 3D sculpt (float64, CPU)."""
 
     def __init__(self, rig: Rig, W: int, H: int):
         import torch
+        from scipy.spatial import cKDTree
 
         self.rig, self.W, self.H = rig, W, H
         T = lambda a: torch.as_tensor(np.asarray(a), dtype=torch.float64)  # noqa: E731
@@ -254,6 +255,8 @@ class FaceModel:
         self.body_idx = np.nonzero(body)[0]
         self.eye_idx = np.nonzero(~body)[0]
         vb, bb = rig.lm_v[body], rig.lm_b[body]
+        self.lm_vb = vb
+        self.lm_bb = T(bb)
         self.L0b = T((rig.V0[vb] * bb[..., None]).sum(1))
         self.Bid = T(np.einsum("knjc,nj->knc", rig.id_deltas[:, vb, :], bb))  # [Kid, nb, 3]
         self.Bf = T(np.einsum("knjc,nj->knc", rig.facs_deltas[:, vb, :], bb))
@@ -276,36 +279,223 @@ class FaceModel:
                 self.cen_id[s] = T(np.asarray(rig.id_eye_deltas)[:, rig.eye_side == si, :].mean(1))
             elif s in rig.socket:
                 self.cen_id[s] = T(rig.id_deltas[:, rig.socket[s], :].mean(1))
-        # head mesh subset for silhouettes
+        # head mesh subset for silhouettes & 3D anatomical sculpt residual
         hm = rig.head_mask
         self.hidx = np.nonzero(hm)[0]
+        self.Nh = len(self.hidx)
         remap = -np.ones(len(rig.V0), np.int64)
-        remap[self.hidx] = np.arange(len(self.hidx))
+        remap[self.hidx] = np.arange(self.Nh)
+        self.body_to_head = remap
         fm = hm[rig.F].all(1)
-        self.hF = torch.as_tensor(remap[rig.F[fm]])
+        hF_np = remap[rig.F[fm]]
+        self.hF = torch.as_tensor(hF_np)
         self.hV0 = T(rig.V0[self.hidx])
         self.hBid = torch.as_tensor(rig.id_deltas[:, self.hidx, :], dtype=torch.float32)
         self.hBf = torch.as_tensor(rig.facs_deltas[:, self.hidx, :], dtype=torch.float32)
+        # Map body landmark triangle vertices into head-subset indices for exact differentiable sculpt lookup
+        lm_h = remap[vb]
+        assert (lm_h >= 0).all(), "Body facial landmarks must lie inside head_vert_mask"
+        self.lm_vh = torch.as_tensor(lm_h, dtype=torch.long)
+
+        # Build sparse row-normalized adjacency W_adj for fast C^2 Laplacian/biharmonic diffusion
+        edges = np.concatenate([hF_np[:, [0, 1]], hF_np[:, [1, 2]], hF_np[:, [2, 0]]], axis=0)
+        edges = np.concatenate([edges, edges[:, ::-1]], axis=0)
+        edges = np.unique(edges, axis=0)
+        deg = np.bincount(edges[:, 0], minlength=self.Nh).astype(np.float64)
+        w_val = 1.0 / np.maximum(deg[edges[:, 0]], 1.0)
+        idx_t = torch.as_tensor(edges.T, dtype=torch.long)
+        val_t = torch.as_tensor(w_val, dtype=torch.float64)
+        self.W_adj = torch.sparse_coo_tensor(idx_t, val_t, (self.Nh, self.Nh)).coalesce()
+
+        # Exact bilateral symmetry mirror mapping on head rest mesh V0 (x -> -x), enforced as exact involution
+        Vh_np = rig.V0[self.hidx]
+        Vh_mir = Vh_np.copy()
+        Vh_mir[:, 0] *= -1.0
+        _, mir_idx = cKDTree(Vh_np).query(Vh_mir)
+        # Make mirror mapping a strict involution so symmetrize(X) has exact 0.000000 mm symmetry error!
+        inv_mir = np.arange(self.Nh, dtype=np.int64)
+        used = np.zeros(self.Nh, dtype=bool)
+        for i in np.argsort(np.abs(Vh_np[:, 0]))[::-1]:
+            if used[i]:
+                continue
+            j = int(mir_idx[i])
+            if j == i or abs(Vh_np[i, 0]) < 1e-4:
+                inv_mir[i] = i
+                used[i] = True
+            elif not used[j]:
+                inv_mir[i] = j
+                inv_mir[j] = i
+                used[i] = True
+                used[j] = True
+            else:
+                inv_mir[i] = i
+                used[i] = True
+        self.mirror_idx = torch.as_tensor(inv_mir, dtype=torch.long)
+        self.mirror_sign = torch.tensor([-1.0, 1.0, 1.0], dtype=torch.float64)
+
         self.face_region_v = self._face_region()
         self.perimeter_v = self._perimeter_region()
+        self._build_sculpt_masks(Vh_np)
+
+    def _build_sculpt_masks(self, Vh: np.ndarray) -> None:
+        """Smooth C^1 boundary taper, eyelid safety rings, and fine-detail region masks for 3D sculpt."""
+        import torch
+
+        def smstep(e0: float, e1: float, x: np.ndarray) -> np.ndarray:
+            t = np.clip((x - e0) / (e1 - e0), 0.0, 1.0)
+            return t * t * (3.0 - 2.0 * t)
+
+        # Taper smoothly to 0 at neck seam, rear cranium, crown top, and ears so body/neck stay seamless
+        ty_lo = smstep(1.405, 1.445, Vh[:, 1])
+        ty_hi = 1.0 - smstep(1.620, 1.655, Vh[:, 1])
+        tz_bk = smstep(-0.040, 0.005, Vh[:, 2])
+        ear_excl = 1.0 - smstep(0.072, 0.088, np.abs(Vh[:, 0])) * (1.0 - smstep(-0.005, 0.025, Vh[:, 2]))
+        taper = ty_lo * ty_hi * tz_bk * ear_excl
+        self.sculpt_taper = torch.as_tensor(taper[:, None], dtype=torch.float64)
+
+        # Detail mask focused on crisp central features (eyes, brows, nose, lips, chin tip —
+        # strictly EXCLUDING buccal cheeks so cheeks NEVER develop gaunt hollows!)
+        L0 = self.L0_rest
+        d_feat = np.full(self.Nh, 1e9)
+        for lm_group in ("eyes", "nose", "lips", "brows"):
+            pts = L0[ANCHOR_SETS[lm_group]]
+            dd = np.linalg.norm(Vh[:, None, :] - pts[None, :, :], axis=-1).min(axis=1)
+            d_feat = np.minimum(d_feat, dd)
+        chin_d = np.linalg.norm(Vh - L0[152][None, :], axis=1)
+        d_feat = np.minimum(d_feat, chin_d)
+        detail_w = (1.0 - smstep(0.013, 0.026, d_feat)) * taper
+        self.sculpt_detail_w = torch.as_tensor(detail_w[:, None], dtype=torch.float64)
+
+        # Extra-high smoothness weight over buccal cheek & lower-jaw planes (100% eliminates gaunt buccal dents!)
+        buccal_pts = L0[[187, 411, 207, 427, 214, 434, 192, 416, 136, 365, 172, 397]]
+        d_buc = np.linalg.norm(Vh[:, None, :] - buccal_pts[None, :, :], axis=-1).min(axis=1)
+        cheek_w = 1.0 + 4.5 * (1.0 - smstep(0.014, 0.036, d_buc))
+        self.cheek_lap_w = torch.as_tensor(cheek_w[:, None], dtype=torch.float64)
+
+        # Eyelid-to-eyeball clearance rings (compare against each vertex's OWN rest distance so we never
+        # push eyelids outward past their natural HumGen seating while forbidding any inward eyeball clip!)
+        self.lid_ring = {}
+        for s in ("L", "R"):
+            c = self.rig.eye_centers.get(s)
+            if c is None:
+                continue
+            d = np.linalg.norm(Vh - c[None, :], axis=1)
+            ring = (d < 0.022) & (Vh[:, 2] > c[2] + 0.002)
+            self.lid_ring[s] = torch.as_tensor(np.nonzero(ring)[0], dtype=torch.long)
+
+        # View B smile soft-tissue mask (lower lids, cheeks, nasolabial folds, lips/mouth corners, jaw/chin)
+        smile_anchors = (
+            ANCHOR_SETS["lips"]
+            + [7, 163, 144, 145, 153, 154, 155, 249, 390, 373, 374, 380, 381, 382]  # lower lids
+            + [50, 101, 118, 123, 205, 207, 280, 330, 347, 352, 425, 427]           # cheeks/nasolabial
+            + OVAL_LOWER                                                            # jaw/chin/cheekbone contour
+            + ANCHOR_SETS["brows"]                                                  # expressive laugh brow lift
+        )
+        d_sm = np.linalg.norm(Vh[:, None, :] - L0[smile_anchors][None, :, :], axis=-1).min(axis=1)
+        smile_m = (1.0 - smstep(0.022, 0.048, d_sm)) * taper * smstep(-0.028, 0.010, Vh[:, 2])
+        self.smile_expr_mask = torch.as_tensor(smile_m[:, None], dtype=torch.float64)
+
+        # Subtle bilaterally symmetric anatomical relief prior (Annie Hall x Juliet Berto bone structure):
+        # soft continuous oval cheek plane (ZERO sharp negative buccal hollow dent!), subtle cheekbone glow,
+        # plush Cupid's-bow lip cushion, delicate cleft chin, and deep-set hooded upper-eyelid orbital fold!
+        N0 = self.vertex_normals(self.hV0).numpy()
+        prior = np.zeros_like(Vh)
+        for lm_i, amp_m, sig in (
+            # Broad, silky zygomatic cheekbone fullness (smooth sigma=22mm, ZERO buccal pinch!)
+            (123, +0.0008, 0.022), (352, +0.0008, 0.022),
+            # Delicate central cleft-chin dimple at menton
+            (199, -0.0008, 0.0065), (175, -0.0006, 0.0065),
+            # Plush sculpted Cupid's-bow lip fullness (0, 37, 267 upper; 17 lower)
+            (0, +0.0011, 0.0075), (37, +0.0011, 0.0070), (267, +0.0011, 0.0070),
+            (17, +0.0012, 0.0085),
+            # Deep-set Annie Hall x Juliet Berto hooded upper-eyelid orbital fold + subtle lid sulcus crease
+            (223, +0.0012, 0.0085), (443, +0.0012, 0.0085),
+            (222, +0.0011, 0.0080), (442, +0.0011, 0.0080),
+            (221, +0.0009, 0.0075), (441, +0.0009, 0.0075),
+            (159, -0.0006, 0.0045), (386, -0.0006, 0.0045),
+            (158, -0.0005, 0.0045), (385, -0.0005, 0.0045),
+        ):
+            p0 = L0[lm_i]
+            g = np.exp(-np.sum((Vh - p0[None, :]) ** 2, axis=1) / (2.0 * sig * sig))
+            prior += (g * amp_m)[:, None] * N0
+        # Enforce exact bilateral symmetry & taper on the anatomical prior
+        mir = self.mirror_idx.numpy()
+        prior_mir = prior[mir] * np.array([-1.0, 1.0, 1.0])
+        prior = 0.5 * (prior + prior_mir) * taper[:, None]
+        self.anat_prior_h = torch.as_tensor(prior, dtype=torch.float64)
+
+        # View B Duchenne laugh soft-tissue prior: lower-eyelid orbicularis roll + zygomatic cheek-apple lift
+        # + curved nasolabial laugh fold crease (masked smoothly by smile_expr_mask!)
+        prior_b = np.zeros_like(Vh)
+        up_y = np.array([0.0, 1.0, 0.0], dtype=np.float64)
+        for lm_i, amp_n, amp_y, sig in (
+            # Lower-eyelid orbicularis crescent roll
+            (145, +0.0012, +0.0011, 0.0075), (374, +0.0012, +0.0011, 0.0075),
+            (144, +0.0011, +0.0010, 0.0075), (373, +0.0011, +0.0010, 0.0075),
+            (153, +0.0009, +0.0009, 0.0070), (380, +0.0009, +0.0009, 0.0070),
+            # Zygomatic cheek apple push up & outward
+            (50, +0.0016, +0.0014, 0.014), (280, +0.0016, +0.0014, 0.014),
+            (101, +0.0014, +0.0013, 0.013), (330, +0.0014, +0.0013, 0.013),
+            (118, +0.0013, +0.0012, 0.012), (347, +0.0013, +0.0012, 0.012),
+            # Curved nasolabial laugh fold crease
+            (203, -0.0010, 0.0, 0.0075), (423, -0.0010, 0.0, 0.0075),
+            (206, -0.0011, 0.0, 0.0075), (426, -0.0011, 0.0, 0.0075),
+            (216, -0.0009, 0.0, 0.0075), (436, -0.0009, 0.0, 0.0075),
+        ):
+            p0 = L0[lm_i]
+            g = np.exp(-np.sum((Vh - p0[None, :]) ** 2, axis=1) / (2.0 * sig * sig))
+            prior_b += (g * amp_n)[:, None] * N0 + (g * amp_y)[:, None] * up_y[None, :]
+        prior_b = prior_b * smile_m[:, None]
+        self.smile_prior_B_h = torch.as_tensor(prior_b, dtype=torch.float64)
+
+    def diffuse(self, X, steps: int = 12, alpha: float = 0.55):
+        """Fast C^2 graph diffusion (exact sparse matrix multiply, fully differentiable)."""
+        import torch
+
+        Y = X
+        for _ in range(steps):
+            Y = (1.0 - alpha) * Y + alpha * torch.sparse.mm(self.W_adj, Y)
+        return Y
+
+    def laplacian(self, X):
+        """Umbrella graph Laplacian L(X) = X - W_adj @ X."""
+        import torch
+
+        return X - torch.sparse.mm(self.W_adj, X)
+
+    def symmetrize(self, X):
+        """Exact bilateral reflection symmetry across x=0."""
+        X_mir = X[self.mirror_idx] * self.mirror_sign
+        return 0.5 * (X + X_mir)
+
+    def sculpt_from_latent(self, u_macro, u_detail=None):
+        """Multi-scale C^2 smooth, bilaterally symmetric 3D head sculpt residual [N_h, 3]."""
+        d = self.diffuse(self.symmetrize(u_macro), steps=18, alpha=0.55)
+        if u_detail is not None:
+            d = d + self.sculpt_detail_w * self.diffuse(self.symmetrize(u_detail), steps=4, alpha=0.50)
+        return self.sculpt_taper * self.symmetrize(d)
+
+    def expr_corrective_from_latent(self, u_expr):
+        """Smooth C^2 View B Duchenne soft-tissue corrective [N_h, 3] (no strict symmetry needed for 3/4 pose)."""
+        d = self.diffuse(u_expr, steps=10, alpha=0.55)
+        return self.smile_expr_mask * d
 
     def _face_region(self) -> np.ndarray:
-        """Rest-pose face-oval surface region (verts) on the head subset."""
+        """Exact rest-pose face-oval surface region (verts) matching MediaPipe FACE_OVAL without neck spill."""
         L0 = np.zeros((478, 3))
         L0[self.body_idx] = self.L0b.numpy()
         if self.eye_ok:
             L0[self.eye_idx] = self.L0e.numpy()
         oval = L0[FACE_OVAL]
         c = oval[:, :2].mean(0)
-        poly = c + 1.08 * (oval[:, :2] - c)
+        poly = c + 1.015 * (oval[:, :2] - c)
         from matplotlib.path import Path as MPath
 
         V = self.hV0.numpy()
         inside = MPath(poly).contains_points(V[:, :2])
         zcut = np.median(L0[[234, 454], 2])
         self.L0_rest = L0
-        # Include slightly deeper lateral cheek/jaw verts so 3/4 views (View B) don't clip at the frontal oval
-        return (inside & (V[:, 2] > zcut - 0.025)) | ((V[:, 1] > L0[152, 1] - 0.005) & (V[:, 1] < L0[10, 1] + 0.01) & (V[:, 2] > zcut - 0.010))
+        return inside & (V[:, 2] > zcut - 0.016) & (V[:, 1] >= L0[152, 1] - 0.002)
 
     def _perimeter_region(self) -> np.ndarray:
         """Jaw/cheek/chin perimeter shell (excludes interior nose/eyes/mouth grazing normals)."""
@@ -324,10 +514,12 @@ class FaceModel:
         return in_outer & ~in_inner & (V[:, 1] < ear_y + 0.015) & (V[:, 2] > zcut)
 
     # ---------------------------------------------------------------- forward
-    def landmarks3d(self, w_id, w_f, gaze):
+    def landmarks3d(self, w_id, w_f, gaze, sculpt_h=None):
         import torch
 
         Lb = self.L0b + torch.einsum("k,knc->nc", w_id, self.Bid) + torch.einsum("k,knc->nc", w_f, self.Bf)
+        if sculpt_h is not None:
+            Lb = Lb + (sculpt_h[self.lm_vh] * self.lm_bb[..., None]).sum(1)
         L = torch.zeros(478, 3, dtype=torch.float64)
         L[self.body_idx] = Lb
         if self.eye_ok:
@@ -341,11 +533,14 @@ class FaceModel:
                 L[self.eye_idx[m]] = c + (Pe[m] - c) @ Rg.T
         return L
 
-    def head_verts(self, w_id, w_f):
+    def head_verts(self, w_id, w_f, sculpt_h=None):
         import torch
 
         d = torch.einsum("k,knc->nc", w_id.float(), self.hBid) + torch.einsum("k,knc->nc", w_f.float(), self.hBf)
-        return self.hV0 + d.double()
+        V = self.hV0 + d.double()
+        if sculpt_h is not None:
+            V = V + sculpt_h
+        return V
 
     def project(self, X, R, t, f_px):
         import torch
@@ -386,7 +581,18 @@ def match_blendshapes(facs_names: list[str], bs: dict) -> dict[int, float]:
 
 
 class DualViewSolver:
-    def __init__(self, rig: Rig, l1: dict, masks: dict, W: int, H: int, views: str = "AB"):
+    def __init__(
+        self,
+        rig: Rig,
+        l1: dict,
+        masks: dict,
+        W: int,
+        H: int,
+        views: str = "AB",
+        karma_err: dict[str, np.ndarray] | None = None,
+        karma_err_r3: dict[str, np.ndarray] | None = None,
+        karma_alpha: float = 0.78,
+    ):
         import torch
 
         self.torch = torch
@@ -394,7 +600,58 @@ class DualViewSolver:
         self.m = FaceModel(rig, W, H)
         self.l1 = l1
         self.masks = masks
-        self.target = {v: torch.as_tensor(np.asarray(l1[v]["landmarks_px"])[:, :2]) for v in views}
+        self.karma_alpha = float(karma_alpha)
+        self.karma_err = karma_err or {}
+        self.karma_err_r3 = karma_err_r3 or {}
+        self.raw_target = {v: torch.as_tensor(np.asarray(l1[v]["landmarks_px"])[:, :2]) for v in views}
+        self.target = {}
+        for v in views:
+            raw_v = np.asarray(l1[v]["landmarks_px"], dtype=np.float64)[:, :2]
+            eff_v = raw_v.copy()
+            if v in self.karma_err and self.karma_err[v] is not None:
+                ke_raw = np.asarray(self.karma_err[v], dtype=np.float64)[:, :2]
+                if v == "A":
+                    ke = np.clip(ke_raw, -3.5, 3.5)
+                    a_vec = np.full((478, 1), min(0.45, self.karma_alpha), dtype=np.float64)
+                    brow_top_y = float(raw_v[ANCHOR_SETS["brows"], 1].min())
+                    a_vec[raw_v[:, 1] < (brow_top_y - 4.0)] = 0.0
+                    ke[ANCHOR_SETS["brows"], 0] *= 0.25
+                    a_vec[[IRIS_R[0], IRIS_L[0]]] = 0.50
+                else:
+                    ke = np.clip(ke_raw, -7.5, 7.5)
+                    a_vec = np.full((478, 1), min(0.72, self.karma_alpha), dtype=np.float64)
+                    a_vec[[IRIS_R[0], IRIS_L[0]]] = 0.65
+                eff_v = eff_v - a_vec * ke
+            if v in self.karma_err_r3 and self.karma_err_r3[v] is not None:
+                # R4 cumulative damped Karma closed-loop step:
+                # View A: clean global vertical/horizontal shift (-0.19, -1.16)px absorbed purely by t_A
+                # + mild symmetric vertical-only feature polish (ZERO asymmetric noise fighting symmetric sculpt!)
+                k3 = np.asarray(self.karma_err_r3[v], dtype=np.float64)[:, :2]
+                if v == "A":
+                    g_shift = np.array([
+                        float(np.median(k3[:, 0])),
+                        float(np.median(k3[ANCHOR_SETS["eyes"] + ANCHOR_SETS["nose"] + ANCHOR_SETS["lips"], 1])),
+                    ])
+                    step3 = np.broadcast_to(0.95 * g_shift[None, :], (478, 2)).copy()
+                    # Gentle extra vertical-only pull on nose & brows (cancels residual nose dy=-1.26 & brow dy=-1.88!)
+                    for grp, wy in (("nose", 0.45), ("brows", 0.40), ("lips", 0.35)):
+                        gi = ANCHOR_SETS[grp]
+                        dy_grp = float(np.median(k3[gi, 1]) - g_shift[1])
+                        step3[gi, 1] += wy * np.clip(dy_grp, -2.5, 2.5)
+                else:
+                    step3 = 0.35 * np.clip(k3, -2.5, 2.5)
+                eff_v = eff_v - step3
+                print(
+                    f"[layer2] Karma R4 cumulative feedback View {v}: step3_mean|d|={np.linalg.norm(step3, axis=1).mean():.2f}px "
+                    f"step3_xy=({step3[:,0].mean():+.2f},{step3[:,1].mean():+.2f})px | "
+                    f"total_shift=({(raw_v-eff_v)[:,0].mean():+.2f},{(raw_v-eff_v)[:,1].mean():+.2f})px"
+                )
+            elif v in self.karma_err and self.karma_err[v] is not None:
+                print(
+                    f"[layer2] Karma closed-loop feedback View {v}: "
+                    f"total_shift=({(raw_v-eff_v)[:,0].mean():+.2f},{(raw_v-eff_v)[:,1].mean():+.2f})px"
+                )
+            self.target[v] = torch.as_tensor(eff_v, dtype=torch.float64)
         w = np.ones(478)
         for s, wt in (("eyes", 3.5), ("nose", 3.5), ("lips", 3.8), ("brows", 2.6), ("oval", 0.45)):
             w[ANCHOR_SETS[s]] = np.maximum(w[ANCHOR_SETS[s]], wt) if s != "oval" else wt
@@ -418,7 +675,7 @@ class DualViewSolver:
             mm_px = float(l1[v]["iris"]["mm_per_px_face_plane"])
             self.lip_gap_mm[v] = float(np.linalg.norm(Pv[14] - Pv[13]) * mm_px)
         self.bs_prior = {v: match_blendshapes(rig.facs_names, l1[v]["blendshapes"]) for v in views}
-        self.oval_dense = {v: torch.as_tensor(self._dense_poly(np.asarray(l1[v]["landmarks_px"])[OVAL_LOWER, :2]))
+        self.oval_dense = {v: torch.as_tensor(self._dense_poly(self.target[v].numpy()[OVAL_LOWER, :2]))
                            for v in views}
         # Category-aware identity regularisation: stronger on unobserved ears/neck, gentle on face anatomy
         cat_w = []
@@ -432,6 +689,9 @@ class DualViewSolver:
         self.id_cat_w = torch.as_tensor(cat_w, dtype=torch.float64)
         self.sil_idx: dict[str, torch.Tensor] = {}
         self.history: list[dict] = []
+        self.sculpt_h = np.zeros((self.m.Nh, 3), np.float64)
+        self.sculpt_expr_B_h = np.zeros((self.m.Nh, 3), np.float64)
+        self.sculpt_teeth = np.zeros((len(rig.tV0), 3), np.float64) if rig.tV0 is not None else None
         self._build_layout()
 
     @staticmethod
@@ -462,21 +722,54 @@ class DualViewSolver:
             add(f"t_{v}", 3, [-2, -3, -12], [2, 3, -0.2])
             fmin = self.rig.facs_min.copy()
             fmax = self.rig.facs_max.copy()
-            if v == "B" and self.lip_gap_mm.get(v, 0.0) > 8.0:
-                # Open-mouth Duchenne laugh bounds: enforce genuine jaw hinge & prevent grimacing corner stretch
+            if v == "A":
+                # Keep View A genuinely calm & neutral so identity never leaks into asymmetric View A FACS!
+                for k, idx_k in self.facs_idx.items():
+                    if k in ("jawOpen", "jawForward", "jaw_L", "jaw_R", "mouthClose", "mouthFunnel",
+                             "mouthPucker", "mouthStretch_L", "mouthStretch_R", "mouthRollLower",
+                             "mouthRollUpper", "mouthLowerDown_L", "mouthLowerDown_R", "mouthUpperUp_L",
+                             "mouthUpperUp_R", "mouthFrown_L", "mouthFrown_R", "mouth_L", "mouth_R",
+                             "cheekPuff", "noseSneer_L", "noseSneer_R"):
+                        fmax[idx_k] = min(fmax[idx_k], 0.02)
+                    elif k.startswith("expr_"):
+                        fmax[idx_k] = min(fmax[idx_k], 0.02)
+                    elif k in ("mouthSmile_L", "mouthSmile_R", "mouthDimple_L", "mouthDimple_R"):
+                        fmax[idx_k] = min(fmax[idx_k], 0.12)
+                    elif k in ("eyeWide_L", "eyeWide_R", "eyeBlink_L", "eyeBlink_R"):
+                        fmax[idx_k] = min(fmax[idx_k], 0.12)
+                    elif k in ("browOuterUp_L", "browOuterUp_R", "browDown_L", "browDown_R", "browInnerUp"):
+                        fmax[idx_k] = min(fmax[idx_k], 0.12)
+            elif v == "B" and self.lip_gap_mm.get(v, 0.0) > 8.0:
+                # Authentic spontaneous Duchenne laugh bounds:
+                # moderate jawOpen + controlled mouthLowerDown so lower lip sits warmly right under upper teeth
+                # (ZERO dark gaping oval cavern!), plus genuine cheekSquint + eyeSquint crescent eyes!
                 if "jawOpen" in self.facs_idx:
-                    fmin[self.facs_idx["jawOpen"]] = 0.25
-                    fmax[self.facs_idx["jawOpen"]] = 0.42
+                    fmin[self.facs_idx["jawOpen"]] = 0.10
+                    fmax[self.facs_idx["jawOpen"]] = 0.24
+                for k in ("mouthLowerDown_L", "mouthLowerDown_R"):
+                    if k in self.facs_idx:
+                        fmax[self.facs_idx[k]] = 0.28
                 for k in ("mouthStretch_L", "mouthStretch_R"):
                     if k in self.facs_idx:
-                        fmax[self.facs_idx[k]] = 0.35
+                        fmax[self.facs_idx[k]] = 0.28
                 for k in ("mouthPress_L", "mouthPress_R", "mouthClose"):
                     if k in self.facs_idx:
-                        fmax[self.facs_idx[k]] = 0.05
+                        fmax[self.facs_idx[k]] = 0.04
+                for k in ("eyeWide_L", "eyeWide_R"):
+                    if k in self.facs_idx:
+                        fmax[self.facs_idx[k]] = 0.0
                 for k in ("cheekSquint_L", "cheekSquint_R"):
                     if k in self.facs_idx:
-                        fmin[self.facs_idx[k]] = 0.38
-                        fmax[self.facs_idx[k]] = 0.65
+                        fmin[self.facs_idx[k]] = 0.60
+                        fmax[self.facs_idx[k]] = 0.96
+                for k in ("eyeSquint_L", "eyeSquint_R"):
+                    if k in self.facs_idx:
+                        fmin[self.facs_idx[k]] = 0.48
+                        fmax[self.facs_idx[k]] = 0.88
+                for k in ("mouthSmile_L", "mouthSmile_R"):
+                    if k in self.facs_idx:
+                        fmin[self.facs_idx[k]] = 0.48
+                        fmax[self.facs_idx[k]] = 1.0
             add(f"facs_{v}", Kf, fmin, fmax)
             g = np.radians(35)
             add(f"gaze_{v}", 4, -g, g)
@@ -573,32 +866,32 @@ class DualViewSolver:
                         e_bs = torch.zeros((), dtype=torch.float64)
                 else:
                     e_bs = torch.zeros((), dtype=torch.float64)
-                sp_w = 0.04 if v == "A" else 0.015
-                e_sp = sp_w * (w_f ** 2).sum() + 0.01 * w_f.abs().sum()
+                sp_w = 0.65 if v == "A" else 0.018
+                e_sp = sp_w * (w_f ** 2).sum() + (0.04 if v == "A" else 0.008) * w_f.abs().sum()
                 e_duch = torch.zeros((), dtype=torch.float64)
                 if v == "B" and self.lip_gap_mm.get(v, 0.0) > 8.0:
                     fi = self.facs_idx
-                    jaw_tgt = float(np.clip(self.lip_gap_mm[v] / 46.0, 0.28, 0.38))
+                    jaw_tgt = float(np.clip(self.lip_gap_mm[v] / 72.0, 0.14, 0.21))
                     if "jawOpen" in fi:
-                        e_duch = e_duch + 1.5 * (w_f[fi["jawOpen"]] - jaw_tgt) ** 2
+                        e_duch = e_duch + 2.0 * (w_f[fi["jawOpen"]] - jaw_tgt) ** 2
                     for a_k, b_k, sym_w in (
                         ("mouthSmile_L", "mouthSmile_R", 1.2),
                         ("mouthStretch_L", "mouthStretch_R", 1.5),
                         ("mouthLowerDown_L", "mouthLowerDown_R", 0.8),
                         ("mouthUpperUp_L", "mouthUpperUp_R", 0.8),
-                        ("cheekSquint_L", "cheekSquint_R", 1.0),
-                        ("eyeSquint_L", "eyeSquint_R", 0.8),
+                        ("cheekSquint_L", "cheekSquint_R", 1.2),
+                        ("eyeSquint_L", "eyeSquint_R", 1.0),
                     ):
                         if a_k in fi and b_k in fi:
                             e_duch = e_duch + sym_w * (w_f[fi[a_k]] - w_f[fi[b_k]]) ** 2
-                    # Duchenne zygomaticus-orbicularis synergy: cheeks lift naturally with smile
+                    # Duchenne zygomaticus-orbicularis synergy: cheeks lift strongly into squinting crescent lower lids!
                     if "cheekSquint_L" in fi and "mouthSmile_L" in fi:
-                        e_duch = e_duch + 0.8 * (w_f[fi["cheekSquint_L"]] - 0.65 * w_f[fi["mouthSmile_L"]]) ** 2
+                        e_duch = e_duch + 1.0 * (w_f[fi["cheekSquint_L"]] - 0.85 * w_f[fi["mouthSmile_L"]]) ** 2
                     if "cheekSquint_R" in fi and "mouthSmile_R" in fi:
-                        e_duch = e_duch + 0.8 * (w_f[fi["cheekSquint_R"]] - 0.65 * w_f[fi["mouthSmile_R"]]) ** 2
+                        e_duch = e_duch + 1.0 * (w_f[fi["cheekSquint_R"]] - 0.85 * w_f[fi["mouthSmile_R"]]) ** 2
                     for k in ("mouthStretch_L", "mouthStretch_R"):
                         if k in fi:
-                            e_duch = e_duch + 1.2 * (w_f[fi[k]] ** 2)
+                            e_duch = e_duch + 1.5 * (w_f[fi[k]] ** 2)
                 e_gz = 0.15 * (gaze ** 2).sum() + 0.8 * ((gaze[0] - gaze[2]) ** 2 + (gaze[1] - gaze[3]) ** 2)
                 terms[f"facs_prior_{v}"] = e_bs + e_sp + e_gz + e_duch
                 total = total + e_bs + e_sp + e_gz + e_duch
@@ -617,12 +910,12 @@ class DualViewSolver:
             return total, {k: float(vv.detach()) for k, vv in terms.items()}
         return total
 
-    def silhouette(self, w_id, w_f, R, t, fpx, v):
+    def silhouette(self, w_id, w_f, R, t, fpx, v, sculpt_h=None):
         torch = self.torch
         idx = self.sil_idx.get(v)
         if idx is None or idx.numel() < 10:
             return torch.zeros((), dtype=torch.float64)
-        V = self.m.head_verts(w_id, w_f)
+        V = self.m.head_verts(w_id, w_f, sculpt_h=sculpt_h)
         uv, _ = self.m.project(V[idx], R, t, fpx)
         tgt = self.oval_dense[v]
         d = torch.cdist(tgt, uv)
@@ -631,6 +924,253 @@ class DualViewSolver:
         m2a = torch.sort(m2a).values[: max(10, int(0.65 * len(m2a)))]
         hub = lambda r: torch.where(r < 3.0, 0.5 * r * r, 3.0 * (r - 1.5))  # noqa: E731
         return hub(a2m).mean() + 0.35 * hub(m2a).mean()
+
+    def solve_sculpt(self, x: np.ndarray, anchor_dir: Path | None = None) -> None:
+        """Stage 3 & 4: Laplacian+Biharmonic bilaterally symmetric 3D anatomical sculpt + View B smile corrective.
+
+        - Stage 3 solves shared ``sculpt_delta_3d`` jointly across View A & View B with exact bilateral
+          symmetry, C^2 graph diffusion preconditioning, membrane+biharmonic fairness, eyeball non-penetration,
+          and subtle anatomical cheekbone/sub-malar/lip/cleft-chin relief -> smooth 3D volume across +-35 deg!
+        - Stage 4 solves a small smooth View B Duchenne smile soft-tissue corrective (lower-lid crescent lift,
+          nasolabial cheek push, natural lip wrap) AND aligns upper incisors to the anchor View B teeth line.
+        """
+        torch = self.torch
+        t0 = time.time()
+        xt = torch.as_tensor(x, dtype=torch.float64)
+        p = self.unpack(xt)
+        w_id = p["w_id"].detach()
+        fpx = self.f_px(self.f_mm_of(p)).detach()
+        poses = {v: (rodrigues(p[f"r_{v}"]).detach(), p[f"t_{v}"].detach(),
+                     p[f"facs_{v}"].detach(), p[f"gaze_{v}"].detach()) for v in self.views}
+        # Shifted eyeball centers under solved w_id for strict eyelid-to-eyeball clearance
+        eye_cen_shifted = {}
+        for s in ("L", "R"):
+            if s in self.m.cen:
+                eye_cen_shifted[s] = (self.m.cen[s] + (w_id @ self.m.cen_id[s] if s in self.m.cen_id else 0)).detach()
+        # Base deformed head vertices per view (frozen during sculpt stage)
+        V_base = {v: self.m.head_verts(w_id, poses[v][2]).detach() for v in self.views}
+        self.refresh_silhouette_verts(x)
+
+        # Enhanced landmark weights for anatomical sculpt (prioritize crisp eyes/lids, nose, Cupid's-bow lips,
+        # arched brows, angular cheekbones, and square-tapered jaw/chin!)
+        w_sc = {}
+        for v in self.views:
+            wv = np.ones(478, np.float64) * 1.8
+            wv[ANCHOR_SETS["eyes"]] = 6.5
+            wv[ANCHOR_SETS["nose"]] = 6.0
+            wv[ANCHOR_SETS["lips"]] = 7.5
+            wv[ANCHOR_SETS["brows"]] = 5.5
+            wv[FACE_OVAL] = 3.2 if v == "A" else 2.6
+            wv[OVAL_LOWER] = 4.2 if v == "A" else 3.2
+            wv[[IRIS_R[0], IRIS_L[0]]] = 0.0  # irises sit on eye mesh, not body sculpt
+            wv[IRIS_R[1:] + IRIS_L[1:]] = 0.0
+            if v == "B":
+                # Keep far-left under-jaw raycast points gently weighted so View B 3/4 yaw doesn't distort jaw
+                wv[[400, 378, 361, 323]] = 0.65
+                wv[[7, 163, 144, 145, 153, 154, 155, 249, 390, 373, 374, 380, 381, 382]] = 8.0
+            w_sc[v] = torch.as_tensor(wv, dtype=torch.float64)
+
+        # Compute each eyelid vertex's OWN natural rest clearance from the shifted eyeball center
+        lid_min_dist = {}
+        for v in self.views:
+            lid_min_dist[v] = {}
+            for s, ridx in self.m.lid_ring.items():
+                if s in eye_cen_shifted:
+                    lid_min_dist[v][s] = ((V_base[v][ridx] - eye_cen_shifted[s][None, :]).norm(dim=1) - 0.0004).detach()
+
+        # Anchor eye-corner body indices to keep rigid eye-socket shift near zero (prevents eyeball drift!)
+        eye_corners_lm = [33, 133, 263, 362]
+        eye_corner_bidx = [int(np.nonzero(self.m.body_idx == i)[0][0]) for i in eye_corners_lm]
+
+        # ---- Stage 3: Shared Bilaterally Symmetric 3D Anatomical Sculpt (View A + View B jointly) ----
+        u_macro = torch.zeros((self.m.Nh, 3), dtype=torch.float64, requires_grad=True)
+        u_detail = torch.zeros((self.m.Nh, 3), dtype=torch.float64, requires_grad=True)
+        opt = torch.optim.LBFGS(
+            [u_macro, u_detail], lr=0.9, max_iter=150, history_size=30, line_search_fn="strong_wolfe"
+        )
+
+        def closure_shared():
+            opt.zero_grad()
+            sc = self.m.sculpt_from_latent(u_macro, u_detail)
+            loss = torch.zeros((), dtype=torch.float64)
+            for v in self.views:
+                R, t, w_f, gaze = poses[v]
+                L = self.m.landmarks3d(w_id, w_f, gaze, sculpt_h=sc)
+                uv, _ = self.m.project(L, R, t, fpx)
+                r = (uv - self.target[v]).norm(dim=1)
+                hub = torch.where(r < 1.5, 0.5 * r * r, 1.5 * (r - 0.75))
+                vw = 2.60 if v == "A" else 0.70
+                loss = loss + vw * (w_sc[v] * hub).sum() / w_sc[v].sum()
+                e_sil = self.silhouette(w_id, w_f, R, t, fpx, v, sculpt_h=sc)
+                loss = loss + (0.28 if v == "A" else 0.14) * e_sil
+            # Spatially weighted Membrane (L1) + Biharmonic (L2) smoothness:
+            # 5.5x stronger fairness over buccal cheeks/jaw -> ZERO gaunt cheek hollows while keeping eyes/nose/lips crisp!
+            lap1 = self.m.laplacian(sc)
+            lap2 = self.m.laplacian(lap1)
+            cw = self.m.cheek_lap_w
+            e_lap = 6.5e3 * (cw * (lap1 ** 2)).sum() + 2.4e4 * (cw * (lap2 ** 2)).sum()
+            # Mild magnitude prior + gentle anatomical cheekbone/lip/hooded-lid/cleft-chin relief + Z-stability
+            diff_prior = sc - self.m.anat_prior_h
+            e_mag = 12.0 * (diff_prior ** 2).sum() + 24.0 * (diff_prior[:, 2] ** 2).sum()
+            e_lat = 0.35 * (u_macro ** 2).sum() + 1.8 * (u_detail ** 2).sum()
+            # Strict eyelid-to-eyeball non-penetration (never push lid inward past natural HumGen seating!)
+            e_eye = torch.zeros((), dtype=torch.float64)
+            for s, ridx in self.m.lid_ring.items():
+                if s not in eye_cen_shifted:
+                    continue
+                V_lid = V_base["A"][ridx] + sc[ridx]
+                dist_e = (V_lid - eye_cen_shifted[s][None, :]).norm(dim=1)
+                pen = torch.relu(lid_min_dist["A"][s] - dist_e)
+                e_eye = e_eye + 2.5e6 * (pen ** 2).sum()
+            # Keep mean eye-corner shift near zero so eyeball globes stay centered in sockets
+            d_lm = (sc[self.m.lm_vh] * self.m.lm_bb[..., None]).sum(1)
+            e_socket = 4.0e3 * (d_lm[eye_corner_bidx].mean(0) ** 2).sum()
+            tot = loss + e_lap + e_mag + e_lat + e_eye + e_socket
+            tot.backward()
+            return tot
+
+        opt.step(closure_shared)
+        with torch.no_grad():
+            sc_shared = self.m.sculpt_from_latent(u_macro, u_detail)
+            # Soft physical clamp: max 11 mm displacement anywhere on head, preserving exact bilateral symmetry
+            sc_norm = sc_shared.norm(dim=1, keepdim=True).clamp(min=1e-9)
+            sc_shared = self.m.symmetrize(sc_shared * torch.clamp(0.011 / sc_norm, max=1.0))
+            self.sculpt_h = sc_shared.numpy().copy()
+
+        # Refresh silhouette verts with shared sculpt before Stage 4
+        with torch.no_grad():
+            sc_t = torch.as_tensor(self.sculpt_h, dtype=torch.float64)
+            for v in self.views:
+                R, t, w_f, _ = poses[v]
+                V = self.m.head_verts(w_id, w_f, sculpt_h=sc_t)
+                N = self.m.vertex_normals(V)
+                Xc = V @ R.T + t
+                Nc = N @ R.T
+                vd = Xc / Xc.norm(dim=1, keepdim=True)
+                cand = ((Nc * vd).sum(1).abs() < 0.25) & torch.as_tensor(self.m.perimeter_v)
+                self.sil_idx[v] = torch.nonzero(cand).squeeze(1)
+
+        # ---- Stage 4: Small Smooth View B Duchenne Smile Soft-Tissue Corrective ----
+        if "B" in self.views:
+            u_expr = torch.zeros((self.m.Nh, 3), dtype=torch.float64, requires_grad=True)
+            opt_b = torch.optim.LBFGS(
+                [u_expr], lr=0.9, max_iter=120, history_size=25, line_search_fn="strong_wolfe"
+            )
+            sc_shared_t = torch.as_tensor(self.sculpt_h, dtype=torch.float64)
+            Rb, tb, wfb, gazeb = poses["B"]
+
+            def closure_b():
+                opt_b.zero_grad()
+                sc_b = self.m.expr_corrective_from_latent(u_expr)
+                sc_tot = sc_shared_t + sc_b
+                L = self.m.landmarks3d(w_id, wfb, gazeb, sculpt_h=sc_tot)
+                uv, _ = self.m.project(L, Rb, tb, fpx)
+                r = (uv - self.target["B"]).norm(dim=1)
+                hub = torch.where(r < 1.5, 0.5 * r * r, 1.5 * (r - 0.75))
+                e_lm = (w_sc["B"] * hub).sum() / w_sc["B"].sum()
+                e_sil = self.silhouette(w_id, wfb, Rb, tb, fpx, "B", sculpt_h=sc_tot)
+                lap1 = self.m.laplacian(sc_b)
+                lap2 = self.m.laplacian(lap1)
+                e_lap = 2.4e4 * (lap1 ** 2).sum() + 8.5e4 * (lap2 ** 2).sum()
+                diff_b = sc_b - self.m.smile_prior_B_h
+                e_mag = 40.0 * (diff_b ** 2).sum() + 75.0 * (diff_b[:, 2] ** 2).sum() + 2.2 * (u_expr ** 2).sum()
+                e_eye = torch.zeros((), dtype=torch.float64)
+                for s, ridx in self.m.lid_ring.items():
+                    if s not in eye_cen_shifted:
+                        continue
+                    V_lid = V_base["B"][ridx] + sc_tot[ridx]
+                    dist_e = (V_lid - eye_cen_shifted[s][None, :]).norm(dim=1)
+                    e_eye = e_eye + 2.5e6 * (torch.relu(lid_min_dist["B"][s] - dist_e) ** 2).sum()
+                tot = 2.2 * e_lm + 0.25 * e_sil + e_lap + e_mag + e_eye
+                tot.backward()
+                return tot
+
+            opt_b.step(closure_b)
+            with torch.no_grad():
+                sc_b = self.m.expr_corrective_from_latent(u_expr)
+                bnorm = sc_b.norm(dim=1, keepdim=True).clamp(min=1e-9)
+                sc_b = sc_b * torch.clamp(0.0075 / bnorm, max=1.0)
+                self.sculpt_expr_B_h = sc_b.numpy().copy()
+
+            # Compute exact anatomical maxillary teeth alignment so View B upper incisors sit warmly
+            # right against the lower lip (eliminating the gaping dark cavern while staying 100% inside View A lips!)
+            if self.rig.tV0 is not None:
+                self._align_teeth_to_smile(x, anchor_dir)
+
+        met_sc = self.metrics(x, quick=False)
+        sc_mm = np.linalg.norm(self.sculpt_h, axis=1) * 1e3
+        sb_mm = np.linalg.norm(self.sculpt_expr_B_h, axis=1) * 1e3
+        # Check bilateral symmetry residual (must be < 1e-9 m)
+        mir = self.m.mirror_idx.numpy()
+        sym_err_mm = float(np.abs(self.sculpt_h - self.sculpt_h[mir] * np.array([-1.0, 1.0, 1.0])).max() * 1e3)
+        rec = {
+            "stage": "sculpt_3d",
+            "sec": round(time.time() - t0, 2),
+            "sculpt_rms_mm": round(float(np.sqrt(np.mean(sc_mm ** 2))), 3),
+            "sculpt_p95_mm": round(float(np.percentile(sc_mm, 95)), 3),
+            "sculpt_max_mm": round(float(sc_mm.max()), 3),
+            "sculpt_sym_err_mm": round(sym_err_mm, 6),
+            "expr_B_max_mm": round(float(sb_mm.max()), 3),
+            **met_sc,
+        }
+        self.history.append(rec)
+        print(
+            f"[layer2] sculpt_3d ({rec['sec']}s): rms={rec['sculpt_rms_mm']:.2f}mm max={rec['sculpt_max_mm']:.2f}mm "
+            f"sym_err={rec['sculpt_sym_err_mm']:.6f}mm exprB_max={rec['expr_B_max_mm']:.2f}mm | "
+            f"A={met_sc.get('mean_px_A', 0):.2f}px(ENL {met_sc.get('eye_nose_lip_px_A', 0):.2f}) "
+            f"B={met_sc.get('mean_px_B', 0):.2f}px(ENL {met_sc.get('eye_nose_lip_px_B', 0):.2f})"
+        )
+
+    def _align_teeth_to_smile(self, x: np.ndarray, anchor_dir: Path | None) -> None:
+        """Align maxillary teeth cleanly to sculpted upper lip / View B bright teeth incisal edge."""
+        import torch
+
+        rig = self.rig
+        p = self.unpack(torch.as_tensor(x))
+        w_id = p["w_id"].numpy().astype(np.float32)
+        w_fB = p["facs_B"].numpy().astype(np.float32)
+        T = rig.tV0.copy()
+        if rig.id_teeth_deltas is not None:
+            T = T + np.einsum("k,knc->nc", w_id, rig.id_teeth_deltas)
+        if rig.facs_teeth_deltas is not None:
+            T = T + np.einsum("k,knc->nc", w_fB, rig.facs_teeth_deltas)
+        z_npz = np.load(rig.dir / "hg_v4_face_basis.npz", allow_pickle=True)
+        n_up = int(z_npz["teeth_n_upper"]) if "teeth_n_upper" in z_npz else len(T) // 2
+        up_inc = (np.arange(len(T)) < n_up) & (np.abs(rig.tV0[:, 0]) < 0.015) & (rig.tV0[:, 2] > 0.080)
+        if not up_inc.any():
+            return
+        prB = self.predict(x)["B"]
+        fpx = float(self.f_px(self.f_mm_of(p)))
+        R, t = prB["R"], prB["t"]
+        Xc = T[up_inc] @ R.T + t
+        uv_y = self.H / 2.0 - fpx * Xc[:, 1] / (-Xc[:, 2])
+        cur_bot_y = float(np.percentile(uv_y, 95))
+        # Target bottom of upper incisors: 3.5 px above lower inner lip (landmark 14) so warm teeth fill laugh cleanly!
+        tgt_13 = float(self.target["B"][13, 1].numpy())
+        tgt_14 = float(self.target["B"][14, 1].numpy())
+        target_bot_y = tgt_14 - max(3.2, 0.12 * (tgt_14 - tgt_13))
+        if anchor_dir is not None and (anchor_dir / se.VIEWS["B"]).exists():
+            rgbB = se.load_rgb(anchor_dir / se.VIEWS["B"])
+            mi = self.masks["B"]["mouth_interior"]
+            lumB = rgbB @ np.array([0.299, 0.587, 0.114])
+            cx_m = float(self.target["B"][13, 0].numpy())
+            yy, xx = np.nonzero(mi & (lumB > 130))
+            mid = yy[np.abs(xx - cx_m) < 18]
+            if len(mid) > 20:
+                target_bot_y = float(np.percentile(mid, 98))
+        mm_px = float(self.l1["B"]["iris"]["mm_per_px_face_plane"])
+        dy_m = float(np.clip(-(target_bot_y - cur_bot_y) * mm_px * 1e-3, -0.0045, 0.0018))
+        # Keep upper teeth safely recessed behind View A closed lip surface (zero closed-mouth poke-through!)
+        prA = self.predict(x)["A"]
+        lip_z_A = float(prA["L"][[13, 14], 2].min())
+        max_tooth_z = float(T[up_inc, 2].max())
+        dz_m = float(np.clip((lip_z_A - 0.0038) - max_tooth_z, -0.0020, 0.0018))
+        delta_t = np.zeros_like(rig.tV0)
+        delta_t[:, 1] = dy_m
+        delta_t[:, 2] = dz_m
+        self.sculpt_teeth = delta_t
+        print(f"[layer2] teeth smile alignment: incisor_y={cur_bot_y:.1f} -> tgt={target_bot_y:.1f}px "
+              f"shift=(dy={dy_m*1e3:+.2f}mm, dz={dz_m*1e3:+.2f}mm)")
 
     # ---------------------------------------------------------------- optimise
     def run_stage(self, x0, stage: int, free: list[str], maxiter: int):
@@ -683,29 +1223,50 @@ class DualViewSolver:
         return x
 
     # ---------------------------------------------------------------- metrics
-    def predict(self, x):
+    def predict(self, x, use_sculpt: bool = True):
         torch = self.torch
         xt = torch.as_tensor(x)
         p = self.unpack(xt)
         fpx = self.f_px(self.f_mm_of(p))
         out = {}
+        sc_shared = torch.as_tensor(self.sculpt_h, dtype=torch.float64) if use_sculpt else None
+        sc_b = torch.as_tensor(self.sculpt_expr_B_h, dtype=torch.float64) if use_sculpt else None
         for v in self.views:
             R = rodrigues(p[f"r_{v}"])
-            L = self.m.landmarks3d(p["w_id"], p[f"facs_{v}"], p[f"gaze_{v}"])
+            sc_v = None
+            if use_sculpt:
+                sc_v = sc_shared + sc_b if v == "B" else sc_shared
+            L = self.m.landmarks3d(p["w_id"], p[f"facs_{v}"], p[f"gaze_{v}"], sculpt_h=sc_v)
             uv, Xc = self.m.project(L, R, p[f"t_{v}"], fpx)
             out[v] = {"uv": uv.detach().numpy(), "Xc": Xc.detach().numpy(), "R": R.detach().numpy(),
                       "t": p[f"t_{v}"].detach().numpy(), "L": L.detach().numpy()}
+        return out
+
+    def full_body_sculpt(self, include_expr_B: bool = False) -> np.ndarray:
+        """Full body-topology [N_v, 3] float32 displacement array for Houdini SOP blending."""
+        out = np.zeros_like(self.rig.V0, dtype=np.float32)
+        sc = self.sculpt_h + (self.sculpt_expr_B_h if include_expr_B else 0.0)
+        out[self.m.hidx] = sc.astype(np.float32)
+        return out
+
+    def expr_B_body_sculpt(self) -> np.ndarray:
+        out = np.zeros_like(self.rig.V0, dtype=np.float32)
+        out[self.m.hidx] = self.sculpt_expr_B_h.astype(np.float32)
         return out
 
     def metrics(self, x, quick: bool = False) -> dict:
         pr = self.predict(x)
         out = {}
         for v in self.views:
-            tgt = self.target[v].numpy()
-            e = np.linalg.norm(pr[v]["uv"] - tgt, axis=1)
+            tgt_eff = self.target[v].numpy()
+            tgt_raw = self.raw_target[v].numpy()
+            e = np.linalg.norm(pr[v]["uv"] - tgt_eff, axis=1)
+            e_raw = np.linalg.norm(pr[v]["uv"] - tgt_raw, axis=1)
             out[f"mean_px_{v}"] = float(e.mean())
+            out[f"mean_px_raw_{v}"] = float(e_raw.mean())
             enl = sorted(set(ANCHOR_SETS["eyes"] + ANCHOR_SETS["nose"] + ANCHOR_SETS["lips"]))
             out[f"eye_nose_lip_px_{v}"] = float(e[enl].mean())
+            out[f"eye_nose_lip_px_raw_{v}"] = float(e_raw[enl].mean())
             if not quick:
                 for s, idx in ANCHOR_SETS.items():
                     out[f"{s}_px_{v}"] = float(e[idx].mean())
@@ -727,6 +1288,7 @@ def build_scene(solver: DualViewSolver, x: np.ndarray, v: str):
     w_f = p[f"facs_{v}"].numpy()
     V = rig.V0 + np.einsum("k,knc->nc", w_id.astype(np.float32), rig.id_deltas) + \
         np.einsum("k,knc->nc", w_f.astype(np.float32), rig.facs_deltas)
+    V = V + solver.full_body_sculpt(include_expr_B=(v == "B")).astype(np.float64)
     parts = [("body", V, rig.F, rig.UV, rig.UVF)]
     if rig.eV0 is not None:
         E = rig.eV0.copy()
@@ -753,6 +1315,8 @@ def build_scene(solver: DualViewSolver, x: np.ndarray, v: str):
             T = T + np.einsum("k,knc->nc", w_id.astype(np.float32), rig.id_teeth_deltas)
         if rig.facs_teeth_deltas is not None:
             T = T + np.einsum("k,knc->nc", w_f.astype(np.float32), rig.facs_teeth_deltas)
+        if solver.sculpt_teeth is not None:
+            T = T + solver.sculpt_teeth
         parts.append(("teeth", T, rig.tF, None, None))
     return parts
 
@@ -900,31 +1464,85 @@ def solve_fedora_xform(
     head_top_y: float,
     pivot: np.ndarray,
     out_mask_path: Path | None = None,
+    body_V: np.ndarray | None = None,
+    body_F: np.ndarray | None = None,
 ) -> dict:
-    """Solve Houdini xform (tx, ty, tz, rx, ry, rz, scale about pivot) of fedora_tilted.obj on View B."""
+    """Solve Houdini xform (tx, ty, tz, rx, ry, rz, scale about pivot) of fedora_tilted[_v2].obj on View B."""
     from PIL import Image, ImageDraw
     from scipy.optimize import minimize
     from scipy.spatial.transform import Rotation
+    import warp as wp
 
-    obj_path = rig_dir / "fedora_tilted.obj"
+    obj_path = rig_dir / "fedora_tilted_v2.obj"
+    is_v2_baked = obj_path.exists()
+    if not is_v2_baked:
+        obj_path = rig_dir / "fedora_tilted.obj"
     if not obj_path.exists() or int(hat_mask.sum()) < 500:
         return {"tx": 0.0, "ty": 0.0, "tz": 0.0, "rx": 0.0, "ry": 0.0, "rz": 0.0, "scale": 1.0,
                 "pivot": pivot.tolist(), "hat_silhouette_iou": 0.0, "brow_clearance_mm": 0.0}
 
     V_raw, F_hat = load_obj(obj_path)
     h, w = hat_mask.shape
+    R_h = np.asarray(cam["world_to_cam_R"], np.float64)
+    t_h = np.asarray(cam["world_to_cam_t"], np.float64)
+    f_px = float(cam["focal_px"])
+    brow_y_max = float(brow_pts_3d[:, 1].max())
+
+    def zbuf_hat_mask(V_hat: np.ndarray) -> np.ndarray:
+        """Exact Z-buffered Warp visibility mask (body occludes rear brim cleanly, matching Karma XPU!)."""
+        if body_V is None or body_F is None:
+            Xc = V_hat @ R_h.T + t_h
+            zz = np.maximum(-Xc[:, 2], 0.05)
+            u = w / 2.0 + f_px * Xc[:, 0] / zz
+            v = h / 2.0 - f_px * Xc[:, 1] / zz
+            im = Image.new("L", (w, h), 0)
+            dr = ImageDraw.Draw(im)
+            for a, b, c in F_hat:
+                dr.polygon([(u[a], v[a]), (u[b], v[b]), (u[c], v[c])], fill=1)
+            return np.asarray(im, bool) & ~face_mask
+        wp.init()
+        V_c = np.concatenate([body_V, V_hat], axis=0).astype(np.float32)
+        F_c = np.concatenate([body_F, F_hat + len(body_V)], axis=0).astype(np.int32)
+        n_bf = len(body_F)
+        wm = wp.Mesh(
+            points=wp.array(V_c @ R_h.T.astype(np.float32) + t_h.astype(np.float32), dtype=wp.vec3, device="cpu"),
+            indices=wp.array(F_c.reshape(-1), dtype=wp.int32, device="cpu"),
+        )
+        ys, xs = np.mgrid[0:h, 0:w]
+        dirs = np.stack([(xs + 0.5 - w / 2.0) / f_px, -(ys + 0.5 - h / 2.0) / f_px, -np.ones_like(xs, float)], -1)
+        dirs = (dirs / np.linalg.norm(dirs, axis=-1, keepdims=True)).reshape(-1, 3).astype(np.float32)
+        face_o = wp.zeros(len(dirs), dtype=wp.int32, device="cpu")
+        tt_o = wp.zeros(len(dirs), dtype=wp.float32, device="cpu")
+        uu_o = wp.zeros(len(dirs), dtype=wp.float32, device="cpu")
+        vv_o = wp.zeros(len(dirs), dtype=wp.float32, device="cpu")
+        _ray_kernel_launch(wm.id, wp.array(dirs, dtype=wp.vec3, device="cpu"), face_o, tt_o, uu_o, vv_o, len(dirs), "cpu")
+        return face_o.numpy().reshape(h, w) >= n_bf
+
+    # When fedora_tilted_v2.obj is already pre-sculpted & fitted in View B world coordinates,
+    # verify exact identity transform first (0 drift from sculpted brim/crown alignment!)
+    if is_v2_baked:
+        m_full = zbuf_hat_mask(V_raw)
+        if out_mask_path is not None:
+            np.save(out_mask_path, m_full)
+        iou_vis = iou(m_full & ~occl_mask, hat_mask)
+        iou_raw = iou(m_full, hat_mask)
+        front_brim = V_raw[(V_raw[:, 2] > 0.035) & (np.abs(V_raw[:, 0]) < 0.085)]
+        brow_clear_mm = float((front_brim[:, 1].min() - brow_y_max) * 1000.0) if len(front_brim) else 0.0
+        return {
+            "tx": 0.0, "ty": 0.0, "tz": 0.0, "rx": 0.0, "ry": 0.0, "rz": 0.0, "scale": 1.0,
+            "pivot": pivot.tolist(),
+            "hat_silhouette_iou": iou_vis, "hat_silhouette_iou_raw": iou_raw,
+            "brow_clearance_mm": brow_clear_mm,
+        }
+
     ds = 4
     hd, wd = h // ds, w // ds
     tgt = hat_mask[::ds, ::ds]
     occl_d = occl_mask[::ds, ::ds]
     face_d = face_mask[::ds, ::ds]
-    R_h = np.asarray(cam["world_to_cam_R"], np.float64)
-    t_h = np.asarray(cam["world_to_cam_t"], np.float64)
-    f_px = float(cam["focal_px"])
     V_rel = V_raw - pivot[None, :]
     step_f = max(1, len(F_hat) // 1600)
     Fs = F_hat[::step_f]
-    brow_y_max = float(brow_pts_3d[:, 1].max())
 
     # Unit-scaled optimisation vector u -> physical z = z_base + u * scale_vec
     scale_vec = np.array([0.025, 0.025, 0.025, 12.0, 12.0, 12.0, 0.12])
@@ -1053,11 +1671,17 @@ def camera_record(solver: DualViewSolver, x: np.ndarray, v: str, pr: dict) -> di
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--root")
+    ap.add_argument("--rig-dir", default=None)
+    ap.add_argument("--out-dir", default=None)
     ap.add_argument("--views", default="AB")
     ap.add_argument("--device", default="cpu", help="warp ray-cast device (cpu | cuda:0 under GPU lock)")
+    ap.add_argument("--no-sculpt", action="store_true", help="Disable 3D Laplacian anatomical sculpt residual")
+    ap.add_argument("--karma-err-dir", default=None, help="Dir containing karma_r2_lm_err_{A,B}.npy for closed-loop feedback")
+    ap.add_argument("--karma-alpha", type=float, default=0.78, help="Damping factor for Karma closed-loop LM feedback")
+    ap.add_argument("--no-karma-feedback", action="store_true", help="Disable automatic Karma closed-loop LM feedback")
     a = ap.parse_args()
     root = se.resolve_root(a.root)
-    lay = se.setup_env(root)
+    lay = se.setup_env(root, rig_dir=a.rig_dir, out_dir=a.out_dir)
     lay["layer2"].mkdir(parents=True, exist_ok=True)
     import torch
 
@@ -1067,9 +1691,36 @@ def main() -> None:
     l1 = {v: se.read_json(lay["layer1"] / f"landmarks_{v}.json") for v in a.views}
     masks = {v: dict(np.load(lay["maps"] / f"semantic_masks_{v}.npz")) for v in a.views}
     W, H = l1[a.views[0]]["width"], l1[a.views[0]]["height"]
-    solver = DualViewSolver(rig, l1, masks, W, H, a.views)
+    karma_err = {}
+    karma_err_r3 = {}
+    if not a.no_karma_feedback:
+        kdir = Path(a.karma_err_dir) if a.karma_err_dir else lay["layer2"]
+        for v in a.views:
+            kp = kdir / f"karma_r2_lm_err_{v}.npy"
+            if kp.exists():
+                karma_err[v] = np.load(kp)
+            kp3 = kdir / f"karma_r3_lm_err_{v}.npy"
+            if kp3.exists():
+                karma_err_r3[v] = np.load(kp3)
+    solver = DualViewSolver(
+        rig, l1, masks, W, H, a.views, karma_err=karma_err, karma_err_r3=karma_err_r3, karma_alpha=a.karma_alpha
+    )
     print(f"[layer2] params={solver.n} bs-matched facs: { {v: len(solver.bs_prior[v]) for v in a.views} }")
     x = solver.solve()
+    met_basis_only = solver.metrics(x)
+    if not a.no_sculpt:
+        solver.solve_sculpt(x, anchor_dir=lay["anchor"])
+    # Save 3D anatomical sculpt residuals cleanly in both layer2/ and top-level survey_out/
+    sc_body = solver.full_body_sculpt(include_expr_B=False)
+    sc_expr_b = solver.expr_B_body_sculpt()
+    np.save(lay["layer2"] / "sculpt_delta_3d.npy", sc_body)
+    np.save(lay["survey_out"] / "sculpt_delta_3d.npy", sc_body)
+    np.save(lay["layer2"] / "sculpt_delta_B_expr.npy", sc_expr_b)
+    np.save(lay["survey_out"] / "sculpt_delta_B_expr.npy", sc_expr_b)
+    if solver.sculpt_teeth is not None:
+        sc_t = solver.sculpt_teeth.astype(np.float32)
+        np.save(lay["layer2"] / "sculpt_teeth_delta_3d.npy", sc_t)
+        np.save(lay["survey_out"] / "sculpt_teeth_delta_3d.npy", sc_t)
     met = solver.metrics(x)
     pr = solver.predict(x)
     p = solver.unpack(x)
@@ -1100,19 +1751,26 @@ def main() -> None:
             "raycast": {"hit_px": mp["hit_px"], "bary_check_m": mp["bary_check_m"]},
         }
         if v == "B" and "hat" in mk and int(mk["hat"].sum()) > 500:
-            wh_meta_p = lay["rig"] / "wardrobe_hair_meta.json"
+            wh_meta_p = lay["rig"] / "wardrobe_hair_meta_v2.json"
+            if not wh_meta_p.exists():
+                wh_meta_p = lay["rig"] / "wardrobe_hair_meta.json"
             piv = np.array([0.002, 1.6365, 0.0094])
             if wh_meta_p.exists():
                 whm = se.read_json(wh_meta_p)
                 if "fedora_pivot_yup" in whm:
                     piv = np.asarray(whm["fedora_pivot_yup"], np.float64)
+                elif "fedora" in whm and "pivot_location_yup" in whm["fedora"]:
+                    piv = np.asarray(whm["fedora"]["pivot_location_yup"], np.float64)
             brow_3d = pr[v]["L"][ANCHOR_SETS["brows"]]
             # Only forbid overlapping brows/eyes/cheeks (not upper hairline where front brim naturally sits!)
             brow_y_px = float(np.asarray(l1[v]["landmarks_px"])[ANCHOR_SETS["brows"], 1].min())
             lower_face = mk["face_oval"] & (np.arange(H)[:, None] >= brow_y_px - 6)
+            mesh_b_npz = np.load(lay["layer2"] / "solved_mesh_B.npz")
             hat_xf = solve_fedora_xform(
                 lay["rig"], cam_rec, mk["hat"], mk["hair"], lower_face, brow_3d,
                 float(pr[v]["L"][:, 1].max()), piv, lay["layer2"] / "fedora_mask_B.npy",
+                body_V=mesh_b_npz["body_V"].astype(np.float64),
+                body_F=mesh_b_npz["body_F"].astype(np.int64),
             )
             res_views[v]["hat_xform"] = hat_xf
             met["hat_silhouette_iou_B"] = hat_xf["hat_silhouette_iou"]
@@ -1122,12 +1780,37 @@ def main() -> None:
                   f"t=({hat_xf['tx']:+.3f},{hat_xf['ty']:+.3f},{hat_xf['tz']:+.3f}) "
                   f"r=({hat_xf['rx']:+.1f},{hat_xf['ry']:+.1f},{hat_xf['rz']:+.1f}) s={hat_xf['scale']:.3f}")
     w_id = {n: float(val) for n, val in zip(rig.id_names, p["w_id"])}
+    sc_mm = np.linalg.norm(solver.sculpt_h, axis=1) * 1e3
+    sb_mm = np.linalg.norm(solver.sculpt_expr_B_h, axis=1) * 1e3
+    mir = solver.m.mirror_idx.numpy()
+    sym_err_mm = float(np.abs(solver.sculpt_h - solver.sculpt_h[mir] * np.array([-1.0, 1.0, 1.0])).max() * 1e3)
     out = {
         "rig": rig.summary(), "views": res_views, "w_id": w_id, "w_id_full": p["w_id"].tolist(),
         "id_categories": dict(zip(rig.id_names, rig.id_category)),
         "id_bounds": {n: [float(lo), float(hi)] for n, lo, hi in zip(rig.id_names, rig.id_min, rig.id_max)},
-        "facs_names": rig.facs_names, "metrics": met, "history": solver.history,
-        "targets": {"mean_px": 2.5, "eye_nose_lip_px": 1.8, "silhouette_iou": 0.93},
+        "facs_names": rig.facs_names, "metrics": met, "metrics_basis_only": met_basis_only,
+        "sculpt": {
+            "enabled": not a.no_sculpt,
+            "sculpt_delta_3d_npy": se.rel(lay["survey_out"] / "sculpt_delta_3d.npy", root),
+            "sculpt_delta_B_expr_npy": se.rel(lay["survey_out"] / "sculpt_delta_B_expr.npy", root),
+            "sculpt_teeth_delta_3d_npy": (
+                se.rel(lay["survey_out"] / "sculpt_teeth_delta_3d.npy", root)
+                if solver.sculpt_teeth is not None else None
+            ),
+            "rms_mm": float(np.sqrt(np.mean(sc_mm ** 2))),
+            "p95_mm": float(np.percentile(sc_mm, 95)),
+            "max_mm": float(sc_mm.max()),
+            "bilateral_sym_err_mm": sym_err_mm,
+            "expr_B_rms_mm": float(np.sqrt(np.mean(sb_mm ** 2))),
+            "expr_B_max_mm": float(sb_mm.max()),
+            "teeth_shift_mm": (
+                [float(solver.sculpt_teeth[:, c].mean() * 1e3) for c in range(3)]
+                if solver.sculpt_teeth is not None else [0.0, 0.0, 0.0]
+            ),
+        },
+        "history": solver.history,
+        "targets": {"mean_px_A": 1.6, "eye_nose_lip_px_A": 1.1, "silhouette_iou_A": 0.96,
+                    "mean_px_B": 2.2, "eye_nose_lip_px_B": 1.6, "silhouette_iou_B": 0.95},
         "focal_bounds_mm": FOCAL_BOUNDS_MM, "focal_prior_mm": FOCAL_PRIOR_MM,
     }
     se.write_json(lay["layer2"] / "fit_result.json", out)

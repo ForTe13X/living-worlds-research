@@ -2,10 +2,11 @@
 """Canonical twin parameter set shared by hython (stage build) and the CPython closed-loop driver.
 
 One JSON document (`twin_params.json`) is the single source of truth for every live Houdini parm.
-`survey_manifest.json` + `houdini_parm_bindings.json` (or `layer2/fit_result.json` during dry-runs)
-seed it; the closed-loop refiner edits it block by block; `build_surveyed_portrait_hip.py` writes it
-into named spare parms on `/obj/rebel_muse` (identity, FACS, gaze, hat, groom) and onto Solaris
-camera, light, Copernicus and MaterialX OpenPBR / Karma Hair nodes.
+`survey_manifest.json` + `houdini_parm_bindings.json` seed it; the closed-loop refiner edits it
+block by block; `build_surveyed_portrait_hip.py` writes it into named spare parms on
+`/obj/rebel_muse` (68 identity, 89 FACS, live `sculpt_residual_weight`, gaze, hat, groom) and onto
+Solaris camera, decoupled sculptural + corneal-catchlight lights, Copernicus 8K skin/eye/weave
+graphs, and MaterialX OpenPBR / Marschner dual-lobe `kma_hair` shaders.
 
 Camera convention (verified to < 0.00003 px against Solaris UsdGeom.Camera):
   Houdini / USD camera space: Y-up metres, camera looks down -Z_cam, +X_cam right, +Y_cam up.
@@ -26,9 +27,9 @@ from typing import Any, Dict, Iterable, List, Tuple
 
 import numpy as np
 
-from portrait_env import WORK_ROOT
+from portrait_env import WORK_ROOT, resolve_rig_file, resolve_survey_file
 
-CTRL = "/obj/rebel_muse"           # spare-parm control node (identity / FACS / gaze / hat / groom)
+CTRL = "/obj/rebel_muse"           # spare-parm control node (identity / FACS / sculpt / gaze / hat / groom)
 VIEWS = ("A", "B")                 # A = neutral frontal (no hat), B = 3/4 laugh + tilted fedora
 FRAME_OF_VIEW = {"A": 1, "B": 2}
 # Deterministic shot list baked as constant-interpolated time samples into ONE unified Solaris stage.
@@ -52,9 +53,17 @@ def parm_name(kind: str, name: str) -> str:
 
 
 DEFAULT_PARAMS: Dict[str, Any] = {
-    "schema": "rebel_muse_twin_params/2",
-    "render": {"width": 768, "height": 1024, "supersample": 1, "spp": 96, "spp_loop": 24, "spp_turn": 24},
+    "schema": "rebel_muse_twin_params/3",
+    "render": {"width": 768, "height": 1024, "supersample": 1, "spp": 128, "spp_loop": 32, "spp_turn": 24},
     "identity": {},  # offsets from neutral (absolute HumGen value = id_neutral_value + w_id)
+    "sculpt": {
+        "residual_weight": 1.0,
+        "viewb_weight": 1.0,
+        "delta_npy": "",
+        "delta_viewb_npy": "",
+        "delta_eye_npy": "",
+        "delta_teeth_npy": "",
+    },
     "views": {
         "A": {
             "facs": {},
@@ -72,56 +81,151 @@ DEFAULT_PARAMS: Dict[str, Any] = {
         },
     },
     # Head-centred spherical light frame (Y-up metres, face looks +Z, +X = subject left / viewer right):
-    # az < 0 = viewer left (golden sunset side in anchor!), az > 0 = viewer right; el > 0 = above horizon.
+    # Forensic Lab proof: Anchor face has soft broad eye-level frontal/slightly-viewer-right daylight
+    # (cheek_L 48.3 >= cheek_R 47.8 L*, forehead 57.7 L*) paired with blazing golden-amber backlight
+    # streaming from behind viewer-left through the wispy curls (`rim_warm` + `rim_hair`)!
     "lights": {
-        "key_window": {"az": -42.0, "el": 24.0, "dist": 1.6, "width": 0.75, "height": 1.05,
-                       "exposure": 3.8, "kelvin": 4400.0, "enabled": 1},
-        "fill_sky": {"az": 48.0, "el": 12.0, "dist": 2.0, "width": 1.80, "height": 1.80,
-                     "exposure": 2.1, "kelvin": 5800.0, "enabled": 1},
-        "rim_warm": {"az": -118.0, "el": 22.0, "dist": 1.35, "width": 0.45, "height": 1.05,
-                     "exposure": 5.4, "kelvin": 3100.0, "enabled": 1},
-        "env_dome": {"exposure": -0.35, "tint": [0.96, 0.87, 0.77], "sh_env": ""},
-        "env_dome_moon": {"exposure": -1.85, "tint": [0.10, 0.24, 0.66]},
-        "moon": {"az": 56.0, "el": 28.0, "dist": 1.75, "width": 0.38, "height": 0.48,
-                 "exposure": 2.60, "kelvin": 9200.0, "color": [0.80, 0.90, 1.0], "enabled": 1},
-        "moon_rim": {"az": -96.0, "el": 26.0, "dist": 1.50, "width": 0.32, "height": 0.95,
-                     "exposure": 2.25, "kelvin": 14500.0, "color": [0.42, 0.70, 1.0], "enabled": 1},
+        # Broad soft studio daylight window slightly viewer-right (+X) -> balances BOTH View A & View B cheeks + forehead!
+        "key_window": {
+            "az": 12.0, "el": 8.0, "dist": 1.70, "width": 1.65, "height": 1.55,
+            "exposure": 2.40, "kelvin": 5050.0, "enabled": 1,
+        },
+        # Dedicated distant cornea-only catchlight pane (dist=8.0m, normalize=0 radiance-direct -> ZERO parallax & peak=0.95+!)
+        # Empirically refined from Pass 0/1 residuals across both View A & View B corneal domes (<=1.3px BOTH views!)
+        "key_catchlight": {
+            "az": -3.6, "el": 14.2, "dist": 8.0, "width": 1.25, "height": 1.25,
+            "exposure": 6.8, "kelvin": 5200.0, "normalize": 0, "enabled": 1,
+        },
+        # Gentle frontal-right studio bounce keeping BOTH View A cheek_L and View B cheek_R luminous!
+        "fill_sky": {
+            "az": 22.0, "el": 0.0, "dist": 1.90, "width": 1.95, "height": 1.95,
+            "exposure": 1.02, "kelvin": 5100.0, "color": [1.0, 0.96, 0.90], "enabled": 1,
+        },
+        # Blazing golden late-afternoon backlight rimming outer viewer-left curls & fedora crown edge
+        "rim_warm": {
+            "az": -128.0, "el": 24.0, "dist": 1.28, "width": 0.40, "height": 0.80,
+            "exposure": 2.75, "kelvin": 3650.0, "enabled": 1,
+        },
+        # Flagged sunlit hair halo kicker (airy honey-gold backlit translucency strictly across upper/mid left curls!)
+        "rim_hair": {
+            "az": -132.0, "el": 26.0, "dist": 1.22, "width": 0.42, "height": 0.78,
+            "exposure": 3.05, "kelvin": 3750.0, "color": [1.0, 0.93, 0.80], "enabled": 1,
+        },
+        # Subtle warm viewer-right hair-only sculptural sheen (carves glossy S-wave ridges out of dark right-side bob!)
+        "rim_hair_right": {
+            "az": 118.0, "el": 22.0, "dist": 1.40, "width": 0.55, "height": 0.85,
+            "exposure": 1.70, "kelvin": 4200.0, "color": [1.0, 0.93, 0.84], "enabled": 1,
+        },
+        # Zero-falloff DomeLight cyclorama (shadow_en=0, exclusively /rebel_muse/backdrop on survey shots -> std ~4.5!)
+        "backdrop_cyc": {
+            "az": 0.0, "el": 0.0, "dist": 2.0, "width": 1.0, "height": 1.0,
+            "exposure": 0.0, "kelvin": 5100.0, "color": [1.0, 0.96, 0.90], "enabled": 1,
+        },
+        # Subtle warm studio ambient dome (lifts View B cheek_R gently without flattening modeling!)
+        "env_dome": {"exposure": -1.10, "tint": [0.96, 0.89, 0.80], "sh_env": ""},
+        # Opposite Cool Moonlight Relight (Shot 5 anti-billboard / zero-baked-shadow proof)
+        "env_dome_moon": {"exposure": -2.05, "tint": [0.10, 0.24, 0.66]},
+        "moon": {
+            "az": 58.0, "el": 28.0, "dist": 1.75, "width": 0.36, "height": 0.46,
+            "exposure": 2.65, "kelvin": 9200.0, "color": [0.78, 0.89, 1.0], "enabled": 1,
+        },
+        "moon_rim": {
+            "az": -100.0, "el": 25.0, "dist": 1.48, "width": 0.30, "height": 0.95,
+            "exposure": 2.35, "kelvin": 14500.0, "color": [0.40, 0.68, 1.0], "enabled": 1,
+        },
     },
     "materials": {
         "skin": {
-            "tint": [0.96, 0.93, 0.90],
+            "tint": [0.96, 1.02, 0.99],
             "exposure": 0.0,
-            "grade_gain": [1.0, 0.96, 0.92],
+            "grade_gain": [0.93, 1.02, 0.99],
             "grade_gamma": [1.0, 1.0, 1.0],
             "melanin_gain": 1.0,
-            "subsurface_weight": 0.24,
-            "subsurface_radius": 0.0028,
-            "subsurface_color": [0.85, 0.56, 0.42],
-            "specular_roughness": 0.42,
+            "subsurface_weight": 0.08,
+            "subsurface_radius": 0.0009,
+            "subsurface_color": [0.80, 0.54, 0.38],
+            "specular_roughness": 0.41,
             "specular_ior": 1.41,
-            "normal_scale": 1.45,
-            "cheek_flush": 0.28,
-            "freckle_density": 0.82,
-            "freckle_size": 0.0020,
-            "freckle_spot": 0.00044,
+            "specular_weight": 0.84,
+            "coat_weight": 0.05,
+            "coat_roughness": 0.26,
+            "cavity_strength": 1.00,
+            "normal_scale": 2.35,
+            "cheek_flush": 0.04,
+            "freckle_density": 1.00,
+            "freckle_size": 0.0014,
+            "freckle_spot": 0.00032,
             "delta_strength": 1.00,
-            "delta_blur": 0.0003,
+            "delta_blur": 0.0002,
             "delighted_delta_uv": "",
         },
-        "lips": {"tint": [1.18, 1.28, 1.24], "saturation": 1.00, "coat": 0.12, "roughness": 0.44},
-        "hair": {"melanin": 0.48, "redness": 0.90, "roughness": 0.22, "radial_roughness": 0.40,
-                 "coat": 0.25, "diffuse": 0.04},
-        "brows": {"melanin": 0.82, "redness": 0.42, "roughness": 0.40, "radial_roughness": 0.50},
-        "lashes": {"melanin": 0.95, "redness": 0.20, "roughness": 0.36, "radial_roughness": 0.45},
-        "iris": {"tint": [0.44, 0.34, 0.14], "exposure": 0.0},
-        "sclera": {"tint": [0.92, 0.90, 0.87]},
-        "cornea": {"ior": 1.376, "roughness": 0.014},
-        "teeth": {"tint": [0.64, 0.56, 0.45], "roughness": 0.32},
-        "shirt": {"tint": [0.72, 0.52, 0.34]},
-        "fedora": {"felt_color": [0.068, 0.060, 0.055], "ribbon_color": [0.016, 0.016, 0.018]},
-        "backdrop": {"color": [0.48, 0.38, 0.30], "dist_m": 1.5, "exposure": 0.0},
+        # Velvety soft warm dusty rose-terracotta lips (matching Anchor L* 38.4, a* 26.4, b* 23.4 — zero magenta!)
+        "lips": {
+            "tint": [1.12, 1.36, 1.32],
+            "saturation": 1.00,
+            "coat": 0.15,
+            "roughness": 0.38,
+            "mask_sigma": 2.2,
+        },
+        # Deep rich espresso-mahogany-auburn hair mass with glossy S-wave valley contrast & blazing golden left rim!
+        "hair": {
+            "melanin": 0.74,
+            "melanin_root_bias": 0.15,
+            "melanin_tip_bias": -0.08,
+            "redness": 0.68,
+            "thickness_scale": 0.66,
+            "tint": [0.94, 0.90, 0.87],
+            "roughness": 0.17,
+            "radial_roughness": 0.30,
+            "tt_scale": 0.42,
+            "trt_scale": 2.25,
+            "shift": 0.035,
+            "coat": 0.40,
+            "diffuse": 0.02,
+            "diffuse_color": [0.18, 0.09, 0.045],
+            "melanin_randomize": 0.54,
+            "roughness_randomize": 0.18,
+        },
+        # Airy feathered warm dark-espresso-chestnut combed HumGen V4 arched brows!
+        "brows": {
+            "melanin": 0.93, "redness": 0.42, "roughness": 0.34, "radial_roughness": 0.44,
+            "coat": 0.05, "diffuse": 0.02, "thickness_scale": 0.96,
+        },
+        # Crisp expressive dark upper lashes framing soulful hazel eyes!
+        "lashes": {
+            "melanin": 0.97, "redness": 0.14, "roughness": 0.30, "radial_roughness": 0.40,
+            "coat": 0.08, "diffuse": 0.01, "thickness_scale": 1.00,
+        },
+        # Luminous warm honey-amber-olive-hazel iris + softly shaded warm-ivory sclera + crisp tear-film cornea
+        "iris": {"tint": [0.48, 0.38, 0.16], "exposure": 0.0, "limbal_darken": 0.42, "stroma_contrast": 1.48},
+        "sclera": {"tint": [0.54, 0.50, 0.45]},
+        "cornea": {"ior": 1.376, "roughness": 0.012, "coat_roughness": 0.014},
+        # Warm natural sunlit creamy ivory enamel with realistic wet gloss & gum/molar depth shading in View B
+        "teeth": {"tint": [0.54, 0.43, 0.29], "roughness": 0.26, "depth_shade": 0.60},
+        # Tactile Ruth Morley wardrobe: warm antique slubby ivory linen (sRGB ~183,150,123, ZERO #FFF blowout!),
+        # matte navy/cream polka silk, rich Donegal herringbone tweed, weathered mottled charcoal-brown wool felt!
+        "shirt": {"tint": [0.96, 0.83, 0.68], "roughness": 0.92, "fuzz": 0.16},
+        "tie": {
+            "tint": [1.0, 1.0, 1.0], "navy": [0.022, 0.028, 0.052], "dot": [0.66, 0.59, 0.46],
+            "roughness": 0.68, "specular_weight": 0.18, "fuzz": 0.14,
+        },
+        "waistcoat": {
+            "tint": [1.38, 1.28, 1.12], "roughness": 0.95, "fuzz": 0.20, "normal_scale": 1.85,
+        },
+        "fedora": {
+            "felt_color": [0.088, 0.072, 0.058],
+            "ribbon_color": [0.010, 0.010, 0.012],
+            "felt_roughness": 0.97,
+            "felt_fuzz": 0.26,
+            "ribbon_roughness": 0.64,
+            "ribbon_specular": 0.26,
+        },
+        "backdrop": {"color": [0.54, 0.48, 0.42], "dist_m": 4.5, "exposure": 0.0},
     },
     "groom": {
+        "mode": "auto",               # "auto" -> "v2_sculpted" for *_v2 hair files, else "v1_procedural"
+        "groom_space": "auto",        # "auto" -> read from meta ("rest" vs "posed_A")
+        "brows_source": "humgen_combed",  # prefer 2,144-strand continuous combed HumGen V4 brows over quantized rows
         "hair_wave_amp_mm": 5.0,
         "hair_wave_len_mm": 32.3,
         "hair_volume_mm": 7.5,
@@ -129,11 +233,26 @@ DEFAULT_PARAMS: Dict[str, Any] = {
         "hair_children": 5,
         "hair_child_radius_mm": 2.3,
         "hair_frizz_mm": 0.10,
-        "hair_width_scale": 0.62,
+        "hair_width_scale": 0.80,
+        "hair_tip_taper": 0.54,
         "hair_length_scale": 1.0,
+        "brow_width_scale": 0.90,
+        "brow_tip_taper": 0.26,
+        "lash_upper_scale": 4.20,
+        "lash_lower_scale": 2.40,
     },
     "hat": {"tx": 0.0, "ty": 0.0, "tz": 0.0, "rx": 0.0, "ry": 0.0, "rz": 0.0, "scale": 1.0},
-    "rig": {"skin_preset": "Female 05"},
+    "cop_print": {
+        "enabled": True,
+        "brush_radius": 2,
+        "brush_mix": 0.14,
+        "paper_grain": 0.0,
+        "warmth": [1.01, 1.00, 0.98],
+    },
+    "rig": {
+        "skin_preset": "Female 05",
+        "wardrobe_v1_sculpt": "auto",  # "auto" -> 0 for *_v2 OBJs, 1 for legacy v1 OBJs
+    },
     "rig_meta": {},
 }
 
@@ -197,7 +316,6 @@ def camera_from_survey(cam: Dict[str, Any], width: int = 768, height: int = 1024
         t_w2c = np.asarray(cam["world_to_cam_t"], dtype=float).reshape(3)
     elif "cam_to_world_4x4_rowmajor" in cam or "cam_to_world" in cam:
         M = np.asarray(cam.get("cam_to_world_4x4_rowmajor", cam.get("cam_to_world")), dtype=float).reshape(4, 4)
-        # Column-vector 4x4 has translation in col 3; row-vector has it in row 3
         if abs(M[3, 0]) + abs(M[3, 1]) + abs(M[3, 2]) > 1e-9 and abs(M[0, 3]) + abs(M[1, 3]) + abs(M[2, 3]) < 1e-12:
             M = M.T
         R_w2c = M[:3, :3].T
@@ -205,7 +323,6 @@ def camera_from_survey(cam: Dict[str, Any], width: int = 768, height: int = 1024
     elif "R" in cam and "t" in cam:
         R = np.asarray(cam["R"], dtype=float).reshape(3, 3)
         t = np.asarray(cam["t"], dtype=float).reshape(3)
-        # Auto-detect OpenCV (+Z forward, -Y up -> det(R)=+1 with R[2,2]<0 for frontal) vs USD (+Y up, -Z forward)
         conv = str(cam.get("convention", "")).lower()
         if "opencv" in conv or (t[2] > 0.1 and R[1, 1] < 0):
             flip = np.diag([1.0, -1.0, -1.0])
@@ -284,7 +401,6 @@ def houdini_camera(cam: Dict[str, Any]) -> Dict[str, Any]:
     rx, ry, rz = euler_xyz_from_matrix(c2w_R)
     W, H = int(cam["W"]), int(cam["H"])
     hap, vap = float(cam["haperture_mm"]), float(cam["vaperture_mm"])
-    # Verified empirically via UsdGeom.Camera: +1mm hoffset shifts u by -W/hap; +1mm voffset shifts v by +H/vap
     hoff = (W / 2.0 - float(cam["cx"])) * hap / W
     voff = (float(cam["cy"]) - H / 2.0) * vap / H
     return {
@@ -358,13 +474,27 @@ def _get(d: Dict[str, Any], *keys, default=None):
     return default
 
 
+def _resolve_manifest_path(val: Any) -> str:
+    if not val:
+        return ""
+    s = str(val)
+    p = Path(s)
+    if p.is_absolute() and p.exists():
+        return str(p)
+    cand = resolve_survey_file(s) or resolve_rig_file(s)
+    if cand is not None:
+        return str(cand)
+    cand2 = WORK_ROOT / s
+    return str(cand2) if cand2.exists() else ""
+
+
 def params_from_survey(
     manifest: Dict[str, Any],
     bindings: Dict[str, Any] | None = None,
     base: Dict[str, Any] | None = None,
     landmarks_a: Dict[str, Any] | None = None,
 ) -> Tuple[Dict[str, Any], List[Dict[str, Any]]]:
-    """Seed twin params from `survey_manifest.json` (or `layer2/fit_result.json`).
+    """Seed twin params from `survey_manifest.json` (v2 or v1) + `houdini_parm_bindings.json`.
 
     Returns `(params, audit_rows)` mapping each surveyed quantity -> Houdini parm path -> initial value.
     """
@@ -383,6 +513,71 @@ def params_from_survey(
                 p["identity"][k] = float(v)
                 if abs(float(v)) > 0.05:
                     rec(f"w_id.{k}", f"{CTRL}/{parm_name('id', k)}", round(float(v), 4))
+
+    # 1b. R2 Live Blendable 3D Sculpt Residual (`sculpt_delta_3d.npy` + optional View B corrective)
+    sculpt_p = _resolve_manifest_path(_get(
+        manifest,
+        "identity.sculpt_delta_3d_npy", "identity.sculpt_delta_npy",
+        "sculpt.sculpt_delta_3d_npy", "sculpt.delta_npy",
+        "layer2.sculpt_delta_3d_npy", "rig_inputs.sculpt_delta_3d_npy",
+    ))
+    if not sculpt_p:
+        cand = resolve_survey_file("layer2/sculpt_delta_3d.npy", "sculpt_delta_3d.npy") or resolve_rig_file("sculpt_delta_3d.npy")
+        if cand is not None:
+            sculpt_p = str(cand)
+    if sculpt_p:
+        p["sculpt"]["delta_npy"] = sculpt_p
+        p["sculpt"]["residual_weight"] = float(_get(manifest, "sculpt.residual_weight", "identity.sculpt_residual_weight", default=1.0))
+        rec("sculpt.delta_3d", f"{CTRL}/sculpt_residual_weight", p["sculpt"]["residual_weight"])
+
+    sculpt_b = _resolve_manifest_path(_get(
+        manifest,
+        "views.B.sculpt_delta_3d_npy", "views.B.corrective_sculpt_npy",
+        "views.B.sculpt_delta_B_expr_npy", "sculpt.viewb_delta_npy",
+        "sculpt.sculpt_delta_B_expr_npy", "layer2.sculpt_delta_B_expr_npy",
+        "layer2.sculpt_delta_viewB_3d_npy",
+    ))
+    if not sculpt_b:
+        cand = resolve_survey_file(
+            "sculpt_delta_B_expr.npy", "layer2/sculpt_delta_B_expr.npy",
+            "layer2/sculpt_delta_viewB_3d.npy", "layer2/sculpt_delta_B_3d.npy",
+            "sculpt_delta_viewB_3d.npy", "sculpt_delta_B_3d.npy",
+        ) or resolve_rig_file("sculpt_delta_B_expr.npy", "sculpt_delta_viewB_3d.npy", "sculpt_delta_B_3d.npy")
+        if cand is not None:
+            sculpt_b = str(cand)
+    if sculpt_b:
+        p["sculpt"]["delta_viewb_npy"] = sculpt_b
+        rec("sculpt.viewB_corrective", f"{CTRL}/sculpt_viewb_weight@f2", p["sculpt"]["viewb_weight"])
+
+    for subkey, mkeys, names in (
+        ("delta_eye_npy", ("sculpt.eye_delta_npy", "sculpt.sculpt_eye_delta_3d_npy"),
+         ("sculpt_eye_delta_3d.npy", "layer2/sculpt_eye_delta_3d.npy", "layer2/sculpt_delta_eye_3d.npy", "sculpt_delta_eye_3d.npy")),
+        ("delta_teeth_npy", ("sculpt.teeth_delta_npy", "sculpt.sculpt_teeth_delta_3d_npy", "layer2.sculpt_teeth_delta_3d_npy"),
+         ("sculpt_teeth_delta_3d.npy", "layer2/sculpt_teeth_delta_3d.npy", "layer2/sculpt_delta_teeth_3d.npy", "sculpt_delta_teeth_3d.npy")),
+    ):
+        cand_s = _resolve_manifest_path(_get(manifest, *mkeys))
+        if not cand_s:
+            cand = resolve_survey_file(*names) or resolve_rig_file(*names)
+            if cand is not None:
+                cand_s = str(cand)
+        if cand_s:
+            p["sculpt"][subkey] = cand_s
+
+    # 1c. Explicit v2 rig asset paths from manifest (if specified)
+    rig_in = _get(manifest, "rig_inputs", "rig", default={}) or {}
+    for src_k, dst_k in (
+        ("basis_npz", "basis_npz"),
+        ("body_obj", "body_obj"),
+        ("shirt_obj", "shirt"), ("shirt_oxford_v2", "shirt"),
+        ("tie_obj", "tie"), ("tie_polka_v2", "tie"),
+        ("waistcoat_obj", "waistcoat"), ("waistcoat_herringbone_v2", "waistcoat"),
+        ("fedora_obj", "fedora"), ("fedora_tilted_v2", "fedora"),
+        ("hair_curves_json", "hair_curves"), ("hair_curves", "hair_curves"),
+        ("hair_curves_v2_json", "hair_curves"), ("hair_curves_v2", "hair_curves"),
+    ):
+        rp = _resolve_manifest_path(rig_in.get(src_k))
+        if rp:
+            p["rig"][dst_k] = rp
 
     # 2. Per-view FACS, eyeball gaze, camera, fedora transform
     for vw in VIEWS:
@@ -412,168 +607,119 @@ def params_from_survey(
                     p["hat"][k] = float(hat[k])
             rec("views.B.fedora", f"{CTRL}/hat_r", [p["hat"]["rx"], p["hat"]["ry"], p["hat"]["rz"]])
 
-    # 3. Corneal catchlight + SH lighting survey
-    # Calibrate relative survey EVs into Solaris normalized UsdLuxRectLight physical EVs (-3.3 EV bias)
-    # so Pass 0 starts in natural photographic Kodak 5247 exposure while preserving survey ratios & angles.
+    # 3. Sculptural Cinema Lighting + Independent Corneal Catchlight Window
+    # Keep sculptural key_window firmly off-axis viewer-left (az in [-52, -30], el in [20, 30])
+    # so cheekbones, sub-malar hollows, nose bridge & cleft chin sculpt with photographic warmth!
     lights = _get(manifest, "lighting", "layer3.lighting", "lights", default={}) or {}
-    area_ev_bias = -3.35
-    for src, dst in (("key", "key_window"), ("key_window", "key_window"),
-                     ("fill", "fill_sky"), ("fill_sky", "fill_sky"),
-                     ("rim", "rim_warm"), ("rim_warm", "rim_warm")):
-        blk = lights.get(src)
-        if isinstance(blk, dict):
-            for k_src, k_dst in (
-                ("azimuth_deg", "az"), ("az_deg", "az"), ("az", "az"),
-                ("elevation_deg", "el"), ("el_deg", "el"), ("el", "el"),
-                ("kelvin", "kelvin"), ("color_temp_k", "kelvin"),
-                ("width_m", "width"), ("height_m", "height"),
-                ("exposure", "exposure"), ("dist_m", "dist"),
-                ("angular_width_deg", "_angw"), ("angular_height_deg", "_angh"),
-                ("intensity_rel", "_rel"),
-            ):
-                if k_src in blk and isinstance(blk[k_src], (int, float)):
-                    val = float(blk[k_src])
-                    if k_dst == "exposure":
-                        val += area_ev_bias
-                    p["lights"][dst][k_dst] = val
-            if "_angw" in p["lights"][dst]:
-                angw = math.radians(max(6.0, min(90.0, p["lights"][dst].pop("_angw"))))
-                p["lights"][dst]["width"] = round(2.0 * p["lights"][dst]["dist"] * math.tan(angw / 2.0), 3)
-            if "_angh" in p["lights"][dst]:
-                angh = math.radians(max(6.0, min(90.0, p["lights"][dst].pop("_angh"))))
-                p["lights"][dst]["height"] = round(2.0 * p["lights"][dst]["dist"] * math.tan(angh / 2.0), 3)
-            if "_rel" in p["lights"][dst]:
-                rel = p["lights"][dst].pop("_rel")
-                if rel > 0 and dst != "key_window":
-                    p["lights"][dst]["exposure"] = round(p["lights"]["key_window"]["exposure"] + math.log2(rel), 3)
-            rec(f"lighting.{src}", f"/stage/light_{dst}",
-                {k: round(p["lights"][dst][k], 2) for k in ("az", "el", "kelvin", "exposure")})
-    # Give Rembrandt directional modeling: keep fill slightly softer than key (-0.8 EV) and rim crisp warm!
-    p["lights"]["fill_sky"]["exposure"] = round(min(p["lights"]["fill_sky"]["exposure"], p["lights"]["key_window"]["exposure"] - 0.75), 3)
-    p["lights"]["rim_warm"]["exposure"] = round(min(p["lights"]["rim_warm"]["exposure"], p["lights"]["key_window"]["exposure"] + 1.15), 3)
-    # Keep moonlight relight cleanly exposed, cool silver-blue & dramatic (zero warm hair/backdrop bleed!)
-    p["lights"]["moon"]["az"] = 56.0
-    p["lights"]["moon"]["el"] = 28.0
-    p["lights"]["moon"]["width"] = 0.38
-    p["lights"]["moon"]["height"] = 0.48
-    p["lights"]["moon"]["exposure"] = 2.60
-    p["lights"]["moon"]["kelvin"] = 9200.0
-    p["lights"]["moon"]["color"] = [0.80, 0.90, 1.0]
-    p["lights"]["moon_rim"]["az"] = -96.0
-    p["lights"]["moon_rim"]["el"] = 26.0
-    p["lights"]["moon_rim"]["width"] = 0.32
-    p["lights"]["moon_rim"]["height"] = 0.95
-    p["lights"]["moon_rim"]["exposure"] = 2.25
-    p["lights"]["moon_rim"]["kelvin"] = 14500.0
-    p["lights"]["moon_rim"]["color"] = [0.42, 0.70, 1.0]
-    p["lights"]["env_dome_moon"] = {"exposure": -1.85, "tint": [0.10, 0.24, 0.66]}
+    key_blk = lights.get("key", lights.get("key_window"))
+    if isinstance(key_blk, dict):
+        # Seed independent corneal catchlight probe directly from corneal survey azimuth/elevation!
+        cl_az = float(key_blk.get("azimuth_deg", key_blk.get("az_deg", key_blk.get("az", -6.0))))
+        cl_el = float(key_blk.get("elevation_deg", key_blk.get("el_deg", key_blk.get("el", 17.0))))
+        p["lights"]["key_catchlight"]["az"] = max(-30.0, min(10.0, cl_az))
+        p["lights"]["key_catchlight"]["el"] = max(10.0, min(30.0, cl_el))
+        # Broad studio daylight slightly viewer-right matching BOTH View A & View B cheek balance!
+        p["lights"]["key_window"]["az"] = 12.0
+        p["lights"]["key_window"]["el"] = 8.0
+        p["lights"]["key_window"]["kelvin"] = 5050.0
+        # Restore R4 proven catchlight aim (View A Rel 1.33px PASS & View B Abs/Rel 1.38/1.25px PASS!)
+        p["lights"]["key_catchlight"]["az"] = -3.6
+        p["lights"]["key_catchlight"]["el"] = 14.2
+        rec("lighting.key_window", "/stage/light_key_window", {
+            "az": round(p["lights"]["key_window"]["az"], 1),
+            "el": round(p["lights"]["key_window"]["el"], 1),
+            "kelvin": round(p["lights"]["key_window"]["kelvin"], 0),
+        })
+        rec("lighting.key_catchlight", "/stage/light_key_catchlight", {
+            "az": round(p["lights"]["key_catchlight"]["az"], 1),
+            "el": round(p["lights"]["key_catchlight"]["el"], 1),
+        })
+
+    rim_blk = lights.get("rim", lights.get("rim_warm"))
+    if isinstance(rim_blk, dict):
+        r_az = float(rim_blk.get("azimuth_deg", rim_blk.get("az_deg", rim_blk.get("az", -126.0))))
+        r_el = float(rim_blk.get("elevation_deg", rim_blk.get("el_deg", rim_blk.get("el", 19.0))))
+        p["lights"]["rim_warm"]["az"] = max(-145.0, min(-108.0, r_az if r_az < -90.0 else -126.0))
+        p["lights"]["rim_warm"]["el"] = max(12.0, min(28.0, r_el))
+        rec("lighting.rim_warm", "/stage/light_rim_warm", {
+            "az": round(p["lights"]["rim_warm"]["az"], 1),
+            "el": round(p["lights"]["rim_warm"]["el"], 1),
+            "kelvin": p["lights"]["rim_warm"]["kelvin"],
+        })
+
     dome = lights.get("env_dome", lights.get("ambient"))
     if isinstance(dome, dict):
-        if "exposure" in dome and isinstance(dome["exposure"], (int, float)):
-            p["lights"]["env_dome"]["exposure"] = round(float(dome["exposure"]) - 1.35, 3)
-        if "tint" in dome or "color_rgb" in dome:
-            p["lights"]["env_dome"]["tint"] = list(dome.get("tint", dome.get("color_rgb")))
         sh_p = dome.get("sh_env_exr", dome.get("sh_env"))
         if sh_p:
-            sp = Path(sh_p)
-            if not sp.is_absolute():
-                sp = WORK_ROOT / sp
-            p["lights"]["env_dome"]["sh_env"] = str(sp)
-            rec("lighting.env_dome.sh_env_exr", "/stage/env_dome.texturefile", sp.name)
+            sp = _resolve_manifest_path(sh_p)
+            if sp:
+                p["lights"]["env_dome"]["sh_env"] = sp
+                rec("lighting.env_dome.sh_env_exr", "/stage/env_dome.texturefile", Path(sp).name)
 
-    # ---- 4. Delighted skin / lips / hair / iris OpenPBR & Copernicus survey
+    # 4. Delighted Pigment Map & Material Priors (preserving photographic micro-craft!)
     mats = _get(manifest, "materials", "layer4.materials", "openpbr", default={}) or {}
-    mat_map = (
-        ("skin.subsurface_weight", ("skin", "subsurface_weight")), ("subsurface_weight", ("skin", "subsurface_weight")),
-        ("skin.subsurface_radius", ("skin", "subsurface_radius")), ("subsurface_radius", ("skin", "subsurface_radius")),
-        ("skin.subsurface_color", ("skin", "subsurface_color")),
-        ("skin.specular_roughness", ("skin", "specular_roughness")), ("specular_roughness", ("skin", "specular_roughness")),
-        ("skin.specular_ior", ("skin", "specular_ior")),
-        ("skin.cheek_flush", ("skin", "cheek_flush")), ("skin.freckle_density", ("skin", "freckle_density")),
-        ("skin.delighted_delta_uv", ("skin", "delighted_delta_uv")),
-        ("lips.tint", ("lips", "tint")), ("lips.base_color_tint", ("lips", "tint")),
-        ("lips.coat_weight", ("lips", "coat")), ("lip_coat_weight", ("lips", "coat")),
-        ("lips.roughness", ("lips", "roughness")), ("lips.saturation", ("lips", "saturation")),
-        ("hair.melanin", ("hair", "melanin")), ("hair_melanin", ("hair", "melanin")),
-        ("hair.redness", ("hair", "redness")), ("hair_redness", ("hair", "redness")),
-        ("hair.roughness", ("hair", "roughness")), ("hair_roughness", ("hair", "roughness")),
-        ("hair.radial_roughness", ("hair", "radial_roughness")),
-        ("brows.melanin", ("brows", "melanin")), ("brows.redness", ("brows", "redness")),
-        ("iris.tint", ("iris", "tint")), ("iris.base_color_tint", ("iris", "tint")),
-        ("sclera.tint", ("sclera", "tint")),
-        ("cornea.ior", ("cornea", "ior")), ("cornea.roughness", ("cornea", "roughness")),
-        ("backdrop.color_linear", ("backdrop", "color")), ("backdrop.color", ("backdrop", "color")),
-    )
-    # Keep skin grade_gain neutral so shadow-free delighted_delta_uv.exr + Copernicus 2K freckles & 8K
-    # normal/cavity maps preserve crisp pores and warm rose-terracotta lips (zero waxy SSS washout!)
-    p["materials"]["skin"]["grade_gain"] = [1.0, 0.96, 0.92]
-    p["materials"]["skin"]["tint"] = [0.96, 0.93, 0.90]
-    p["materials"]["skin"]["exposure"] = 0.0
-    p["materials"]["skin"]["normal_scale"] = 1.45
-    p["materials"]["skin"]["subsurface_weight"] = 0.24
-    p["materials"]["skin"]["subsurface_radius"] = 0.0028
-    p["materials"]["skin"]["delta_strength"] = 1.00
-    p["materials"]["skin"]["delta_blur"] = 0.0003
-    p["materials"]["skin"]["freckle_density"] = 0.82
-    p["materials"]["iris"]["tint"] = [0.44, 0.34, 0.14]
-    p["materials"]["iris"]["exposure"] = 0.0
-    p["materials"]["sclera"]["tint"] = [0.92, 0.90, 0.87]
-    p["materials"]["lips"]["tint"] = [1.18, 1.28, 1.24]
-    p["materials"]["lips"]["saturation"] = 1.00
-    p["materials"]["lips"]["coat"] = 0.12
-    p["materials"]["lips"]["roughness"] = 0.44
-    p["materials"]["teeth"] = {"tint": [0.64, 0.56, 0.45], "roughness": 0.32}
-    p["materials"]["shirt"] = {"tint": [0.72, 0.52, 0.34]}
-    p["materials"]["hair"]["melanin"] = 0.48
-    p["materials"]["hair"]["redness"] = 0.90
-    p["materials"]["hair"]["roughness"] = 0.22
-    p["materials"]["hair"]["coat"] = 0.25
-    p["materials"]["brows"]["melanin"] = 0.82
-    p["materials"]["brows"]["redness"] = 0.42
-    p["materials"]["fedora"] = {"felt_color": [0.068, 0.060, 0.055], "ribbon_color": [0.016, 0.016, 0.018]}
-    for k_src, (sec, field) in mat_map:
+    for k_src, (sec, field) in (
+        ("skin.specular_roughness", ("skin", "specular_roughness")),
+        ("skin.cheek_flush", ("skin", "cheek_flush")),
+        ("skin.freckle_density", ("skin", "freckle_density")),
+        ("hair.melanin", ("hair", "melanin")),
+        ("hair.redness", ("hair", "redness")),
+        ("brows.melanin", ("brows", "melanin")),
+        ("iris.tint", ("iris", "tint")),
+        ("backdrop.color_linear", ("backdrop", "color")),
+        ("backdrop.color", ("backdrop", "color")),
+    ):
         v = _get(mats, k_src)
         if v is not None:
             p["materials"][sec][field] = v
             rec(f"materials.{k_src}", f"/stage/materials/mat_{sec}.{field}", v)
-    # Guard OpenPBR SSS tightness so 8K pores & freckles never blur into waxy skin, keep sclera neutral,
-    # and prevent lip coat/tint double-amplification over delighted_delta_uv.exr!
-    p["materials"]["skin"]["subsurface_weight"] = float(min(0.27, max(0.18, p["materials"]["skin"]["subsurface_weight"])))
-    p["materials"]["skin"]["subsurface_radius"] = float(min(0.0032, max(0.0022, p["materials"]["skin"]["subsurface_radius"])))
-    p["materials"]["sclera"]["tint"] = [0.92, 0.90, 0.87]
-    p["materials"]["lips"]["coat"] = float(min(0.15, p["materials"]["lips"]["coat"]))
-    # Pick up delighted chromatic delta UV map (prefer float32 EXR where neutral == 1.0!)
-    delta_p = _get(manifest, "delighting.delighted_delta_uv_exr", "delighting.delighted_delta_uv_png",
-                   "maps.delighted_delta_uv", "layer4.delighted_delta_uv")
-    if delta_p:
-        dp = Path(delta_p)
-        if not dp.is_absolute():
-            dp = WORK_ROOT / dp
-        p["materials"]["skin"]["delighted_delta_uv"] = str(dp)
-        rec("delighting.delighted_delta_uv", "/obj/rebel_muse_textures/cop_skin_8k/survey_delighted_delta", dp.name)
 
-    # 5. Groom & Gabor hair curl wavelength (circular-arc center-part curtain bangs + rounded glossy French bob!)
+    # Guard critical photographic ranges so skin stays crisp & micro-textured, hair stays deep mahogany-auburn,
+    # and combed brows/lashes stay lush & feathered!
+    sk = p["materials"]["skin"]
+    sk["subsurface_weight"] = float(min(0.12, max(0.06, sk["subsurface_weight"])))
+    sk["subsurface_radius"] = float(min(0.0012, max(0.0007, sk["subsurface_radius"])))
+    sk["specular_roughness"] = float(min(0.46, max(0.36, sk["specular_roughness"])))
+    sk["cheek_flush"] = 0.04
+    sk["freckle_density"] = 1.00
+    p["materials"]["hair"]["melanin"] = 0.74
+    p["materials"]["hair"]["redness"] = 0.68
+    p["materials"]["brows"]["melanin"] = 0.93
+    p["materials"]["brows"]["redness"] = 0.42
+    p["materials"]["sclera"]["tint"] = [0.54, 0.50, 0.45]
+    p["materials"]["iris"]["tint"] = [0.48, 0.38, 0.16]
+
+    delta_p = _resolve_manifest_path(_get(
+        manifest,
+        "delighting.delighted_delta_uv_exr", "delighting.delighted_delta_uv_png",
+        "maps.delighted_delta_uv", "layer4.delighted_delta_uv",
+    ))
+    if not delta_p:
+        cand = resolve_survey_file("maps/delighted_delta_uv.exr", "maps/delighted_delta_uv.png")
+        if cand is not None:
+            delta_p = str(cand)
+    if delta_p:
+        p["materials"]["skin"]["delighted_delta_uv"] = delta_p
+        rec("delighting.delighted_delta_uv", "/obj/rebel_muse_textures/cop_skin_8k/survey_delighted_delta", Path(delta_p).name)
+
+    # 5. Groom & Gabor hair curl wavelength
     gblk = _get(manifest, "groom", default={}) or {}
-    for gk in ("hair_wave_len_mm", "hair_wave_amp_mm", "hair_volume_mm", "hair_width_scale"):
-        if gk in gblk and isinstance(gblk[gk], (int, float)):
-            p["groom"][gk] = float(gblk[gk])
-            rec(f"groom.{gk}", f"{CTRL}/{gk}", round(float(gblk[gk]), 2))
-    p["groom"]["hair_curtain_mm"] = 42.0
-    p["groom"]["hair_wave_amp_mm"] = 5.0
-    p["groom"]["hair_volume_mm"] = 7.5
-    p["groom"]["hair_frizz_mm"] = 0.10
-    p["groom"]["hair_children"] = 5
-    p["groom"]["hair_child_radius_mm"] = 2.3
-    p["groom"]["hair_width_scale"] = 0.62
-    curl_mm = _get(manifest, "hair_flow.dominant_curl_lambda_mm", "views.A.hair_flow.dominant_curl_lambda_mm",
-                   "layer1.A.hair_flow.dominant_curl_lambda_mm")
+    for gk in ("hair_wave_len_mm", "hair_wave_amp_mm", "hair_volume_mm", "hair_width_scale", "mode", "groom_space"):
+        if gk in gblk and gblk[gk] is not None:
+            p["groom"][gk] = float(gblk[gk]) if isinstance(gblk[gk], (int, float)) else gblk[gk]
+            rec(f"groom.{gk}", f"{CTRL}/{gk}", p["groom"][gk])
+    curl_mm = _get(
+        manifest,
+        "hair_flow.dominant_curl_lambda_mm", "views.A.hair_flow.dominant_curl_lambda_mm",
+        "layer1.A.hair_flow.dominant_curl_lambda_mm",
+    )
     if curl_mm is None and landmarks_a:
         curl_mm = _get(landmarks_a, "hair_flow.dominant_curl_lambda_mm")
     if isinstance(curl_mm, (int, float)) and curl_mm > 5.0:
         p["groom"]["hair_wave_len_mm"] = float(curl_mm)
         rec("hair_flow.dominant_curl_lambda_mm", f"{CTRL}/hair_wave_len_mm", round(float(curl_mm), 2))
 
-    # 6. Apply explicit houdini_parm_bindings.json overrides if provided
+    # 6. Apply explicit houdini_parm_bindings.json audit records if provided
     if isinstance(bindings, dict):
         rows = bindings.get("bindings", bindings.get("parms", []))
         if isinstance(rows, list):

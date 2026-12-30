@@ -1,0 +1,13 @@
+[package]
+name = "kinetic_action_core"
+version = "0.7.0"
+edition = "2021"
+license = "MIT"
+description = "Pure-Rust zero-dependency Locomotion v7 Kinetic Action & Martial Battle Locomotion Engine: Battle Walk, Burst Dash & Heel-Skid Stop, Directional Evade, 3-Hit Kinetic-Whip Sword Slash Combo, Piercing Lunge Thrust, 360-deg Diagonal Ukemi Combat Roll, Parry-Riposte, Action Motion-Matching & Cancel-Window Graph for 1,000+ Combatants, and Structured VFX Event Stream"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+
+[workspace]

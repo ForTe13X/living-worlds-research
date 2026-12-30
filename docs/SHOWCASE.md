@@ -9,8 +9,9 @@
 </p>
 
 <p align="center">
+  <a href="#locomotion-v7-kinetic-action-martial-battle-style-and-3d-vfx">Locomotion v7</a> ·
+  <a href="#pixel-level-portrait-survey-rebel-muse">Portrait Survey R6</a> ·
   <a href="#locomotion-v6-multi-terrain-aerial-flight-and-capture-point-recovery">Locomotion v6</a> ·
-  <a href="#pixel-level-portrait-survey-rebel-muse">Portrait Survey</a> ·
   <a href="#dec-27-next-gen-sota-wave">Six featured studies</a> ·
   <a href="../showcases/README.md#offline-screening-room">Offline player</a> ·
   <a href="../showcases/VALIDATION.md">Latest checks</a> ·
@@ -25,14 +26,15 @@
   <a href="#cleanroom-prototype-reels">Cleanroom</a>
 </p>
 
-Six silent previews and ten comparison plates open the gallery. Select a preview for a 1600×900 plate, or [build the offline screening room](../showcases/README.md#offline-screening-room) to pause, slow down and step through all 18 marked moments. The archive includes 44 earlier films, two comparison sheets and three prototype reels.
+Eleven silent frontier previews and fifteen comparison/proof plates headline the gallery (the [offline screening room](../showcases/README.md#offline-screening-room) packages the six December 27 featured previews, 18 marked moments, and ten comparison plates for frame-by-frame local playback). The archive includes 44 earlier films, two comparison sheets and three prototype reels.
 
 ### Where to start
 
 | Focus | Recommended screening | Moment to watch |
 | --- | --- | --- |
+| **Kinetic action, martial combos &amp; 3D VFX** | [Locomotion v7](#locomotion-v7-kinetic-action-martial-battle-style-and-3d-vfx) | Watch the burst-dash heel skid, 3D jade evade ghosts, hip-led Song Jian whip arc, Mach lunge cone, 360° diagonal ukemi skull gap, parry sparks, and overhead shockwave. |
+| **R6 pure-3D portrait indistinguishability** | [Rebel Muse Portrait Survey R6](#pixel-level-portrait-survey-rebel-muse) | Inspect the 50/50 midline split-wipes, 4× macro crops, ±35° 3D turns, and cool moonlight relighting alongside procedural [Atelier](../research/houdini_22_bridge/SURVEY.md). |
 | **Multi-terrain gait &amp; push recovery** | [Locomotion v6](#locomotion-v6-multi-terrain-aerial-flight-and-capture-point-recovery) | Watch stair-nosing clearance, 10° ramp conformance, double-flight jog shadow separation, and 150 N Capture-Point push recovery. |
-| **Dual-view portrait survey** | [Rebel Muse Portrait Survey](#pixel-level-portrait-survey-rebel-muse) | Compare frontal and 3/4 Karma XPU renders with ±35° 3D turns and cool moonlight relighting alongside procedural [Atelier](../research/houdini_22_bridge/SURVEY.md). |
 | **Performance and camera** | [The four opening studies](#dec-27-next-gen-sota-wave) | A hand touches the brim of a hat, the band passes a solo across the stage, and two courtyard duels use very different scales. |
 | **Weight and balance** | [Locomotion v5](#locomotion-v5-living-gait) | Follow a single foot as the walker turns, then compare the shoulder and wrist. |
 | **Rigging and cloth** | [Humanoid v4](../research/humanoid_v4_lab/README.md) · [Houdini 22](../research/houdini_22_bridge/README.md) | Compare the drape of the robe with the underlying joint structure. |
@@ -41,6 +43,87 @@ Six silent previews and ten comparison plates open the gallery. Select a preview
 | **Zero-clip physics proof (Dec 26)** | [Rohmer · v14 split screen (4 s)](https://github.com/ForTe13X/living-worlds-research/releases/download/screenings-2026-12-26/rohmer-sit-down-v14.mp4) → [v16 Steadicam (4 s)](https://github.com/ForTe13X/living-worlds-research/releases/download/screenings-2026-12-26/rohmer-steadicam-v16.mp4) | Exact BVH overlap drop (`18,903 → 1,093`) and zero table/chair tunnelling in v16. |
 
 The films are computer-rendered studies. Names identify artistic references for performance, costume and cinematography. See the [media notice](../README.md#license) for the distinction between display-only renders and open research software. Licensed character, costume and motion libraries remain private.
+
+---
+
+## Locomotion v7: Kinetic Action, Martial Battle Style and 3D VFX
+
+Four graduated Grade `S+` pillars (`100%` permissive `MIT / Apache-2.0 / CC0`, zero HumGen assets) couple martial battle walk, `4.92 m/s` burst dash and `-18.7°` heel-skid stop, low-CG directional evade, proximal-to-distal 3-hit kinetic-whip Song Jian combos (`66.7–83.3 ms` hip-before-tip lead), piercing lunges, grounded 360° diagonal ukemi combat rolls (`0.00 N` physical skull contact), and true 3D procedural VFX. See [`research/kinetic_action_lab`](../research/kinetic_action_lab/README.md) and [`KINETIC_BENCHMARKS_V7.md`](../research/kinetic_action_lab/KINETIC_BENCHMARKS_V7.md).
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="media/screenings/kinetic-v7-houdini-plate.jpg"><img src="media/screenings/kinetic-v7-houdini.webp" alt="NAVER Anny-104J in sewn Northern Song martial garment performing battle walk, burst dash, directional evade with 3D Fresnel jade ghosts, 3-hit Song Jian slash ribbon, piercing lunge air cone, 360-degree diagonal ukemi roll, parry sparks, and overhead shockwave in Houdini 22 KineFX Karma XPU" width="100%" /></a>
+      <br />
+      <strong>Houdini 22 KineFX + True 3D Procedural VFX</strong> · v7 (Grade <code>S+</code>)<br />
+      Apache-2.0 NAVER Anny-104J + sewn Song garment + procedural Song Jian (<code>0</code> 2D overlays): <code>0.000 mm</code> floor sink, <code>0.0055 mm/fr</code> max skate, <code>149.2 mm</code> ukemi skull clearance, <code>53.22 mm</code> blade clearance, <code>0.000 mm</code> hilt error, and <code>4.55 ms/fr</code> steady FBIK.<br />
+      <a href="media/screenings/kinetic-v7-houdini-plate.jpg">1600×900 proof plate</a> · <a href="../research/kinetic_action_lab/houdini_kinefx/README.md">KineFX v7 pipeline</a>
+    </td>
+    <td width="50%" valign="top">
+      <a href="media/screenings/kinetic-v7-bevy-plate.jpg"><img src="media/screenings/kinetic-v7-bevy.webp" alt="Live 60 FPS Bevy 0.20 kinetic action v7 martial locomotion showcasing battle walk with sword-finger, burst dash spray, silk speed-veils, 3-hit whip slash arcs, Mach lunge cone, 360-degree diagonal ukemi roll, parry sparks, and finisher shockwave" width="100%" /></a>
+      <br />
+      <strong>Bevy 0.20 Live 60 FPS (<code>--kinetic-v7</code>)</strong> · v7 (Grade <code>S+</code>)<br />
+      Pure-Rust live solver (<code>12.81 µs/tick</code> mean, <code>0.370 ms/tick</code> per <code>1,000</code> combatants, <code>18</code> hitstop fr): <code>66.7–83.3 ms</code> whip lead across all 3 slashes (<code>52.87 m/s</code> tip), <code>0.001 mm</code> sink, <code>0.000 mm/fr</code> skate, <code>184.11 mm</code> blade clearance, and <code>82.0 mm</code> ukemi skull clearance.<br />
+      <a href="media/screenings/kinetic-v7-bevy-plate.jpg">1600×900 proof plate</a> · <a href="../research/kinetic_action_lab/KINETIC_BENCHMARKS_V7.md">v7 Benchmarks</a>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="media/screenings/kinetic-v7-houdini-plate.jpg"><img src="media/screenings/kinetic-v7-houdini-plate.jpg" alt="1600x900 Houdini 22 KineFX v7 8-panel proof plate showing battle walk, burst dash mist wake, directional evade Fresnel ghosts, 3-hit slash ribbon, piercing lunge air cone, 360-degree ukemi roll skull gap, parry sparks, and overhead shockwave" width="100%" /></a>
+      <br />
+      <strong>Houdini 22 KineFX v7 · 8-Beat Karma XPU Proof Plate</strong><br />
+      Watermark-free <code>64 spp</code> Karma XPU stills across all 8 martial beats with 192 Hz blade ribbons, VDB Fresnel jade ghosts, ballistic steel sparks, and feathered gold shockwave crest (<code>170.90 s</code> GPU lock, <code>0/144</code> headroom clips).
+    </td>
+    <td width="50%" valign="top">
+      <a href="media/screenings/kinetic-v7-bevy-plate.jpg"><img src="media/screenings/kinetic-v7-bevy-plate.jpg" alt="1600x900 Bevy 0.20 live 60 FPS kinetic action v7 8-panel proof plate covering battle walk, burst dash, directional evade speed-veils, 3-hit whip arc, piercing lunge Mach cone, 360-degree ukemi roll, parry sparks, and spin finisher shockwave" width="100%" /></a>
+      <br />
+      <strong>Bevy 0.20 <code>--kinetic-v7</code> · 8-Beat Live Engine Proof Plate</strong><br />
+      <code>900</code> live 60 FPS frames across all 12 martial states with zero-alloc stack VFX structs, 30-joint articulated martial hands (<code>71.0°</code> hilt grip, left <code>剑指</code>), and <code>89/89</code> tests passing (<code>0</code> Clippy warnings).
+    </td>
+  </tr>
+</table>
+
+<p align="center">
+  <a href="media/screenings/kinetic-v7-physics-proof.jpg"><img src="media/screenings/kinetic-v7-physics-proof.jpg" alt="1600x900 RTX 4090 Newton 1.9.0 four-regime zero-cheat combat physics proof plate showing burst dash and heel-skid forces, 3-hit slash yaw counter-torque and 39.8 m/s blade tip speed, 6-DOF free-root 360-degree diagonal ukemi roll with 0.0 N skull contact, and directional evade lateral impulse with lunge braking" width="100%" /></a>
+  <br />
+  <strong>RTX 4090 Newton 1.9.0 · 4-Regime Zero-Cheat Combat Physics (<code>cuda:0</code> · Free-Y · <code>0</code> Per-Substep GPU→CPU Syncs)</strong><br />
+  <code>67.0 kg</code> Winter-2009 + <code>1.15 kg</code> Song Jian + <code>r = 95 mm</code> skull sensor (<code>pelvis_vertical_ke = 0, kd = 0</code>, <code>mu = 0.95</code>, <code>77.08 s</code> GPU lock): Dash/Skid <code>+1.903 / -2.112 BW</code> (<code>4.23 m/s</code>); Slash <code>197.03 N·m</code> &amp; <code>39.83 m/s</code> tip (<code>97.2%</code> grounded); 6-DOF Ukemi <strong><code>0.00 N</code> skull</strong> (<code>74.57 mm</code>, <code>2.724 BW</code>, <code>377.2°</code>); Evade/Lunge <code>1.059 BW</code> &amp; <code>92.7°</code> knee.
+</p>
+
+| Locomotion v7 Pillar | License | Scope &amp; Compute Efficiency | Whip / Speed / Clearances | Ukemi &amp; Ground Dynamics | Repo Entry |
+| --- | --- | --- | --- | --- | --- |
+| **Pure-Rust Core (`kinetic_action_core`)** | `MIT` (`#![forbid(unsafe_code)]`) | `41/41` tests · `28` clips / `3,898` fr / `104` cancel edges · **`0.092–0.106 ms/tick`** for `1,000` combatants (zero-alloc) | Whip `67.8–80.9 ms` · Tip `39.78–43.77 m/s` · Blade clr `51.7–179.8 mm` · `0.0000 mm` hilt/sink | Ukemi `125.91 mm` head clr (`360°`) · Dash `4.92 m/s` · Skid `-18.7°` · Lunge `85.4°–86.0°` | [`kinetic_action_core`](../research/kinetic_action_lab/crates/kinetic_action_core) |
+| **RTX 4090 Newton `1.9.0` (`cuda:0`)** | `MIT / Apache-2.0` | `4/4` zero-cheat free-Y regimes (`240 Hz` XPBD, `mu = 0.95`) · **`0` per-substep GPU→CPU syncs** (`77.08 s` lock) | Slash `197.03 N·m` · Tip `39.83 m/s` · `3.034 BW` L↔R shift · `97.2%` grounded | 6-DOF Ukemi **`0.00 N` skull** (`74.57 mm`, `2.724 BW`, `377.2°`) · Dash `+1.90/-2.11 BW` · Evade `1.06 BW` | [`newton_v7_kinetic_verify.py`](../research/kinetic_action_lab/python/newton_v7_kinetic_verify.py) |
+| **Houdini 22 KineFX + 3D VFX** | `MIT / Apache-2.0 / CC0` | `360` fr @ `24 fps` · Anny-104J + sewn Song garment + Song Jian · `4.55 ms/fr` FBIK · `170.90 s` GPU lock | `0.000 mm` sink · `0.0055 mm/fr` skate · `53.22 mm` blade clr · `0.000 mm` hilt err · `0` 2D overlays | `149.2 mm` ukemi head clr · `0/144` headroom clips · `1,219.5 KB` WebP | [`houdini_kinefx`](../research/kinetic_action_lab/houdini_kinefx/README.md) |
+| **Bevy `0.20` Live (`--kinetic-v7`)** | Real-time engine study (`display-only` media) | **`12.81 µs/tick`** live solver (`0.370 ms/1k`) · zero-alloc stack VFX · `89/89` tests · `96.43 s` lock | Whip `66.7–83.3 ms` (`77.8 ms` mean) · Tip `52.87 m/s` · Blade clr `184.11 mm` · `18` hitstop fr | `82.0 mm` ukemi skull clr (`360°`) · `0.001 mm` sink · `0.000 mm/fr` skate · `1,287.7 KB` WebP | [Benchmarks](../research/kinetic_action_lab/KINETIC_BENCHMARKS_V7.md) |
+
+---
+
+## Pixel-Level Portrait Survey: Rebel Muse
+
+Six-round adversarial pure-3D portrait survey (`research/portrait_survey_houdini/`, **R6 Split-Wipe Indistinguishability · Grade `S+`**) fitting a single live Houdini 22.0.508 Indie Solaris/Copernicus/Karma XPU rig (`68` HumGen V4 identity sliders + `89` FACS sliders + `sculpt_residual_weight = 1.0` + `40,545` sculpted hair strands + Savile Row Donegal herringbone waistcoat + weathered wool-felt fedora) simultaneously to frontal neutral (**View A**) and 3/4 open-mouth laugh (**View B**) anchors with **zero anchor projection and zero baked shadows**, complemented by the `100%` MIT/CC0 procedural painterly [`atelier/`](../research/houdini_22_bridge/SURVEY.md) paradigm via [`survey/atelier_bridge.py`](../research/portrait_survey_houdini/survey/atelier_bridge.py).
+
+> **Strict License Firewall**: All scripts and documentation under [`research/portrait_survey_houdini/`](../research/portrait_survey_houdini/README.md) are MIT. The preview and plate below are **display-only finished renders**; zero HumGen3D V4 meshes, 8K skin maps, `.blend`, `.hgpack`, `.hiplc`, `.usd`, or anchor portraits ship in this repository.
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="media/screenings/portrait-survey-rebel-muse-plate.jpg"><img src="media/screenings/portrait-survey-rebel-muse.webp" alt="Rebel Muse R6 pure-3D portrait twin in Houdini 22 Karma XPU turning across plus and minus 35 degrees and relighting under cool moonlight with zero baked shadows" width="100%" /></a>
+      <br />
+      <strong>Rebel Muse R6 · ±35° 3D Turnaround &amp; Cool Moonlight Relight</strong> (Grade <code>S+</code>)<br />
+      2K shadow-free delighted skin (<code>anti_shadow = 0.8482</code>, <code>0</code> anchor projection, <code>0</code> baked shadows) + dual-lobe Marschner <code>kma_hair</code> (<code>40,545</code> strands) verified across 48 turnaround/relight frames (<code>538 KB</code> WebP; <code>209.6 s</code> progressive Karma XPU GPU lock).<br />
+      <a href="media/screenings/portrait-survey-rebel-muse-plate.jpg">1600×900 split-wipe plate</a> · <a href="../research/portrait_survey_houdini/README.md">Portrait survey docs</a>
+    </td>
+    <td width="50%" valign="top">
+      <a href="media/screenings/portrait-survey-rebel-muse-plate.jpg"><img src="media/screenings/portrait-survey-rebel-muse-plate.jpg" alt="1600x900 Rebel Muse R6 50/50 midline split-wipe and 4x macro indistinguishability plate comparing View A frontal neutral, View B 3/4 laugh with fedora, plus and minus 35 degree turnarounds, cool moonlight relight, and R6 metrics" width="100%" /></a>
+      <br />
+      <strong>R6 50/50 Split-Wipe &amp; 4× Macro Indistinguishability Plate (<code>128 spp</code> Karma XPU)</strong><br />
+      <strong>Face IoU</strong>: <code>0.973 / 0.966</code> · <strong>Hat IoU B</strong>: <code>0.840</code> (<code>0</code> crown/ribbon/brim/scalp poke) · <strong>Hair IoU</strong>: <code>0.825 / 0.790</code>.<br />
+      <strong>CIE ΔE2000</strong>: Face <code>0.78 / 3.01</code>, 7-Region <code>2.03 / 2.88</code> · <strong>478-LM</strong>: <code>2.05 / 1.94 px</code> (<code>ENL 1.56 / 1.78</code>, <code>iris 0.60 / 1.78</code>).<br />
+      <strong>Perceptual (Pure 3D)</strong>: Patch Cosine <code>0.985 / 0.967</code>, Macro S5 SSIM <code>0.691 / 0.564</code> (Face S5 <code>0.770 / 0.706</code>), Catchlight <code>2.13 / 1.39 px</code> (<code>1.59 / 0.93 px</code> rel).
+    </td>
+  </tr>
+</table>
 
 ---
 
@@ -87,34 +170,6 @@ Four graduated `100%` permissive (`MIT / Apache-2.0 / CC0`) tracks advance chara
 | **RTX 4090 Newton `1.9.0` (`cuda:0`)** | `MIT / Apache-2.0` | `4/4` zero-cheat free-Y regimes (`240 Hz` XPBD, `mu = 0.95`) | `0` stair-nosing hits (`31.69 mm`) · `-0.303 BW` ramp brake · `100%` ZMP | `14` flights @ `0.0000 BW` (`69.9 ms`) · `150 N` push `0.218 s` (`minY 0.869 m` vs fall `0.126 m`) | [`newton_v6_multiregime_verify.py`](../research/locomotion_v6_lab/python/newton_v6_multiregime_verify.py) |
 | **Houdini 22 KineFX + Karma XPU** | `MIT / Apache-2.0 / CC0` | `240` fr @ `24 fps` · Anny-104J + sewn Song garment · `8.99 ms/fr` FBIK | `0.0007 mm` sink · `27.65 mm` nosing · `0.001°` ramp pitch · `PIP 43.0°` | `13` double-flight frames (`+75.69 mm` both-feet clearance) | [`houdini_kinefx`](../research/locomotion_v6_lab/houdini_kinefx/README.md) |
 | **Bevy `0.20` Live (`jianghu_poc --loco-v6`)** | Real-time engine study (`display-only` media) | `28.5 µs/tick` · `30` live finger ECS entities · `75/75` Rust tests | `0.000 mm` sink · `0.019 mm/fr` skate · `29.6 mm` nosing · `176.2 mm` cuff | `31` aerial jog frames (`100.0 ms`, `181.2 mm` gap) · 2-step `150 N` push (`minY 0.873 m`) | [Proof plate](media/screenings/loco-v6-bevy-plate.jpg) |
-
----
-
-## Pixel-Level Portrait Survey: Rebel Muse
-
-Dual-view differentiable portrait survey (`research/portrait_survey_houdini/`) fitting a single live Houdini 22.0.508 Indie Solaris/Copernicus/Karma XPU rig (`68` HumGen V4 identity sliders + `89` FACS sliders + `36,750` hair strands + Savile Row waistcoat + tilted wool-felt fedora) simultaneously to frontal neutral (**View A**) and 3/4 open-mouth laugh (**View B**) anchors, complemented by the `100%` MIT/CC0 procedural painterly [`atelier/`](../research/houdini_22_bridge/SURVEY.md) paradigm via [`survey/atelier_bridge.py`](../research/portrait_survey_houdini/survey/atelier_bridge.py).
-
-> **Strict License Firewall**: All scripts and documentation under [`research/portrait_survey_houdini/`](../research/portrait_survey_houdini/README.md) are MIT. The preview and plate below are **display-only finished renders**; zero HumGen3D V4 meshes, 8K skin maps, `.blend`, `.hgpack`, `.hiplc`, `.usd`, or anchor portraits ship in this repository.
-
-<table>
-  <tr>
-    <td width="50%" valign="top">
-      <a href="media/screenings/portrait-survey-rebel-muse-plate.jpg"><img src="media/screenings/portrait-survey-rebel-muse.webp" alt="Rebel Muse 3D portrait twin in Houdini 22 Karma XPU turning across plus and minus 35 degrees and relighting under cool moonlight" width="100%" /></a>
-      <br />
-      <strong>Rebel Muse · ±35° 3D Turnaround &amp; Novel Moonlight Relight</strong> (Grade <code>S</code>)<br />
-      Shadow-free delighted 8K Copernicus skin + textured SSS (<code>weight=0.27, radius=3.2 mm</code>) proves clean 3D sculptural volume and opposite-side cool moonlight relighting without baked anchor shadows.<br />
-      <a href="media/screenings/portrait-survey-rebel-muse-plate.jpg">1600×900 verification plate</a> · <a href="../research/portrait_survey_houdini/README.md">Portrait survey docs</a>
-    </td>
-    <td width="50%" valign="top">
-      <a href="media/screenings/portrait-survey-rebel-muse-plate.jpg"><img src="media/screenings/portrait-survey-rebel-muse-plate.jpg" alt="1600x900 Rebel Muse Portrait Survey verification plate comparing View A frontal, View B 3/4 laugh with fedora, plus and minus 35 degree turnarounds, cool moonlight relight, and R1 quantitative audit" width="100%" /></a>
-      <br />
-      <strong>R1 Graduated Dual-View Verification Plate (<code>96 spp</code> Karma XPU)</strong><br />
-      View A: <code>2.57 px</code> 478-LM (<code>1.90 px</code> E/N/L), <code>0.971</code> IoU, <code>1.50 px</code> catchlight, <code>7-reg ΔE00 9.46 → 5.87</code>.<br />
-      View B: <code>3.10 px</code> 478-LM (<code>2.31 px</code> E/N/L), <code>0.964</code> IoU, <code>1.90 px</code> catchlight, <code>7-reg ΔE00 9.89 → 6.38</code>.<br />
-      Live Houdini parity: <code>68/68</code> unique identity bindings (<code>max_abs_diff = 4.74e-6</code>), <code>0</code> scalp/hat clip.
-    </td>
-  </tr>
-</table>
 
 ---
 
