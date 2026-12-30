@@ -315,16 +315,16 @@ def matte_satin_8k_skin(
             lnimg = mtlx_image(ml, "lip_creases_nrm_tex", masks["lip_creases_normal"], sig="vector3", raw=True)
             lnmap = ml.createNode("mtlxnormalmap::2.0", "lip_creases_nmap")
             lnmap.setNamedInput("in", lnimg, "out")
-            lnmap.parm("scale").set(float(lp.get("crease_normal_scale", 0.85)))
+            lnmap.parm("scale").set(float(lp.get("crease_normal_scale", 0.22)))
             nmix = ml.createNode("mtlxmix", "skin_lip_normal_mix")
             nmix.parm("signature").set("vector3")
             nmix.setNamedInput("fg", lnmap, "out")
             nmix.setNamedInput("bg", nmap, "out")
-            # Blend 55% vertical lip creases with 45% 8K base skin normal inside lips
+            # Subtle 25% organic lip relief blended with 8K skin normal (#298 #3: supple satin, zero barcode!)
             lm_s = ml.createNode("mtlxmultiply", "lip_nrm_mix_w")
             lm_s.parm("signature").set("float")
             lm_s.setNamedInput("in1", lip_mask, "out")
-            lm_s.parm("in2").set(0.55)
+            lm_s.parm("in2").set(0.25)
             nmix.setNamedInput("mix", lm_s, "out")
             nnorm = ml.createNode("mtlxnormalize", "skin_lip_nrm_norm")
             nnorm.parm("signature").set("vector3")
@@ -356,12 +356,40 @@ def soulful_hazel_iris(
         specular_weight=0.05,
         subsurface_weight=0.0,
     )
+    # Scale eye UV around iris center (0.498, 0.498) by 1/1.06 -> +6% iris diameter (14.7 -> ~15.6px matching Anchor 15.8px!)
+    iris_scale = float(iris_cfg.get("uv_scale", 1.06))
+    eye_uv = None
+    if abs(iris_scale - 1.0) > 1e-4:
+        e_tc = ml.createNode("mtlxtexcoord", "eye_uv_tc")
+        e_tc.parm("signature").set("vector2")
+        e_sub = ml.createNode("mtlxsubtract", "eye_uv_center_sub")
+        e_sub.parm("signature").set("vector2")
+        e_sub.setNamedInput("in1", e_tc, "out")
+        e_sub.parm("in2_vector2x").set(0.498)
+        e_sub.parm("in2_vector2y").set(0.498)
+        e_mul = ml.createNode("mtlxmultiply", "eye_uv_iris_scale")
+        e_mul.parm("signature").set("vector2")
+        e_mul.setNamedInput("in1", e_sub, "out")
+        inv_sc = 1.0 / iris_scale
+        e_mul.parm("in2_vector2x").set(inv_sc)
+        e_mul.parm("in2_vector2y").set(inv_sc)
+        e_add = ml.createNode("mtlxadd", "eye_uv_center_add")
+        e_add.parm("signature").set("vector2")
+        e_add.setNamedInput("in1", e_mul, "out")
+        e_add.parm("in2_vector2x").set(0.498)
+        e_add.parm("in2_vector2y").set(0.498)
+        eye_uv = e_add
+
     if eye_tex.exists():
         ei = mtlx_image(ml, "eye_color_tex", eye_tex)
+        if eye_uv is not None:
+            ei.setNamedInput("texcoord", eye_uv, "out")
         scl_c = mtlx_mul_color(ml, "sclera_tint", ei, [float(c) for c in sclera_cfg["tint"]])
         if eye_mask.exists():
             em = mtlx_image(ml, "eye_iris_mask", eye_mask, sig="float", raw=True)
-            contrast = float(iris_cfg.get("stroma_contrast", 1.42))
+            if eye_uv is not None:
+                em.setNamedInput("texcoord", eye_uv, "out")
+            contrast = float(iris_cfg.get("stroma_contrast", 1.48))
             epow = ml.createNode("mtlxpower", "iris_stroma_contrast")
             epow.parm("signature").set("color3")
             epow.setNamedInput("in1", ei, "out")
@@ -382,6 +410,8 @@ def soulful_hazel_iris(
         lim_tex = wtex / "eye_limbal_stroma_mul_1k.png"
         if lim_tex.exists():
             lm_i = mtlx_image(ml, "eye_limbal_stroma_tex", lim_tex, raw=True)
+            if eye_uv is not None:
+                lm_i.setNamedInput("texcoord", eye_uv, "out")
             lm_2x = mtlx_mul_color(ml, "eye_limbal_2x", lm_i, [2.0, 2.0, 2.0])
             emul = ml.createNode("mtlxmultiply", "eye_limbal_apply")
             emul.parm("signature").set("color3")
@@ -391,6 +421,8 @@ def soulful_hazel_iris(
         pbr.setNamedInput("base_color", eye_col, "out")
     if eye_nrm.exists():
         en = mtlx_image(ml, "eye_normal_tex", eye_nrm, sig="vector3", raw=True)
+        if eye_uv is not None:
+            en.setNamedInput("texcoord", eye_uv, "out")
         enm = ml.createNode("mtlxnormalmap::2.0", "eye_normalmap")
         enm.setNamedInput("in", en, "out")
         enm.parm("scale").set(0.95)
@@ -603,14 +635,14 @@ def slubby_antique_linen(ml: hou.Node, sh_cfg: Dict[str, Any], wtex: Path) -> ho
         subsurface_radius=0.0012,
         subsurface_color=(0.76, 0.64, 0.48),
     )
-    # Scale=0.18 keeps fine isotropic slubby antique-cream linen weave crisp with ZERO corduroy ribbing!
-    ox_p2 = _tiled_p2d(ml, "ox", 0.18, 0.18)
+    # Fine isotropic organic slubby antique-ivory linen (#298 #4: ZERO corduroy scanlines!)
+    ox_p2 = _tiled_p2d(ml, "ox", 0.24, 0.24)
     if (wtex / "oxford_linen_albedo_1k.png").exists():
         oi = mtlx_image(ml, "oxford_linen_alb", wtex / "oxford_linen_albedo_1k.png", raw=True)
         oi.parm("uaddressmode").set("periodic"); oi.parm("vaddressmode").set("periodic")
         oi.setNamedInput("texcoord", ox_p2, "out")
-        om = mtlx_mul_color(ml, "oxford_tint", oi, [c / 0.84 for c in sh_tint])
-        om = _apply_cloth_ao(ml, "shirt", om, float(sh_cfg.get("crease_ao", 0.32)))
+        om = mtlx_mul_color(ml, "oxford_tint", oi, [c / 0.86 for c in sh_tint])
+        om = _apply_cloth_ao(ml, "shirt", om, float(sh_cfg.get("crease_ao", 0.28)))
         pbr.setNamedInput("base_color", om, "out")
         pbr.setNamedInput("fuzz_color", om, "out")
     if (wtex / "oxford_linen_rough_1k.png").exists():
@@ -618,7 +650,7 @@ def slubby_antique_linen(ml: hou.Node, sh_cfg: Dict[str, Any], wtex: Path) -> ho
         or_i.parm("uaddressmode").set("periodic"); or_i.parm("vaddressmode").set("periodic")
         or_i.setNamedInput("texcoord", ox_p2, "out")
         pbr.setNamedInput("specular_roughness", or_i, "out")
-    _wire_normal(ml, pbr, "oxford", wtex / "oxford_cotton_normal_512.png", ox_p2, float(sh_cfg.get("normal_scale", 1.10)))
+    _wire_normal(ml, pbr, "oxford", wtex / "oxford_cotton_normal_512.png", ox_p2, float(sh_cfg.get("normal_scale", 0.45)))
     return mat
 
 

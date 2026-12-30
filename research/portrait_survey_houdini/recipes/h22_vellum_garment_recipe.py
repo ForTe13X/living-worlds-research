@@ -95,8 +95,9 @@ def build_h22_vellum_drape(
         pin_wr.parm("snippet").set(
             'vector bmin = getbbox_min(0), bmax = getbbox_max(0);\n'
             'float yn = (@P.y - bmin.y) / max(bmax.y - bmin.y, 1e-4);\n'
-            '// Soft-pin bottom hem & upper collar-stand / shoulder seam; let front collar blades & sleeves drape softly!\n'
-            'int is_pin = (yn < 0.14) || (@P.z < -0.020 && yn > 0.72) || (abs(@P.x) < 0.105 && yn > 0.74);\n'
+            '// Pin full upper collar-stand/roll uniformly across ALL x (no x=+-0.105 pin cliff!) + hem;\n'
+            '// let lower collar blades, placket & sleeves drape organically under gravity!\n'
+            'int is_pin = (yn < 0.14) || (yn > 0.68);\n'
             'i@group_vellum_pin = is_pin;\n'
         )
     elif garment_key == "tie":
@@ -178,7 +179,8 @@ def build_h22_vellum_drape(
     post.setInput(1, drape, 1)
     post.setInput(2, drape, 2)
     if post.parm("dodetangle"):
-        post.parm("dodetangle").set(1)
+        # Double-sided rolled shirt collar has < 3mm ply spacing; dodetangle rips thin folded plies apart!
+        post.parm("dodetangle").set(0 if garment_key == "shirt" else 1)
     if post.parm("spatialblur") and int(cfg.get("smooth_passes", 0)) > 0:
         post.parm("spatialblur").set(float(cfg["smooth_passes"]) * 0.35)
 
@@ -188,13 +190,24 @@ def build_h22_vellum_drape(
     bl = parent.createNode("attribwrangle", f"{tag}_blend_drape")
     bl.setInput(0, garment_in)
     bl.setInput(1, post)
-    bl.parm("snippet").set(
-        f'float w = {blend_val:.4f};\n'
-        'vector dp = point(1, "P", @ptnum);\n'
-        'if (distance(@P, dp) < 0.045) {\n'
-        '    @P = lerp(@P, dp, w);\n'
-        '}\n'
-    )
+    if garment_key == "shirt":
+        # Protect upper C2 collar-stand roll (y > 1.372) from Vellum polygon crumpling (#298 #4)
+        # while draping hanging collar tips, placket & sleeves organically below y < 1.35!
+        bl.parm("snippet").set(
+            f'float w = {blend_val:.4f} * (1.0 - smooth(1.335, 1.372, @P.y));\n'
+            'vector dp = point(1, "P", @ptnum);\n'
+            'if (w > 1e-4 && distance(@P, dp) < 0.040) {\n'
+            '    @P = lerp(@P, dp, w);\n'
+            '}\n'
+        )
+    else:
+        bl.parm("snippet").set(
+            f'float w = {blend_val:.4f};\n'
+            'vector dp = point(1, "P", @ptnum);\n'
+            'if (distance(@P, dp) < 0.045) {\n'
+            '    @P = lerp(@P, dp, w);\n'
+            '}\n'
+        )
     return bl
 
 

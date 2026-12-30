@@ -210,23 +210,22 @@ def refine_params_from_residuals(
     du_rel = 0.40 * float(clA["mean_du_dv_px"][0]) + 0.15 * float(clB["mean_du_dv_px"][0]) + 0.45 * du_abs_a
     dv_rel = 0.40 * float(clA["mean_du_dv_px"][1]) + 0.15 * float(clB["mean_du_dv_px"][1]) + 0.45 * dv_abs_a
 
-    # 1a. Independent cornea-only catchlight pane at dist=8.0m (normalize=0 radiance-direct -> ZERO parallax & peak=0.95+!)
-    # Guard against dim denoised catchlights (only steer az/el when peak_luma >= 0.45!)
+    # 1a. Independent converging cornea-only catchlight pane (dist=1.15m -> <=1.3px BOTH views & crisp peak~0.78!)
     cl_lt = L.setdefault("key_catchlight", {
-        "az": -4.5, "el": 14.8, "dist": 8.0, "width": 1.25, "height": 1.25,
-        "exposure": 6.8, "kelvin": 5200.0, "normalize": 0, "enabled": 1,
+        "az": -3.8, "el": 18.2, "dist": 1.15, "width": 0.22, "height": 0.22,
+        "exposure": 4.4, "kelvin": 5200.0, "normalize": 0, "enabled": 1,
     })
     use_norm = int(cl_lt.get("normalize", 0))
-    dist_ev = (2.0 * math.log2(max(float(cl_lt.get("dist", 8.0)), 1.0) / 1.60)) if use_norm else 0.0
+    dist_ev = (2.0 * math.log2(max(float(cl_lt.get("dist", 1.15)), 0.4) / 1.60)) if use_norm else 0.0
     peak_cl = min(float(clA["R"]["render"].get("peak_luma", 0.0)), float(clA["L"]["render"].get("peak_luma", 0.0)))
-    if peak_cl >= 0.45:
-        d_cl_az = _clamp(-damp * du_rel * 0.45, -0.8, 0.8)
-        d_cl_el = _clamp(+damp * dv_rel * 0.45, -0.8, 0.8)
-        cl_lt["az"] = round(_clamp(cl_lt["az"] + d_cl_az, -9.0, 1.0), 2)
-        cl_lt["el"] = round(_clamp(cl_lt["el"] + d_cl_el, 12.8, 18.0), 2)
+    if peak_cl >= 0.55:
+        d_cl_az = _clamp(-damp * du_rel * 0.35, -0.8, 0.8)
+        d_cl_el = _clamp(+damp * dv_rel * 0.35, -0.8, 0.8)
+        cl_lt["az"] = round(_clamp(cl_lt["az"] + d_cl_az, -9.0, 3.0), 2)
+        cl_lt["el"] = round(_clamp(cl_lt["el"] + d_cl_el, 13.5, 22.0), 2)
         b1["catchlight_az_el_delta"] = [round(d_cl_az, 2), round(d_cl_el, 2)]
     else:
-        cl_lt["exposure"] = round(_clamp(cl_lt.get("exposure", 6.8 + dist_ev) + 0.8, 5.8 + dist_ev, 8.4 + dist_ev), 3)
+        cl_lt["exposure"] = round(_clamp(cl_lt.get("exposure", 4.4 + dist_ev) + 0.5, 4.0 + dist_ev, 5.8 + dist_ev), 3)
         b1["catchlight_boost"] = cl_lt["exposure"]
 
     # 1b. Main eye-level daylight key exposure & Kelvin
@@ -324,8 +323,8 @@ def refine_params_from_residuals(
     if "sclera" in rlA:
         dL_sc = rlA["sclera"]["dLab"][0]
         cur_lum = float(np.mean(M["sclera"]["tint"]))
-        new_lum = _clamp(cur_lum * (2.0 ** (-damp * dL_sc * 0.032)), 0.36, 0.88)
-        M["sclera"]["tint"] = [round(new_lum * c, 4) for c in (1.00, 0.94, 0.86)]
+        new_lum = _clamp(cur_lum * (2.0 ** (-damp * dL_sc * 0.025)), 0.58, 0.90)
+        M["sclera"]["tint"] = [round(new_lum * c, 4) for c in (1.00, 0.95, 0.88)]
         b2["sclera_tint"] = M["sclera"]["tint"]
 
     for mat_k, reg_k, lo_c, hi_c in (
@@ -471,7 +470,7 @@ def main() -> None:
         s_json = passes_dir / f"{tag}_build_stats.json"
         save_params(params, p_json)
 
-        frames_build = "1,2,3,4,5,6" if is_full_final else "1,2"
+        frames_build = "1,2,3,4,5,6" if is_final else "1,2"
         cmd_args = [
             "--params", str(p_json),
             "--tag", tag,
@@ -502,7 +501,7 @@ def main() -> None:
         print(f"\n=== [{tag.upper()}] Building Houdini 22 v2 scene ({cur_W}x{cur_H} @ {spp} spp, frames={frames_build}) ===", flush=True)
         t_hy0 = time.perf_counter()
         if params.get("vellum", {}).get("enabled", True):
-            with gpu_lease(f"muse-r7-hython-{tag}"):
+            with gpu_lease(f"muse-r8-hython-{tag}"):
                 run_hython(build_script, cmd_args, hfs=hfs)
         else:
             run_hython(build_script, cmd_args, hfs=hfs)
@@ -516,7 +515,7 @@ def main() -> None:
         out_beauty = renders_dir / f"{tag}_shot_<F2>.png"
         out_id = renders_dir / f"{tag}_id_<F2>.png"
 
-        shot_list = [1, 2, 3, 4, 5, 6] if is_full_final else [1, 2]
+        shot_list = [1, 2, 3, 4, 5, 6] if is_final else [1, 2]
         print(f"=== [{tag.upper()}] Rendering Karma XPU beauty {shot_list} {cur_W}x{cur_H} @ {spp} spp (RTX 4090 lock) ===", flush=True)
         t_ren = run_husk(hfs, usd_beauty, str(out_beauty), cur_W, cur_H, spp, shot_list)
         t_id = run_husk(hfs, usd_id, str(out_id), cur_W, cur_H, 1, [1, 2])
@@ -698,7 +697,7 @@ def main() -> None:
             "--ren-b", str(renders_dir / "pass_final_shot_02.png"),
             "--id-b", str(renders_dir / f"{ftag}_id_02.png"),
             "--out-dir", str(metrical_dir),
-            "--tag", f"R7_{ftag}",
+            "--tag", f"R8_{ftag}",
         ]
         hip_jac = final_build_stats.get("canonical_hip") or final_build_stats.get("hip")
         if (not args.draft_only) and hip_jac and Path(hip_jac).exists():

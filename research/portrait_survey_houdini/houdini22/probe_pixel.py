@@ -26,8 +26,138 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from pixel_metrical import PART_NAMES  # noqa: E402
-from portrait_env import HOU_ROOT, WORK_ROOT, resolve_survey_file  # noqa: E402
+from portrait_env import HOU_ROOT, WORK_ROOT, resolve_rig_file, resolve_survey_file  # noqa: E402
 from portrait_metrics import srgb_to_lab  # noqa: E402
+from twin_params import apply_trim  # noqa: E402
+
+
+def _moller_trumbore_nearest(
+    ray_o: np.ndarray, ray_d: np.ndarray, V: np.ndarray, F: np.ndarray
+) -> tuple[int, float, float, float, np.ndarray] | None:
+    """Vectorized pure-NumPy Möller-Trumbore single-ray vs triangle-mesh intersection (zero rtree dep!)."""
+    v0 = V[F[:, 0]]
+    e1 = V[F[:, 1]] - v0
+    e2 = V[F[:, 2]] - v0
+    h = np.cross(ray_d, e2)
+    a = np.einsum("ij,ij->i", e1, h)
+    valid = np.abs(a) > 1e-10
+    if not np.any(valid):
+        return None
+    idx = np.nonzero(valid)[0]
+    inv_a = 1.0 / a[idx]
+    s = ray_o - v0[idx]
+    b1 = inv_a * np.einsum("ij,ij->i", s, h[idx])
+    m1 = (b1 >= -1e-6) & (b1 <= 1.0 + 1e-6)
+    if not np.any(m1):
+        return None
+    idx, inv_a, s, b1 = idx[m1], inv_a[m1], s[m1], b1[m1]
+    q = np.cross(s, e1[idx])
+    b2 = inv_a * np.einsum("ij,j->i", q, ray_d)
+    m2 = (b2 >= -1e-6) & (b1 + b2 <= 1.0 + 1e-6)
+    if not np.any(m2):
+        return None
+    idx, inv_a, q, b1, b2 = idx[m2], inv_a[m2], q[m2], b1[m2], b2[m2]
+    t = inv_a * np.einsum("ij,ij->i", e2[idx], q)
+    m3 = t > 0.02
+    if not np.any(m3):
+        return None
+    idx, b1, b2, t = idx[m3], b1[m3], b2[m3], t[m3]
+    k = int(np.argmin(t))
+    fid = int(idx[k])
+    hit_t = float(t[k])
+    return fid, hit_t, float(b1[k]), float(b2[k]), ray_o + hit_t * ray_d
+
+
+def _raycast_scene_meshes(view: str, x: int, y: int, metrical_dir: Path) -> Dict[str, Any] | None:
+    """Exact single-ray multi-mesh Z-buffer intersection across fedora, shirt, tie, waistcoat (nearest hit wins!)."""
+    try:
+        import trimesh
+    except Exception:
+        return None
+    # Load exact active camera (prefer pass2_params.json -> pass1 -> pass0!)
+    p_json = None
+    for cand in (
+        metrical_dir.parent / "passes" / "pass2_params.json",
+        metrical_dir.parent / "passes" / "pass1_params.json",
+        metrical_dir.parent / "passes" / "pass0_params.json",
+        HOU_ROOT / "passes" / "pass2_params.json",
+    ):
+        if cand.exists():
+            p_json = cand
+            break
+    if p_json is None:
+        return None
+    params = json.loads(p_json.read_text(encoding="utf-8"))
+    vblk = params.get("views", {}).get(view, {})
+    cam_raw = vblk.get("camera")
+    if not isinstance(cam_raw, dict):
+        return None
+    cam = apply_trim(cam_raw, vblk.get("trim"))
+    R_w2c = np.asarray(cam["R_w2c"], dtype=np.float64)
+    t_w2c = np.asarray(cam["t_w2c"], dtype=np.float64)
+    W, H = float(cam.get("W", 768.0)), float(cam.get("H", 1024.0))
+    fx = float(cam["focal_mm"]) * W / float(cam["haperture_mm"])
+    fy = float(cam["focal_mm"]) * H / float(cam["vaperture_mm"])
+    cx, cy = float(cam["cx"]), float(cam["cy"])
+
+    # Ray origin & direction in world Y-up metres (Houdini camera looks down -Z_cam, +X right, +Y up)
+    cam_o = -R_w2c.T @ t_w2c
+    d_cam = np.array([(float(x) + 0.5 - cx) / fx, -(float(y) + 0.5 - cy) / fy, -1.0], dtype=np.float64)
+    d_cam /= np.linalg.norm(d_cam)
+    ray_d = R_w2c.T @ d_cam
+    ray_d /= np.linalg.norm(ray_d)
+
+    mesh_specs = []
+    if view == "B":
+        mesh_specs.append(("fedora", ("fedora_tilted_v2.obj", "fedora_tilted.obj")))
+        mesh_specs.append(("shirt", ("shirt_oxford_v2_B.obj", "shirt_oxford_v2.obj")))
+        mesh_specs.append(("tie", ("tie_polka_v2_B.obj", "tie_polka_v2.obj")))
+        mesh_specs.append(("waistcoat", ("waistcoat_herringbone_v2_B.obj", "waistcoat_herringbone_v2.obj")))
+    else:
+        mesh_specs.append(("shirt", ("shirt_oxford_v2.obj", "shirt_oxford.obj")))
+        mesh_specs.append(("tie", ("tie_polka_v2.obj", "tie_polka.obj")))
+        mesh_specs.append(("waistcoat", ("waistcoat_herringbone_v2.obj", "waistcoat_herringbone.obj")))
+
+    best: Dict[str, Any] | None = None
+    best_depth = 1e9
+    for mname, fnames in mesh_specs:
+        mp = resolve_rig_file(*fnames)
+        if mp is None or not mp.exists():
+            continue
+        try:
+            mesh = trimesh.load(str(mp), force="mesh", process=False)
+            V = np.asarray(mesh.vertices, dtype=np.float64)
+            F = np.asarray(mesh.faces, dtype=np.int64)
+            hit = _moller_trumbore_nearest(cam_o, ray_d, V, F)
+            if hit is None:
+                continue
+            fid, _, b1, b2, hit_p = hit
+            x_cam = R_w2c @ hit_p + t_w2c
+            depth_m = float(-x_cam[2])
+            if depth_m <= 0.02 or depth_m >= best_depth:
+                continue
+            b0 = max(0.0, 1.0 - b1 - b2)
+            uv_val = None
+            if hasattr(mesh.visual, "uv") and mesh.visual.uv is not None and len(mesh.visual.uv) == len(V):
+                tuv = np.asarray(mesh.visual.uv[F[fid]], dtype=np.float64)
+                uv_hit = b0 * tuv[0] + b1 * tuv[1] + b2 * tuv[2]
+                uv_val = [round(float(uv_hit[0]), 5), round(float(uv_hit[1]), 5)]
+            fn = np.cross(V[F[fid, 1]] - V[F[fid, 0]], V[F[fid, 2]] - V[F[fid, 0]])
+            fn /= (np.linalg.norm(fn) + 1e-12)
+            if float(np.dot(fn, ray_d)) > 0.0:
+                fn = -fn
+            best_depth = depth_m
+            best = {
+                "mesh": mname,
+                "prim_id": fid,
+                "barycentric": [round(float(b0), 4), round(float(b1), 4), round(float(b2), 4)],
+                "uv": uv_val,
+                "depth_mm": round(depth_m * 1000.0, 2),
+                "world_normal": [round(float(fn[0]), 4), round(float(fn[1]), 4), round(float(fn[2]), 4)],
+            }
+        except Exception:
+            continue
+    return best
 
 PART_CONTROL_PARMS: Dict[str, List[str]] = {
     "face_skin": [
@@ -143,6 +273,13 @@ def probe_pixel(view: str, x: int, y: int, metrical_dir: Path) -> Dict[str, Any]
                     geom_info["world_normal"] = [round(nx, 4), round(ny, 4), round(nz, 4)]
         except Exception:
             pass
+
+    # Multi-mesh Z-buffer check across fedora / shirt / tie / waistcoat (nearest hit wins -> View B fedora hits mesh=fedora!)
+    extra_hit = _raycast_scene_meshes(view, x, y, metrical_dir)
+    if extra_hit is not None:
+        cur_d = geom_info.get("depth_mm")
+        if cur_d is None or float(extra_hit["depth_mm"]) < float(cur_d):
+            geom_info.update(extra_hit)
 
     # Live Houdini parameter sensitivities from control_sensitivity_test.json (if available)
     sens_out = {}

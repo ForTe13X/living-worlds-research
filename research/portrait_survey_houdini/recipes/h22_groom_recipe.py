@@ -33,13 +33,13 @@ GROOM_RECIPE_DEFAULTS: Dict[str, Any] = {
     "sub_tightness": 0.22,
     "curl_amp": 0.0006,           # gentle helical S-wave reinforcement toward mid/tips
     "curl_freq": 1.60,
-    "flyaway_pct": 0.03,          # subtle extra H22 strays on top of dedicated Tier-3 clump_id=99 flyaways
-    "flyaway_amount": 0.025,      # calibrated tight Houdini 22 stray offset (zero edge spikes!)
-    "length_var_min": 0.94,       # ±6% staggered natural tip layering (zero square broom chop!)
-    "frizz_amp": 0.0005,          # 0.5 mm subtle organic tip frizz
-    "frizz_amp_rand": 0.00025,    # 0.25 mm additive randomness (world metres!)
+    "flyaway_pct": 0.02,          # subtle extra H22 strays on top of dedicated Tier-3 clump_id=99 flyaways
+    "flyaway_amount": 0.015,      # calibrated tight Houdini 22 stray offset (zero side-wing flare!)
+    "length_var_min": 0.95,       # ±5% staggered natural tip layering (zero square broom chop!)
+    "frizz_amp": 0.0004,          # 0.4 mm subtle organic tip frizz
+    "frizz_amp_rand": 0.0002,     # 0.2 mm additive randomness (world metres!)
     "frizz_freq": 24.0,
-    "blend": 0.08,                # master sculptural blend preserving dense 0.85+ Hair IoU & 13deg Gabor flow!
+    "blend": 0.06,                # gentle sculptural polish preserving dense 0.85+ Hair IoU & 11-12deg Gabor flow!
 }
 
 
@@ -281,7 +281,7 @@ def build_h22_groom_network(
         c1.parm("strayamount").set(float(cfg["flyaway_amount"]))
     if c1.parm("crossoverrate"):
         c1.parm("crossoverrate").set(0.02)
-    for idx, (pos, val) in enumerate(((0.0, 0.0), (0.35, 0.0), (0.72, 0.54), (1.0, 0.72)), start=1):
+    for idx, (pos, val) in enumerate(((0.0, 0.0), (0.40, 0.0), (0.74, 0.50), (1.0, 0.68)), start=1):
         if c1.parm(f"clumpprofile{idx}pos"):
             c1.parm(f"clumpprofile{idx}pos").set(pos)
             c1.parm(f"clumpprofile{idx}value").set(val)

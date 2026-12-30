@@ -90,10 +90,10 @@ DEFAULT_PARAMS: Dict[str, Any] = {
             "az": -10.0, "el": 11.0, "dist": 1.70, "width": 1.65, "height": 1.55,
             "exposure": 2.78, "kelvin": 5080.0, "enabled": 1,
         },
-        # Dedicated distant cornea-only catchlight pane (dist=8.0m, normalize=0 radiance-direct -> ZERO parallax & peak=0.95+!)
+        # Dedicated converging cornea-only catchlight pane (dist=1.15m -> crisp silky ~0.78 peak & <=1.3px BOTH views!)
         "key_catchlight": {
-            "az": -3.6, "el": 14.2, "dist": 8.0, "width": 1.25, "height": 1.25,
-            "exposure": 6.8, "kelvin": 5200.0, "normalize": 0, "enabled": 1,
+            "az": -3.8, "el": 18.2, "dist": 1.15, "width": 0.22, "height": 0.22,
+            "exposure": 4.4, "kelvin": 5200.0, "normalize": 0, "enabled": 1,
         },
         # Gentle frontal-right studio bounce preserving warm velvety modeling on viewer-right cheek/jaw!
         "fill_sky": {
@@ -162,13 +162,13 @@ DEFAULT_PARAMS: Dict[str, Any] = {
             "delta_blur": 0.00025,
             "delighted_delta_uv": "",
         },
-        # Velvety warm rose-terracotta satin Cupid's-bow lips with vertical micro-creases
+        # Supple warm rose-terracotta satin Cupid's-bow lips with gentle irregular micro-relief (ZERO barcode stripes!)
         "lips": {
-            "tint": [0.89, 0.70, 0.63],
-            "saturation": 1.07,
-            "coat": 0.20,
-            "roughness": 0.31,
-            "crease_normal_scale": 0.88,
+            "tint": [0.91, 0.71, 0.62],
+            "saturation": 1.08,
+            "coat": 0.24,
+            "roughness": 0.36,
+            "crease_normal_scale": 0.22,
             "mask_sigma": 2.0,
         },
         # Deep rich espresso-chestnut curl valleys + warm backlit copper-amber & peach-gold crests (`clump_ao`)
@@ -200,24 +200,24 @@ DEFAULT_PARAMS: Dict[str, Any] = {
         },
         # Deep rich espresso-black lush upper & lower mascara lashes (OpenPBR, zero peach light bleed!)
         "lashes": {
-            "melanin": 1.00, "redness": 0.02, "roughness": 0.48, "radial_roughness": 0.54,
-            "coat": 0.0, "specular_weight": 0.06, "diffuse": 0.14, "diffuse_color": [0.018, 0.014, 0.012],
-            "base_color": [0.012, 0.010, 0.009], "tint": [0.14, 0.11, 0.10], "ior": 1.38,
+            "melanin": 1.00, "redness": 0.02, "roughness": 0.52, "radial_roughness": 0.56,
+            "coat": 0.0, "specular_weight": 0.04, "diffuse": 0.14, "diffuse_color": [0.012, 0.009, 0.008],
+            "base_color": [0.009, 0.007, 0.006], "tint": [0.10, 0.08, 0.07], "ior": 1.38,
             "thickness_scale": 1.00,
         },
-        # Warm honey-hazel-amber iris + crisp dark espresso-olive limbal ring + wet cornea
-        "iris": {"tint": [0.42, 0.30, 0.14], "exposure": -0.18, "limbal_darken": 0.72, "stroma_contrast": 1.48},
-        "sclera": {"tint": [0.56, 0.52, 0.46]},
+        # Warm sunlit honey-hazel-amber iris (+12% diameter matching Anchor 15.8px!) + crisp espresso-olive limbal ring
+        "iris": {"tint": [0.50, 0.38, 0.19], "exposure": 0.02, "limbal_darken": 0.88, "stroma_contrast": 1.48, "uv_scale": 1.12},
+        "sclera": {"tint": [0.68, 0.64, 0.59]},
         "cornea": {"ior": 1.376, "roughness": 0.010, "coat_roughness": 0.012},
-        # Warm creamy-ivory translucent enamel with soft embrasure AO & back-molar depth falloff
+        # Warm creamy-ivory translucent enamel with subtle embrasure AO (no black V-notches!) & back-molar depth falloff
         "teeth": {
-            "tint": [0.58, 0.48, 0.34], "roughness": 0.22, "depth_shade": 0.68, "crevice_shade": 0.28,
+            "tint": [0.60, 0.50, 0.36], "roughness": 0.22, "depth_shade": 0.65, "crevice_shade": 0.16,
             "sss_weight": 0.38, "sss_radius": 0.0028, "coat_weight": 0.38, "coat_roughness": 0.08,
         },
-        # Tactile Ruth Morley wardrobe (OpenPBR + cloth_ao + brushed wool felt + vertical-ribbed grosgrain silk!)
+        # Tactile Ruth Morley wardrobe (fine isotropic antique-ivory linen -> ZERO corduroy!)
         "shirt": {
-            "tint": [0.58, 0.47, 0.34], "roughness": 0.93, "specular_weight": 0.03,
-            "fuzz": 0.26, "fuzz_roughness": 0.78, "crease_ao": 0.32, "normal_scale": 1.25,
+            "tint": [0.64, 0.53, 0.39], "roughness": 0.93, "specular_weight": 0.03,
+            "fuzz": 0.26, "fuzz_roughness": 0.78, "crease_ao": 0.28, "normal_scale": 0.45,
         },
         "tie": {
             "tint": [1.0, 1.0, 1.0], "navy": [0.028, 0.036, 0.062], "dot": [0.64, 0.56, 0.42],
@@ -253,13 +253,13 @@ DEFAULT_PARAMS: Dict[str, Any] = {
         "hair_children": 5,
         "hair_child_radius_mm": 2.3,
         "hair_frizz_mm": 0.10,
-        "hair_width_scale": 2.65,
+        "hair_width_scale": 2.85,
         "hair_tip_taper": 0.65,
         "hair_length_scale": 1.0,
         "brow_width_scale": 0.90,
         "brow_tip_taper": 0.26,
-        "lash_upper_scale": 1.85,
-        "lash_lower_scale": 1.35,
+        "lash_upper_scale": 2.35,
+        "lash_lower_scale": 1.55,
     },
     "vellum": {
         "enabled": True,
@@ -652,9 +652,9 @@ def params_from_survey(
         p["lights"]["key_window"]["az"] = -10.0
         p["lights"]["key_window"]["el"] = 11.0
         p["lights"]["key_window"]["kelvin"] = 5080.0
-        # Restore R4 proven catchlight aim (View A Rel 1.33px PASS & View B Abs/Rel 1.38/1.25px PASS!)
-        p["lights"]["key_catchlight"]["az"] = -3.6
-        p["lights"]["key_catchlight"]["el"] = 14.2
+        # Keep R8 balanced converging catchlight aim (dist=1.15m -> <=1.3px BOTH views & silky peak~0.78!)
+        p["lights"]["key_catchlight"]["az"] = -3.8
+        p["lights"]["key_catchlight"]["el"] = 18.2
         rec("lighting.key_window", "/stage/light_key_window", {
             "az": round(p["lights"]["key_window"]["az"], 1),
             "el": round(p["lights"]["key_window"]["el"], 1),
@@ -716,8 +716,8 @@ def params_from_survey(
     p["materials"]["hair"]["redness"] = 0.68
     p["materials"]["brows"]["melanin"] = 0.93
     p["materials"]["brows"]["redness"] = 0.42
-    p["materials"]["sclera"]["tint"] = [0.54, 0.50, 0.45]
-    p["materials"]["iris"]["tint"] = [0.48, 0.38, 0.16]
+    p["materials"]["sclera"]["tint"] = [0.68, 0.64, 0.59]
+    p["materials"]["iris"]["tint"] = [0.50, 0.38, 0.19]
 
     delta_p = _resolve_manifest_path(_get(
         manifest,
@@ -732,9 +732,9 @@ def params_from_survey(
         p["materials"]["skin"]["delighted_delta_uv"] = delta_p
         rec("delighting.delighted_delta_uv", "/obj/rebel_muse_textures/cop_skin_8k/survey_delighted_delta", Path(delta_p).name)
 
-    # 5. Groom & Gabor hair curl wavelength
+    # 5. Groom & Gabor hair curl wavelength (protect Karma XPU hair_width_scale >= 2.75 from manifest 0.95 override!)
     gblk = _get(manifest, "groom", default={}) or {}
-    for gk in ("hair_wave_len_mm", "hair_wave_amp_mm", "hair_volume_mm", "hair_width_scale", "mode", "groom_space"):
+    for gk in ("hair_wave_len_mm", "hair_wave_amp_mm", "hair_volume_mm", "mode", "groom_space"):
         if gk in gblk and gblk[gk] is not None:
             p["groom"][gk] = float(gblk[gk]) if isinstance(gblk[gk], (int, float)) else gblk[gk]
             rec(f"groom.{gk}", f"{CTRL}/{gk}", p["groom"][gk])

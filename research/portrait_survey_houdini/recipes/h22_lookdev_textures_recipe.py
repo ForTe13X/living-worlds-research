@@ -91,10 +91,10 @@ def build_r7_uv_masks(d, out_dir: Path, params: dict | None = None, res: int = 1
         )
         neck_m = np.maximum(neck_m, behind_jaw)
 
-        # Crisp tight upper lash-root tightline + delicate outer lower rim
+        # Crisp dark upper lash-root tightline + delicate lower rim (#298 #5: cures bare upper lid margin!)
         for grp, sig_l, amp_l in (
-            (EYE_UPPER_R, 0.00105, 1.0), (EYE_UPPER_L, 0.00105, 1.0),
-            (EYE_LOWER_R[:6], 0.00080, 0.48), (EYE_LOWER_L[:6], 0.00080, 0.48),
+            (EYE_UPPER_R, 0.00145, 1.0), (EYE_UPPER_L, 0.00145, 1.0),
+            (EYE_LOWER_R[:7], 0.00095, 0.52), (EYE_LOWER_L[:7], 0.00095, 0.52),
         ):
             for idx in grp:
                 lash_line = np.maximum(lash_line, amp_l * np.exp(-np.sum((V - lm[idx]) ** 2, 1) / (2 * sig_l * sig_l)))
@@ -156,20 +156,27 @@ def build_r7_uv_masks(d, out_dir: Path, params: dict | None = None, res: int = 1
     write_png_gray(dv_p, delta_valid)
     masks["delta_valid"] = dv_p
 
-    # Subtle vertical micro-creases normal inside lip UV island
+    # Delicate irregular organic lip micro-relief (#298 #3: 80% softer, ZERO periodic barcode accordion stripes!)
     lip_m = splat_imgs["lips"].astype(np.float32)
     yy_l, xx_l = np.mgrid[0:res, 0:res].astype(np.float32)
     rng_l = np.random.default_rng(197705)
-    warp_x = _sep_conv(rng_l.normal(0.0, 1.0, (res, res)), _gauss_kernel(3.0)).astype(np.float32)
-    creases = (
-        0.55 * np.sin((xx_l + 2.2 * warp_x) * (2.0 * np.pi / 3.6))
-        + 0.30 * np.sin((xx_l * 1.7 - 1.6 * warp_x) * (2.0 * np.pi / 2.2))
-        + 0.15 * np.sin(yy_l * (2.0 * np.pi / 14.0))
-    )
-    lip_h = (0.5 + 0.45 * creases) * lip_m
+    fine_n = _sep_conv(rng_l.normal(0.0, 1.0, (res, res)), _gauss_kernel(1.6)).astype(np.float32)
+    med_n = _sep_conv(rng_l.normal(0.0, 1.0, (res, res)), _gauss_kernel(4.2)).astype(np.float32)
+    # Softly elongated vertical-ish organic micro-grain (anisotropic noise, NO periodic sin() stripes!)
+    vert_n = _sep_conv(rng_l.normal(0.0, 1.0, (res, res)), _gauss_kernel(1.2)).astype(np.float32)
+    ky_v = _gauss_kernel(5.5)
+    pv = len(ky_v) // 2
+    vert_s = np.zeros_like(vert_n)
+    ap_v = np.pad(vert_n, ((pv, pv), (0, 0)), mode="edge")
+    for i_k, kv in enumerate(ky_v):
+        vert_s += kv * ap_v[i_k:i_k + res, :]
+    vert_s /= (float(np.std(vert_s)) + 1e-6)
+    fine_n /= (float(np.std(fine_n)) + 1e-6)
+    med_n /= (float(np.std(med_n)) + 1e-6)
+    lip_h = (0.5 + 0.085 * vert_s + 0.045 * fine_n + 0.035 * med_n) * lip_m
     dx_l = np.roll(lip_h, -1, axis=1) - np.roll(lip_h, 1, axis=1)
     dy_l = np.roll(lip_h, -1, axis=0) - np.roll(lip_h, 1, axis=0)
-    nx_l, ny_l, nz_l = -dx_l * 2.2, dy_l * 1.2, np.ones_like(lip_h)
+    nx_l, ny_l, nz_l = -dx_l * 0.65, dy_l * 0.55, np.ones_like(lip_h)
     inv_l = 1.0 / np.sqrt(nx_l * nx_l + ny_l * ny_l + nz_l * nz_l + 1e-8)
     lip_nrm_p = out_dir / "lip_creases_normal_1k.png"
     _write_png_rgb(lip_nrm_p, np.stack([nx_l * inv_l * 0.5 + 0.5, ny_l * inv_l * 0.5 + 0.5, nz_l * inv_l * 0.5 + 0.5], axis=-1))
@@ -274,32 +281,31 @@ def build_r7_textiles_and_eye(tex: Path, params: Dict[str, Any], reuse: bool = F
     out["herringbone"] = str(p)
     out["herringbone_normal"] = str(pn)
 
-    # 2. Fine isotropic slubby antique-cream woven matte linen (ZERO vertical corduroy ribbing!)
+    # 2. Fine isotropic organic slubby antique-ivory linen micro-weave (#298 #4: ZERO horizontal corduroy scanlines!)
     po_alb = tex / "oxford_linen_albedo_1k.png"
     po_nrm = tex / "oxford_cotton_normal_512.png"
     po_rgh = tex / "oxford_linen_rough_1k.png"
     if not (reuse and po_alb.exists() and po_nrm.exists() and po_rgh.exists()):
         res = 1024
-        yy, xx = np.mgrid[0:res, 0:res].astype(np.float32)
         rng = np.random.default_rng(197704)
-        warp_thick = np.repeat(_sep_conv(rng.normal(0.0, 0.55, (1, res)), _gauss_kernel(1.6)), res, axis=0).astype(np.float32)
-        weft_thick = np.repeat(_sep_conv(rng.normal(0.0, 0.55, (res, 1)), _gauss_kernel(1.6)), res, axis=1).astype(np.float32)
-        slub_h = _sep_conv(_sep_conv((rng.random((res, res)) > 0.994).astype(np.float32), _gauss_kernel(1.1)), np.ones(11) / 11.0).astype(np.float32)
-        slub_v = _sep_conv(_sep_conv((rng.random((res, res)) > 0.994).astype(np.float32), _gauss_kernel(1.1)).T, np.ones(11) / 11.0).T.astype(np.float32)
-        coarse_cloth = _sep_conv(rng.normal(0.0, 0.055, (res, res)), _gauss_kernel(18.0)).astype(np.float32)
-        wx = np.sin(xx * (2.0 * np.pi / 5.5))
-        wy = np.sin(yy * (2.0 * np.pi / 5.5))
-        weave = 0.5 + 0.18 * wx + 0.18 * wy + 0.12 * (wx * wy)
-        h_lin = np.clip(weave + 0.035 * warp_thick + 0.035 * weft_thick + 0.72 * (slub_h + slub_v) + coarse_cloth, 0.0, 1.0)
-        alb_l = np.clip(0.84 * (0.91 + 0.16 * h_lin), 0.58, 1.0)
+        # Pure isotropic fine woven linen grain + delicate organic short slubs (no periodic scanline sin() waves!)
+        g_fine = _sep_conv(rng.normal(0.0, 1.0, (res, res)), _gauss_kernel(0.85)).astype(np.float32)
+        g_med = _sep_conv(rng.normal(0.0, 1.0, (res, res)), _gauss_kernel(2.4)).astype(np.float32)
+        coarse_cloth = _sep_conv(rng.normal(0.0, 1.0, (res, res)), _gauss_kernel(16.0)).astype(np.float32)
+        slub_h = _sep_conv(_sep_conv((rng.random((res, res)) > 0.995).astype(np.float32), _gauss_kernel(1.0)), np.ones(9) / 9.0).astype(np.float32)
+        slub_v = _sep_conv(_sep_conv((rng.random((res, res)) > 0.995).astype(np.float32), _gauss_kernel(1.0)).T, np.ones(9) / 9.0).T.astype(np.float32)
+        for arr_g in (g_fine, g_med, coarse_cloth):
+            arr_g /= (float(np.std(arr_g)) + 1e-6)
+        h_lin = np.clip(0.50 + 0.14 * g_fine + 0.09 * g_med + 0.05 * coarse_cloth + 0.48 * (slub_h + slub_v), 0.0, 1.0)
+        alb_l = np.clip(0.86 * (0.93 + 0.12 * h_lin), 0.64, 1.0)
         alb_rgb = np.stack([
-            np.clip(alb_l * (1.01 + 0.025 * coarse_cloth), 0.0, 1.0),
-            np.clip(alb_l * (0.99 + 0.010 * coarse_cloth), 0.0, 1.0),
-            np.clip(alb_l * (0.95 - 0.015 * coarse_cloth), 0.0, 1.0),
+            np.clip(alb_l * (1.01 + 0.018 * coarse_cloth), 0.0, 1.0),
+            np.clip(alb_l * (0.99 + 0.008 * coarse_cloth), 0.0, 1.0),
+            np.clip(alb_l * (0.94 - 0.012 * coarse_cloth), 0.0, 1.0),
         ], axis=-1)
         _write_png_rgb(po_alb, alb_rgb)
-        _save_bump_normal(h_lin, 3.9, po_nrm)
-        write_png_gray(po_rgh, np.clip(0.87 + 0.07 * (1.0 - h_lin), 0.85, 0.94))
+        _save_bump_normal(h_lin, 1.35, po_nrm)
+        write_png_gray(po_rgh, np.clip(0.88 + 0.06 * (1.0 - h_lin), 0.86, 0.95))
     out["oxford_albedo"] = str(po_alb)
     out["oxford_normal"] = str(po_nrm)
     out["oxford_rough"] = str(po_rgh)
@@ -523,9 +529,9 @@ def build_r7_copernicus_skin(params: Dict[str, Any], masks: Dict[str, Path], reu
         lcc.parm("signature").set("RGB")
         lcc.setInput(0, cur, 0)
         lcc.setInput(1, lcm, 0)
-        lcc.parm("master_multr").set(0.74)
-        lcc.parm("master_multg").set(0.69)
-        lcc.parm("master_multb").set(0.64)
+        lcc.parm("master_multr").set(0.78)
+        lcc.parm("master_multg").set(0.76)
+        lcc.parm("master_multb").set(0.73)
         cur = lcc
 
     if "brows" in masks:
@@ -546,9 +552,9 @@ def build_r7_copernicus_skin(params: Dict[str, Any], masks: Dict[str, Path], reu
         lc.parm("signature").set("RGB")
         lc.setInput(0, cur, 0)
         lc.setInput(1, lm_n, 0)
-        lc.parm("master_multr").set(0.13)
-        lc.parm("master_multg").set(0.11)
-        lc.parm("master_multb").set(0.10)
+        lc.parm("master_multr").set(0.09)
+        lc.parm("master_multg").set(0.075)
+        lc.parm("master_multb").set(0.070)
         cur = lc
 
     ep_noise = cn.createNode("grunge_layerednoise", "epidermal_micro_grain")

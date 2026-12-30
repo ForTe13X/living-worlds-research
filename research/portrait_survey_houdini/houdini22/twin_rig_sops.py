@@ -593,9 +593,15 @@ if (s@groom == "lashes") {
     }
     return;
 }
-    if (s@groom == "hair") {
+if (s@groom == "hair") {
     float wsc = ch("../hair_width_scale");
     float htaper = clamp(ch("../hair_tip_taper"), 0.20, 1.0);
+    int is_core = hasprimattrib(0, "src_clump_id") && (i@src_clump_id == 0);
+    float core_boost = is_core ? 1.24 : 1.00;
+    float w_max = is_core ? 3.8e-4 : 2.9e-4;
+    float w_min = is_core ? 7.0e-5 : 4.5e-5;
+    vector r0 = point(0, "P", pts[0]);
+    int near_forehead = (r0.z > 0.032 && r0.y > 1.605);
     float w_root = point(0, "width", pts[0]);
     float w_tip = point(0, "width", pts[n - 1]);
     int already_tapered = (w_root > 1e-6 && w_tip < w_root * 0.55);
@@ -603,7 +609,112 @@ if (s@groom == "lashes") {
         float u = point(0, "u_len", pts[k]);
         float w0 = point(0, "width", pts[k]);
         float taper = already_tapered ? 1.0 : lerp(1.0, htaper, smooth(0.48, 1.0, u));
-        setpointattrib(0, "width", pts[k], clamp(w0 * wsc * taper, 3.0e-5, 3.0e-4), "set");
+        // Keep anterior hairline CV 0-2 softly tapered (zero dark needles!) while sealing mid/lower bob solid!
+        float root_soft = near_forehead ? lerp(0.15, 1.0, smooth(0.0, 0.14, u)) : 1.0;
+        setpointattrib(0, "width", pts[k], clamp(w0 * wsc * core_boost * taper * root_soft, w_min, w_max), "set");
+    }
+}
+'''
+
+# R8 Native Houdini Crown-Arch Settling + Inner-Core Volume Fill (#298 #1):
+# 1) Gently lifts any low stray forehead-dipping hairline CVs back cleanly above the forehead margin!
+# 2) Gently settles overly-lifted front-crown arches (> 1.666m) down onto the skull dome so ZERO hollow
+#    crescent void opens above the forehead in shot_01/03/04!
+# 3) Spawns ~9,500 deep inner-core shadow fill strands strictly behind the hairline (r0.z < 0.034) and
+#    in the lower bob (0 shift at root u=0 -> ZERO forehead roots!) sealing crown crescent & lower bob!
+HAIR_CROWN_AND_CORE_FILL_CODE = r'''
+int pts[] = primpoints(0, @primnum);
+int n = len(pts);
+if (n < 4) return;
+vector r0 = point(0, "P", pts[0]);
+vector tip = point(0, "P", pts[n - 1]);
+int is_core = hasprimattrib(0, "src_clump_id") ? (i@src_clump_id == 0) : 1;
+
+// 1. Clean anterior forehead hairline: remove low stray roots sitting directly on bare center forehead
+//    (~450 of 42,500 strands) and keep remaining anterior hairline CVs cleanly above hairline crest!
+float r_edge = 1.650 - 0.014 * smooth(0.018, 0.050, abs(r0.x));
+if (r0.z > 0.048 && abs(r0.x) < 0.048 && r0.y < r_edge) {
+    removeprim(0, @primnum, 1);
+    return;
+}
+if (r0.z > 0.036 && abs(r0.x) < 0.054) {
+    for (int k = 0; k < min(n, 8); k++) {
+        vector pk = point(0, "P", pts[k]);
+        float fh_edge = 1.648 - 0.015 * smooth(0.018, 0.050, abs(pk.x));
+        if (pk.z > 0.046 && abs(pk.x) < 0.048 && pk.y < fh_edge) {
+            float lift = (fh_edge - pk.y) * (1.0 - smooth(0.0, 0.35, float(k) / float(n - 1)));
+            pk.y += lift;
+            pk.z -= lift * 0.45;
+            setpointattrib(0, "P", pts[k], pk, "set");
+        }
+    }
+}
+
+// 2. Settle excessive front-crown vertical arch lift (> 1.666m) AND forward +Z hoop bulge (> 0.054m, was 0.118m!)
+//    smoothly onto the skull dome so ZERO hollow floating halo opens above forehead in shot_01/03/04!
+if (r0.y > 1.595 && r0.z > -0.015) {
+    for (int k = 1; k < n; k++) {
+        vector pk = point(0, "P", pts[k]);
+        float u = point(0, "u_len", pts[k]);
+        int chg = 0;
+        float excess_y = max(0.0, pk.y - 1.664);
+        if (excess_y > 1e-4) {
+            pk.y -= excess_y * 0.62 * (1.0 - smooth(0.45, 0.85, u));
+            chg = 1;
+        }
+        // Compress forward +Z crown hoop overshoot (was +55mm in front of forehead!) back into grounded wave volume
+        if (pk.y > 1.615 && pk.z > 0.054) {
+            float y_w = smooth(1.615, 1.642, pk.y);
+            float excess_z = pk.z - 0.054;
+            pk.z -= excess_z * 0.72 * y_w;
+            chg = 1;
+        }
+        if (chg) setpointattrib(0, "P", pts[k], pk, "set");
+    }
+}
+
+// 3. Spawn deep inner-core fill twin for every 3rd core strand strictly behind hairline or in lower bob!
+int want_crown = is_core && (r0.y > 1.602) && (r0.z < 0.034) && ((@primnum % 3) == 0);
+int want_bob   = is_core && (tip.y < 1.555) && ((@primnum % 3) == 1);
+if (want_crown || want_bob) {
+    int np = addprim(0, "polyline");
+    setprimattrib(0, "groom", np, "hair", "set");
+    setprimattrib(0, "src_clump_id", np, 0, "set");
+    setprimattrib(0, "strand_id", np, i@strand_id + 500000, "set");
+    float sd = rand(float(@primnum) * 19.37 + 0.41);
+    float in_x = lerp(0.005, 0.013, sd);
+    float in_y = want_crown ? lerp(0.005, 0.012, rand(sd + 3.1)) : lerp(0.002, 0.006, rand(sd + 3.1));
+    float in_z = lerp(0.003, 0.010, rand(sd + 7.7));
+    for (int k = 0; k < n; k++) {
+        vector pk = point(0, "P", pts[k]);
+        float u = point(0, "u_len", pts[k]);
+        float wk = point(0, "width", pts[k]);
+        float hr = point(0, "hair_rand", pts[k]);
+        float env = want_crown ? sin(3.14159 * min(1.0, u * 1.15)) : smooth(0.08, 0.65, u);
+        float sgnx = (pk.x >= 0.0) ? 1.0 : -1.0;
+        vector q = pk;
+        if (want_crown) {
+            q.x -= sgnx * in_x * 0.55 * env;
+            q.y -= in_y * env;
+            q.z += in_z * env;
+            // Strictly never dip onto bare forehead skin!
+            if (q.z > 0.028 && abs(q.x) < 0.055) {
+                q.y = max(q.y, 1.654);
+            }
+        } else {
+            q.x -= sgnx * in_x * env * smooth(0.055, 0.095, abs(pk.x));
+            q.y -= in_y * env;
+            q.z -= in_z * 0.6 * env;
+        }
+        // Strictly keep lower inner-fill behind bare neck silhouette!
+        if (q.y < 1.485 && abs(q.x) < 0.076) {
+            q.z = min(q.z, -0.018);
+        }
+        int pt = addpoint(0, q);
+        setpointattrib(0, "width", pt, min(wk * 1.18, 4.0e-4), "set");
+        setpointattrib(0, "u_len", pt, u, "set");
+        setpointattrib(0, "hair_rand", pt, hr, "set");
+        addvertex(0, np, pt);
     }
 }
 '''
@@ -857,19 +968,24 @@ if (has_hat && nprimitives(2) > 0) {
     vector d2 = @P - piv;
     vector rel2 = set(dot(d2, ax), dot(d2, ay), dot(d2, az));
     float rad2 = sqrt((rel2.x / rx_cap) * (rel2.x / rx_cap) + (rel2.z / rz_cap) * (rel2.z / rz_cap));
-    if (!inside_crown && rad2 >= 0.35 && rel2.y > brim_y - 0.140 * sc) {
-        vector ray_bot = piv + ax * rel2.x + az * rel2.z + ay * (brim_y - 0.170 * sc);
+    if (!inside_crown && rad2 >= 0.35 && rel2.y > brim_y - 0.215 * sc) {
+        vector ray_bot = piv + ax * rel2.x + az * rel2.z + ay * (brim_y - 0.245 * sc);
         vector bhit_p, bhit_uvw;
-        int bhit = intersect(2, ray_bot, ay * 0.38, bhit_p, bhit_uvw);
+        int bhit = intersect(2, ray_bot, ay * 0.48, bhit_p, bhit_uvw);
         if (bhit >= 0) {
             float br_bot_y = dot(bhit_p - piv, ay);
-            float outer_w = max(smooth(0.042, 0.085, abs(rel2.x)), smooth(-0.005, 0.025, -rel2.z));
-            float clear_m = lerp(0.0175, 0.0255, outer_w);
+            float outer_w = max(smooth(0.038, 0.082, abs(rel2.x)), smooth(-0.005, 0.025, -rel2.z));
+            float clear_m = lerp(0.0225, 0.0335, outer_w);
             if (rel2.y > br_bot_y - clear_m) {
                 @P -= ay * (rel2.y - (br_bot_y - clear_m));
             }
         }
     }
+}
+// Tuck errant lower-neck front hair tips cleanly behind bare neck silhouette (kills right-neck dark tuft on shot_01/04/06!)
+if (@P.y < 1.482 && @P.y > 1.380 && abs(@P.x) < 0.076 && @P.z > -0.015) {
+    float nk_w = (1.0 - smooth(0.056, 0.076, abs(@P.x))) * (1.0 - smooth(1.462, 1.482, @P.y));
+    @P.z = lerp(@P.z, min(@P.z, -0.018), nk_w);
 }
 if (!inside_crown && nprimitives(1) > 0) {
     int bprim;
@@ -1293,8 +1409,8 @@ def build_sop_rig(params: dict, meta: dict, basis_npz: Path) -> dict:
         sg.setInput(1, hat_nrm_node)
         sg.parm("snippet").set(SCALP_UNDER_FEDORA_CODE)
         body_final_pos = sg
-    # View B lateral cervical-fin guard (#292 #1): fixes downward-clamped (-40..-227mm) right-neck vertices
-    # (`rest.x > 0.025, rest.y in [1.34, 1.445]`) and tucks them cleanly inside the collar + Laplacian smooth!
+    # View B lateral cervical-fin guard (#292 #1): ONLY activates on extreme downward-clamped (>25mm) spear spikes;
+    # zero-op on smooth R8 cervical twist so there is ZERO smoothing-boundary seam on View B neck!
     nk_g = ctrl.createNode("attribwrangle", "body_viewb_neck_collar_tuck")
     nk_g.setInput(0, body_final_pos)
     nk_g.parm("snippet").set(
@@ -1303,17 +1419,12 @@ def build_sop_rig(params: dict, meta: dict, basis_npz: Path) -> dict:
         'vector r = v@rest;\n'
         'float y_zone = smooth(1.335, 1.365, r.y) * (1.0 - smooth(1.425, 1.450, r.y));\n'
         'float x_right = smooth(0.022, 0.040, r.x);\n'
-        'float slam_w = smooth(0.022, 0.042, -v@bs_sculpt_vb.y);\n'
+        'float slam_w = smooth(0.028, 0.048, -v@bs_sculpt_vb.y);\n'
         'float w = y_zone * x_right * slam_w;\n'
         'if (w > 1e-4) {\n'
-        '    // Remove extreme downward spear spike & tuck strictly behind/inside viewer-right shirt collar!\n'
         '    float y_safe = max(@P.y, r.y - 0.026);\n'
         '    vector tucked = set(lerp(@P.x, 0.012, 0.65), y_safe, min(@P.z, -0.022));\n'
         '    @P = lerp(@P, tucked, w);\n'
-        '    i@group_neck_fin_smooth = 1;\n'
-        '}\n'
-        '// Also smooth any minor collar-overlap vertices on viewer-right below y=1.39\n'
-        'if (r.y < 1.415 && r.y > 1.335 && r.x > 0.028) {\n'
         '    i@group_neck_fin_smooth = 1;\n'
         '}\n'
     )
@@ -1321,7 +1432,7 @@ def build_sop_rig(params: dict, meta: dict, basis_npz: Path) -> dict:
     nk_sm.setInput(0, nk_g)
     nk_sm.parm("group").set("neck_fin_smooth")
     if nk_sm.parm("strength"):
-        nk_sm.parm("strength").set(10.0)
+        nk_sm.parm("strength").set(4.0)
     body_final_pos = nk_sm
     clean = ctrl.createNode("attribdelete", "strip_basis_attrs")
     clean.setInput(0, body_final_pos)
@@ -1475,10 +1586,15 @@ def build_sop_rig(params: dict, meta: dict, basis_npz: Path) -> dict:
             src_g = bl
             if g == "hair":
                 h_src = bl
+                h_fill = ctrl.createNode("attribwrangle", "hair_crown_and_core_fill")
+                h_fill.setInput(0, h_src)
+                h_fill.parm("class").set(1)  # primitives
+                h_fill.parm("snippet").set(HAIR_CROWN_AND_CORE_FILL_CODE)
+                h_src = h_fill
                 if params.get("groom", {}).get("h22_groom_enabled", True):
                     t_g0 = time.perf_counter()
                     h_src = groom_rec.build_h22_groom_network(
-                        ctrl, bl, nrm, params.get("h22_groom"),
+                        ctrl, h_src, nrm, params.get("h22_groom"),
                         head_center=meta.get("head_center_yup", [0.0, 1.545, 0.013]),
                     )
                     _ = h_src.geometryAtFrame(1)
@@ -1578,6 +1694,26 @@ def build_sop_rig(params: dict, meta: dict, basis_npz: Path) -> dict:
         wn = ctrl.createNode("normal", f"{key}_normals")
         wn.setInput(0, src_w)
         wn.parm("cuspangle").set(55)
+        if key == "waistcoat" and "shirt" in outs:
+            # Forward-outward raycast against OUT_shirt on upper shoulder straps -> pulls waistcoat cleanly
+            # +3.2mm in front of any protruding shirt fold -> ZERO white triangle sliver on ALL 6 shots!
+            wc_clr = ctrl.createNode("attribwrangle", "waistcoat_clear_shirt")
+            wc_clr.setInput(0, wn)
+            wc_clr.setInput(1, outs["shirt"])
+            wc_clr.parm("snippet").set(
+                'if (@P.y > 1.320 && abs(@P.x) > 0.112 && nprimitives(1) > 0) {\n'
+                '    vector fdir = normalize(set(@P.x * 0.30, 0.35, 1.0));\n'
+                '    vector hp, huv;\n'
+                '    // Strictly outside collar blade (|x| > 0.112): pull shoulder strap +3.2mm proud of shirt!\n'
+                '    int h = intersect(1, @P - fdir * 0.003, fdir * 0.032, hp, huv);\n'
+                '    if (h >= 0) {\n'
+                '        @P = hp + fdir * 0.0032;\n'
+                '    }\n'
+                '}\n'
+            )
+            wn = ctrl.createNode("normal", "waistcoat_normals_post")
+            wn.setInput(0, wc_clr)
+            wn.parm("cuspangle").set(55)
         if key == "shirt":
             # Smooth equalized isotropic cylindrical vertex UV (ZERO corduroy ribbing & ZERO collar seams!)
             suvp = ctrl.createNode("attribwrangle", "shirt_uniform_linen_uv")
@@ -1693,9 +1829,9 @@ def build_uv_masks(d, out_dir: Path, params: dict | None = None, res: int = 1024
         fp = lm[FOREHEAD_POLY][:, :2]
         fz = lm[FOREHEAD_POLY][:, 2].mean()
         forehead_m[_points_in_poly(V[:, :2], fp) & (V[:, 2] > fz - 0.035)] = 1.0
-        # Crisp delicate dark lash-root margin hugging upper & lower eyelid rims (authentic expressive gaze!)
-        for grp, sig_l, amp_l in ((EYE_UPPER_R, 0.0013, 1.0), (EYE_UPPER_L, 0.0013, 1.0),
-                                  (EYE_LOWER_R, 0.0010, 0.50), (EYE_LOWER_L, 0.0010, 0.50)):
+        # Crisp delicate dark lash-root tightline hugging upper & lower eyelid rims (R8 soulful eye framing!)
+        for grp, sig_l, amp_l in ((EYE_UPPER_R, 0.00155, 1.0), (EYE_UPPER_L, 0.00155, 1.0),
+                                  (EYE_LOWER_R, 0.00115, 0.58), (EYE_LOWER_L, 0.00115, 0.58)):
             for idx in grp:
                 lash_line = np.maximum(lash_line, amp_l * np.exp(-np.sum((V - lm[idx]) ** 2, 1) / (2 * sig_l * sig_l)))
         # Sculpted deep hooded upper-eyelid orbital crease (+4.8 mm above upper lid margin -> kills puffy pale-pink lids!)

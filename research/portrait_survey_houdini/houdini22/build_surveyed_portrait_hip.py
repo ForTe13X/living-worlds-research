@@ -673,7 +673,7 @@ def build_lights(stage: hou.Node, cur: hou.Node, params: dict, frames: list[int]
         )
         cur = _link_only(stage, cur, f"{name}_catchlight_link", "/lights/light_key_catchlight", "/rebel_muse/cornea")
 
-    # 2. Gentle viewer-left bounce fill preserving sculpted cheekbone/jaw modeling (excludes backdrop!)
+    # 2. Gentle viewer-left bounce fill preserving sculpted cheekbone/jaw modeling (excludes backdrop & cornea!)
     sp_f = L["fill_sky"]
     fv_f = _frame_weights(params, frames, "survey", float(sp_f.get("enabled", 1)))
     cur = _make_rect_light(stage, cur, f"{name}_light_fill_sky", "light_fill_sky", sp_f, pivot, fv_f, spec_mult=0.12)
@@ -681,10 +681,10 @@ def build_lights(stage: hou.Node, cur: hou.Node, params: dict, frames: list[int]
     ll_f.setInput(0, cur)
     ll_f.parm("num_links").set(1)
     ll_f.parm("link_prim_1").set("/lights/light_fill_sky")
-    ll_f.parm("link_excludes_1").set("/rebel_muse/backdrop")
+    ll_f.parm("link_excludes_1").set(" ".join(excl_k))
     cur = ll_f
 
-    # 3. Blazing golden late-afternoon backlight rim (grazes viewer-left curls & View B fedora crown; excludes backdrop!)
+    # 3. Blazing golden late-afternoon backlight rim (grazes viewer-left curls & View B fedora crown; excludes backdrop & cornea!)
     sp_r = L["rim_warm"]
     fv_r = _frame_weights(params, frames, "survey", float(sp_r.get("enabled", 1)))
     cur = _make_rect_light(stage, cur, f"{name}_light_rim_warm", "light_rim_warm", sp_r, pivot, fv_r, spec_mult=0.75)
@@ -692,7 +692,7 @@ def build_lights(stage: hou.Node, cur: hou.Node, params: dict, frames: list[int]
     ll_r.setInput(0, cur)
     ll_r.parm("num_links").set(1)
     ll_r.parm("link_prim_1").set("/lights/light_rim_warm")
-    ll_r.parm("link_excludes_1").set("/rebel_muse/backdrop")
+    ll_r.parm("link_excludes_1").set(" ".join(excl_k))
     cur = ll_r
 
     # 4. Flagged golden sunset hair-halo kicker (left) + subtle warm sculptural wave-sheen kicker (right)

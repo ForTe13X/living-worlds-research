@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 """Isolated Houdini 22 A/B Experiment Stage Builder (`hython`) for E1/E2/E3/E4 ablations (`#281`).
 
-Runs strictly under `PORTRAIT_HOU_ROOT` (e.g. `E:/Dev/temp/portrait_survey_hg/experiments/E4_openpbr_fedora`)
+Runs strictly under `PORTRAIT_HOU_ROOT` (e.g. `<WORK_ROOT>/experiments/E4_openpbr_fedora`)
 so the working R6 pipeline (`houdini22_v2/`) stays 100% untouched until after the worthiness gate!
 
 Supported `--exp` modes:
