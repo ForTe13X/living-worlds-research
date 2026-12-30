@@ -174,7 +174,7 @@ def verify_live(source, info):
 
 
 def assemble(folder, sources, foley, *, live=False):
-    from houdini_master import CUTS, load_take
+    from showcases.houdini_master import CUTS, load_take
 
     take.requirements()
     signatures = [take.digest(p / "manifest.json") for p in sources]

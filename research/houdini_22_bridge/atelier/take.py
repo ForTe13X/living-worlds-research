@@ -152,7 +152,7 @@ def movie(folder, stem, width, height, count):
         "-movflags",
         "+faststart",
     ]
-    from showcase_media import encode_master
+    from showcases.showcase_media import encode_master
 
     stats = encode_master(cmd, folder / (stem + ".mp4"), (width, height), 0.0, "ffprobe", frame_count=count)
     stats["mp4_path"] = stem + ".mp4"

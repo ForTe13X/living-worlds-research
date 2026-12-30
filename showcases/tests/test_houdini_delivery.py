@@ -49,8 +49,8 @@ class Delivery(unittest.TestCase):
             (folder / "On-Set.html").write_bytes(b"proof")
 
         with (
-            patch("showcase_media.inspect_master"),
-            patch("houdini_master.master") as master,
+            patch("showcases.showcase_media.inspect_master"),
+            patch("showcases.houdini_master.master") as master,
             patch("atelier.delivery.print"),
         ):
             master.side_effect = ValueError("interrupted")

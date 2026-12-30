@@ -266,7 +266,7 @@ def arguments(argv=None):
         if args.out_dir.is_relative_to(args.source):
             root.error("Proofs must live outside their source")
         if (args.source / "shoot.json").is_file():
-            from showcase_media import parse_frames
+            from showcases.showcase_media import parse_frames
 
             try:
                 shoot = json.loads((args.source / "shoot.json").read_text(encoding="utf8"))
@@ -321,7 +321,7 @@ def arguments(argv=None):
     ):
         root.error("Thread count must be positive")
     if args.study in take.FILMS:
-        from showcase_media import parse_frames
+        from showcases.showcase_media import parse_frames
 
         try:
             args.frames = sorted(parse_frames(args.frames, take.FILMS[args.study][1]))

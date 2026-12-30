@@ -13,7 +13,7 @@ from . import take
 
 def archive(source, folder, destination):
     """Carry the receipt, all recorded files and only those files."""
-    from houdini_master import CUTS, PRINTS
+    from showcases.houdini_master import CUTS, PRINTS
 
     receipt = source / "manifest.json"
     if receipt.is_symlink():
@@ -64,8 +64,8 @@ def archive(source, folder, destination):
 
 def release(source, destination, rehearsal=None):
     """Expose the new folder only after the MOV and optional rehearsal succeed."""
-    from houdini_master import master
-    from showcase_media import inspect_master
+    from showcases.houdini_master import master
+    from showcases.showcase_media import inspect_master
 
     source, destination = source.resolve(strict=True), destination.resolve()
     if destination.exists() or destination.is_relative_to(source):

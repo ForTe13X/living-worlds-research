@@ -238,7 +238,7 @@ def publish(folder, source, modules, *, layout=None):
 
 
 def write_page(folder, study, shot, models, modules, *, audio=None):
-    import muse_viewer
+    from showcases import muse_viewer
 
     title, group, poster, tracked = VIEWS[study]
     garden = study == "poste"

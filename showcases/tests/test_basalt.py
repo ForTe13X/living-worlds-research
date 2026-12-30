@@ -2,6 +2,8 @@
 """The film's grounding and cue checks also run outside hython."""
 
 import io
+import subprocess
+import sys
 import tempfile
 import unittest
 import wave
@@ -244,8 +246,19 @@ class Checkpoints(unittest.TestCase):
             test = render_atelier.arguments([*args, "--frames", "1,48-50,144"])
             self.assertEqual(test.frames, [1, 48, 49, 50, 144])
             self.assertEqual(test.width, 1920)
+            # Check the real entry point without test discovery or PYTHONPATH
+            # making a missing package import appear to work.
+            result = subprocess.run(
+                [sys.executable, "-BEs", render_atelier.__file__, *args, "--frames", "145"],
+                cwd=d,
+                check=False,
+                capture_output=True,
+                text=True,
+                timeout=15,
+            )
+            self.assertEqual(result.returncode, 2, result.stderr)
+            self.assertIn("within 1..144", result.stderr)
             for option in (
-                ["--frames", "145"],
                 ["--width", "162"],
                 ["--shutter", "nan"],
                 ["--samples", "0"],

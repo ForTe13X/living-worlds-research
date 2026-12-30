@@ -296,7 +296,7 @@ def publish(folder, rig, cache, *, binary=True, modules=None, painting=None, ref
             exports.append(muse_gltf.export(component, folder / (style + ".glb"), style))
     viewer = None
     if modules is not None:
-        import muse_viewer
+        from showcases import muse_viewer
 
         with TemporaryDirectory(dir=folder) as tmp:
             bundle = Path(tmp) / "Rehearsal.glb"
