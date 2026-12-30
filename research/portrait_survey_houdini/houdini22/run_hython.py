@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import subprocess
 import sys
+sys.dont_write_bytecode = True
 
 from portrait_env import apply_env, build_env, discover_hfs, houdini_bin
 

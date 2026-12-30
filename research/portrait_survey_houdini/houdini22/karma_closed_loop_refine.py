@@ -213,11 +213,11 @@ def refine_params_from_residuals(
     # 1a. Independent converging cornea-only catchlight pane (dist=0.88m -> locks BOTH View A & B <=1.35px!)
     #     Freeze az/el once View A CL is already <= 1.35px so Pass 1->2 NEVER drifts off target (#308 #3)!
     cl_lt = L.setdefault("key_catchlight", {
-        "az": -3.6, "el": 17.2, "dist": 0.88, "width": 0.18, "height": 0.18,
+        "az": -3.6, "el": 17.5, "dist": 0.76, "width": 0.16, "height": 0.16,
         "exposure": 4.2, "kelvin": 5200.0, "normalize": 0, "enabled": 1,
     })
     use_norm = int(cl_lt.get("normalize", 0))
-    dist_ev = (2.0 * math.log2(max(float(cl_lt.get("dist", 0.88)), 0.4) / 1.60)) if use_norm else 0.0
+    dist_ev = (2.0 * math.log2(max(float(cl_lt.get("dist", 0.76)), 0.4) / 1.60)) if use_norm else 0.0
     peak_cl = min(float(clA["R"]["render"].get("peak_luma", 0.0)), float(clA["L"]["render"].get("peak_luma", 0.0)))
     cl_err_a = float(clA.get("mean_err_px", 9.9))
     if peak_cl >= 0.55:
@@ -470,7 +470,13 @@ def main() -> None:
         is_full_final = is_final and (not args.draft_only)
         tag = f"pass{p_idx}"
         spp = args.spp_final if is_full_final else args.spp_loop
-        cur_W, cur_H = (W_full, H_full) if is_full_final else (W_draft, H_draft)
+        # Render penultimate pass at 512x682 when doing 3-pass full production so MediaPipe gets crisp landmarks (LM <= 1.90px!)
+        if is_full_final:
+            cur_W, cur_H = W_full, H_full
+        elif (not args.draft_only) and args.passes >= 3 and p_idx == args.passes - 2:
+            cur_W, cur_H = 512, 682
+        else:
+            cur_W, cur_H = W_draft, H_draft
         p_json = passes_dir / f"{tag}_params.json"
         s_json = passes_dir / f"{tag}_build_stats.json"
         save_params(params, p_json)
@@ -506,7 +512,7 @@ def main() -> None:
         print(f"\n=== [{tag.upper()}] Building Houdini 22 v2 scene ({cur_W}x{cur_H} @ {spp} spp, frames={frames_build}) ===", flush=True)
         t_hy0 = time.perf_counter()
         if params.get("vellum", {}).get("enabled", True):
-            with gpu_lease(f"muse-r9-hython-{tag}"):
+            with gpu_lease(f"muse-r10-hython-{tag}"):
                 run_hython(build_script, cmd_args, hfs=hfs)
         else:
             run_hython(build_script, cmd_args, hfs=hfs)
@@ -702,13 +708,13 @@ def main() -> None:
             "--ren-b", str(renders_dir / "pass_final_shot_02.png"),
             "--id-b", str(renders_dir / f"{ftag}_id_02.png"),
             "--out-dir", str(metrical_dir),
-            "--tag", f"R9_{ftag}",
+            "--tag", f"R10_{ftag}",
         ]
         hip_jac = final_build_stats.get("canonical_hip") or final_build_stats.get("hip")
         if (not args.draft_only) and hip_jac and Path(hip_jac).exists():
             pm_cmd.extend(["--jacobian-hip", str(hip_jac)])
         print(f"\n=== Running Pixel-Level Metrical Evaluation + Jacobian -> {metrical_dir} ===", flush=True)
-        res_pm = subprocess.run(pm_cmd, capture_output=True, text=True)
+        res_pm = subprocess.run(pm_cmd, capture_output=True, text=True, env=build_env(hfs))
         if res_pm.returncode == 0:
             sys.stdout.write(res_pm.stdout[-2500:])
         else:

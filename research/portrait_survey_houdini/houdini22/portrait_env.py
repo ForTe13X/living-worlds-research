@@ -24,6 +24,7 @@ import platform
 import shutil
 import string
 import sys
+sys.dont_write_bytecode = True
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent

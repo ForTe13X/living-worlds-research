@@ -597,9 +597,9 @@ if (s@groom == "hair") {
     float wsc = ch("../hair_width_scale");
     float htaper = clamp(ch("../hair_tip_taper"), 0.20, 1.0);
     int is_core = hasprimattrib(0, "src_clump_id") && (i@src_clump_id == 0);
-    float core_boost = is_core ? 1.18 : 1.00;
-    float w_max = is_core ? 2.9e-4 : 2.3e-4;
-    float w_min = is_core ? 5.8e-5 : 4.0e-5;
+    float core_boost = is_core ? 1.20 : 1.02;
+    float w_max = is_core ? 3.0e-4 : 2.4e-4;
+    float w_min = is_core ? 6.0e-5 : 4.2e-5;
     vector r0 = point(0, "P", pts[0]);
     int near_forehead = (r0.z > 0.032 && r0.y > 1.605);
     float w_root = point(0, "width", pts[0]);
@@ -641,40 +641,20 @@ if (is_fly) {
     }
 }
 
-// 2. Ground front-crown hoop (Y > 1.665, Z > 0.054) AND compress protruding side cheek tassels/wings (Z > 0.046
-//    at |x| > 0.058, e.g. clump 2 at +117mm forward Z!) smoothly back into curved cheek/crown wave flow!
-for (int k = 1; k < n; k++) {
-    vector pk = point(0, "P", pts[k]);
-    float u = point(0, "u_len", pts[k]);
-    int chg = 0;
-    if (r0.y > 1.595 && r0.z > -0.015) {
-        float excess_y = max(0.0, pk.y - 1.665);
-        if (excess_y > 1e-4) {
-            pk.y -= excess_y * 0.56 * (1.0 - smooth(0.45, 0.85, u));
-            chg = 1;
-        }
-        if (pk.y > 1.615 && pk.z > 0.054) {
-            float y_w = smooth(1.615, 1.642, pk.y);
-            pk.z -= (pk.z - 0.054) * 0.70 * y_w;
-            chg = 1;
+// 2. Preserve R10 sculpted Parisian crown dome & proud sweeping S-wave curtain bangs 100% untouched,
+//    only gently settling sparse sky-arch peaks above y > 1.676m by 32%!
+if (!is_fly && r0.y > 1.600 && r0.z > -0.015) {
+    for (int k = 1; k < n; k++) {
+        vector pk = point(0, "P", pts[k]);
+        float u = point(0, "u_len", pts[k]);
+        if (pk.y > 1.676) {
+            pk.y -= (pk.y - 1.676) * 0.34 * (1.0 - smooth(0.45, 0.85, u));
+            setpointattrib(0, "P", pts[k], pk, "set");
         }
     }
-    // Compress protruding outer side tassels (clump 2 +117mm Z hanging orange tuft & -35deg ear-wing!)
-    if (abs(pk.x) > 0.056 && pk.z > 0.042 && pk.y > 1.440 && pk.y < 1.640) {
-        float sx_w = smooth(0.056, 0.078, abs(pk.x));
-        float ex_z = pk.z - 0.042;
-        pk.z -= ex_z * 0.76 * sx_w;
-        // Also gently tuck overly protruding outer-right mid-cheek tassel inward into the main wave body!
-        if (pk.x > 0.072 && ex_z > 0.018) {
-            pk.x -= min(0.012, ex_z * 0.25) * sx_w;
-        }
-        chg = 1;
-    }
-    if (chg) setpointattrib(0, "P", pts[k], pk, "set");
 }
-
-// 3. Opaque inner-core fill strictly behind hairline (r0.z < 0.030) for crown arch & lower bob!
-int want_crown = is_core && (r0.y > 1.600) && (r0.z < 0.030) && ((@primnum % 2) == 0);
+// 3. Opaque inner-core fill strictly behind hairline (r0.z < 0.028) sealing the 2 tiny top sky crescents & lower bob!
+int want_crown = is_core && (r0.y > 1.600) && (r0.z < 0.028) && ((@primnum % 2) == 0);
 int want_bob   = is_core && (tip.y < 1.548) && (r0.z < 0.025) && ((@primnum % 3) == 1);
 if (want_crown || want_bob) {
     int np = addprim(0, "polyline");
@@ -682,9 +662,9 @@ if (want_crown || want_bob) {
     setprimattrib(0, "src_clump_id", np, 0, "set");
     setprimattrib(0, "strand_id", np, i@strand_id + 500000, "set");
     float sd = rand(float(@primnum) * 19.37 + 0.41);
-    float in_x = lerp(0.005, 0.012, sd);
-    float in_y = want_crown ? lerp(0.005, 0.011, rand(sd + 3.1)) : lerp(0.001, 0.005, rand(sd + 3.1));
-    float in_z = lerp(0.003, 0.009, rand(sd + 7.7));
+    float in_x = lerp(0.005, 0.011, sd);
+    float in_y = want_crown ? lerp(0.005, 0.011, rand(sd + 3.1)) : lerp(0.001, 0.004, rand(sd + 3.1));
+    float in_z = lerp(0.003, 0.008, rand(sd + 7.7));
     for (int k = 0; k < n; k++) {
         vector pk = point(0, "P", pts[k]);
         float u = point(0, "u_len", pts[k]);
@@ -694,10 +674,10 @@ if (want_crown || want_bob) {
         float sgnx = (pk.x >= 0.0) ? 1.0 : -1.0;
         vector q = pk;
         if (want_crown) {
-            q.x -= sgnx * in_x * 0.55 * env;
+            q.x -= sgnx * in_x * 0.50 * env;
             q.y -= in_y * env;
-            q.z += in_z * env;
-            if (q.z > 0.026 && abs(q.x) < 0.056) {
+            q.z += in_z * 0.65 * env;
+            if (q.z > 0.026 && abs(q.x) < 0.040) {
                 q.y = max(q.y, 1.656);
             }
         } else {
@@ -709,7 +689,7 @@ if (want_crown || want_bob) {
             q.z = min(q.z, -0.018);
         }
         int pt = addpoint(0, q);
-        setpointattrib(0, "width", pt, min(wk * 1.10, 2.9e-4), "set");
+        setpointattrib(0, "width", pt, min(wk * 1.10, 3.0e-4), "set");
         setpointattrib(0, "u_len", pt, u, "set");
         setpointattrib(0, "hair_rand", pt, hr, "set");
         addvertex(0, np, pt);
@@ -717,39 +697,30 @@ if (want_crown || want_bob) {
 }
 '''
 
-# R9 Strict FINAL Post-Filter right before OUT_hair (#308 #1):
-# Guarantees ZERO spider-leg hair needles on View A bare forehead (shot_01/03/04/05) with smooth View B bangs!
+# R10 Narrow Central-Triangle Root Cleanup ONLY (#314 #1):
+# Strictly cleans stray root dots (u < 0.08) along the central forehead arch (|x| < 0.038, y < 1.644)
+# — NEVER touches ANY mid/outer curtain bang body (u >= 0.08), keeping lush S-wave bangs 100% intact!
 HAIR_FOREHEAD_POST_CLEAN_CODE = r'''
 int pts[] = primpoints(0, @primnum);
 int n = len(pts);
 if (n < 2) return;
 int has_hat = ch("../hat_visible") >= 0.5;
+if (has_hat) return;
 vector r0 = point(0, "P", pts[0]);
-if (!has_hat) {
-    int n_bad = 0;
-    for (int k = 0; k < n; k++) {
-        vector pk = point(0, "P", pts[k]);
-        float fh_y = 1.6535 - 0.018 * smooth(0.018, 0.052, abs(pk.x));
-        if (pk.z > 0.034 && abs(pk.x) < 0.054 && pk.y > 1.585 && pk.y < fh_y) {
-            n_bad++;
-        }
-    }
-    if (n_bad > 0) {
-        float r_y = 1.654 - 0.017 * smooth(0.018, 0.052, abs(r0.x));
-        if (r0.z > 0.030 && abs(r0.x) < 0.052 && r0.y < r_y) {
-            removeprim(0, @primnum, 1);
-            return;
-        }
-        for (int k = 0; k < n; k++) {
-            vector pk = point(0, "P", pts[k]);
-            float fh_y = 1.6545 - 0.018 * smooth(0.018, 0.052, abs(pk.x));
-            if (pk.z > 0.034 && abs(pk.x) < 0.054 && pk.y > 1.585 && pk.y < fh_y) {
-                float dy = fh_y - pk.y;
-                pk.y = fh_y + 0.001;
-                pk.z -= min(0.010, dy * 0.55);
-                setpointattrib(0, "P", pts[k], pk, "set");
-            }
-        }
+float r_lim = 1.645 - 0.012 * smooth(0.018, 0.038, abs(r0.x));
+if (r0.z > 0.044 && abs(r0.x) < 0.038 && r0.y > 1.590 && r0.y < r_lim) {
+    removeprim(0, @primnum, 1);
+    return;
+}
+for (int k = 0; k < min(n, 3); k++) {
+    float u = point(0, "u_len", pts[k]);
+    if (u >= 0.08) break;
+    vector pk = point(0, "P", pts[k]);
+    float p_lim = 1.646 - 0.012 * smooth(0.018, 0.038, abs(pk.x));
+    if (pk.z > 0.044 && abs(pk.x) < 0.038 && pk.y > 1.590 && pk.y < p_lim) {
+        pk.y = p_lim + 0.001;
+        pk.z -= 0.004;
+        setpointattrib(0, "P", pts[k], pk, "set");
     }
 }
 '''
@@ -1003,14 +974,15 @@ if (has_hat && nprimitives(2) > 0) {
     vector d2 = @P - piv;
     vector rel2 = set(dot(d2, ax), dot(d2, ay), dot(d2, az));
     float rad2 = sqrt((rel2.x / rx_cap) * (rel2.x / rx_cap) + (rel2.z / rz_cap) * (rel2.z / rz_cap));
-    if (!inside_crown && rad2 >= 0.45 && rel2.y > brim_y - 0.215 * sc) {
+    if (!inside_crown && rad2 >= 0.30 && rel2.y > brim_y - 0.215 * sc) {
         vector ray_bot = piv + ax * rel2.x + az * rel2.z + ay * (brim_y - 0.245 * sc);
         vector bhit_p, bhit_uvw;
         int bhit = intersect(2, ray_bot, ay * 0.48, bhit_p, bhit_uvw);
         if (bhit >= 0) {
             float br_bot_y = dot(bhit_p - piv, ay);
-            float outer_w = max(smooth(0.038, 0.082, abs(rel2.x)), smooth(-0.005, 0.025, -rel2.z));
-            float clear_m = lerp(0.0220, 0.0330, outer_w);
+            float outer_w = max(smooth(0.036, 0.080, abs(rel2.x)), smooth(-0.005, 0.025, -rel2.z));
+            float rad_ramp = smooth(0.30, 0.52, rad2);
+            float clear_m = lerp(0.0140, lerp(0.0290, 0.0450, outer_w), rad_ramp);
             if (rel2.y > br_bot_y - clear_m) {
                 @P -= ay * (rel2.y - (br_bot_y - clear_m));
             }
@@ -1022,8 +994,8 @@ if (@P.y < 1.482 && @P.y > 1.380 && abs(@P.x) < 0.076 && @P.z > -0.015) {
     float nk_w = (1.0 - smooth(0.056, 0.076, abs(@P.x))) * (1.0 - smooth(1.462, 1.482, @P.y));
     @P.z = lerp(@P.z, min(@P.z, -0.018), nk_w);
 }
-// Never push buried under-forehead CVs outward onto bare forehead skin (#308 #1 -> prevents 414 spider-legs!)
-int in_bare_fh = (@P.z > 0.038 && abs(@P.x) < 0.055 && @P.y > 1.585 && @P.y < 1.653);
+// Never push buried under-forehead CVs outward inside central bare-forehead root arch (|x|<0.038, u<0.12)!
+int in_bare_fh = (f@u_len < 0.12 && @P.z > 0.044 && abs(@P.x) < 0.038 && @P.y > 1.590 && @P.y < 1.646);
 if (!inside_crown && !in_bare_fh && nprimitives(1) > 0) {
     int bprim;
     vector buvw;
@@ -1735,24 +1707,6 @@ def build_sop_rig(params: dict, meta: dict, basis_npz: Path) -> dict:
         wn = ctrl.createNode("normal", f"{key}_normals")
         wn.setInput(0, src_w)
         wn.parm("cuspangle").set(55)
-        if key == "waistcoat" and "shirt" in outs:
-            # Tiny surgical top-shoulder-edge guard (STRICTLY y > 1.368 & |x| > 0.100, above collar tips -> 0 collar overlap!)
-            wc_clr = ctrl.createNode("attribwrangle", "waistcoat_clear_shirt")
-            wc_clr.setInput(0, wn)
-            wc_clr.setInput(1, outs["shirt"])
-            wc_clr.parm("snippet").set(
-                'if (@P.y > 1.368 && abs(@P.x) > 0.100 && @P.z > 0.0 && nprimitives(1) > 0) {\n'
-                '    vector fdir = normalize(set(@P.x * 0.25, 0.35, 1.0));\n'
-                '    vector hp, huv;\n'
-                '    int h = intersect(1, @P - fdir * 0.002, fdir * 0.012, hp, huv);\n'
-                '    if (h >= 0) {\n'
-                '        @P = hp + fdir * 0.0030;\n'
-                '    }\n'
-                '}\n'
-            )
-            wn = ctrl.createNode("normal", "waistcoat_normals_post")
-            wn.setInput(0, wc_clr)
-            wn.parm("cuspangle").set(55)
         if key == "shirt":
             # Smooth equalized isotropic cylindrical vertex UV (ZERO corduroy ribbing & ZERO collar seams!)
             suvp = ctrl.createNode("attribwrangle", "shirt_uniform_linen_uv")
