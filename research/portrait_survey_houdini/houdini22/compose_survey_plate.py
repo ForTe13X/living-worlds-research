@@ -30,7 +30,7 @@ from typing import Any, Dict, List, Tuple
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-from portrait_env import ANCHOR_DIR, resolve_survey_file
+from portrait_env import ANCHOR_DIR, HOU_ROOT, resolve_survey_file
 
 BG = (12, 13, 17)
 CARD = (20, 22, 28)
@@ -417,26 +417,74 @@ def compose_plate(metrics_path: Path, out_png: Path, brain_dir: Path | None = No
     macro_panel = _build_macro_grid(anc_a, ren_a, anc_b, ren_b, lm_a, lm_b, left_w, row2_h)
     plate.paste(macro_panel, (gap, row2_y))
 
-    # Right Top: 4x Anti-Billboard 3D & Moonlight Relight Proof Strip
-    strip_box_h = 224
-    dr.rectangle([right_x, row2_y, right_x + right_w - 1, row2_y + strip_box_h - 1], fill=CARD, outline=BORDER)
-    _label_bar(dr, right_x + 1, row2_y + 1, right_w - 2, "ANTI-BILLBOARD TRUE-3D TURNAROUND & COOL MOONLIGHT RELIGHT (SAME LIVE 8K RIG · 128 SPP)", col=CYAN, size=11)
-    sw = (right_w - 20) // 4
-    sh = strip_box_h - 26
-    proofs = [
-        (shots.get("turn_m35"), "-35 deg Left 3/4", CYAN),
-        (shots.get("turn_p35"), "+35 deg Right 3/4", CYAN),
-        (shots.get("relight_moon"), "Cool Moonlight Relight", (150, 200, 255)),
-        (shots.get("B_opposite"), "View B Opp 3/4", ACCENT),
-    ]
-    for i, (spath, lbl, col) in enumerate(proofs):
-        px = right_x + 4 + i * (sw + 4)
-        if spath and Path(spath).exists():
-            tile = _fit_cover(Image.open(spath), sw, sh, y_bias=0.22)
-        else:
-            tile = Image.new("RGB", (sw, sh), (26, 28, 36))
-        _label_bar(ImageDraw.Draw(tile), 0, sh - 20, sw, lbl, col=col, size=11)
-        plate.paste(tile, (px, row2_y + 22))
+    # Right Top: 4x Anti-Billboard 3D/Relight + Compact 3x Pixel-Level Metrical Diagnostic Strip (when available!)
+    pm_p = HOU_ROOT / "metrical" / "pixel_metrical_report.json"
+    pm_data = json.loads(pm_p.read_text(encoding="utf-8")) if pm_p.exists() else None
+    strip_box_h = 204 if pm_data else 224
+
+    if pm_data:
+        ab_w = 552
+        hm_x = right_x + ab_w + 6
+        hm_w = right_w - ab_w - 6  # 386 px for 3 crisp metrical heatmaps + percentile readout!
+        dr.rectangle([right_x, row2_y, right_x + ab_w - 1, row2_y + strip_box_h - 1], fill=CARD, outline=BORDER)
+        _label_bar(dr, right_x + 1, row2_y + 1, ab_w - 2, "ANTI-BILLBOARD 3D & COOL MOONLIGHT RELIGHT (128 SPP)", col=CYAN, size=10)
+        sw = (ab_w - 20) // 4
+        sh = strip_box_h - 24
+        proofs = [
+            (shots.get("turn_m35"), "-35 deg", CYAN),
+            (shots.get("turn_p35"), "+35 deg", CYAN),
+            (shots.get("relight_moon"), "Moonlight", (150, 200, 255)),
+            (shots.get("B_opposite"), "B Opp 3/4", ACCENT),
+        ]
+        for i, (spath, lbl, col) in enumerate(proofs):
+            px = right_x + 4 + i * (sw + 4)
+            tile = _fit_cover(Image.open(spath), sw, sh, y_bias=0.22) if (spath and Path(spath).exists()) else Image.new("RGB", (sw, sh), (26, 28, 36))
+            _label_bar(ImageDraw.Draw(tile), 0, sh - 18, sw, lbl, col=col, size=10)
+            plate.paste(tile, (px, row2_y + 20))
+
+        dr.rectangle([hm_x, row2_y, hm_x + hm_w - 1, row2_y + strip_box_h - 1], fill=CARD, outline=BORDER)
+        _label_bar(dr, hm_x + 1, row2_y + 1, hm_w - 2, "PIXEL-LEVEL METRICAL DIAGNOSTIC STRIP (VIEW A)", col=ACCENT, size=10)
+        hms = pm_data.get("A", {}).get("heatmaps", {})
+        hw = (hm_w - 16) // 3
+        hh = strip_box_h - 46
+        hm_specs = [
+            (hms.get("de2000"), f"px-dE {pm_data['A']['per_pixel_de2000']['face_skin']['median']:.1f}", CORAL),
+            (hms.get("flow"), f"Flow {pm_data['A']['dense_flow_px']['face']['median']:.1f}px", CYAN),
+            (hms.get("gabor"), f"Gabor {pm_data['A']['gabor_orientation']['hair_tangent_err_deg']['median']:.1f}d", GREEN),
+        ]
+        for i, (hpath, hlbl, hcol) in enumerate(hm_specs):
+            px = hm_x + 4 + i * (hw + 4)
+            tile = _fit_cover(Image.open(hpath), hw, hh, y_bias=0.18) if (hpath and Path(hpath).exists()) else Image.new("RGB", (hw, hh), (22, 24, 30))
+            _label_bar(ImageDraw.Draw(tile), 0, hh - 16, hw, hlbl, col=hcol, size=9)
+            plate.paste(tile, (px, row2_y + 20))
+        # Compact percentile readout strip below the 3 heatmaps
+        pa, pb = pm_data.get("A", {}), pm_data.get("B", {})
+        jac = (pm_data.get("jacobian") or {}).get("combined_recook_test", {})
+        p_line = (
+            f"p50/p90 dE skin {pa['per_pixel_de2000']['face_skin']['median']:.1f}/{pa['per_pixel_de2000']['face_skin']['p90']:.1f} "
+            f"| Gabor {pa['gabor_orientation']['hair_tangent_err_deg']['median']:.1f}/{pb['gabor_orientation']['hair_tangent_err_deg']['median']:.1f}d "
+            f"| JacRMS {jac.get('predicted_vs_actual_px_rms', 0.0):.3f}px"
+        )
+        dr.text((hm_x + 6, row2_y + strip_box_h - 19), p_line, fill=TEXT, font=_font(9, bold=True))
+    else:
+        dr.rectangle([right_x, row2_y, right_x + right_w - 1, row2_y + strip_box_h - 1], fill=CARD, outline=BORDER)
+        _label_bar(dr, right_x + 1, row2_y + 1, right_w - 2, "ANTI-BILLBOARD TRUE-3D TURNAROUND & COOL MOONLIGHT RELIGHT (SAME LIVE 8K RIG · 128 SPP)", col=CYAN, size=11)
+        sw = (right_w - 20) // 4
+        sh = strip_box_h - 26
+        proofs = [
+            (shots.get("turn_m35"), "-35 deg Left 3/4", CYAN),
+            (shots.get("turn_p35"), "+35 deg Right 3/4", CYAN),
+            (shots.get("relight_moon"), "Cool Moonlight Relight", (150, 200, 255)),
+            (shots.get("B_opposite"), "View B Opp 3/4", ACCENT),
+        ]
+        for i, (spath, lbl, col) in enumerate(proofs):
+            px = right_x + 4 + i * (sw + 4)
+            if spath and Path(spath).exists():
+                tile = _fit_cover(Image.open(spath), sw, sh, y_bias=0.22)
+            else:
+                tile = Image.new("RGB", (sw, sh), (26, 28, 36))
+            _label_bar(ImageDraw.Draw(tile), 0, sh - 20, sw, lbl, col=col, size=11)
+            plate.paste(tile, (px, row2_y + 22))
 
     # Right Bottom: Full Quantitative Indistinguishability Audit Table
     tbl_y = row2_y + strip_box_h + 6
