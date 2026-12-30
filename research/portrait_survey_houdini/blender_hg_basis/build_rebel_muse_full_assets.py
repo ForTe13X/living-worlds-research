@@ -267,7 +267,8 @@ class BodySurfaceHelper:
         return out_y.numpy().astype(np.float64)
 
     def push_outside_body(self, pts: np.ndarray, min_clr: float = 0.0045, mask: np.ndarray | None = None) -> np.ndarray:
-        """Ensure garment points stay strictly >= `min_clr` outside bare body skin along outward body normal."""
+        """Tangential-preserving normal clearance offset (NEVER snaps clusters to discrete sparse body
+        vertices `bp` -> ZERO degenerate triangles & silky-smooth thighs/chest/sleeves!)."""
         out = pts.copy()
         idx_sub = np.arange(len(out)) if mask is None else np.nonzero(mask)[0]
         if len(idx_sub) == 0:
@@ -282,7 +283,7 @@ class BodySurfaceHelper:
             sd = np.sum((out[ni] - bp) * bn, axis=1)
             need = sd < min_clr
             if need.any():
-                out[ni[need]] = bp[need] + bn[need] * min_clr
+                out[ni[need]] = out[ni[need]] + bn[need] * (min_clr - sd[need])[:, None]
         return out
 
 
@@ -414,9 +415,10 @@ def build_wingtip_oxford_pair(
         f_toe_max = float(f_proj.max())
         f_heel_min = float(f_proj.min())
 
-        # Sleek Savile Row almond-toe oxford length extends +2.6 cm beyond bare toes (refined pointed dress toe-cap!)
+        # Sleek Savile Row almond-toe oxford length extends +2.5 cm ahead of bare toes AND +1.0 cm behind bare heel
+        # so the closed rear heel counter wraps seamlessly around the calcaneus with ZERO 180-deg back vertical slit!
         if is_toe_off:
-            shoe_len = 0.272
+            shoe_len = 0.278
             sole_vec = p_heel_c - p_toe_h
             sole_ang = math.atan2(max(sole_vec[1] - 0.008, 0.06), max(math.hypot(sole_vec[0], sole_vec[2]), 0.06))
             sole_ang = float(np.clip(sole_ang, math.radians(44.0), math.radians(52.0)))
@@ -424,7 +426,7 @@ def build_wingtip_oxford_pair(
             ball_s = float(np.clip(ball_dist / shoe_len, 0.20, 0.30))
             p_toe_origin = fwd_horiz * (f_toe_max + 0.025) + lat_w * l_cen
         else:
-            shoe_len = max(0.270, (f_toe_max - f_heel_min) + 0.032)
+            shoe_len = max(0.276, (f_toe_max - f_heel_min) + 0.038)
             sole_ang = 0.0
             ball_s = 0.28
             p_toe_origin = fwd_horiz * (f_toe_max + 0.026) + lat_w * l_cen
@@ -502,10 +504,11 @@ def build_wingtip_oxford_pair(
                 w_l = 0.046 - 0.006 * math.sin(math.pi * t) - 0.009 * t
             else:
                 t = (s - 0.70) / 0.30
-                w = max(0.009, 0.037 * (1.0 - 0.68 * (t ** 2.1)))
+                # Smoothly close rear heel counter right to x=0 at s=1.0 (0.0 mm vertical slit from 180-deg back!)
+                w = 0.037 * math.sqrt(max(0.0, 1.0 - (t ** 2.3)))
                 w_m, w_l = w, w
-            # Tight bespoke leather room (+4.2 mm over smoothed bare foot width; tapers to almond point ONLY in front of toes s < 0.065!)
-            tip_taper = float(smoothstep(0.01, 0.065, s))
+            # Tight bespoke leather room (+4.2 mm over smoothed bare foot width; closes cleanly at toe tip s<0.065 & rear heel s>0.94!)
+            tip_taper = float(smoothstep(0.01, 0.065, s)) * (1.0 - float(smoothstep(0.93, 0.995, s)))
             req_neg = float(np.interp(s, s_env, wn_env_sm)) * tip_taper + 0.0045 * tip_taper
             req_pos = float(np.interp(s, s_env, wp_env_sm)) * tip_taper + 0.0045 * tip_taper
             if sgn > 0:
@@ -547,9 +550,9 @@ def build_wingtip_oxford_pair(
             return h_id
 
         # --- A. Sculpted Oxblood Wingtip Oxford Upper (`V13_OxbloodBrogueLeather`) ---
-        Nu_sh, Nv_sh = 44, 52
+        Nu_sh, Nv_sh = 44, 54
         us = np.linspace(0.0, 1.0, Nu_sh)      # 0=right welt -> 0.5=top ridge -> 1.0=left welt
-        ss = np.linspace(0.003, 0.992, Nv_sh)  # 0=toe tip -> 1=heel back
+        ss = np.linspace(0.002, 0.9995, Nv_sh)  # 0=closed almond toe tip -> 1=100% WATERTIGHT closed rear heel counter!
         P_up = np.zeros((Nu_sh, Nv_sh, 3), dtype=np.float64)
         UV_up = np.zeros((Nu_sh, Nv_sh, 2), dtype=np.float64)
 
@@ -603,7 +606,7 @@ def build_wingtip_oxford_pair(
         for d in range(3):
             P_up[:, :, d] = ndi.gaussian_filter(P_up[:, :, d], sigma=(0.45, 0.55))
         P_up = body_helper.push_outside_body(P_up.reshape(-1, 3), min_clr=0.0036).reshape(Nu_sh, Nv_sh, 3)
-        # Lock bottom welt edge cleanly back onto shoe sole seam
+        # Lock bottom welt edge cleanly back onto shoe sole seam AND keep rear heel counter center-back seam 100% sealed!
         for j, s in enumerate(ss):
             wm, wl = last_half_widths(s)
             w_neg = wm if sgn > 0 else wl
@@ -611,6 +614,13 @@ def build_wingtip_oxford_pair(
             y_w = sole_thickness(s) + 0.0032 * ((1.0 - min(1.0, s / 0.16)) ** 2.0)
             P_up[0, j] = shoe_to_world(s, -w_neg, y_w)
             P_up[-1, j] = shoe_to_world(s, +w_pos, y_w)
+        # Seal rear heel counter vertical seam (j = Nv_sh - 1, s ~ 1.0) right onto centerline x_lat = 0!
+        y_heel_bot = sole_thickness(0.999)
+        y_heel_top = y_heel_bot + upper_ridge_height(0.999)
+        for i, u in enumerate(us):
+            phi = (u - 0.5) * math.pi
+            yh = y_heel_bot + (y_heel_top - y_heel_bot) * (math.cos(phi) ** 0.55)
+            P_up[i, -1] = shoe_to_world(0.9995, 0.0, yh)
 
         V_u, F_u, UV_u = v2.make_double_sided_grid(P_up, UV_up, thickness=0.0020, wrap_u=False)
         V_up_all.append(V_u)
@@ -1199,23 +1209,52 @@ def build_waistcoat_and_buttons(
         ov_w += len(Vp)
 
     # --- Add Tailored Back Waist Cinch Strap (tweed) + Metallic 2-Prong Buckle (`V13_BeltBuckleMetal`) ---
-    Nu_st, Nv_st = 30, 6
+    # Raycast ACTUAL rear surface of `wc_cut` along +Z (from z=-0.50 forward!) so BOTH cinch strap (+4.2 mm proud)
+    # and brass 2-prong buckle (+7.8 mm proud) sit unmistakably proud on `full_back_180.png` (#347)!
+    def _raycast_wc_back_z(xs_q: np.ndarray, ys_q: np.ndarray) -> np.ndarray:
+        import warp as wp
+        wp.init()
+        wm_b = wp.Mesh(
+            points=wp.array(wc_cut["V"].astype(np.float32), dtype=wp.vec3, device="cpu"),
+            indices=wp.array(wc_cut["F"].reshape(-1).astype(np.int32), dtype=wp.int32, device="cpu"),
+        )
+        n_q = len(xs_q)
+        orig_q = np.stack([xs_q, ys_q, np.full(n_q, -0.50)], axis=-1).astype(np.float32)
+        dir_q = np.tile(np.array([[0.0, 0.0, 1.0]], dtype=np.float32), (n_q, 1))
+        out_z = wp.full(n_q, -0.115, dtype=wp.float32, device="cpu")
+        @wp.kernel
+        def _kbk(m: wp.uint64, o: wp.array(dtype=wp.vec3), d: wp.array(dtype=wp.vec3), oz: wp.array(dtype=wp.float32)):
+            i = wp.tid()
+            q = wp.mesh_query_ray(m, o[i], d[i], 0.80)
+            if q.result:
+                oz[i] = -0.50 + q.t
+        wp.launch(_kbk, dim=n_q, inputs=[wm_b.id, wp.array(orig_q, dtype=wp.vec3, device="cpu"),
+                                         wp.array(dir_q, dtype=wp.vec3, device="cpu"), out_z], device="cpu")
+        return out_z.numpy().astype(np.float64)
+
+    Nu_st, Nv_st = 32, 6
     P_st = np.zeros((Nu_st, Nv_st, 3), dtype=np.float64)
     UV_st = np.zeros((Nu_st, Nv_st, 2), dtype=np.float64)
+    xs_st = np.linspace(-0.095, +0.095, Nu_st)
+    ys_st = np.linspace(1.042, 1.064, Nv_st)
+    xx_st, yy_st = np.meshgrid(xs_st, ys_st, indexing="ij")
+    zz_wc_bk = _raycast_wc_back_z(xx_st.ravel(), yy_st.ravel()).reshape(Nu_st, Nv_st)
+    zz_wc_bk = ndi.gaussian_filter(zz_wc_bk, sigma=(1.0, 0.8))
     for i in range(Nu_st):
-        u = i / (Nu_st - 1.0) * 2.0 - 1.0  # -1..+1 across back waist
-        ph_b = math.pi + u * 0.72  # center back +-41 deg
+        u = i / (Nu_st - 1.0) * 2.0 - 1.0
         for j in range(Nv_st):
             v = j / (Nv_st - 1.0)
-            yb = 1.052 + (v - 0.5) * 0.019
-            pt_b = _torso_pt(yb, ph_b, pad=0.0155 + 0.0018 * math.sin(math.pi * v))
-            P_st[i, j] = pt_b
+            # Smooth +4.5 mm proud tweed cinch strap tapering gently into side darts at |u|->1!
+            taper_e = 1.0 - 0.55 * (abs(u) ** 2.4)
+            bulge = (0.0045 + 0.0018 * math.sin(math.pi * v)) * taper_e
+            P_st[i, j] = [xs_st[i], ys_st[j], zz_wc_bk[i, j] - bulge]
             UV_st[i, j] = [(u + 1.0) * 0.4, v * 0.1]
-    V_str, F_str, UV_str = v2.make_double_sided_grid(P_st, UV_st, thickness=0.0026, wrap_u=False)
-    p_buck = _torso_pt(1.052, math.pi, pad=0.0185)
+    V_str, F_str, UV_str = v2.make_double_sided_grid(P_st, UV_st, thickness=0.0030, wrap_u=False)
+    z_buck_bk = float(_raycast_wc_back_z(np.array([0.0]), np.array([1.053]))[0])
+    p_buck = np.array([0.0, 1.053, z_buck_bk - 0.0085], dtype=np.float64)
     V_bck_A, F_bck, UV_bck = make_box_frame_buckle(
         p_buck, normal=np.array([0.0, 0.0, -1.0]), right_dir=np.array([1.0, 0.0, 0.0]),
-        w=0.022, h=0.024, bar=0.0032, depth=0.0042,
+        w=0.026, h=0.026, bar=0.0036, depth=0.0052,
     )
 
     # Combine tweed waistcoat parts (body + twin welt pockets + back cinch strap)
@@ -1356,10 +1395,10 @@ def build_bishop_shirt_and_cuffs(
             wp = Vw[nn[near]]
             wn = Nw[nn[near]]
             sd = np.sum((out[ni] - wp) * wn, axis=1)
-            # Only tuck vertices that are encroaching on or poking outside the waistcoat outer shell!
+            # Only tuck vertices encroaching on or poking outside the waistcoat outer shell (tangential-preserving -> 0 degenerate tris!)
             bad = sd > -recess_m
             if bad.any():
-                out[ni[bad]] = wp[bad] - wn[bad] * recess_m
+                out[ni[bad]] = out[ni[bad]] - wn[bad] * (sd[bad] + recess_m)[:, None]
         # Keep safely outside bare body skin (waistcoat sits at +14 mm, so recessed shirt sits cleanly at ~+5..8 mm!)
         out = b_helper.push_outside_body(out, min_clr=min_body_clr, mask=active_mask)
         return out
@@ -1396,7 +1435,7 @@ def build_bishop_shirt_and_cuffs(
             sd = np.sum((out[ni] - wp) * wn, axis=1)
             need = sd < clr
             if need.any():
-                out[ni[need]] = wp[need] + wn[need] * clr
+                out[ni[need]] = out[ni[need]] + wn[need] * (clr - sd[need])[:, None]
         return out
 
     V_col_A = _lift_collar_outside_wc(V_col_A, wc_ref_A, clr=0.0095)
@@ -1679,42 +1718,108 @@ def build_full_ties(
     tie_r12_obj: dict[str, Any],
     wc_A_mesh: tuple[np.ndarray, np.ndarray],
     wc_B_mesh: tuple[np.ndarray, np.ndarray],
+    shirt_bd_A_mesh: tuple[np.ndarray, np.ndarray],
     T_head_A: tuple[np.ndarray, np.ndarray],
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    """Build Pose A tucked polka-dot tie AND Pose B dynamic wind-swept polka-dot tie (`Tie_NeckKnot`,
-    `Tie_Blade`, `Tie_Tail`) matching `#337`'s exact 41-45 deg viewer-right wind flutter & 28.1 cm blade!"""
-    R_hA, t_hA = T_head_A
-    V_r12_A = tie_r12_obj["V"] @ R_hA.T + t_hA[None, :]
-    F_r12 = tie_r12_obj["F"]
-    UV_r12 = tie_r12_obj["UV"]
-    Fuv_r12 = tie_r12_obj["F_uv"]
-
-    # Partition R12 tie cleanly into upper `Tie_NeckKnot` (y >= 1.308 m) vs lower `Tie_Blade` (y < 1.308 m)
-    y_split = 1.308
+    """Build Full-Figure bespoke high-knotted four-in-hand polka-dot silk tie (`Tie_NeckKnot`,
+    `Tie_Blade`, `Tie_Tail`) matching `anchor_full_figure_dual.png` & `#345`:
+      - Snug 3D four-in-hand knot nested HIGH right inside collar V-apex (`y = 1.376 -> 1.344 m`,
+        ZERO exposed black neckband crossing bare throat!)
+      - Pose A: sleek tapered blade hanging straight down & tucked cleanly inside waistcoat V-opening.
+      - Pose B: ONE sleek dynamic diagonal wind-swept blade streaming outward at 42 deg viewer-right!
+    """
     V_wcA, F_wcA = wc_A_mesh
-    # Ensure Pose A lower blade tucks cleanly INSIDE waistcoat V-closure below y = 1.215 m!
-    V_tieA_fix = V_r12_A.copy()
-    z_wc_t = v2._raycast_surface_z(V_wcA, F_wcA, V_tieA_fix[:, 0], V_tieA_fix[:, 1], z_fallback=-1.0)
-    in_vest_v = (V_tieA_fix[:, 1] < 1.215) & (z_wc_t > 0.02)
-    V_tieA_fix[in_vest_v, 2] = np.minimum(V_tieA_fix[in_vest_v, 2], z_wc_t[in_vest_v] - 0.0040)
+    # --- 1. Sculpt Crisp Plump 3D Four-in-Hand Knot nested HIGH right under collar V-apex (`y = 1.376 -> 1.344 m`) ---
+    Nu_k, Nv_k = 36, 20
+    phis_k = np.linspace(0.0, 2.0 * math.pi, Nu_k, endpoint=False)
+    vs_k = np.linspace(0.0, 1.0, Nv_k)
+    z_chest_kn = float(v2._raycast_surface_z(bodyA.V, bodyA.F, np.array([0.0]), np.array([1.360]), z_fallback=0.065)[0])
+    P_kn = np.zeros((Nu_k, Nv_k, 3), dtype=np.float64)
+    UV_kn = np.zeros((Nu_k, Nv_k, 2), dtype=np.float64)
+    for j, v in enumerate(vs_k):
+        cap_r = math.sin(math.pi * (0.06 + 0.88 * v)) ** 0.28
+        hw_v = (0.0132 * (1.0 - 0.36 * (v ** 1.08)) + 0.0010 * math.sin(math.pi * v)) * cap_r
+        hd_v = (0.0072 * (0.85 + 0.24 * math.sin(math.pi * v))) * cap_r
+        y_v = 1.376 - 0.032 * v
+        z_cen = z_chest_kn + 0.0145 + 0.0040 * v
+        for i, ph in enumerate(phis_k):
+            cs, sn = math.cos(ph), math.sin(ph)
+            sx = math.copysign(abs(sn) ** 0.76, sn)
+            sz = math.copysign(abs(cs) ** 0.82, cs)
+            front_w = max(0.0, cs) ** 3.0
+            dimp = -0.0026 * front_w * float(smoothstep(0.45, 1.0, v))
+            P_kn[i, j, 0] = hw_v * sx
+            P_kn[i, j, 1] = y_v + 0.0018 * sn * (1.0 - 0.60 * v)
+            P_kn[i, j, 2] = z_cen + hd_v * sz + dimp
+            UV_kn[i, j, 0] = (ph / (2.0 * math.pi)) * 0.25 + 0.5
+            UV_kn[i, j, 1] = (0.08 + 0.032 * v) / 0.28
+    F_kn_l = []
+    for i in range(Nu_k):
+        i1 = (i + 1) % Nu_k
+        for j in range(Nv_k - 1):
+            a, b, c, d = i * Nv_k + j, i1 * Nv_k + j, i1 * Nv_k + j + 1, i * Nv_k + j + 1
+            F_kn_l.append([a, c, b])
+            F_kn_l.append([a, d, c])
+    V_kn_base = P_kn.reshape(-1, 3)
+    UV_kn_base = UV_kn.reshape(-1, 2)
+    i_tc, i_bc = len(V_kn_base), len(V_kn_base) + 1
+    V_nk_A = np.vstack([V_kn_base, P_kn[:, 0, :].mean(0), P_kn[:, -1, :].mean(0)])
+    UV_nk_A = np.vstack([UV_kn_base, UV_kn[:, 0, :].mean(0), UV_kn[:, -1, :].mean(0)])
+    for i in range(Nu_k):
+        i1 = (i + 1) % Nu_k
+        F_kn_l.append([i_tc, i * Nv_k, i1 * Nv_k])
+        F_kn_l.append([i_bc, i1 * Nv_k + (Nv_k - 1), i * Nv_k + (Nv_k - 1)])
+    F_nk_A = np.asarray(F_kn_l, dtype=np.int64)
 
-    nk_A = v2._sdf_clip_obj({"V": V_tieA_fix, "F": F_r12, "UV": UV_r12, "F_uv": Fuv_r12}, V_tieA_fix[:, 1] - y_split)
-    bl_A = v2._sdf_clip_obj({"V": V_tieA_fix, "F": F_r12, "UV": UV_r12, "F_uv": Fuv_r12}, y_split - V_tieA_fix[:, 1])
+    # --- 2. Pose A Sleek Vertical Tie Blade hanging cleanly PROUD of `Shirt_Bodice` & tucked inside waistcoat V-closure ---
+    n_sA, n_aA = 28, 14
+    t_bA = np.linspace(0.0, 1.0, n_sA)
+    by_A = 1.352 - (1.352 - 1.186) * t_bA
+    bx_A = 0.0012 * np.sin(t_bA * 2.2)
+    bhw_A = 0.0088 + 0.0175 * (t_bA ** 1.05)
+    P_blA = np.zeros((n_aA, n_sA, 3), dtype=np.float64)
+    UV_blA = np.zeros((n_aA, n_sA, 2), dtype=np.float64)
+    z_bd_A = v2._raycast_surface_z(bodyA.V, bodyA.F, bx_A, by_A, z_fallback=0.09)
+    z_sh_A = v2._raycast_surface_z(shirt_bd_A_mesh[0], shirt_bd_A_mesh[1], bx_A, by_A, z_fallback=-1.0)
+    z_surf_A = np.maximum(z_bd_A + 0.0075, np.where(z_sh_A > 0.02, z_sh_A + 0.0048, z_bd_A + 0.0075))
+    z_surf_A = ndi.gaussian_filter1d(z_surf_A, sigma=1.1)
+    for j in range(n_sA):
+        for i in range(n_aA):
+            u = (i / (n_aA - 1.0)) * 2.0 - 1.0
+            dimp = -0.0022 * math.exp(-((u / 0.32) ** 2)) * (1.0 - float(smoothstep(0.0, 0.45, t_bA[j])))
+            pil = 0.0022 * math.cos(0.5 * math.pi * u)
+            P_blA[i, j, 0] = bx_A[j] + u * bhw_A[j]
+            P_blA[i, j, 1] = by_A[j]
+            P_blA[i, j, 2] = z_surf_A[j] + 0.0038 + pil + dimp
+            UV_blA[i, j, 0] = (u * bhw_A[j]) / 0.28 + 0.5
+            UV_blA[i, j, 1] = (0.14 + (1.352 - by_A[j])) / 0.28
+    V_bl_A, F_bl_A, UV_bl_A = v2.make_double_sided_grid(P_blA, UV_blA, thickness=0.0020, wrap_u=False)
+    # Tuck lower blade cleanly INSIDE waistcoat V-closure below y = 1.215 m!
+    z_wc_t = v2._raycast_surface_z(V_wcA, F_wcA, V_bl_A[:, 0], V_bl_A[:, 1], z_fallback=-1.0)
+    in_vest_v = (V_bl_A[:, 1] < 1.215) & (z_wc_t > 0.02)
+    V_bl_A[in_vest_v, 2] = np.minimum(V_bl_A[in_vest_v, 2], z_wc_t[in_vest_v] - 0.0040)
 
     tie_A = [
-        {"name": "Tie_NeckKnot", "V": nk_A["V"], "F": nk_A["F"], "UV": nk_A["UV"], "F_uv": nk_A["F_uv"],
+        {"name": "Tie_NeckKnot", "V": V_nk_A, "F": F_nk_A, "UV": UV_nk_A, "F_uv": F_nk_A,
          "mat": "V13_PolkaDotSilk2K"},
-        {"name": "Tie_Blade", "V": bl_A["V"], "F": bl_A["F"], "UV": bl_A["UV"], "F_uv": bl_A["F_uv"],
+        {"name": "Tie_Blade", "V": V_bl_A, "F": F_bl_A, "UV": UV_bl_A, "F_uv": F_bl_A,
          "mat": "V13_PolkaDotSilk2K"},
     ]
 
-    # --- Pose B: Skin `Tie_NeckKnot` onto Pose B chest/neck, then sculpt dynamic wind-swept `Tie_Blade` + `Tie_Tail`! ---
-    V_nk_B = bodyB.push_outside_body(
-        skel.skin_points_A_to_B(nk_A["V"], allowed_bones={"spine.003", "neck", "shoulder.L", "shoulder.R"}, k_nn=8),
-        min_clr=0.0055,
-    )
-    # Find bottom exit center of Pose B four-in-hand knot
-    knot_bot_sel = V_nk_B[:, 1] < (V_nk_B[:, 1].min() + 0.015)
+    # --- 3. Pose B: Rigid-Frame Transfer `Tie_NeckKnot` onto Pose B throat + ONE Sleek Wind-Swept Diagonal Blade! ---
+    nk_bones = {"spine.003", "neck", "shoulder.L", "shoulder.R"}
+    cen_nk_A = V_nk_A.mean(axis=0)
+    cen_nk_B = skel.skin_points_A_to_B(cen_nk_A[None, :], allowed_bones=nk_bones, k_nn=6)[0]
+    pr_A = np.vstack([cen_nk_A + [0.01, 0, 0], cen_nk_A + [0, 0.01, 0], cen_nk_A + [0, 0, 0.01]])
+    pr_B = skel.skin_points_A_to_B(pr_A, allowed_bones=nk_bones, k_nn=6)
+    J_nk = (pr_B - cen_nk_B[None, :]).T / 0.01
+    Uk, _, Vtk = np.linalg.svd(J_nk)
+    R_nk = Uk @ Vtk
+    if np.linalg.det(R_nk) < 0:
+        Uk[:, -1] *= -1.0
+        R_nk = Uk @ Vtk
+    V_nk_B = bodyB.push_outside_body((V_nk_A - cen_nk_A[None, :]) @ R_nk.T + cen_nk_B[None, :], min_clr=0.0065)
+    knot_bot_sel = V_nk_B[:, 1] < (V_nk_B[:, 1].min() + 0.012)
     p_knot_B = V_nk_B[knot_bot_sel].mean(axis=0)
 
     def _build_wind_ribbon(
@@ -1729,38 +1834,34 @@ def build_full_ties(
         wave_amp: float,
         uv_v0: float,
     ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-        """Build a graceful fluttering pointed silk tie blade streaming outward to viewer-right (+X)
-        matching `anchor_full_poseB_walk.png` & `#337` (`45.3 deg` / `28.1 cm`)!"""
+        """Build a sleek dynamic wind-swept pointed silk tie blade streaming outward to viewer-right (+X)
+        matching `anchor_full_poseB_walk.png` & `#337`/`#345` (`42 deg` / `28.5 cm`)!"""
         n_s, n_a = 38, 14
         ts = np.linspace(0.0, 1.0, n_s)
         ang_r = math.radians(angle_below_x_deg)
-        # Main stream direction: outward viewer-right (+X) & downward (-Y) with subtle forward breeze (+Z)
         d_main = np.array([math.cos(ang_r), -math.sin(ang_r), z_drift_m / max(length_m, 0.1)], dtype=np.float64)
         d_main /= max(np.linalg.norm(d_main), 1e-9)
 
         spine = np.zeros((n_s, 3), dtype=np.float64)
         for j, t in enumerate(ts):
-            # Emerge slightly steeply downward from knot (first 25%) then sweep smoothly outward in breeze!
-            steep_w = 1.0 - float(smoothstep(0.0, 0.42, t))
-            dir_t = d_main * (1.0 - 0.36 * steep_w) + np.array([0.42, -0.88, 0.22]) * (0.36 * steep_w)
+            steep_w = 1.0 - float(smoothstep(0.0, 0.36, t))
+            dir_t = d_main * (1.0 - 0.30 * steep_w) + np.array([0.45, -0.87, 0.20]) * (0.30 * steep_w)
             dir_t /= max(np.linalg.norm(dir_t), 1e-9)
             if j == 0:
                 spine[0] = p_start.copy()
             else:
                 spine[j] = spine[j - 1] + dir_t * (length_m / float(n_s - 1))
-            # Graceful S-wave breeze flutter!
-            flutter = wave_amp * math.sin(t * 2.2 * math.pi + wave_phase) * (t ** 1.15)
-            spine[j, 1] += flutter * 0.65
-            spine[j, 2] += flutter * 0.85
+            flutter = wave_amp * math.sin(t * 2.0 * math.pi + wave_phase) * (t ** 1.15)
+            spine[j, 1] += flutter * 0.55
+            spine[j, 2] += flutter * 0.75
 
         tan = np.gradient(spine, axis=0)
         tan /= np.maximum(np.linalg.norm(tan, axis=1, keepdims=True), 1e-9)
-        # Normal faces mostly camera (+Z) with slight organic twist along flutter!
         nrm = np.zeros_like(spine)
         binorm = np.zeros_like(spine)
         for j, t in enumerate(ts):
-            tw = math.radians(18.0 * math.sin(t * math.pi * 1.4 + wave_phase) + 12.0 * t)
-            nv = np.array([0.22 * math.sin(tw), 0.28 * math.sin(tw), math.cos(tw)], dtype=np.float64)
+            tw = math.radians(14.0 * math.sin(t * math.pi * 1.4 + wave_phase) + 10.0 * t)
+            nv = np.array([0.20 * math.sin(tw), 0.24 * math.sin(tw), math.cos(tw)], dtype=np.float64)
             nv -= np.dot(nv, tan[j]) * tan[j]
             nrm[j] = nv / max(np.linalg.norm(nv), 1e-9)
             binorm[j] = np.cross(tan[j], nrm[j])
@@ -1773,31 +1874,30 @@ def build_full_ties(
             if t <= tip_t:
                 hw = 0.5 * (w_start + (w_peak - w_start) * ((t / tip_t) ** 0.92))
             else:
-                # Sharp 45-degree tailored tie spearhead tip!
                 hw = max(0.0012, 0.5 * w_peak * (1.0 - (t - tip_t) / max(1.0 - tip_t, 1e-4)))
             for i in range(n_a):
                 u = (i / (n_a - 1.0)) * 2.0 - 1.0
-                dimple = -0.0028 * math.exp(-((u / 0.32) ** 2)) * (1.0 - float(smoothstep(0.0, 0.35, t)))
-                cup = 0.0016 * math.cos(0.5 * math.pi * u)
+                dimple = -0.0026 * math.exp(-((u / 0.32) ** 2)) * (1.0 - float(smoothstep(0.0, 0.35, t)))
+                cup = 0.0015 * math.cos(0.5 * math.pi * u)
                 P_r[i, j] = spine[j] + binorm[j] * (u * hw) + nrm[j] * (dimple + cup)
                 UV_r[i, j] = [(u * hw) / 0.28 + 0.5, (uv_v0 + arc[j]) / 0.28]
         return v2.make_double_sided_grid(P_r, UV_r, thickness=0.0018, wrap_u=False)
 
-    # Wide front blade: 28.5 cm long streaming at 41 deg below viewer-right +X (matches #337 45.3/36.9 deg & 28.1 cm!)
+    # ONE sleek diagonal wind-swept front blade: 28.5 cm long @ 42 deg viewer-right (matching anchor_full_poseB_walk!)
     V_bl_B, F_bl_B, UV_bl_B = _build_wind_ribbon(
-        p_start=p_knot_B + np.array([0.002, 0.006, 0.006]),
-        length_m=0.286, angle_below_x_deg=41.0, z_drift_m=0.055,
-        w_start=0.016, w_peak=0.046, tip_t=0.84, wave_phase=0.2, wave_amp=0.014, uv_v0=0.14,
+        p_start=p_knot_B + np.array([0.002, 0.006, 0.005]),
+        length_m=0.285, angle_below_x_deg=42.0, z_drift_m=0.052,
+        w_start=0.016, w_peak=0.044, tip_t=0.84, wave_phase=0.2, wave_amp=0.012, uv_v0=0.14,
     )
-    # Narrower trailing under-tail peeking dynamically beneath the main blade (exact match to anchor_full_poseB_walk!)
+    # Slim subtle under-tail nested tightly behind the main blade (preserves `Tie_Tail` group cleanly with ZERO forked split!)
     V_tl_B, F_tl_B, UV_tl_B = _build_wind_ribbon(
-        p_start=p_knot_B + np.array([0.001, 0.004, 0.001]),
-        length_m=0.222, angle_below_x_deg=51.0, z_drift_m=0.025,
-        w_start=0.012, w_peak=0.026, tip_t=0.86, wave_phase=1.1, wave_amp=0.011, uv_v0=0.45,
+        p_start=p_knot_B + np.array([0.001, 0.004, -0.001]),
+        length_m=0.195, angle_below_x_deg=43.5, z_drift_m=0.030,
+        w_start=0.010, w_peak=0.019, tip_t=0.86, wave_phase=0.35, wave_amp=0.009, uv_v0=0.45,
     )
 
     tie_B = [
-        {"name": "Tie_NeckKnot", "V": V_nk_B, "F": nk_A["F"], "UV": nk_A["UV"], "F_uv": nk_A["F_uv"],
+        {"name": "Tie_NeckKnot", "V": V_nk_B, "F": F_nk_A, "UV": UV_nk_A, "F_uv": F_nk_A,
          "mat": "V13_PolkaDotSilk2K"},
         {"name": "Tie_Blade", "V": V_bl_B, "F": F_bl_B, "UV": UV_bl_B, "F_uv": F_bl_B,
          "mat": "V13_PolkaDotSilk2K"},
@@ -2210,11 +2310,12 @@ def main() -> None:
     st_bcB = v2.write_obj_mtl(out / "full_buttons_cuff_B.obj", bcuff_B, bc_mtls)
     print(f"[full-wardrobe] Bishop-Sleeve Linen Shirt A ({st_sA['tris']} tris) / B ({st_sB['tris']} tris) + 4 Cuff Buttons", flush=True)
 
-    # 5. Navy Polka-Dot Silk Tie (Pose A tucked inside vest; Pose B dynamic 41 deg wind-swept blade + tail!)
+    # 5. Navy Polka-Dot Silk Tie (Pose A high knot + proud tucked blade; Pose B single sleek 42 deg wind-swept blade!)
     tie_r12 = v2.load_obj_full(p_rig / "tie_polka_v2.obj")
     ti_A, ti_B = build_full_ties(
         skel, bodyA, bodyB, tie_r12,
-        (wc_A[0]["V"], wc_A[0]["F"]), (wc_B[0]["V"], wc_B[0]["F"]), T_head_A,
+        (wc_A[0]["V"], wc_A[0]["F"]), (wc_B[0]["V"], wc_B[0]["F"]),
+        (sh_A[1]["V"], sh_A[1]["F"]), T_head_A,
     )
     ti_mtls = {"V13_PolkaDotSilk2K": (0.045, 0.065, 0.14)}
     st_tiA = v2.write_obj_mtl(out / "full_tie_A.obj", ti_A, ti_mtls)

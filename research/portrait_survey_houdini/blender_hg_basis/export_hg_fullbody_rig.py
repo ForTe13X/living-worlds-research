@@ -416,15 +416,15 @@ def apply_pose_A(
     apply_yup_world_rot(rig, "neck", rx_deg=0.3, ry_deg=0.0, rz_deg=0.0)
     apply_yup_world_rot(rig, "head", rx_deg=-0.3, ry_deg=0.0, rz_deg=0.0)
 
-    # Legs: natural editorial standing stance (~15.1 cm ankle spacing matching #337, 100% ZERO-ROLL flat soles!)
-    # Viewer-left (char R) straight & grounded; viewer-right (char L) subtly angled ~12 deg outward!
-    aim_bone_direction_yup(rig, "thigh.R", np.array([+0.040, -0.998, +0.015]), twist_deg=-2.0)
-    aim_bone_direction_yup(rig, "shin.R",  np.array([+0.018, -0.998, -0.020]), twist_deg=0.0)
-    set_foot_from_rest_yup(rig, "foot.R", *foot_rest["foot.R"], target_yaw_deg=-3.0, pitch_down_deg=0.0)
-    set_foot_from_rest_yup(rig, "toe.R",  *foot_rest["toe.R"],  target_yaw_deg=-3.0, pitch_down_deg=0.0)
+    # Legs: natural editorial standing stance matching `anchor_full_poseA_stand.png` & #345 (viewer-left R foot
+    # widened ~3.5 cm outward for exact stance alignment, 100% ZERO-ROLL flat soles!)
+    aim_bone_direction_yup(rig, "thigh.R", np.array([+0.008, -0.999, +0.015]), twist_deg=-2.0)
+    aim_bone_direction_yup(rig, "shin.R",  np.array([-0.030, -0.999, -0.020]), twist_deg=0.0)
+    set_foot_from_rest_yup(rig, "foot.R", *foot_rest["foot.R"], target_yaw_deg=-5.0, pitch_down_deg=0.0)
+    set_foot_from_rest_yup(rig, "toe.R",  *foot_rest["toe.R"],  target_yaw_deg=-5.0, pitch_down_deg=0.0)
 
-    aim_bone_direction_yup(rig, "thigh.L", np.array([-0.038, -0.998, +0.022]), twist_deg=+10.0)
-    aim_bone_direction_yup(rig, "shin.L",  np.array([-0.016, -0.998, -0.018]), twist_deg=0.0)
+    aim_bone_direction_yup(rig, "thigh.L", np.array([-0.036, -0.999, +0.022]), twist_deg=+10.0)
+    aim_bone_direction_yup(rig, "shin.L",  np.array([-0.014, -0.999, -0.018]), twist_deg=0.0)
     set_foot_from_rest_yup(rig, "foot.L", *foot_rest["foot.L"], target_yaw_deg=+12.5, pitch_down_deg=0.0)
     set_foot_from_rest_yup(rig, "toe.L",  *foot_rest["toe.L"],  target_yaw_deg=+12.5, pitch_down_deg=0.0)
 
@@ -468,48 +468,49 @@ def apply_pose_B(
     gracefully with expressive open fingers; head turns joyfully ~3/4 back toward camera!
     """
     reset_rig_pose(rig)
-    root_yaw = 70.0
+    # Root pelvis yaw +76 deg -> chest net yaw ~72.5 deg (matching Anchor 73.5 deg profile & #345!)
+    root_yaw = 76.0
     F_root = euler_xyz_yup(0.0, root_yaw, 0.0)
-    F_chest = euler_xyz_yup(0.0, root_yaw - 10.0, 0.0)
+    F_chest = euler_xyz_yup(0.0, root_yaw - 3.5, 0.0)
 
     def _d(v_loc: list[float], F: np.ndarray) -> np.ndarray:
         return F @ np.asarray(v_loc, dtype=np.float64)
 
-    # Root pelvis yaw ~70 deg toward viewer-right (+X) matching #337 (65-73 deg!) + natural forward momentum
+    # Root pelvis yaw +76 deg toward viewer-right (+X) with crisp subtle upper-spine counter-twist (-3.5 deg total -> chest 72.5 deg!)
     apply_yup_world_rot(rig, "spine", rx_deg=2.2, ry_deg=root_yaw, rz_deg=+1.5)
-    apply_yup_world_rot(rig, "spine.001", rx_deg=-0.8, ry_deg=-2.5, rz_deg=-0.6, frame_R_yup=F_root)
-    apply_yup_world_rot(rig, "spine.002", rx_deg=-0.8, ry_deg=-3.5, rz_deg=-0.5, frame_R_yup=F_root)
-    apply_yup_world_rot(rig, "spine.003", rx_deg=-0.6, ry_deg=-4.0, rz_deg=-0.4, frame_R_yup=F_root)
+    apply_yup_world_rot(rig, "spine.001", rx_deg=-0.8, ry_deg=-1.0, rz_deg=-0.6, frame_R_yup=F_root)
+    apply_yup_world_rot(rig, "spine.002", rx_deg=-0.8, ry_deg=-1.2, rz_deg=-0.5, frame_R_yup=F_root)
+    apply_yup_world_rot(rig, "spine.003", rx_deg=-0.6, ry_deg=-1.3, rz_deg=-0.4, frame_R_yup=F_root)
 
-    # Head & neck turn joyfully back toward camera (net yaw ~ +15 deg, gentle chin lift + rakish View B tilt!)
-    apply_yup_world_rot(rig, "neck", rx_deg=-2.2, ry_deg=-20.0, rz_deg=+2.2, frame_R_yup=F_chest)
-    apply_yup_world_rot(rig, "head", rx_deg=-4.0, ry_deg=-25.0, rz_deg=+7.5, frame_R_yup=F_chest)
+    # Head & neck turn joyfully back toward camera (net yaw ~ +16 deg, gentle chin lift + rakish View B tilt!)
+    apply_yup_world_rot(rig, "neck", rx_deg=-2.2, ry_deg=-24.0, rz_deg=+2.2, frame_R_yup=F_chest)
+    apply_yup_world_rot(rig, "head", rx_deg=-4.0, ry_deg=-32.5, rz_deg=+7.5, frame_R_yup=F_chest)
 
-    F_head = euler_xyz_yup(0.0, root_yaw - 55.0, 0.0)
+    F_head = euler_xyz_yup(0.0, root_yaw - 60.0, 0.0)
     apply_yup_world_rot(rig, "eyeball.L", rx_deg=-2.0, ry_deg=-13.0, frame_R_yup=F_head)
     apply_yup_world_rot(rig, "eyeball.R", rx_deg=-2.0, ry_deg=-13.0, frame_R_yup=F_head)
 
     # Lead / Near Leg (Character RIGHT) stepping FORWARD (+Z in character frame -> viewer-right!)
-    # Calibrated strictly to #337 ankle stride dx = 0.446 m, 100% ZERO-ROLL flat grounded foot!
-    aim_bone_direction_yup(rig, "thigh.R", _d([+0.055, -0.955, +0.292], F_root), twist_deg=-2.0)
-    aim_bone_direction_yup(rig, "shin.R",  _d([+0.032, -0.974, +0.222], F_root), twist_deg=0.0)
+    # Calibrated strictly to Anchor #337/#345 (`ankle_dx ~ 0.43 m`, `shoes_X_span ~ 0.69-0.70 m`)!
+    aim_bone_direction_yup(rig, "thigh.R", _d([+0.045, -0.979, +0.196], F_root), twist_deg=-2.0)
+    aim_bone_direction_yup(rig, "shin.R",  _d([+0.025, -0.990, +0.138], F_root), twist_deg=0.0)
     set_foot_from_rest_yup(rig, "foot.R", *foot_rest["foot.R"], target_yaw_deg=root_yaw + 1.0, pitch_down_deg=0.0)
     set_foot_from_rest_yup(rig, "toe.R",  *foot_rest["toe.R"],  target_yaw_deg=root_yaw + 1.0, pitch_down_deg=0.0)
 
-    # Trail / Far Leg (Character LEFT) extended BACKWARD in a graceful nearly-straight line with ~48-51 deg sole lift!
+    # Trail / Far Leg (Character LEFT) extended BACKWARD in a graceful nearly-straight line with ~47-49 deg sole lift!
     def _set_trail_leg(shin_back_deg: float) -> tuple[float, float]:
         for bn in ("thigh.L", "shin.L", "foot.L", "toe.L"):
             pb = rig.pose.bones[bn]
             pb.rotation_mode = "QUATERNION"
             pb.rotation_quaternion = (1.0, 0.0, 0.0, 0.0)
         bpy.context.view_layer.update()
-        # Graceful straight-ish trailing thigh (~21.5 deg back) & shin (~25-30 deg back -> matches anchor_full_poseB_walk!)
-        th_rad = math.radians(21.5)
-        aim_bone_direction_yup(rig, "thigh.L", _d([-0.050, -math.cos(th_rad), -math.sin(th_rad)], F_root), twist_deg=+2.0)
+        # Tightened trailing thigh (~13.8 deg back) -> matches Anchor 0.69m shoes X span & 0.44m ankle stride!
+        th_rad = math.radians(13.8)
+        aim_bone_direction_yup(rig, "thigh.L", _d([-0.045, -math.cos(th_rad), -math.sin(th_rad)], F_root), twist_deg=+2.0)
         sh_rad = math.radians(shin_back_deg)
-        aim_bone_direction_yup(rig, "shin.L",  _d([-0.030, -math.cos(sh_rad), -math.sin(sh_rad)], F_root), twist_deg=0.0)
+        aim_bone_direction_yup(rig, "shin.L",  _d([-0.025, -math.cos(sh_rad), -math.sin(sh_rad)], F_root), twist_deg=0.0)
         # Steep ~47-49 deg plantarflexed sole with ZERO side-roll; toes press 100% FLAT onto floor!
-        set_foot_from_rest_yup(rig, "foot.L", *foot_rest["foot.L"], target_yaw_deg=root_yaw - 1.0, pitch_down_deg=55.5)
+        set_foot_from_rest_yup(rig, "foot.L", *foot_rest["foot.L"], target_yaw_deg=root_yaw - 1.0, pitch_down_deg=54.5)
         set_foot_from_rest_yup(rig, "toe.L",  *foot_rest["toe.L"],  target_yaw_deg=root_yaw - 1.0, pitch_down_deg=0.0)
 
         V_cur = to_yup(eval_world(body))
