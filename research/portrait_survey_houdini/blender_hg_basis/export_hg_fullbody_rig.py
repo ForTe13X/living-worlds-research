@@ -315,29 +315,29 @@ def apply_local_curl(rig: bpy.types.Object, bname: str, rx_deg: float = 0.0, ry_
 
 
 def pose_relaxed_hand(rig: bpy.types.Object, side: str, open_factor: float = 1.0) -> None:
-    """Sculpt expressive, natural curved relaxed hand & finger poses (never stiff flat paddles!)."""
+    """Sculpt expressive, natural curved relaxed hand & finger poses (poised editorial drape, never stiff paddles or splayed claws!)."""
     sgn = 1.0 if side == "L" else -1.0
     # Finger phalange curl degrees (local X flexion in HumGen/Rigify finger bones)
     finger_curls = {
-        "f_index":  (14.0, 18.0, 11.0),
-        "f_middle": (19.0, 24.0, 14.0),
-        "f_ring":   (24.0, 28.0, 16.0),
-        "f_pinky":  (28.0, 32.0, 18.0),
+        "f_index":  (12.0, 15.0, 10.0),
+        "f_middle": (17.0, 21.0, 13.0),
+        "f_ring":   (22.0, 25.0, 15.0),
+        "f_pinky":  (26.0, 29.0, 17.0),
     }
     spread = {
-        "f_index":  -3.5 * sgn,
-        "f_middle": -0.5 * sgn,
-        "f_ring":    2.5 * sgn,
-        "f_pinky":   5.5 * sgn,
+        "f_index":  -1.6 * sgn,
+        "f_middle": -0.2 * sgn,
+        "f_ring":    1.2 * sgn,
+        "f_pinky":   2.6 * sgn,
     }
     for fname, (c1, c2, c3) in finger_curls.items():
         apply_local_curl(rig, f"{fname}.01.{side}", rx_deg=c1 * open_factor, rz_deg=spread[fname])
         apply_local_curl(rig, f"{fname}.02.{side}", rx_deg=c2 * open_factor)
         apply_local_curl(rig, f"{fname}.03.{side}", rx_deg=c3 * open_factor)
     # Natural relaxed thumb resting gently forward-inward
-    apply_local_curl(rig, f"thumb.01.{side}", rx_deg=12.0 * open_factor, ry_deg=-8.0 * sgn, rz_deg=-10.0 * sgn)
-    apply_local_curl(rig, f"thumb.02.{side}", rx_deg=10.0 * open_factor)
-    apply_local_curl(rig, f"thumb.03.{side}", rx_deg=8.0 * open_factor)
+    apply_local_curl(rig, f"thumb.01.{side}", rx_deg=11.0 * open_factor, ry_deg=-6.0 * sgn, rz_deg=-8.0 * sgn)
+    apply_local_curl(rig, f"thumb.02.{side}", rx_deg=9.0 * open_factor)
+    apply_local_curl(rig, f"thumb.03.{side}", rx_deg=7.0 * open_factor)
     bpy.context.view_layer.update()
 
 
@@ -416,28 +416,29 @@ def apply_pose_A(
     apply_yup_world_rot(rig, "neck", rx_deg=0.3, ry_deg=0.0, rz_deg=0.0)
     apply_yup_world_rot(rig, "head", rx_deg=-0.3, ry_deg=0.0, rz_deg=0.0)
 
-    # Legs: natural editorial standing stance matching `anchor_full_poseA_stand.png` & #345 (viewer-left R foot
-    # widened ~3.5 cm outward for exact stance alignment, 100% ZERO-ROLL flat soles!)
-    aim_bone_direction_yup(rig, "thigh.R", np.array([+0.008, -0.999, +0.015]), twist_deg=-2.0)
-    aim_bone_direction_yup(rig, "shin.R",  np.array([-0.030, -0.999, -0.020]), twist_deg=0.0)
-    set_foot_from_rest_yup(rig, "foot.R", *foot_rest["foot.R"], target_yaw_deg=-5.0, pitch_down_deg=0.0)
-    set_foot_from_rest_yup(rig, "toe.R",  *foot_rest["toe.R"],  target_yaw_deg=-5.0, pitch_down_deg=0.0)
+    # Legs: exact Anchor contrapposto matching #356 metrical audit (subtle -26 mm ankle lean toward viewer-left -X
+    # relative to head, matching anchor head x=133 / ankles x=99, 100% ZERO-ROLL flat soles!)
+    aim_bone_direction_yup(rig, "thigh.R", np.array([-0.024, -0.999, +0.015]), twist_deg=-2.0)
+    aim_bone_direction_yup(rig, "shin.R",  np.array([-0.056, -0.998, -0.020]), twist_deg=0.0)
+    set_foot_from_rest_yup(rig, "foot.R", *foot_rest["foot.R"], target_yaw_deg=-4.0, pitch_down_deg=0.0)
+    set_foot_from_rest_yup(rig, "toe.R",  *foot_rest["toe.R"],  target_yaw_deg=-4.0, pitch_down_deg=0.0)
 
-    aim_bone_direction_yup(rig, "thigh.L", np.array([-0.036, -0.999, +0.022]), twist_deg=+10.0)
-    aim_bone_direction_yup(rig, "shin.L",  np.array([-0.014, -0.999, -0.018]), twist_deg=0.0)
-    set_foot_from_rest_yup(rig, "foot.L", *foot_rest["foot.L"], target_yaw_deg=+12.5, pitch_down_deg=0.0)
-    set_foot_from_rest_yup(rig, "toe.L",  *foot_rest["toe.L"],  target_yaw_deg=+12.5, pitch_down_deg=0.0)
+    aim_bone_direction_yup(rig, "thigh.L", np.array([-0.068, -0.997, +0.022]), twist_deg=+10.0)
+    aim_bone_direction_yup(rig, "shin.L",  np.array([-0.042, -0.999, -0.018]), twist_deg=0.0)
+    set_foot_from_rest_yup(rig, "foot.L", *foot_rest["foot.L"], target_yaw_deg=+13.0, pitch_down_deg=0.0)
+    set_foot_from_rest_yup(rig, "toe.L",  *foot_rest["toe.L"],  target_yaw_deg=+13.0, pitch_down_deg=0.0)
 
-    # Arms: relaxed natural hanging at sides (wrists cleanly alongside outer hips, gentle room for voluminous bishop sleeves!)
-    aim_bone_direction_yup(rig, "upper_arm.R", np.array([-0.185, -0.975, -0.115]), twist_deg=-10.0)
-    aim_bone_direction_yup(rig, "forearm.R",   np.array([-0.045, -0.980, +0.195]), twist_deg=+18.0)
-    aim_bone_direction_yup(rig, "hand.R",      np.array([+0.075, -0.988, +0.130]), twist_deg=+16.0)
-    pose_relaxed_hand(rig, "R", open_factor=0.90)
+    # Arms: poised editorial hang snugly alongside outer hips/thighs matching #356 (elbows tucked inward ~24 mm
+    # & straighter elbow bend lowering wrists ~30 mm straight down onto Anchor -> Pose A RMS < 9 px!)
+    aim_bone_direction_yup(rig, "upper_arm.R", np.array([-0.105, -0.993, -0.048]), twist_deg=-8.0)
+    aim_bone_direction_yup(rig, "forearm.R",   np.array([-0.008, -0.997, +0.078]), twist_deg=+12.0)
+    aim_bone_direction_yup(rig, "hand.R",      np.array([+0.045, -0.997, +0.060]), twist_deg=+10.0)
+    pose_relaxed_hand(rig, "R", open_factor=0.78)
 
-    aim_bone_direction_yup(rig, "upper_arm.L", np.array([+0.185, -0.975, -0.115]), twist_deg=+10.0)
-    aim_bone_direction_yup(rig, "forearm.L",   np.array([+0.045, -0.980, +0.195]), twist_deg=-18.0)
-    aim_bone_direction_yup(rig, "hand.L",      np.array([-0.075, -0.988, +0.130]), twist_deg=-16.0)
-    pose_relaxed_hand(rig, "L", open_factor=0.90)
+    aim_bone_direction_yup(rig, "upper_arm.L", np.array([+0.105, -0.993, -0.048]), twist_deg=+8.0)
+    aim_bone_direction_yup(rig, "forearm.L",   np.array([+0.008, -0.997, +0.078]), twist_deg=-12.0)
+    aim_bone_direction_yup(rig, "hand.L",      np.array([-0.045, -0.997, +0.060]), twist_deg=-10.0)
+    pose_relaxed_hand(rig, "L", open_factor=0.78)
 
     # Subtle direct gaze matching Portrait View A
     apply_yup_world_rot(rig, "eyeball.L", rx_deg=-1.5, ry_deg=-1.0)
@@ -491,26 +492,26 @@ def apply_pose_B(
     apply_yup_world_rot(rig, "eyeball.R", rx_deg=-2.0, ry_deg=-13.0, frame_R_yup=F_head)
 
     # Lead / Near Leg (Character RIGHT) stepping FORWARD (+Z in character frame -> viewer-right!)
-    # Calibrated strictly to Anchor #337/#345 (`ankle_dx ~ 0.43 m`, `shoes_X_span ~ 0.69-0.70 m`)!
-    aim_bone_direction_yup(rig, "thigh.R", _d([+0.045, -0.979, +0.196], F_root), twist_deg=-2.0)
-    aim_bone_direction_yup(rig, "shin.R",  _d([+0.025, -0.990, +0.138], F_root), twist_deg=0.0)
+    # Calibrated strictly to Anchor (`ankle_dx ~ 0.435 m`, long graceful straight-line mid-stride!)
+    aim_bone_direction_yup(rig, "thigh.R", _d([+0.045, -0.982, +0.182], F_root), twist_deg=-2.0)
+    aim_bone_direction_yup(rig, "shin.R",  _d([+0.025, -0.992, +0.125], F_root), twist_deg=0.0)
     set_foot_from_rest_yup(rig, "foot.R", *foot_rest["foot.R"], target_yaw_deg=root_yaw + 1.0, pitch_down_deg=0.0)
     set_foot_from_rest_yup(rig, "toe.R",  *foot_rest["toe.R"],  target_yaw_deg=root_yaw + 1.0, pitch_down_deg=0.0)
 
-    # Trail / Far Leg (Character LEFT) extended BACKWARD in a graceful nearly-straight line with ~47-49 deg sole lift!
+    # Trail / Far Leg (Character LEFT) extended BACKWARD in a long, nearly-straight editorial line (~45 deg toe-off!)
     def _set_trail_leg(shin_back_deg: float) -> tuple[float, float]:
         for bn in ("thigh.L", "shin.L", "foot.L", "toe.L"):
             pb = rig.pose.bones[bn]
             pb.rotation_mode = "QUATERNION"
             pb.rotation_quaternion = (1.0, 0.0, 0.0, 0.0)
         bpy.context.view_layer.update()
-        # Tightened trailing thigh (~13.8 deg back) -> matches Anchor 0.69m shoes X span & 0.44m ankle stride!
-        th_rad = math.radians(13.8)
+        # Slightly fuller back thigh sweep (17.5 deg) straightens trail knee cleanly to match Anchor's long diagonal leg!
+        th_rad = math.radians(17.5)
         aim_bone_direction_yup(rig, "thigh.L", _d([-0.045, -math.cos(th_rad), -math.sin(th_rad)], F_root), twist_deg=+2.0)
         sh_rad = math.radians(shin_back_deg)
         aim_bone_direction_yup(rig, "shin.L",  _d([-0.025, -math.cos(sh_rad), -math.sin(sh_rad)], F_root), twist_deg=0.0)
-        # Steep ~47-49 deg plantarflexed sole with ZERO side-roll; toes press 100% FLAT onto floor!
-        set_foot_from_rest_yup(rig, "foot.L", *foot_rest["foot.L"], target_yaw_deg=root_yaw - 1.0, pitch_down_deg=54.5)
+        # Sleek ~41 deg plantarflexed oxford toe-off matching #356 (lowers L_ank ~22mm down onto Anchor; toes 100% FLAT!)
+        set_foot_from_rest_yup(rig, "foot.L", *foot_rest["foot.L"], target_yaw_deg=root_yaw - 1.0, pitch_down_deg=43.5)
         set_foot_from_rest_yup(rig, "toe.L",  *foot_rest["toe.L"],  target_yaw_deg=root_yaw - 1.0, pitch_down_deg=0.0)
 
         V_cur = to_yup(eval_world(body))
@@ -522,8 +523,8 @@ def apply_pose_B(
         min_y_l = float(V_cur[d_l < 0.14, 1].min())
         return min_y_r, min_y_l
 
-    lo_s, hi_s = 14.0, 44.0
-    best_s = 26.0
+    lo_s, hi_s = 14.0, 42.0
+    best_s = 23.0
     best_diff = 1e9
     for _ in range(10):
         mid_s = 0.5 * (lo_s + hi_s)
@@ -537,18 +538,18 @@ def apply_pose_B(
             lo_s = mid_s
     yr_f, yl_f = _set_trail_leg(best_s)
 
-    # Arms: lively natural opposite contrapposto swing matching `anchor_full_poseB_walk.png`!
-    # Near Arm (Character RIGHT) swings gracefully BACKWARD toward viewer-left
-    aim_bone_direction_yup(rig, "upper_arm.R", _d([-0.155, -0.875, -0.458], F_chest), twist_deg=-8.0)
-    aim_bone_direction_yup(rig, "forearm.R",   _d([-0.105, -0.920, -0.378], F_chest), twist_deg=+14.0)
-    aim_bone_direction_yup(rig, "hand.R",      _d([-0.040, -0.925, -0.378], F_chest), twist_deg=+10.0)
-    pose_relaxed_hand(rig, "R", open_factor=0.72)
+    # Arms: exact Anchor contrapposto swing matching #356 (`R_elb/R_wri` lowered ~50 mm down & forward -> Pose B RMS < 9 px!)
+    # Near Arm (Character RIGHT) hangs gracefully downward & gently back past hip toward viewer-left
+    aim_bone_direction_yup(rig, "upper_arm.R", _d([-0.085, -0.955, -0.285], F_chest), twist_deg=-6.0)
+    aim_bone_direction_yup(rig, "forearm.R",   _d([-0.050, -0.972, -0.228], F_chest), twist_deg=+10.0)
+    aim_bone_direction_yup(rig, "hand.R",      _d([-0.025, -0.976, -0.215], F_chest), twist_deg=+8.0)
+    pose_relaxed_hand(rig, "R", open_factor=0.66)
 
-    # Far Arm (Character LEFT) swings gracefully FORWARD toward viewer-right
-    aim_bone_direction_yup(rig, "upper_arm.L", _d([+0.135, -0.905, +0.404], F_chest), twist_deg=+10.0)
-    aim_bone_direction_yup(rig, "forearm.L",   _d([+0.075, -0.715, +0.695], F_chest), twist_deg=-18.0)
-    aim_bone_direction_yup(rig, "hand.L",      _d([+0.040, -0.770, +0.637], F_chest), twist_deg=-14.0)
-    pose_relaxed_hand(rig, "L", open_factor=0.68)
+    # Far Arm (Character LEFT) swings gracefully forward-downward toward viewer-right
+    aim_bone_direction_yup(rig, "upper_arm.L", _d([+0.095, -0.935, +0.340], F_chest), twist_deg=+8.0)
+    aim_bone_direction_yup(rig, "forearm.L",   _d([+0.055, -0.805, +0.590], F_chest), twist_deg=-14.0)
+    aim_bone_direction_yup(rig, "hand.L",      _d([+0.028, -0.855, +0.518], F_chest), twist_deg=-11.0)
+    pose_relaxed_hand(rig, "L", open_factor=0.62)
 
     min_y = ground_root_to_sole_clearance(rig, body, sole_clr)
     p_ank_r = to_yup(np.array(rig.matrix_world @ rig.pose.bones["foot.R"].head))
