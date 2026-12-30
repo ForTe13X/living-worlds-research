@@ -1446,15 +1446,15 @@ def build_wardrobe_v2(
     V_col_all, F_col_all, UV_col_all = _build_collar_mesh(compact_right_B=False)
     V_col_B_loc, F_col_B_loc, UV_col_B_loc = _build_collar_mesh(compact_right_B=True)
 
-    # 2C. Unbuttoned Inner Ivory Shirt Front Placket: continuous smooth V-curve running seamlessly UP & BEHIND
-    #     the inner collar stand (ZERO horizontal cardboard bib stair-step corner under collar blades!)
+    # 2C. Unbuttoned Inner Ivory Shirt Front Placket: continuous smooth V-curve tucked cleanly BEHIND collar stand
+    #     & waistcoat shoulder straps (ZERO horizontal bib corners AND ZERO white triangles poking through waistcoat!)
     Nu_p, Nv_p = 40, 34
     P_pl = np.zeros((Nu_p, Nv_p, 3), dtype=np.float64)
     UV_pl = np.zeros((Nu_p, Nv_p, 2), dtype=np.float64)
     for j in range(Nv_p):
         v = j / (Nv_p - 1.0)
-        y = 1.215 + (1.404 - 1.215) * v
-        x_lim = 0.032 + 0.068 * v
+        y = 1.215 + (1.388 - 1.215) * v
+        x_lim = 0.030 + 0.044 * v
         for i in range(Nu_p):
             u = i / (Nu_p - 1.0) * 2.0 - 1.0
             x = u * x_lim
@@ -1467,17 +1467,13 @@ def build_wardrobe_v2(
         u = i / (Nu_p - 1.0) * 2.0 - 1.0
         for j in range(Nv_p):
             v = j / (Nv_p - 1.0)
-            # Authentic unbuttoned linen placket V-folds (3 soft vertical drapery pleats!)
             fold = (0.0020 * math.sin(u * 8.5 + v * 2.2) + 0.0012 * math.cos(u * 14.0 - v * 3.0)) * (0.45 + 0.55 * v)
             P_pl[i, j, 2] = z_body_pl[i, j] + 0.0038 + fold
     V_pl, F_pl, UV_pl_f = make_double_sided_grid(P_pl, UV_pl, thickness=0.0018, wrap_u=False)
-    # Continuous smooth unbuttoned V-opening flowing directly from (0, 1.318) -> (+-0.052, 1.356) -> (+-0.088, 1.404)
-    # completely tucked behind inner collar stand (ZERO exposed horizontal top edge anywhere!)
     dy_v = np.maximum(0.0, V_pl[:, 1] - 1.318)
     x_thr = 0.052 * ((dy_v / 0.038) ** 0.85)
     sdf_pl = np.maximum(np.abs(V_pl[:, 0]) - x_thr, 1.318 - V_pl[:, 1])
     pl_clean = _sdf_clip_obj({"V": V_pl, "F": F_pl, "UV": UV_pl_f, "F_uv": F_pl}, sdf_pl)
-    # Softly roll the open V-placket border gently back toward sternum & tuck cleanly behind collar blades!
     pl_V = pl_clean["V"].copy()
     dy_vc = np.maximum(0.0, pl_V[:, 1] - 1.318)
     x_thr_c = 0.052 * ((dy_vc / 0.038) ** 0.85)
@@ -1488,6 +1484,13 @@ def build_wardrobe_v2(
     under_col_pl = (z_col_pl > 0.01) & (pl_V[:, 1] > 1.340)
     if under_col_pl.any():
         pl_V[under_col_pl, 2] = np.minimum(pl_V[under_col_pl, 2], z_col_pl[under_col_pl] - 0.0032)
+    # Tuck upper outer placket corners cleanly -4.5 mm behind waistcoat shoulder straps (ZERO white shoulder triangles!)
+    z_wc_pl = _raycast_surface_z(V_wc_all, F_wc_all, pl_V[:, 0], pl_V[:, 1], z_fallback=-1.0)
+    under_wc_pl = (z_wc_pl > 0.00)
+    if under_wc_pl.any():
+        pl_V[under_wc_pl, 2] = np.minimum(pl_V[under_wc_pl, 2], z_wc_pl[under_wc_pl] - 0.0045)
+    outer_up = smoothstep(0.058, 0.072, np.abs(pl_V[:, 0])) * smoothstep(1.362, 1.384, pl_V[:, 1])
+    pl_V[:, 2] -= 0.0045 * outer_up
     pl_clean["V"] = pl_V
 
     shirt_groups = [
@@ -2524,18 +2527,28 @@ def build_voluminous_hair_and_brows_v2(
         return min(dome, env_t)
 
     def clamp_3d_bob_volume(arr_in: np.ndarray) -> np.ndarray:
-        """Clamp ONLY excessive rearward -Z & extreme |X| (eliminates -35/+35 deg rear airplane wings
-        WITHOUT shrinking Anchor's full 0.151m X silhouette OR pushing front-crown bangs behind the forehead skull!)."""
+        """Anatomical 3D Parisian bob Z-wrap:
+        - Preserves full lush forehead curtain bangs (|x| < 0.068, y > 1.585 -> z up to +0.104 m)
+        - Smoothly wraps cheek/side waves BACK around zygoma (z <= +0.022 m at |x|=0.125, y<1.55 -> kills BOTH
+          shot_01 viewer-right flat brown smear patch AND shot_03 far-left flared shelf!)
+        - Clamps excessive rearward -Z (kills -35/+35 deg rear airplane wings) without shrinking Anchor's X width!"""
         arr = arr_in.copy()
         dx = arr[:, :, 0] - head_c[0]
         dy = arr[:, :, 1]
-        # Preserve 100% of Anchor's lush front/side X width (up to [-0.155, +0.146]m)
         arr[:, :, 0] = np.clip(arr[:, :, 0], -0.155, +0.146)
-        # Smooth anatomical rear-Z floor ONLY (never touch forward +Z forehead/crown curtain!):
-        # Mid/upper sides stay >= -0.090m (ZERO -14cm wings at -35/+35 deg!), lower nape waves reach -0.106m (lush View B bob!)
+        # Rear-Z floor
         lower_nape = 1.0 - smoothstep(1.45, 1.56, dy)
         z_floor_side = -0.122 + (0.032 - 0.016 * lower_nape) * smoothstep(0.072, 0.148, np.abs(dx))
         arr[:, :, 2] = np.maximum(arr[:, :, 2], z_floor_side)
+        # Smooth organic forward-Z cranial wrap (keeps bangs proud over forehead, wraps mid/lower sides around cheek!)
+        w_lat = smoothstep(0.062, 0.126, np.abs(dx))
+        w_low = 1.0 - smoothstep(1.525, 1.608, dy)
+        # Subtle organic Z-wave variation across y so wrapped side curls keep natural 3D wave depth (NEVER a flat wall!)
+        wave_mod = 0.0055 * np.sin((dy - 1.48) * 38.0 + dx * 18.0)
+        z_ceil_3d = 0.104 - 0.072 * np.maximum(w_lat, 0.82 * w_low) - 0.012 * (w_lat * w_low) + wave_mod
+        # Smooth soft pull back whenever z exceeds z_ceil_3d (preserves local wave curvature!)
+        ex_fwd = np.maximum(0.0, arr[:, :, 2] - z_ceil_3d)
+        arr[:, :, 2] -= 0.88 * ex_fwd
         return arr
 
     # Strictly exclude actual bare-forehead skin pixels (0 dilation -> ZERO comb-tooth spikes AND ZERO bare hairline arc!)
@@ -2610,10 +2623,17 @@ def build_voluminous_hair_and_brows_v2(
         # ZERO horizontal forehead tape bars!)
         dx0, dz0 = x0 - head_c[0], z0 - head_c[2]
         th0 = math.atan2(dx0, dz0)
-        if layer == "part_front":
+        if layer == "bang_curtain":
+            # Iconic French New Wave S-wave curtain bangs draping gracefully inward over BOTH outer forehead thirds
+            # right down to mid/outer brows before sweeping back around temples into cheek waves!
+            target_x = side * float(lrng.uniform(0.068, 0.116))
+            loft_up = float(lrng.uniform(0.018, 0.030))
+            rad_fill = float(lrng.uniform(0.76, 0.90))
+            use_gabor_w = 0.80
+        elif layer == "part_front":
             # Forward-rooted front-hairline bangs hugging smoothly proud of convex forehead dome (ZERO cage loops!)
-            target_x = side * float(lrng.uniform(0.072, 0.125))
-            loft_up = float(lrng.uniform(0.016, 0.028))
+            target_x = side * float(lrng.uniform(0.072, 0.122))
+            loft_up = float(lrng.uniform(0.018, 0.030))
             rad_fill = float(lrng.uniform(0.84, 0.96))
             use_gabor_w = 0.78
         elif layer == "curtain":
@@ -2668,8 +2688,11 @@ def build_voluminous_hair_and_brows_v2(
         pts = np.zeros((n_cv, 3), dtype=np.float64)
         pts[0] = root_p.copy()
         # Smooth scalp-hugging UPWARD/OUTWARD tangential exit proud of convex forehead dome (ZERO comb spikes, ZERO scalp occlusion!)
-        if layer == "part_front":
-            out_lat = np.array([side * 0.70, 0.56, +0.28], dtype=np.float64)
+        if layer == "bang_curtain":
+            # Arch UP & FORWARD over outer forehead third, curving gently inward along iconic French New Wave S-bangs!
+            out_lat = np.array([side * 0.48, 0.56, +0.48], dtype=np.float64)
+        elif layer == "part_front":
+            out_lat = np.array([side * 0.68, 0.56, +0.26], dtype=np.float64)
         elif layer in ("rear", "side_back"):
             out_lat = np.array([math.sin(th0) * 0.70, 0.35, math.cos(th0) * 0.55], dtype=np.float64)
         elif layer == "under_core":
@@ -2697,13 +2720,20 @@ def build_voluminous_hair_and_brows_v2(
             rad_pull = np.clip((r_tgt - r_cur) / 0.055, -0.45, 0.65)
             rad_vec = np.array([math.sin(th_p), 0.0, math.cos(th_p)], dtype=np.float64)
 
-            # Natural gentle scalp arch (0.45 -> -0.88 downward -> hugs crown solidly with ZERO hollow sky gaps!)
+            # Natural gentle scalp arch + natural backward temple wrap (t > 0.28 -> curves around zygoma, NEVER +109mm floating!)
             arch_y = (0.44 * (1.0 - smoothstep(0.0, 0.22, t)) - 0.88 * smoothstep(0.12, 0.34, t))
-            base_dir = np.array([
-                side * 0.45 * (1.0 - 0.55 * t) if layer in ("curtain", "crown") else math.sin(th_p) * 0.25,
-                arch_y,
-                -0.18 * (1.0 - t) if layer == "curtain" else math.cos(th_p) * 0.12,
-            ], dtype=np.float64)
+            if layer == "bang_curtain":
+                # S-wave curtain bang over outer forehead (t<0.42: gentle inward drape; t>0.42: sweep outward & back around temple!)
+                bang_x = side * (0.28 * (1.0 - smoothstep(0.08, 0.36, t)) - 0.16 * math.sin(math.pi * min(1.0, t / 0.48)) + 0.48 * smoothstep(0.38, 0.72, t))
+                bang_z = 0.20 * (1.0 - smoothstep(0.0, 0.32, t)) - 0.42 * smoothstep(0.28, 0.68, t)
+                base_dir = np.array([bang_x, arch_y, bang_z], dtype=np.float64)
+            else:
+                z_wrap = -0.36 * smoothstep(0.26, 0.66, t) if layer in ("part_front", "curtain") else math.cos(th_p) * 0.12
+                base_dir = np.array([
+                    side * 0.45 * (1.0 - 0.55 * t) if layer in ("curtain", "crown", "part_front") else math.sin(th_p) * 0.25,
+                    arch_y,
+                    z_wrap,
+                ], dtype=np.float64)
             base_dir += 0.35 * rad_pull * rad_vec
             base_dir /= max(np.linalg.norm(base_dir), 1e-9)
 
@@ -2824,11 +2854,14 @@ def build_voluminous_hair_and_brows_v2(
                 head_root_uvs.append(ruv)
                 head_clump_ids.append(0)
 
-    # --- Tier 2 + Tier 3: 26 Sculpted S-Wave Macro-Clump Ribbons (~23.5k) + Sunlit Flyaways (~4k) ---
+    # --- Tier 2 + Tier 3: 28 Sculpted S-Wave Macro-Clump Ribbons (incl. iconic French New Wave curtain bangs!) + Sunlit Flyaways ---
     hero_specs: list[tuple] = [
+        # --- Iconic Sweeping French New Wave S-Wave Curtain Bangs draping over BOTH outer forehead thirds (kills bald dome!) ---
+        ("bang_curtain", -1.0, (0.002, 0.036), (1.656, 1.690), (0.022, 0.068), 16, 108, +0.022, -0.78, 0.0096),
+        ("bang_curtain", +1.0, (0.002, 0.036), (1.656, 1.690), (0.022, 0.068), 16, 108, +0.024, -0.78, 0.0096),
         # --- Soft Front-Hairline Center-Part Curtain proud of forehead dome (ZERO comb spikes, ZERO scalp sliver!) ---
-        ("part_front", -1.0, (-0.004, 0.038), (1.638, 1.682), (0.034, 0.078), 12, 110, +0.010, -0.75, 0.0095),
-        ("part_front", +1.0, (-0.004, 0.038), (1.638, 1.682), (0.034, 0.078), 12, 110, +0.012, -0.75, 0.0095),
+        ("part_front", -1.0, (-0.004, 0.038), (1.638, 1.682), (0.034, 0.078), 12, 105, +0.010, -0.75, 0.0095),
+        ("part_front", +1.0, (-0.004, 0.038), (1.638, 1.682), (0.034, 0.078), 12, 105, +0.012, -0.75, 0.0095),
         # --- Curtain Bangs & Natural Soft Center Part ---
         ("curtain", -1.0, (-0.003, 0.024), (1.656, 1.686), (0.008, 0.058), 11, 105, +0.014, -0.78, 0.0098),
         ("curtain", +1.0, (-0.003, 0.024), (1.656, 1.686), (0.008, 0.058), 11, 105, +0.016, -0.78, 0.0098),
@@ -2901,8 +2934,8 @@ def build_voluminous_hair_and_brows_v2(
                 off_r = math.cos(ang) * rr * 0.58
                 off_b = math.sin(ang) * rr * 1.45
                 if is_fly:
-                    # Keep outer sunlit flyaways tight & delicate along side/jaw waves (85% damped on crown -> ZERO hollow wire sky hoops!)
-                    fly_crown_sc = 0.15 if layer in ("part_front", "curtain", "crown") else 0.72
+                    # Keep outer sunlit flyaways tight & delicate along side/jaw waves (85% damped on crown/bangs -> ZERO hollow wire sky hoops!)
+                    fly_crown_sc = 0.15 if layer in ("bang_curtain", "part_front", "curtain", "crown") else 0.72
                     fly_boost = (1.15 if side < 0 else 0.88) * fly_crown_sc
                     clump_env = 0.68 + 0.55 * fly_boost * (t_cv ** 1.20)
                     extra_out = float(rng.uniform(0.0012, 0.0045)) * fly_boost * (t_cv ** 1.30)
@@ -2914,7 +2947,7 @@ def build_voluminous_hair_and_brows_v2(
                     extra_out = 0.0
                     # Silky tapered ribbons (0.088 -> 0.034 mm -> crisp Gabor flow <=12 deg, zero coarse chunky blocks!)
                     w_root = float(rng.uniform(0.000080, 0.000096))
-                    r_soft_t2 = (0.64 + 0.36 * smoothstep(0.0, 0.16, t_cv)) if layer in ("part_front", "curtain") else 1.0
+                    r_soft_t2 = (0.64 + 0.36 * smoothstep(0.0, 0.16, t_cv)) if layer in ("bang_curtain", "part_front", "curtain") else 1.0
                     w_strand = (w_root * r_soft_t2 * (1.0 - 0.60 * (t_cv ** 1.15))).astype(np.float64)
                     cid_cur = hi + 1
 
@@ -3366,10 +3399,10 @@ def build_voluminous_hair_and_brows_v2(
     v_chk = np.clip(np.round(H_im / 2.0 - f_A * Xc_chk[:, 1] / z_chk).astype(np.int32), 0, H_im - 1)
     in_bare = (bare_forehead_A[v_chk, u_chk] & (d_chk < (zbuf_A[v_chk, u_chk] + 0.015))).reshape(len(arr_h2), -1)
     in_glab = (
-        (np.abs(chk_all[:, :, 0]) < 0.030)
+        (np.abs(chk_all[:, :, 0]) < 0.024)
         & (chk_all[:, :, 1] > 1.545)
-        & (chk_all[:, :, 1] < 1.622)
-        & (chk_all[:, :, 2] > 0.060)
+        & (chk_all[:, :, 1] < 1.615)
+        & (chk_all[:, :, 2] > 0.062)
     )
     bad_forehead = in_bare.any(axis=1) | in_glab.any(axis=1)
     out_A_cv = ((dist_out_A[v_chk, u_chk] > 11.0) & (v_chk < 545) & (d_chk < (zbuf_A[v_chk, u_chk] + 0.025))).reshape(len(arr_h2), -1)
