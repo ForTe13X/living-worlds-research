@@ -12,6 +12,40 @@ from atelier import muse_motion, muse_performance, muse_tailor
 
 
 class Promenade(unittest.TestCase):
+    def test_face_field_preserves_eye_line_and_soft_tissue_through_the_grin(self):
+        from atelier.muse_features import contour
+
+        xyz = np.mgrid[-68:69:4, -108:5:4, -80:20:6].reshape(3, -1).T.astype(float)
+        eyes = xyz[:, 1] >= -8.0
+        for smile in (0.0, 0.5, 1.0):
+            face = contour(xyz, smile)
+            np.testing.assert_array_equal(xyz[eyes], face[eyes])
+            # Compress the angle of the jaw without folding the surface
+            # or the wall on the other side of the new smile.
+            ends = contour(np.array([[-52, -79, -30], [52, -79, -30]]), smile)
+            self.assertLess(ends[1, 0] - ends[0, 0], 97)
+            jacobian = np.stack([(contour(xyz + d, smile) - face) / 0.01 for d in np.eye(3) * 0.01], axis=1)
+            self.assertGreater(np.linalg.det(jacobian).min(), 0.30)
+
+    def test_hair_threads_stay_attached_as_the_lock_moves(self):
+        from atelier.muse_groom import parting
+        from atelier.muse_swatches import lock_colour
+
+        t, phi = np.meshgrid(np.linspace(0, 1, 32), np.arange(12) * np.pi / 6, indexing="ij")
+        rings = np.stack([np.cos(phi), t * 40, np.sin(phi)], axis=-1)
+        color = np.full_like(rings, 0.2)
+        delta = np.array([3.0, 2.0, -5.0])
+        hair, width, tint = parting("Wave", rings, color, 17)
+        moved, widths, dye = parting("Wave", rings + delta, color, 17)
+        np.testing.assert_allclose(moved, hair + delta)
+        np.testing.assert_array_equal(widths, width)
+        np.testing.assert_array_equal(tint, dye)
+        self.assertTrue((width[:, -1] == 0).all())
+        self.assertTrue((width[:, 15] > 0).all())
+        # Identical meridians have the same pigment at either resolution.
+        field = lock_colour(color, 133, 288)
+        np.testing.assert_allclose(field[:, ::2], lock_colour(color, 133, 144))
+
     def test_inner_lip_keeps_each_meridian_in_the_smile_and_the_rest_pose(self):
         from types import SimpleNamespace
 

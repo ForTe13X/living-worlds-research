@@ -11,10 +11,11 @@ from __future__ import annotations
 
 import struct
 import zlib
+from itertools import pairwise
 
 import numpy as np
 
-from .forms import fade, spot
+from .forms import fade, mix, noise, sat, spot, unit
 from .muse_fit import EYE_LINE, HEAD_SCALE
 
 
@@ -62,20 +63,150 @@ def layout(p):
     return rows, cols, bool(covered[0] == cols), np.r_[0, np.flatnonzero(counts == 0) + 1, rows]
 
 
+def coordinates(prim):
+    """The material chart predates the jaw solve and the live fit."""
+    rest = prim.GetAttribute("primvars:restChart")
+    if rest and rest.HasAuthoredValue():
+        return np.asarray(rest.Get())
+    pts = np.asarray(prim.GetAttribute("points").Get())
+    return (pts - EYE_LINE) * (1000.0 / HEAD_SCALE)
+
+
+def complexion(rgb, high):
+    # Re-use the sculpt's material chart. The live cut adjusts both size
+    # and eye height. Its world coordinates no longer locate the pigment.
+    points = coordinates(high).reshape(rgb.shape)
+    x, y, z = np.moveaxis(points, -1, 0)
+    a = abs(x)
+    burn = spot((a - 29.0) / 19.0, (y + 22.0) / 15.0) + 0.58 * spot(x / 12.1, (y + 20.0) / 22.0)
+    lid = spot((a - 30.0) / 19.3, (y - 0.57) / 7.5)
+    nose = spot((a - 9.4) / 9.0, (y + 37.0) / 5.7)
+    lip = fade(10.84, 6.5, abs(y + 65.2)) * fade(27.0, 19.0, a)
+    root = 16.75 + 0.216 * (a - 14.0) - 0.0129 * (a - 31.0) ** 2
+    brow = spot((y - root) / 3.62) * fade(11.8, 19.8, a) * fade(53.1, 42.6, a)
+    eyes = spot((a - 31.0) / 18.0, (y - 8.0) / 9.0)
+    keep = np.clip(lip + 1.51 * nose + 0.712 * lid + 0.44 * eyes + 0.78 * brow, 0, 1)
+    edge = fade(-64.0, -23.0, z)
+    rose = np.array([0.560, 0.278, 0.175]) + burn[..., None] * np.array([0.041, -0.042, -0.033])
+    rose *= 1 - (0.22 * eyes + 0.24 * brow)[..., None]
+    base = rgb.copy()
+    cream = base + (rose - base) * (0.607 - 0.568 * keep)[..., None]
+    texture = noise(x * 0.36, y * 0.41, 203)
+    dry = noise(0.94 * x + 0.2 * y, 0.83 * y - 0.24 * x, 523)
+    freckle = fade(0.49, 0.87, dry * 0.90 + 0.32 * texture) * sat(1.07 * burn + 0.174)
+    cream *= np.exp(0.035 * texture + 0.068 * dry - 0.412 * freckle - 0.41 * brow)[..., None]
+    water = spot(x / 15.0, (y + 69.5) / 2.47) * fade(0.235, 0.146, base[..., 1])
+    cream += water[..., None] * np.array([0.081, 0.036, 0.027])
+    # Under the nose the lip turns out of the light. Add a broken,
+    # warm contour below each wing, with the brightest plane on the tip.
+    under = spot((a - 6.7) / 8.9, (y + 41.4 - 0.078 * a) / 2.91)
+    wing = spot((a - 15.54) / 2.52, (y + 36.6) / 4.48)
+    root = spot((a - 13.83) / 8.27, (y + 6.18) / 11.1)
+    tip = spot((x - 0.65) / 4.1, (y + 30.37) / 2.91)
+    groove = spot((a - 5.27) / 4.0, (y + 48.73) / 7.51)
+    bow = spot(x / 17.0, (y + 77.42) / 3.2)
+    stitch = spot((a - 24.0) / 4.5, (y + 65.0) / 4.2)
+    cheek = spot((a - 30.0) / 20.0, (y + 27.0) / 13.0)
+    light = (
+        1.0
+        - 0.283 * under
+        - 0.219 * wing
+        - 0.081 * groove
+        - 0.118 * root
+        - 0.186 * bow
+        - 0.261 * stitch
+        + 0.23 * tip
+    )
+    cream *= light[..., None]
+    cream *= 1.0 - cheek[..., None] * np.array([-0.027, 0.078, 0.037])
+    cream += water[..., None] * np.array([0.022, 0.013, 0.011])
+    return mix(rgb, cream, edge)
+
+
+def soft_normals(prim, n):
+    """Diffuse normal variation a few mm inside each band for opaque skin.
+
+    Do not convolve across the eyelids, lips or nostrils. The same process
+    is applied to the neutral mask and every target before differencing.
+    """
+    q = coordinates(prim)
+    rows, cols, _, seams = layout(prim)
+    x, y, _ = q.T
+    a = abs(x)
+    mid = spot((a - 32.4) / 18.9, (y + 35.0) / 28.0) + 0.52 * spot(x / 22.0, (y + 27.0) / 25.0)
+    mouth = spot(x / 23.1, (y + 65.0) / 10.0)
+    weight = sat(
+        0.81 * mid
+        + 0.65 * spot((a - 29.0) / 21.0, (y + 6.0) / 8.0)
+        + 0.87 * spot((a - 28.0) / 26.0, (y + 74.0) / 27.0)
+    )
+    weight *= 1.0 - 0.78 * mouth
+    weight *= 1.0 - 0.86 * spot((a - 8.7) / 8.7, (y + 39.4) / 5.0)
+    block = n.reshape(rows, cols, 3).copy()
+    for lo, hi in pairwise(seams):
+        part = block[lo:hi]
+        for _ in range(6):
+            part[:] = 0.25 * (np.roll(part, 1, axis=1) + np.roll(part, -1, axis=1)) + 0.5 * part
+            part[1:-1] = 0.25 * (part[:-2] + part[2:]) + 0.5 * part[1:-1]
+    return unit(mix(n, block.reshape(-1, 3), weight * 0.8))
+
+
+def lock_colour(pigment, seed, width=288):
+    """Continue narrow streaks along the fibre flow, including the closing edge."""
+    h, w, _ = pigment.shape
+    rng = np.random.default_rng(seed)
+    t = np.linspace(0.0, 1.0, h)[:, None]
+    u = np.linspace(0.0, 1.0, width, endpoint=False)[None]
+    phase = rng.uniform(-np.pi, np.pi, 4)
+    idx = np.arange(width) * w / width
+    j = idx.astype(int)
+    k = (idx - j)[None, :, None]
+
+    def interpolate(a):
+        return a[:, j] * (1 - k) + a[:, (j + 1) % w] * k
+
+    base = interpolate(pigment)
+    phi = 2.0 * np.pi * u
+    warp = (
+        u
+        + 0.015 * np.sin(6.1 * t + phase[0] + np.sin(3 * phi + phase[1]))
+        + 0.035 * (t - 0.45) * np.sin(2 * phi + phase[2])
+    )
+
+    def streak(spacing):
+        x = warp * spacing
+        i = np.floor(x).astype(int)
+        a = x - i
+        field = rng.uniform(-1, 1, spacing)
+        return field[i % spacing] * (1 - a) + field[(i + 1) % spacing] * a
+
+    tufts, hair, silk = streak(20), streak(76), streak(211)
+    gloss = np.maximum(0, np.sin(t * 11.6 + np.sin(phi * 3.0 + phase[1]) + phase[3] + hair * 0.63))
+    light = 0.188 * tufts + 0.455 * hair + 0.83 * silk + 0.52 * gloss * hair - 0.174
+    tone = base * (0.975 + 0.08 * gloss[..., None]) + 0.0055 * np.array([1.0, 0.58, 0.42])
+    tone = tone / (1.0 + tone * 0.58)
+    return tone * np.exp(light[..., None] * np.array([1.03, 1.10, 1.18]))
+
+
 def chart(prim, high):
     if not high:
         return
     name = prim.GetName()
-    if name != "Mask" and not name.startswith(
-        (
-            "Waistcoat",
-            "LawnSleeve",
-            "Blouse",
-            "SpottedSilk",
-            "FreeBlade",
-            "FreeKeeper",
-            "CollarPoint",
-            "SilkBand",
+    hair = prim.GetParent().GetName() == "Hair"
+    if (
+        not hair
+        and name != "Mask"
+        and not name.startswith(
+            (
+                "Waistcoat",
+                "LawnSleeve",
+                "Blouse",
+                "SpottedSilk",
+                "FreeBlade",
+                "FreeKeeper",
+                "CollarPoint",
+                "SilkBand",
+            )
         )
     ):
         return
@@ -88,27 +219,15 @@ def chart(prim, high):
     h, w, _, seams = b
     # Add the first meridian at both ends of a closed chart. The last
     # face must never interpolate from u=1 across the entire atlas.
-    pigment = np.asarray(high.GetAttribute("primvars:displayColor").Get()).reshape(h, w, 3)
+    pigment = np.asarray(high.GetAttribute("primvars:displayColor").Get())
+    if hair and pigment.shape != (h * w, 3):
+        # A flat tint has no brushwork to transfer. Keep vertex colour.
+        return
+    pigment = pigment.reshape(h, w, 3)
     if name == "Mask":
-        # The real-time fallback has no subsurface diffusion. Retain lip,
-        # nostril and lid contrast and temper the shadow pigment on skin.
-        pos = np.asarray(high.GetAttribute("points").Get()).reshape(h, w, 3)
-        x, y, _z = np.moveaxis((pos - EYE_LINE) * (1000.0 / HEAD_SCALE), -1, 0)
-        a = abs(x)
-        # A broad diffusion approximation for hosts without OpenPBR.
-        # Preserve the vermilion, wet margins, nasolabial fold and eyes.
-        # Pigment variation in opaque glTF skin needs a shorter range.
-        flush = spot((a - 30.0) / 19.0, (y + 25.0) / 14.0) + 0.54 * spot(x / 10.0, (y + 26.0) / 20.0)
-        brow = spot((a - 31.0) / 19.0, (y - 8.0) / 10.0)
-        lip = fade(11.0, 7.0, abs(y + 65.0)) * fade(32.0, 22.0, a)
-        pocket = spot((a - 12.0) / 6.0, (y + 37.0) / 4.0)
-        lid = spot((a - 30.0) / 20.0, (y + 0.7) / 8.0)
-        keep = np.clip(lip + 1.65 * pocket + 0.87 * lid + 0.46 * brow, 0.0, 1.0)
-        base = np.array([0.557, 0.267, 0.153]) + flush[..., None] * np.array([0.042, -0.041, -0.031])
-        base *= 1.0 - 0.19 * brow[..., None]
-        absorption = 0.75 - 0.71 * keep
-        warm = pigment * (0.985 + 0.035 * flush)[..., None]
-        pigment = warm + (base - warm) * absorption[..., None]
+        pigment = complexion(pigment, high)
+    elif hair:
+        pigment = lock_colour(pigment, sum((i + 1) * ord(c) for i, c in enumerate(name)))
     if closed:
         pigment = np.concatenate((pigment, pigment[:, :1]), axis=1)
     u = (0.5 + np.linspace(0, pigment.shape[1] - 1, cols + int(closed))) / pigment.shape[1]

@@ -97,7 +97,11 @@ class Scene:
 
         path = prim.GetRelationship("material:binding").GetTargets()[0]
         name = path.name if texture is None else path.name + "_" + prim.GetName()
-        if name not in self.materials:
+        # The same guide name can have a different shape and pigment under
+        # a hat. Deduplicate identical charts across players and keep each
+        # costume's paint when both styles are embedded in one viewer.
+        key = name, texture
+        if key not in self.materials:
             src = UsdShade.Shader.Get(prim.GetStage(), path.AppendChild("surface"))
             if not src:
                 raise ValueError(f"Missing paint for {prim.GetPath()}")
@@ -109,6 +113,13 @@ class Scene:
                     "metallicFactor": src.GetInput("base_metalness").Get(),
                 },
             }
+            if path.name == "Chestnut":
+                ext = "KHR_materials_specular"
+                used = self.doc.setdefault("extensionsUsed", [])
+                if ext not in used:
+                    used.append(ext)
+                mat["extensions"] = {ext: {"specularFactor": 0.26}}
+                mat["pbrMetallicRoughness"]["roughnessFactor"] = 0.705
             if texture is not None:
                 self.doc.setdefault("images", [])
                 self.doc.setdefault("textures", [])
@@ -125,8 +136,8 @@ class Scene:
                 ]
                 image = self.add("textures", {"source": source, "sampler": 0})
                 mat["pbrMetallicRoughness"]["baseColorTexture"] = {"index": image}
-            self.materials[name] = self.add("materials", mat)
-        return self.materials[name]
+            self.materials[key] = self.add("materials", mat)
+        return self.materials[key]
 
     def write(self, path):
         self.blob.extend(bytes(-len(self.blob) % 4))
@@ -323,6 +334,11 @@ def surface(scene, prim, prefix="", *, namespace="", mirror_z=False):
             if len(index) > len(p):
                 p = original[index]
                 n = np.asarray(prim.GetAttribute("normals").Get())[index]
+    complexion = prim.GetName() == "Mask" and texture is not None
+    if complexion:
+        authored = np.asarray(prim.GetAttribute("normals").Get())
+        neutral = muse_swatches.soft_normals(prim, authored)
+        n = neutral[index]
     poly = triangles(faces)
     if mirror_z:
         p = p * [1, 1, -1]
@@ -378,12 +394,14 @@ def surface(scene, prim, prefix="", *, namespace="", mirror_z=False):
             shape = UsdSkel.BlendShape.Get(prim.GetStage(), path)
             subset = shape.GetPointIndicesAttr().Get()
 
-            def transfer(field, subset=subset):
+            def transfer(field, subset=subset, *, normal=False):
                 values = np.asarray(field.Get())
                 if subset is not None:
                     expanded = np.zeros_like(original)
                     expanded[np.asarray(subset)] = values
                     values = expanded
+                if normal and complexion:
+                    values = muse_swatches.soft_normals(prim, authored + values) - neutral
                 rows = values[index]
                 if mirror_z:
                     rows[:, 2] *= -1
@@ -394,7 +412,7 @@ def surface(scene, prim, prefix="", *, namespace="", mirror_z=False):
             }
             offset = shape.GetNormalOffsetsAttr()
             if not line and offset.HasAuthoredValue():
-                target["NORMAL"] = scene.accessor(transfer(offset), target=34962)
+                target["NORMAL"] = scene.accessor(transfer(offset, normal=True), target=34962)
             targets.append(target)
         mesh["extras"] = {"targetNames": list(names)}
         mesh["weights"] = [0.0] * len(names)

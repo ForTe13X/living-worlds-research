@@ -177,7 +177,7 @@ export async function openGarden(view,names,frames,roles){
       o.castShadow=o.receiveShadow=true;
       const m=o.material;
       if(m.map)m.map.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
-      if(m.name==='Chestnut'){m.roughness=.66;m.color.setRGB(1.62,1.66,1.61);}
+      if(m.name.startsWith('Chestnut')){m.roughness=.66;m.color.setRGB(1.62,1.66,1.61);}
       if(m.name==='Cornea')m.roughness=.19;
       if(m.name==='Skin'){m.roughness=.76;m.color.setRGB(1.08,1.08,1.16);}
       if(m.name==='Enamel'){m.roughness=.59;m.color.setRGB(.99,.953,.931);}

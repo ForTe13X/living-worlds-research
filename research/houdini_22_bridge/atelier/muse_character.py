@@ -237,6 +237,7 @@ def identity(detail, cache=None):
     base = Path(__file__).parent
     models = (*PORTRAIT_MODULES, "forms", "stage", "muse_features", "mise", "cues", "cartomancy", "troupe")
     key.update(inspect.getsource(usd.morph).encode())
+    key.update(inspect.getsource(muse_fit.map_normals).encode())
     for f in sorted([*(base / (n + ".py") for n in models), *base.glob("*.csv")]):
         key.update(f.name.encode())
         key.update(hashlib.sha256(f.read_bytes()).digest())

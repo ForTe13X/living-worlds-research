@@ -73,12 +73,12 @@ function illumination(world,insert=false){
     sun.shadow.radius=0.78;
     return [];
   }
-  world.add(new T.HemisphereLight(0xf6eeea,0xe8cfaf,1.12));
-  const key=lamp(vec(-2.21,3.88,3.85),0xfff4e5,1.54);
-  lamp(vec(3.6,2.47,1.93),0xe8f1ff,.67);
-  lamp(vec(-2.65,1.62,.45),0xe1edff,.66);
-  lamp(vec(-1.33,3.44,-3.03),0xffc385,4.55);
-  lamp(vec(1.93,2.8,-3.12),0xffe5bb,1.76);
+  world.add(new T.HemisphereLight(new T.Color(.99,.875,.80),new T.Color(.79,.638,.53),1.297));
+  const key=lamp(vec(-2.91,3.12,4.39),0xfff4e5,1.66);
+  lamp(vec(3.48,3.85,2.47),0xe8f1ff,.81);
+  lamp(vec(-2.65,1.62,.45),0xe1edff,.49);
+  lamp(vec(-2.22,3.94,-2.6),0xffc385,4.14);
+  lamp(vec(1.93,2.8,-3.12),0xffe5bb,1.2);
   key.castShadow=true;
   Object.assign(key.shadow.camera,{left:-1.57,right:1.57,bottom:-1.64,top:1.64,near:1.8,far:10});
   key.shadow.mapSize.set(2048,2048);
@@ -151,22 +151,38 @@ export async function openStage(view,{insert=false}={}){
   const model=file.scene;
   scene.add(model);
   if(file.animations.length!==1)throw new Error("Can't find the performance");
-  const nodes=new Map(), parts=[], shapes=[];
+  const nodes=new Map(), parts=[], shapes=[], dressed=new Set();
+  const maxAnisotropy=renderer.capabilities.getMaxAnisotropy();
   model.traverse(o=>{
     if(o.isBone)nodes.set(o.userData.sourceJoint,o);
     if(!o.isMesh)return;
     parts.push(o);
     o.frustumCulled=false;
     o.castShadow=o.receiveShadow=true;
+    if(o.morphTargetDictionary)shapes.push(o);
     const m=o.material;
-    if(m.name==='Chestnut'){m.roughness=.66;m.specularIntensity=.21;}
-    if(m.name.startsWith('Skin')){m.roughness=.73;m.color.setRGB(.97,1.,1.06);}
-    if(m.name==='Enamel'){m.roughness=.61;m.color.setRGB(.99,.967,.962);}
-    if(m.name==='Cornea'){m.roughness=.137;m.color.setRGB(1.12,1.11,1.08);}
+    if(dressed.has(m))return;
+    dressed.add(m);
+    if(m.name.startsWith('Chestnut')){
+      m.roughness=.71;m.specularIntensity=.26;m.color.setRGB(1.14,1.20,1.26);
+    }
+    if(m.name.startsWith('Skin')){
+      m.roughness=.73;
+      m.color.setRGB(.836,.887,.947);
+      // Let a little of the dyed albedo through the shadow terminator.
+      // The real skin shader scatters light in Karma, glTF has no SSS.
+      if(m.name==='Skin_Mask'&&m.map){
+        m.emissiveMap=m.map;m.emissive.setRGB(.186,.158,.142);
+        m.color.setRGB(.786,.833,.848);
+      }
+    }
+    if(m.name==='Mucosa')m.color.setRGB(.33,.31,.30);
+    if(m.name==='Enamel'){m.roughness=.61;m.color.setRGB(.996,.97,.969);}
+    if(m.name==='Cornea'){m.roughness=.137;m.color.setRGB(1.22,1.15,1.13);}
     if(m.name.startsWith('Linen'))m.color.setRGB(.88,.814,.71);
     if(m.name.startsWith('Tweed'))m.color.setRGB(1.18,1.16,1.095);
     if(m.name==='Oxblood'){m.color.setRGB(.65,.67,.68);m.roughness=.46;}
-    if(m.name==='Felt')m.roughness=.85;
+    if(m.name==='Felt')m.roughness=.78;
     if(insert){
       if(m.name==='Linen')m.color.setRGB(.49,.41,.39);
       if(m.name==='Skin')m.color.setRGB(1.0,1.06,1.19);
@@ -177,8 +193,7 @@ export async function openStage(view,{insert=false}={}){
       if(m.name==='Faience'||m.name==='Saucer')m.color.setRGB(1.205,1.15,1.035);
       if(m.name==='Coffee'){m.color.setRGB(2.32,2.84,3.7);m.roughness=.28;}
     }
-    if(m.map){m.map.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());}
-    if(o.morphTargetDictionary)shapes.push(o);
+    if(m.map)m.map.anisotropy=Math.min(m.name==='Skin_Mask'?6:4,maxAnisotropy);
   });
   const rig=new T.SkeletonHelper(insert?nodes.get('wrist.R'):model);
   rig.material.depthTest=false;

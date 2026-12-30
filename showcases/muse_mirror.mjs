@@ -59,7 +59,7 @@ function paint(object,cache){
   const key=base.uuid+Number(visitor)+Number(hand);
   if(cache.has(key))return cache.get(key);
   const m=base.clone(),name=m.name;
-  if(name==='Chestnut'){
+  if(name.startsWith('Chestnut')){
     m.roughness=.68;
     m.color.setRGB(...(visitor?[.92,1.02,1.30]:[1.48,1.47,1.48]));
   }else if(name==='Skin_Mask'){

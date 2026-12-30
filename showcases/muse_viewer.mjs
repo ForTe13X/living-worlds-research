@@ -21,6 +21,10 @@ const presets={
 async function start(){
   const camera=new T.PerspectiveCamera(26,1,.015,32);
   const {scene,renderer,model,nodes,parts,shapes,rig,mixer,action,position,contacts}=await openStage(view);
+  // Keep the bounced studio lights in camera space for a portrait.
+  // Film registration and the other camera positions use world space.
+  const lights=scene.children.filter(o=>o.isDirectionalLight).map(l=>[l,l.position.clone()]);
+  const upAxis=vec(0,1,0);
   // Frame the face relative to the performing head. Its bind orientation
   // includes the bone's own axes, so remove them before measuring yaw.
   const head=nodes.get('head'), neck=new T.Matrix4();
@@ -228,6 +232,8 @@ async function start(){
     $('frame').textContent=String(Math.floor(state.frame)).padStart(3,'0')+(state.frame%1?String(state.frame%1).slice(1):'');
     $('scrub').value=state.frame;
     $('scrub').style.setProperty('--amount',((state.frame-1)/143*100)+'%');
+    const lightYaw=state.preset==='portrait'&&!review.open?azimuth:0;
+    for(const [lamp,home] of lights)lamp.position.copy(home).applyAxisAngle(upAxis,lightYaw);
     renderer.render(scene,review.open?matchProjection():camera);
     view.dataset.frame=String(state.frame);
   }

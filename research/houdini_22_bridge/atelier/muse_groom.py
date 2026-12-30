@@ -271,11 +271,322 @@ def curls(draw):
     )
 
 
+# Each knot seats a fine flattened wave in the existing mass, in head space.
+# Height, width and thickness are in millimetres.
+FALLS = (
+    # feather the exposed part into the brow and temple
+    [
+        (1, 69, -24, 0.35),
+        (12, 80, 1, 6.2),
+        (24, 77, 11, 9.0),
+        (30, 60, 16, 10.0),
+        (31, 43, 19, 6.3),
+        (42, 25, 10, 6.8),
+        (63, 16, -4, 4.0),
+        (84, 4, -15, 0.18),
+    ],
+    [
+        (1, 70, -27, 0.21),
+        (16, 87, -12, 8.0),
+        (38, 79, -6, 16.0),
+        (51, 45, -3, 18.0),
+        (66, 22, -9, 14.0),
+        (90, 7, -25, 9.0),
+        (114, -20, -44, 0.14),
+    ],
+    # around the ear, gather back then turn towards the face
+    [
+        (24, 70, -28, 3.0),
+        (52, 54, -32, 16.0),
+        (74, 19, -26, 19.0),
+        (77, -14, -18, 16.0),
+        (88, -42, -22, 19.0),
+        (82, -68, -36, 21.0),
+        (72, -101, -39, 11.0),
+        (53, -119, -42, 0.17),
+    ],
+    [
+        (34, 72, -57, 4.0),
+        (66, 38, -49, 19.0),
+        (84, -6, -53, 21.0),
+        (99, -40, -49, 17.0),
+        (92, -69, -55, 18.0),
+        (77, -89, -50, 16.0),
+        (79, -106, -41, 11.0),
+        (102, -120, -53, 0.18),
+    ],
+    [
+        (10, 89, -86, 6.0),
+        (67, 65, -82, 17.0),
+        (91, 12, -92, 21.0),
+        (101, -38, -74, 23.0),
+        (85, -84, -74, 19.0),
+        (89, -102, -67, 14.0),
+        (111, -111, -65, 0.21),
+    ],
+    [
+        (9, 89, -100, 6.0),
+        (60, 62, -120, 16.0),
+        (85, -8, -105, 19.0),
+        (93, -43, -115, 16.0),
+        (80, -83, -110, 19.0),
+        (69, -110, -110, 12.0),
+        (73, -123, -122, 0.21),
+    ],
+    # A narrower outer S. Let the face show through the return under the ear.
+    [
+        (9, 68, -12, 1.0),
+        (29, 72, 0, 5.0),
+        (41, 48, 7, 8.2),
+        (57, 26, 7, 9.1),
+        (80, 10, -8, 6.9),
+        (98, -10, -25, 3.7),
+        (107, -27, -33, 0.1),
+    ],
+    [
+        (23, 66, -15, 1.1),
+        (45, 43, -6, 5.1),
+        (66, 13, -12, 10.7),
+        (87, -9, -19, 10.0),
+        (87, -28, -14, 8.0),
+        (79, -48, -13, 6.4),
+        (79, -71, -26, 6.8),
+        (99, -97, -36, 2.6),
+        (118, -96, -44, 0.15),
+    ],
+    [
+        (57, 46, -40, 2.0),
+        (77, 20, -30, 7.4),
+        (101, -11, -32, 9.1),
+        (103, -37, -30, 8.4),
+        (90, -59, -28, 9.7),
+        (86, -78, -28, 10.8),
+        (97, -96, -32, 8.6),
+        (109, -109, -37, 3.0),
+        (121, -109, -45, 0.2),
+    ],
+    [
+        (36, 78, -29, 4.0),
+        (70, 64, -44, 12.0),
+        (90, 25, -56, 14.0),
+        (112, -16, -54, 11.0),
+        (114, -40, -53, 7.0),
+        (101, -64, -51, 5.0),
+        (97, -77, -59, 1.0),
+        (104, -94, -67, 0.11),
+    ],
+    # Round off the nape and the lower roll above the neck.
+    [
+        (24, 92, -74, 5.0),
+        (71, 52, -96, 10.0),
+        (87, -3, -121, 11.5),
+        (88, -38, -134, 16.0),
+        (87, -68, -135, 17.5),
+        (77, -91, -120, 15.0),
+        (76, -117, -103, 10.0),
+        (87, -127, -91, 0.2),
+    ],
+    [
+        (15, 61, -155, 3.0),
+        (43, 28, -165, 11.0),
+        (64, -14, -159, 14.0),
+        (69, -61, -148, 16.5),
+        (56, -105, -128, 19.0),
+        (61, -125, -104, 6.5),
+        (77, -126, -87, 0.21),
+    ],
+)
+
+
+def waveside(i, side, hat):
+    keys = np.array(FALLS[i], dtype=float)
+    x, y, z, r = keys.T
+    lead = fade(95.0, 13.0, y)
+    if side < 0:
+        x += 4.4 * np.sin(y * 0.049 + i * 1.8) * lead
+        z += 4.7 * np.cos(y * 0.038 + i * 0.78) * lead
+        y += 4.6 * lead
+    if hat:
+        x += (-side * 1.7 + 1.3) * lead
+        y -= 4.7 * side * lead
+        z += 5.1 * (i < 2) * lead
+    if i < 2:
+        r *= 0.78
+        z -= 3.1
+    elif i == 2:
+        z -= 19.2
+        r *= 0.69
+        x -= 1.8
+    elif i in (6, 7, 8, 9):
+        if i == 6 and hat:
+            x += 5.6 * lead
+            z += 4.3 * lead
+        if i in (7, 8, 9):
+            x += 3.7 * side * np.sin(0.044 * y + 0.73 * i) * lead
+            z += 2.8 * side * np.cos(0.061 * y - 0.44 * i) * lead
+        if i >= 8:
+            z -= 5.0
+    else:
+        x -= 6.7
+        z -= 8.8
+        r *= 0.86
+    x *= side
+    x += (4.0 if hat else 5.3) * fade(39.0, 79.0, y)
+    return keys
+
+
+def secondary(draw, hat):
+    t = np.linspace(0.0, 1.0, 121)[:, None]
+    ring = np.linspace(0.0, TAU, 56, endpoint=False)[None, :]
+    for i in range(len(FALLS)):
+        for side in (-1, 1):
+            pts = waves.catmull(t, waveside(i, side, hat))
+            mid = pts[..., :3]
+            width = np.maximum(0.13, pts[..., 3]) * (1.0 - 0.82 * fade(0.78, 0.997, t))
+            axis = unit(np.gradient(mid, axis=0))
+            outward = unit(
+                np.array([[0.23 * side, 0.0, 1.0], [0.95 * side, 0.0, 0.3]])[int(i in (4, 5, 9, 10, 11))]
+            )
+            across = unit(np.cross(axis, outward))
+            normal = unit(np.cross(across, axis))
+            phase = 1.13 * i + 0.81 * side
+            a = ring - 0.48 * np.sin(t * 8.4 + phase) + t * 1.45 * side
+            bend = (
+                1.0
+                + 0.062 * np.sin(3.0 * a)
+                + 0.041 * np.cos(7.0 * a + phase)
+                + 0.026 * np.cos(13.0 * a + 0.21 * np.sin(11.0 * t))
+            )
+            deep = 0.64 if i < 2 else 0.76
+            pos = mid + (width * bend)[..., None] * (
+                across * np.sin(ring)[..., None] + normal * (deep * np.cos(ring))[..., None]
+            )
+            hue = (
+                0.47
+                + 0.13 * np.sin(5.0 * a + phase)
+                + 0.19 * np.sin(3.0 * a)
+                + 0.19 * noise(a * 16, t * 4.0, 761 + i)
+            )
+            ink = mix(tint("1c0e0a"), tint("653923"), sat(hue - 0.073 * (i > 1)) ** 1.42)
+            if i in (6, 7, 8):
+                a = spot((t - (0.46 if i == 7 else 0.60)) / 0.183)
+                lit = (0.28 + 0.41 * (side < 0)) * (0.21 + 0.44 * hue) * a
+                ink = mix(ink, tint("985129") if side > 0 else tint("ad6534"), lit)
+            draw.grid("Sweep" + str(i) + ("L" if side < 0 else "R"), pos, "Chestnut", ink, wrap=True)
+
+
+def parting(name, points, colors, count):
+    """Interpolate the actual dressed rings. Turn shared bundles into smaller
+    fans of independent hairs as they reach the outside of the wave."""
+    rng = np.random.default_rng(483 + sum((i + 1) * ord(s) for i, s in enumerate(name)))
+    rows, cols = points.shape[:2]
+    t = np.linspace(0.0, 1.0, rows)[:, None]
+
+    def rand():
+        return rng.random((1, count))
+
+    def cluster():
+        return np.repeat(rng.random((1, (count + 2) // 3)), 3, axis=1)[:, :count]
+
+    phase = TAU * cluster()
+    a = (
+        cluster()
+        + 0.021 * (rand() - 0.5)
+        + 0.026 * np.sin(t * 7.35 + phase)
+        + 0.071 * (t - 0.39) * (cluster() - 0.5)
+    )
+    a += 0.008 * np.sin(t * 16.91 + TAU * rand()) + 0.012 * t**1.4 * (rand() - 0.5)
+    index = (a % 1.0) * cols
+    j = np.floor(index).astype(int)
+    i = np.arange(rows)[:, None]
+
+    def field(values):
+        return mix(values[i, j], values[i, (j + 1) % cols], index - j)
+
+    center = points.mean(axis=1, keepdims=True)
+    given = field(points)
+    stroke = given - center
+    wandering = rand() > 0.84
+    lift = (
+        0.035
+        + 0.136 * rand() ** 2.4
+        + 0.061 * np.sin(12.74 * t + phase)
+        + 0.025 * np.cos(31.0 * t + TAU * rand())
+    )
+    lift += wandering * (0.27 + 0.38 * rand()) * np.sin(np.pi * t) ** 1.5
+    tip = fade(0.53, 1.0, t) ** 3
+    stray = unit(rng.normal(size=(1, count, 3)))
+    hairs = given + stroke * lift[..., None] + stray * (tip * (1.7 + rand() * 7.3))[..., None]
+    hairs[1:-1] = 0.28 * hairs[:-2] + 0.44 * hairs[1:-1] + 0.28 * hairs[2:]
+    thick = (
+        (0.158 + rand() ** 2 * 0.27) * (1.0 - 0.32 * wandering) * fade(-0.05, 0.22, t) * fade(1.0, 0.69, t)
+    )
+    color = field(colors)
+    contrast = (0.61 + 2.04 * rand() ** 1.8) * (1.0 + 0.39 * np.sin(t * 9.11 + phase))
+    dye = color * contrast[..., None] + tint("bb6637") * (0.11 * wandering + 0.063 * rand())[..., None]
+    return hairs.swapaxes(0, 1), thick.T, dye.swapaxes(0, 1)
+
+
+class CrownComb(Comb):
+    """Soften kinks before sampling and keep individual flyaways on the moving guide."""
+
+    def __init__(self, draw, transform, detail):
+        super().__init__(draw, transform, detail)
+        self.threads = []
+
+    def grid(self, name, points, material, colors, wrap=False, flip=False):
+        if name != "Lining":
+            p = points.copy()
+            for _ in range(4 if name.startswith(("Curl", "Sweep")) else 6):
+                p[1:-1] = 0.25 * (p[:-2] + p[2:]) + 0.5 * p[1:-1]
+            points = p
+            mean = points.mean(axis=1, keepdims=True)
+            t = np.linspace(0, 1, len(points))[:, None, None]
+            if name.startswith("Curl"):
+                # Return the nape behind the ear. Little strands can still fall forwards.
+                ear = fade(-91.0, -32.0, mean[..., 2]) * fade(43.0, 0.0, mean[..., 1])
+                points[..., 2] -= 22.0 * ear
+                mean[..., 2] -= 22.0 * ear
+            if name in ("TempleTurnR", "TempleTurnL", "FoldR", "SidesL", "WingL", "WingR"):
+                points = mean + (points - mean) * (1.0 - 0.94 * fade(0.67, 0.996, t))
+            if name.startswith("Fall"):
+                points = mean + (points - mean) * (1.0 - 0.94 * fade(0.74, 0.978, t))
+            colors = colors * 0.92 + tint("421f12") * 0.16
+            count = (
+                27
+                if name.startswith("Curl")
+                else 64
+                if name.startswith(("Bob", "Heel", "Fall", "Nape", "Sweep4", "Sweep5"))
+                else 105
+            )
+            self.threads.append(parting(name, points, colors, count))
+        return super().grid(name, points, material, colors, wrap, flip)
+
+    def feather(self, name):
+        # Resample the shared root and free ends at equal fractions of a lock.
+        pieces = []
+        length = 81 if self.detail > 0.75 else 39
+        for strand in self.threads:
+            keep = indices(strand[0].shape[0], self.detail**1.13)
+            take = np.ix_(keep, indices(strand[0].shape[1], length / strand[0].shape[1]))
+            pieces.append(tuple(d[take] for d in strand))
+        q, w, c = [np.concatenate(d) for d in zip(*pieces, strict=True)]
+        stroke = self.draw.lines(name, self.transform(q), w, "Chestnut", c)
+        if stroke is not None:
+            from . import fibre
+
+            fibre.paint(stroke, w.shape)
+
+
 def style(draw, p, detail):
-    waves.comb(Comb(draw, lambda q: sweep(q, p.fedora), detail), p, lambda q: q)
-    back = Comb(draw, under if p.fedora else lambda q: q, detail)
+    front = CrownComb(draw, lambda q: sweep(q, p.fedora), detail)
+    waves.comb(front, p, lambda q: q)
+    back = CrownComb(draw, under if p.fedora else lambda q: q, detail)
     undercoat(back)
     curls(back)
+    secondary(back, p.fedora)
+    front.feather("Fringe")
+    back.feather("Underlock")
 
 
 def felt(draw, detail):
