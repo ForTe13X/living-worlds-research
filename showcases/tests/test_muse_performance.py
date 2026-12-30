@@ -25,6 +25,27 @@ class Promenade(unittest.TestCase):
         self.assertGreater(plant[60, 1, 2] - plant[60, 0, 2], 0.108)
         self.assertTrue(np.all(np.diff(pelvis[:, 2]) >= 0.0))
 
+    def test_boot_correction_cannot_reverse_a_nearly_straight_knee(self):
+        names = [
+            n + ".R" for n in ("upperleg01", "upperleg02", "lowerleg01", "lowerleg02", "foot", "toe1-1")
+        ]
+        # A small bend before the heel plant. The fitting brings the ankle
+        # back 59 mm, far enough to carry the old pole through the leg.
+        hip = np.zeros(3)
+        foot = np.array([0.006, -0.861, 0.246])
+        for knee in (foot * 0.5, np.array([0.004, -0.433, 0.137])):
+            original = np.array([hip, knee / 2, knee, (knee + foot) / 2, foot, foot + [0, -0.06, 0.15]])
+            before = np.linalg.norm(np.diff(original, axis=0), axis=1)
+            for amount in np.linspace(0.1, 1, 10):
+                shift = np.array([0, -0.007, -0.059]) * amount
+                points = original.copy()
+                axes = np.repeat(np.eye(3)[None], len(names), axis=0)
+                muse_motion.solve_leg(names, "R", points, axes, shift)
+                np.testing.assert_allclose(points[-2:], original[-2:] + shift)
+                np.testing.assert_allclose(np.linalg.norm(np.diff(points, axis=0), axis=1), before)
+                np.testing.assert_allclose(np.linalg.det(axes), 1.0)
+                self.assertGreater(np.cross(points[2], points[4])[0], 0.0)
+
     def test_smile_and_closure_share_a_single_pose(self):
         for smile in np.linspace(0.0, 1.0, 7):
             for blink in np.linspace(0.0, 1.0, 5):

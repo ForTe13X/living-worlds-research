@@ -32,8 +32,19 @@ def solve_leg(names, side, points, axes, shift):
     if not abs(a - b) < length < a + b:
         raise ValueError("No reach for lateral correction")
     ray = (target - hip) / length
-    bend = old + shift * 0.86 - hip
-    pole = unit(bend - ray * (ray @ bend))
+    # Transport the knee plane from the previous hip-to-ankle ray. A
+    # fraction of the ankle translation can push a nearly straight knee
+    # through that ray and switch the solution to a backwards bend.
+    original = unit(foot - hip)
+    bend = old - hip
+    normal = bend - original * (original @ bend)
+    if np.linalg.norm(normal) < 1.0e-8:
+        # A straight knee carries no plane. Use the shoe direction.
+        toe = points[names.index("toe1-1." + side)] - foot
+        normal = toe - original * (original @ toe)
+        if np.linalg.norm(normal) < 1.0e-8:
+            raise ValueError("No knee plane in the leg or boot")
+    pole = align(original, ray) @ unit(normal)
     u = (a * a - b * b + length * length) / (2.0 * length)
     joint = hip + u * ray + np.sqrt(max(0.0, a * a - u * u)) * pole
     thigh_set = [thigh, names.index("upperleg02." + side)]
