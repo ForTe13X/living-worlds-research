@@ -69,9 +69,29 @@ def wardrobe(prim):
     }
 
 
+def proxy_actor(stage, component, actor, style):
+    """Use the filmed rig with a lighter surface away from the hands and face."""
+    from pxr import Usd, UsdSkel
+
+    blocking = Usd.Stage.CreateInMemory()
+    proxy = blocking.DefinePrim(actor)
+    proxy.GetReferences().AddReference(component.as_posix())
+    variants = proxy.GetVariantSets()
+    for key, value in (("detail", "Stage"), ("styling", style), ("motion", "Promenade")):
+        if not variants.SetSelection(key, value):
+            raise ValueError(f"Missing {key}={value}")
+    skel = UsdSkel.Skeleton.Get(stage, actor + "/Rig")
+    local = UsdSkel.Skeleton.Get(blocking, actor + "/Rig")
+    if list(skel.GetJointsAttr().Get()) != list(local.GetJointsAttr().Get()) or not np.array_equal(
+        skel.GetBindTransformsAttr().Get(), local.GetBindTransformsAttr().Get()
+    ):
+        raise ValueError("Both levels must use the same bind pose")
+    return blocking, proxy, skel
+
+
 def export(stage, component, path):
     """Keep both poses on their original shutter samples, including the lead-in."""
-    from pxr import Usd, UsdGeom, UsdSkel
+    from pxr import Usd, UsdGeom
 
     scene = muse_gltf.Scene(pose_at_open=True)
     scene.doc["scenes"][0]["name"] = "Le miroir"
@@ -83,19 +103,7 @@ def export(stage, component, path):
     for i, (actor, role, style) in enumerate(zip(reflet.PLAYERS, ROLES, ("Fedora", "Loose"), strict=True)):
         # The published walk is never played. Its Stage variant supplies
         # the lighter topology for everything outside the contact area.
-        blocking = Usd.Stage.CreateInMemory()
-        proxy = blocking.DefinePrim(actor)
-        proxy.GetReferences().AddReference(component.as_posix())
-        variants = proxy.GetVariantSets()
-        for key, value in (("detail", "Stage"), ("styling", style), ("motion", "Promenade")):
-            if not variants.SetSelection(key, value):
-                raise ValueError(f"Missing {key}={value}")
-        skel = UsdSkel.Skeleton.Get(stage, actor + "/Rig")
-        local = UsdSkel.Skeleton.Get(blocking, actor + "/Rig")
-        if list(skel.GetJointsAttr().Get()) != list(local.GetJointsAttr().Get()) or not np.array_equal(
-            skel.GetBindTransformsAttr().Get(), local.GetBindTransformsAttr().Get()
-        ):
-            raise ValueError("Both levels must use the same bind pose")
+        _blocking, proxy, skel = proxy_actor(stage, component, actor, style)
         prefix = role + "_"
         stamps = muse_gltf.rig(
             scene,

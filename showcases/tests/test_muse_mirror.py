@@ -36,12 +36,15 @@ class LookingGlass(unittest.TestCase):
         np.testing.assert_equal([glass.reply_time(frame, 0) for frame in t], t)
 
     def test_fold_blends_reproduce_the_reach_time_including_the_hold(self):
-        t = np.arange(0.8125, glass.FRAMES + 0.3, 0.5)
-        w = np.array([elbow.fold_weights(q) for q in t])
-        self.assertTrue((w >= 0).all())
-        self.assertLessEqual(np.count_nonzero(w, axis=1).max(), 2)
-        np.testing.assert_allclose(w.sum(axis=1), 1.0)
-        np.testing.assert_allclose(w @ elbow.FOLD_TIMES, t.clip(min=1), atol=1e-5)
+        from atelier import salute
+
+        for keys in (elbow.FOLD_TIMES, salute.FOLDS):
+            t = np.arange(keys[0] - 0.1875, keys[-1] + 0.3, 0.5)
+            w = np.array([elbow.fold_weights(q, keys) for q in t])
+            self.assertTrue((w >= 0).all())
+            self.assertLessEqual(np.count_nonzero(w, axis=1).max(), 2)
+            np.testing.assert_allclose(w.sum(axis=1), 1.0)
+            np.testing.assert_allclose(w @ keys, t.clip(keys[0], keys[-1]), atol=1e-5)
 
     def test_reflection_keeps_paint_and_skin_but_flips_geometry_and_morphs(self):
         from atelier import duet, muse_gltf

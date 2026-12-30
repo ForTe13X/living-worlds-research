@@ -38,6 +38,8 @@ TABLE = np.array([-2.22, 0.768, 0.318])
 VALUES = {
     "hero": True,
     "fedora": True,
+    "salute": False,
+    "gather": 0.0,
     "iris": 1.0,
     "sun": 1.0,
     "bounce": 1.0,
@@ -49,6 +51,7 @@ VALUES = {
 }
 DIALS = [
     ("Cast", [("hero", "Hero geometry", 0, 1), ("fedora", "Hat and loose tie", 0, 1)]),
+    ("Gesture", [("salute", "Brush the brim", 0, 1), ("gather", "Gather the fingers", 0.0, 1.0)]),
     ("Bookshop", [("bloom", "Geraniums", 0.0, 1.5), ("shop", "Window lamps", 0.0, 2.0)]),
     ("Daylight", [("sun", "Afternoon", 0.1, 2.0), ("bounce", "Warm return", 0.1, 2.0)]),
     (
@@ -84,6 +87,13 @@ def select(stage, p):
             name, choice
         ):
             raise ValueError(f"Cannot cast {choice}")
+
+    lift = getattr(p, "salute", False) and p.fedora
+    gather = getattr(p, "gather", 0.0)
+    if lift or gather:
+        from . import salute
+
+        salute.perform(stage, actor, lift, gather)
 
 
 def cast_query(stage):
@@ -285,11 +295,26 @@ def staging(study):
     if study != "passante":
         raise ValueError(f"Unknown bookshop shot {study}")
     layers = [
-        ("Fit", "passante", "select", "hero fedora"),
+        ("Fit", "passante", "select", "hero fedora salute gather"),
         *SET_AND_LIGHT,
         ("Follow", "passante", "photograph", "iris lead shutter prelude"),
     ]
-    return Shot(VALUES, DIALS, layers, "Promenade")
+    return Shot(
+        VALUES,
+        DIALS,
+        layers,
+        "Promenade",
+        (
+            "salute",
+            "elbow",
+            "looking_glass",
+            "muse_performance",
+            "fittings",
+            "muse_motion",
+            "muse_hands",
+            "muse_balance",
+        ),
+    )
 
 
 def block_scene(net, assets, shot, shutter, hero, adjustments):

@@ -62,12 +62,13 @@ def twist(axis, change):
     return np.rad2deg(np.arctan2(g @ axis, np.trace(roll) - 1.0))
 
 
-class Touch:
-    def __init__(self, names, parents, bind, standing, skin, plane_z=GLASS):
+class Arm:
+    """Pose a right hand and solve the forearm roll on the shared skeleton."""
+
+    def __init__(self, names, parents, bind):
         self.names = names
         self.parents = parents
         self.bind = bind
-        self.standing = standing
         self.origin, self.frame, _ = muse_hands.local_frame(
             dict(zip(names, bind[:, 3, :3], strict=True)), "R"
         )
@@ -80,6 +81,43 @@ class Touch:
             + [names.index(f"metacarpal{i}.R") for i in range(1, 5)]
             + [j for finger in self.fingers for j in finger]
         )
+
+    def shape(self, palm, curls, spread=None):
+        matrix = palm @ self.frame.T
+        p = self.bind.copy()
+        p[:, 3, :3] = (self.bind[:, 3, :3] - self.origin) @ matrix.T
+        p[:, :3, :3] = self.bind[:, :3, :3] @ matrix.T
+        for i, bones in enumerate(self.fingers):
+            for j, k in enumerate(bones):
+                delta = p[k, :3, :3].T @ self.bind[k, :3, :3]
+                axis = delta @ (muse_hands.FLEX[i, j] * [1.0, -1.0, -1.0])
+                fittings.turn(p, self.parents, k, axis_angle(axis, curls[i, j]))
+            if spread is not None and spread[i]:
+                fittings.turn(p, self.parents, bones[0], axis_angle(palm[:, 2], spread[i]))
+        return p
+
+    def place(self, world, hand, wrist, pole):
+        s, e, w = world[[self.shoulder, self.elbow, self.wrist], 3, :3]
+        upper, lower = np.linalg.norm(e - s), np.linalg.norm(w - e)
+        elbow = bend(s, wrist, upper, lower, pole)
+        delta = plane(elbow - s, wrist - elbow) @ plane(e - s, w - e).T
+        fittings.turn(world, self.parents, self.shoulder, delta)
+        fittings.turn(world, self.parents, self.elbow, align(delta @ (w - e), wrist - elbow))
+        axis = unit(wrist - elbow)
+        change = hand[self.wrist, :3, :3].T @ world[self.wrist, :3, :3]
+        angle = twist(axis, change)
+        fittings.turn(
+            world, self.parents, self.radius, axis_angle(wrist - world[self.radius, 3, :3], angle)
+        )
+        world[self.palm] = hand[self.palm]
+        world[self.palm, 3, :3] += wrist
+        return angle
+
+
+class Touch(Arm):
+    def __init__(self, names, parents, bind, standing, skin, plane_z=GLASS):
+        super().__init__(names, parents, bind)
+        self.standing = standing
         # Solve the support point once at the held pose. Both detail levels
         # have a different surface even though the bones are identical.
         contact = self.hand(*PRESS)
@@ -107,36 +145,11 @@ class Touch:
 
     def hand(self, elevation, azimuth, roll, flex):
         curls = BEND[0] + flex * (BEND[1] - BEND[0])
-        matrix = palm_frame(elevation, azimuth, roll) @ self.frame.T
-        p = self.bind.copy()
-        p[:, 3, :3] = (self.bind[:, 3, :3] - self.origin) @ matrix.T
-        p[:, :3, :3] = self.bind[:, :3, :3] @ matrix.T
-        for i, bones in enumerate(self.fingers):
-            for j, k in enumerate(bones):
-                delta = p[k, :3, :3].T @ self.bind[k, :3, :3]
-                axis = delta @ (muse_hands.FLEX[i, j] * [1.0, -1.0, -1.0])
-                fittings.turn(p, self.parents, k, axis_angle(axis, curls[i, j]))
-        return p
+        return self.shape(palm_frame(elevation, azimuth, roll), curls)
 
     def reach(self, world, t):
         data = curve(t, self.keys)
-        wrist = data[:3]
-        hand = self.hand(*data[3:])
-        s, e, w = world[[self.shoulder, self.elbow, self.wrist], 3, :3]
-        upper, lower = np.linalg.norm(e - s), np.linalg.norm(w - e)
-        elbow = bend(s, wrist, upper, lower, np.array([-0.49, -1.0, -0.63]))
-        delta = plane(elbow - s, wrist - elbow) @ plane(e - s, w - e).T
-        fittings.turn(world, self.parents, self.shoulder, delta)
-        fittings.turn(world, self.parents, self.elbow, align(delta @ (w - e), wrist - elbow))
-        axis = unit(wrist - elbow)
-        change = hand[self.wrist, :3, :3].T @ world[self.wrist, :3, :3]
-        angle = twist(axis, change)
-        fittings.turn(
-            world, self.parents, self.radius, axis_angle(wrist - world[self.radius, 3, :3], angle)
-        )
-        world[self.palm] = hand[self.palm]
-        world[self.palm, 3, :3] += wrist
-        return angle
+        return self.place(world, self.hand(*data[3:]), data[:3], np.array([-0.49, -1.0, -0.63]))
 
 
 # The mirror answers the reach on time. Only the retreat is delayed.

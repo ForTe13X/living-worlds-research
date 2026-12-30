@@ -104,6 +104,21 @@ class Passage(unittest.TestCase):
             mark = glass_plane if 46 <= t <= 62.25 else eyes
             self.assertAlmostEqual(focus, (mark - camera) @ forward, places=9)
 
+    def test_greeting_staggers_joint_rotations_on_the_short_arc(self):
+        from atelier import salute
+        from atelier.forms import rotation
+
+        # A stationary shoulder, a wrist already turned and a finger passing 180°.
+        a = np.array([rotation(), rotation(pitch=52), rotation(yaw=175)])
+        b = np.array([a[0], rotation(80) @ a[1], rotation(yaw=-169)])
+        half = salute.turn_between(a, b, np.array([0.3, 0.5, 0.25]))
+        expected = [a[0], rotation(40) @ a[1], rotation(yaw=179)]
+        np.testing.assert_allclose(half, expected, atol=1e-12)
+        for weight, edge in [(0.0, a), (1.0, b)]:
+            np.testing.assert_allclose(salute.turn_between(a, b, weight), edge, atol=1e-12)
+        with self.assertRaisesRegex(ValueError, "Ambiguous"):
+            salute.turn_between(a[:1], rotation(180)[None], 0.5)
+
     def test_retake_uses_native_limits_and_keeps_switches_typed(self):
         from atelier import duet
 
@@ -111,12 +126,26 @@ class Passage(unittest.TestCase):
         self.assertIs(walk["fedora"], False)
         self.assertIs(type(walk["bloom"]), float)
         self.assertEqual(walk["lead"], 1.18)
+        act = take.direct("passante", ["salute=1", "gather=.8"])
+        self.assertIs(act["salute"], True)
+        self.assertEqual(act["gather"], 0.8)
+        self.assertFalse(passante.VALUES["salute"])
         self.assertEqual(take.direct("signet", ["delay=2.5"]), {"delay": 2.5})
         self.assertEqual(take.direct("poste", ["truck=.83"]), {"truck": 0.83})
         sync = take.direct("miroir", ["lag=0", "address=.55"])
         self.assertEqual(dict(duet.cues(sync))[76], "Retreat")
         self.assertEqual(dict(duet.cues({}))[76], "Hold")
-        for invalid in ("lag=1", "fedora=.5", "iris", "iris=inf", "iris=nan", "hero=1", "lead=1.3"):
+        for invalid in (
+            "lag=1",
+            "fedora=.5",
+            "iris",
+            "iris=inf",
+            "iris=nan",
+            "salute=.5",
+            "gather=1.1",
+            "hero=1",
+            "lead=1.3",
+        ):
             with self.subTest(invalid=invalid), self.assertRaises(ValueError):
                 take.direct("passante", [invalid])
         with self.assertRaisesRegex(ValueError, "Duplicate"):

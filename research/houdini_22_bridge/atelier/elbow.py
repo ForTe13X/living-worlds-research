@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from .forms import gradient_normals, unit
+from .forms import fade, gradient_normals, unit
 
 # Sample by reach time, so both players can share the same wardrobe
 # corrections regardless of the pause after touching the glass.
@@ -51,10 +51,10 @@ FOLD_TIMES = np.array(
 FOLD_NAMES = tuple(f"SleeveTurn{i:02d}" for i in range(len(FOLD_TIMES)))
 
 
-def fold_weights(t):
-    k = np.clip(np.searchsorted(FOLD_TIMES, t), 1, len(FOLD_TIMES) - 1)
-    mix = np.clip((t - FOLD_TIMES[k - 1]) / (FOLD_TIMES[k] - FOLD_TIMES[k - 1]), 0.0, 1.0)
-    w = np.zeros(len(FOLD_TIMES), np.float32)
+def fold_weights(t, keys=FOLD_TIMES):
+    k = np.clip(np.searchsorted(keys, t), 1, len(keys) - 1)
+    mix = np.clip((t - keys[k - 1]) / (keys[k] - keys[k - 1]), 0.0, 1.0)
+    w = np.zeros(len(keys), np.float32)
     w[k - 1 : k + 1] = [1.0 - mix, mix]
     return w
 
@@ -73,7 +73,11 @@ def elbow_sleeve(rest, posed, bind, world, indices):
     normal = np.cross(axis, u)
     angle = np.arccos(np.clip(u @ v, -1.0, 1.0))
     pivot = angle * 0.5
-    reach = 0.124
+    # At the brim the arm closes past 115 degrees. A tighter bend
+    # would put the centre of curvature inside the sleeve. Spread the
+    # arc up the upper arm and end before the gathered cuff.
+    deep = fade(1.55, 2.03, angle)
+    reach = 0.124 + 0.022 * deep
     radius = reach / np.tan(pivot)
     origin = b + normal * radius - u * reach
     # A section retains its radius and the average twist of the dressed arm.
@@ -99,8 +103,9 @@ def elbow_sleeve(rest, posed, bind, world, indices):
         + (r * np.sin(theta))[:, :, None] * axis
     )
     target += (np.minimum(0.0, s + reach) * u + np.maximum(0.0, s - reach) * v)[:, None]
-    alpha = np.where(s <= 0, np.clip((s + 0.145) / 0.074, 0.0, 1.0), np.clip((0.199 - s) / 0.09, 0.0, 1.0))
-    mix = alpha * alpha * (3.0 - 2.0 * alpha)
+    shoulder = fade(-0.145 - 0.05 * deep, -0.071 + 0.011 * deep, s)
+    cuff = fade(0.199 + 0.008 * deep, 0.109 + 0.020 * deep, s)
+    mix = shoulder * cuff
     return posed + (target - posed) * mix[:, :, None], mix[:, 0]
 
 
@@ -133,9 +138,16 @@ def offsets(rest, normal, xf, shaped, ease):
 
 
 def author(actor, player):
+    from . import looking_glass as glass
+
+    poses = (glass.gesture(player, t, False) for t in FOLD_TIMES)
+    corrections(actor, player, FOLD_NAMES, poses)
+
+
+def corrections(actor, player, names, poses):
+    """Fit one set of sleeve and thread shapes to an arbitrary arm performance."""
     from pxr import Usd, UsdSkel
 
-    from . import looking_glass as glass
     from .stage import _vec
 
     cache = UsdSkel.Cache()
@@ -155,8 +167,7 @@ def author(actor, player):
     bind = player.bind
     inverse = np.linalg.inv(bind)
     ids = [player.shoulder, player.elbow, player.wrist]
-    for key, t in zip(FOLD_NAMES, FOLD_TIMES, strict=True):
-        world = glass.gesture(player, t, False)
+    for key, world in zip(names, poses, strict=True):
         skin = inverse @ world
         p, n, j, w, cols = sleeve
         xf = transform(skin, j, w)
@@ -178,5 +189,5 @@ def author(actor, player):
         api = UsdSkel.BindingAPI.Apply(prim)
         if api.GetBlendShapesAttr().Get():
             raise ValueError("Unexpected shape on the sleeve")
-        api.CreateBlendShapesAttr(FOLD_NAMES)
-        api.CreateBlendShapeTargetsRel().SetTargets([prim.GetPath().AppendChild(k) for k in FOLD_NAMES])
+        api.CreateBlendShapesAttr(names)
+        api.CreateBlendShapeTargetsRel().SetTargets([prim.GetPath().AppendChild(k) for k in names])

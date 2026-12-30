@@ -167,6 +167,25 @@ def timed_stage(folder, source, count=passante.FRAMES):
     return stage
 
 
+def greeting(stage, component, path, style):
+    """Export the exact shot-local rig and corrective sleeve on the lighter costume."""
+    from pxr import Usd, UsdGeom
+
+    from . import duet, muse_gltf
+
+    scene = muse_gltf.Scene()
+    scene.doc["animations"][0]["name"] = "Salute"
+    scene.hero = stage
+    _blocking, actor, _ = duet.proxy_actor(stage, component, passante.ACTOR, style)
+    muse_gltf.rig(scene, stage, actor=passante.ACTOR, player="Salute")
+    for prim in Usd.PrimRange(actor):
+        if prim.IsA(UsdGeom.Mesh) or prim.IsA(UsdGeom.BasisCurves):
+            if duet.wardrobe(prim) or prim.GetParent().GetName() == "Fedora":
+                prim = stage.GetPrimAtPath(prim.GetPath())
+            muse_gltf.surface(scene, prim)
+    scene.write(path)
+
+
 def publish(folder, source, modules, *, layout=None):
     """Keep every cast member and the measured camera beside the finished film."""
     from . import muse_gltf
@@ -206,6 +225,10 @@ def publish(folder, source, modules, *, layout=None):
         models = {"model": model}
         cues = [(8, "Approach"), (25, "Insertion"), (39, "Settle"), (46, "Release"), (52, "Reveal")]
     if study == "passante":
+        if stage.GetPrimAtPath(passante.ACTOR + "/Salute"):
+            model = folder / "Le-Salut.glb"
+            greeting(stage, source / info["component"], model, info["styling"])
+            models = {"model": model}
         sound = json.loads((source / "Sound.json").read_text(encoding="utf8"))
         marks = [{"frame": event["frame"], "side": event["side"]} for event in sound["landings"]]
     else:

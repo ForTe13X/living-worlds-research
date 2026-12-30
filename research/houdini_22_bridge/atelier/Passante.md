@@ -14,6 +14,12 @@ Keep the folder together. Open `La-Passante.hiplc` to see the shot and the print
 * The set and character are geometry. The COP print reads light, coverage and separate guides for materials and brushwork. No background plate or projected portrait is required.
 * `Sound.json` records the landing frame, foot, world point and horizontal pan for each footfall. When supplied, the same garden recording as in *Poste restante* sits quietly behind the shoes. The film has no score.
 
+## A greeting at the brim
+
+For the second reading, add `--direct salute=1 gather=1` to a new take. The right shoulder starts the lift after frame 98. The index and middle fingers settle underneath the rolled brim at 119, follow the head through 126 and slip free. The elbow opens again by 144. In the HIP, **Brush the brim** needs the fedora. **Gather the fingers** adjusts the resting hands and the swing from 0 to 1 independently.
+
+The shot binds `/World/Cast/Visitor/Salute` over the referenced performance. It carries the original local translations and the new joint rotations. The sleeve and its seam bend together. Turning both controls off restores the source walk. Use `--layout` for a camera rehearsal with the same animation, then resume the take for lighting. Inspect frames 110, 119, 124 and 135 to see the lift, contact, nod and release.
+
 ## Reshooting
 
 The portable HIP contains its procedural shot sources. For a new sealed take use `research/houdini_22_bridge/render_atelier.py` from the repository and pass `passante --avatar <published character directory>`. Use `--stage --width 888 --samples 32 --frames 1,23,61,108,144` for a short blocking proof. Add `--foley <directory>` for stereo 48 kHz 16-bit PCM `Parc.wav`. Supply the same output directory with `passante --resume` to finish the sealed take. Make a fresh take to change the cast or exposure.
