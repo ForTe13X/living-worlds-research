@@ -62,46 +62,58 @@ FULL_FIGURE_MATERIAL_KEYS: Dict[str, str] = {
     "V13_DarkHornButton": "vest_buttons",
     "V13_CuffButton": "cuff_buttons",
     "V13_BeltBuckleMetal": "belt_buckle",
+    "V13_OxfordIvory2K": "bishop_linen",
 }
 
 # Survey-calibrated default OpenPBR material targets (`survey_out_full/anchor_full_survey.json`)
 DEFAULT_FULL_MATERIAL_PARAMS: Dict[str, Dict[str, Any]] = {
     "oxblood_brogue": {
-        "base_tint": [1.06, 0.96, 0.92],
+        "base_tint": [0.96, 0.90, 0.88],
         "roughness_scale": 1.00,
-        "specular_weight": 0.90,
-        "specular_ior": 1.50,
-        "coat_weight": 0.58,          # polished burnished calfskin sheen matching anchor!
-        "coat_roughness": 0.14,
-        "coat_ior": 1.52,
-        "sss_weight": 0.035,
-        "normal_scale": 1.85,
-        "ao_strength": 0.65,
+        "specular_weight": 0.70,      # rich satin-buffed calfskin (zero patent-vinyl plastic glare!)
+        "specular_ior": 1.48,
+        "coat_weight": 0.20,          # subtle hand-buffed wax luster letting wingtip broguing read crisply!
+        "coat_roughness": 0.28,
+        "coat_ior": 1.50,
+        "sss_weight": 0.030,
+        "normal_scale": 2.40,
+        "ao_strength": 0.82,
         "uv_scale": [1.0, 1.0],
-        "sole_color": [0.032, 0.017, 0.011],
-        "sole_roughness": 0.40,
-        "lace_color": [0.026, 0.011, 0.008],
-        "lace_roughness": 0.38,
+        "sole_color": [0.030, 0.016, 0.010],
+        "sole_roughness": 0.48,
+        "lace_color": [0.022, 0.010, 0.008],
+        "lace_roughness": 0.56,
     },
     "trousers": {
-        "tint": [1.14, 1.04, 0.92],   # warm chestnut-umber herringbone (+2.0 a*, +2.4 b* vs waistcoat!)
-        "roughness": 0.93,
-        "specular_weight": 0.07,
-        "fuzz": 0.34,
-        "fuzz_roughness": 0.60,
-        "normal_scale": 2.40,
-        "crease_ao": 0.28,
-        "uv_scale": [0.22, 0.22],     # crisp vertical herringbone wales at full-figure scale
+        "tint": [1.14, 1.04, 0.92],   # warm chestnut-umber fine wool herringbone (+2.0 a*, +2.4 b* vs vest!)
+        "roughness": 0.94,
+        "specular_weight": 0.06,
+        "fuzz": 0.36,
+        "fuzz_roughness": 0.62,
+        "normal_scale": 1.45,         # fine soft wool weave (ZERO coarse vertical corduroy ribs!)
+        "crease_ao": 0.32,
+        "uv_scale": [0.55, 0.55],     # fine Nyquist Savile Row herringbone at full-figure scale
     },
     "waistcoat": {
-        "tint": [1.06, 1.00, 0.94],   # cooler/darker Donegal charcoal-brown tweed
-        "roughness": 0.94,
-        "specular_weight": 0.08,
-        "fuzz": 0.38,
-        "fuzz_roughness": 0.58,
-        "normal_scale": 2.55,
-        "crease_ao": 0.26,
-        "uv_scale": [0.22, 0.22],
+        "tint": [1.08, 1.02, 0.95],   # cooler/darker heavily speckled Donegal tweed
+        "roughness": 0.95,
+        "specular_weight": 0.06,
+        "fuzz": 0.40,
+        "fuzz_roughness": 0.60,
+        "normal_scale": 1.60,         # fine tactile Donegal weave (ZERO vertical corduroy ribs!)
+        "crease_ao": 0.28,
+        "uv_scale": [0.55, 0.55],
+    },
+    "bishop_linen": {
+        # Calibrated directly to Anchor warm antique oatmeal-flax linen (`Lab [61.7, 11.5, 26.2]`)!
+        "tint": [0.68, 0.52, 0.34],
+        "roughness": 0.93,
+        "specular_weight": 0.04,
+        "fuzz": 0.32,
+        "fuzz_roughness": 0.78,
+        "normal_scale": 1.55,
+        "crease_ao": 0.54,
+        "uv_scale": [0.32, 0.32],
     },
     "buttons": {
         "horn_tint": [1.10, 0.98, 0.86],
@@ -260,86 +272,85 @@ def generate_oxblood_brogue_maps(
         stitch_beads = np.zeros((res, res), dtype=np.float32)
         seam_groove = np.zeros((res, res), dtype=np.float32)
 
-        for seam_v, n_repeats in ((v_wing, 28.0), (v_quarter, 30.0)):
+        for seam_v, n_repeats in ((v_wing, 24.0), (v_quarter, 26.0)):
             dv = v - seam_v
-            seam_groove = np.maximum(seam_groove, np.exp(-((dv + 0.011) / 0.0022) ** 2))
-            # Perforation rhythm: 1 large hole + 2 tiny twin holes per period
+            seam_groove = np.maximum(seam_groove, np.exp(-((dv + 0.012) / 0.0028) ** 2))
+            # Crisp British wingtip brogue rhythm: 1 bold punch hole + 2 twin small holes per period
             ph = (u * n_repeats) % 1.0
             du_big = np.minimum(ph, 1.0 - ph) / n_repeats
             r_big = np.sqrt(du_big * du_big + (dv * 1.0) ** 2)
-            h_big = np.clip((0.0062 - r_big) / 0.0018, 0.0, 1.0)
+            h_big = np.clip((0.0076 - r_big) / 0.0020, 0.0, 1.0)
 
-            du_s1 = (ph - 0.44) / n_repeats
-            du_s2 = (ph - 0.56) / n_repeats
-            r_s1 = np.sqrt(du_s1 * du_s1 + (dv - 0.0032) ** 2)
-            r_s2 = np.sqrt(du_s2 * du_s2 + (dv + 0.0032) ** 2)
+            du_s1 = (ph - 0.43) / n_repeats
+            du_s2 = (ph - 0.57) / n_repeats
+            r_s1 = np.sqrt(du_s1 * du_s1 + (dv - 0.0038) ** 2)
+            r_s2 = np.sqrt(du_s2 * du_s2 + (dv + 0.0038) ** 2)
             h_small = np.maximum(
-                np.clip((0.0032 - r_s1) / 0.0013, 0.0, 1.0),
-                np.clip((0.0032 - r_s2) / 0.0013, 0.0, 1.0),
+                np.clip((0.0040 - r_s1) / 0.0014, 0.0, 1.0),
+                np.clip((0.0040 - r_s2) / 0.0014, 0.0, 1.0),
             )
             brogue_holes = np.maximum(brogue_holes, np.maximum(h_big, h_small))
 
             # Crisp double-row raised stitch beads flanking the perforation line
             st_ph = 0.5 + 0.5 * np.cos(u * n_repeats * 5.0 * 2.0 * math.pi)
-            st_row1 = np.exp(-((dv - 0.0095) / 0.0014) ** 2) * (st_ph ** 2)
-            st_row2 = np.exp(-((dv + 0.0090) / 0.0014) ** 2) * (st_ph ** 2)
+            st_row1 = np.exp(-((dv - 0.0108) / 0.0017) ** 2) * (st_ph ** 2)
+            st_row2 = np.exp(-((dv + 0.0102) / 0.0017) ** 2) * (st_ph ** 2)
             stitch_beads = np.maximum(stitch_beads, np.maximum(st_row1, st_row2))
 
         # Toe-cap floral medallion cluster seated cleanly inside toe cap (u=0.50, v=0.115)
         med_u, med_v = u - 0.50, v - 0.115
         r_med = np.sqrt(med_u * med_u + (med_v * 1.15) ** 2)
-        th_med = np.arctan2(med_v * 1.15, med_u)
         # Center large punch + 6 petal punches + 12 outer micro-punches
-        brogue_holes = np.maximum(brogue_holes, np.clip((0.0090 - r_med) / 0.0020, 0.0, 1.0))
+        brogue_holes = np.maximum(brogue_holes, np.clip((0.0105 - r_med) / 0.0022, 0.0, 1.0))
         for k_p in range(6):
             ang = k_p * (math.pi / 3.0)
-            pu, pv = 0.024 * math.cos(ang), 0.024 * math.sin(ang)
+            pu, pv = 0.026 * math.cos(ang), 0.026 * math.sin(ang)
             rp = np.sqrt((med_u - pu) ** 2 + (med_v * 1.15 - pv) ** 2)
-            brogue_holes = np.maximum(brogue_holes, np.clip((0.0052 - rp) / 0.0016, 0.0, 1.0))
+            brogue_holes = np.maximum(brogue_holes, np.clip((0.0062 - rp) / 0.0018, 0.0, 1.0))
         for k_p in range(12):
             ang = k_p * (math.pi / 6.0) + math.pi / 12.0
-            pu, pv = 0.042 * math.cos(ang), 0.042 * math.sin(ang)
+            pu, pv = 0.045 * math.cos(ang), 0.045 * math.sin(ang)
             rp = np.sqrt((med_u - pu) ** 2 + (med_v * 1.15 - pv) ** 2)
-            brogue_holes = np.maximum(brogue_holes, np.clip((0.0034 - rp) / 0.0014, 0.0, 1.0))
+            brogue_holes = np.maximum(brogue_holes, np.clip((0.0040 - rp) / 0.0015, 0.0, 1.0))
 
         # Burnished antique museum-calf patina: darker espresso-oxblood on toe tip & lower welt rim,
-        # rich luminous oxblood-mahogany on polished vamp dome!
+        # rich luminous oxblood-mahogany on satin-buffed vamp dome!
         toe_burnish = np.clip((0.18 - v) / 0.18, 0.0, 1.0) ** 1.6
         heel_burnish = np.clip((v - 0.82) / 0.18, 0.0, 1.0) ** 1.5
-        edge_burnish = np.clip(0.42 * toe_burnish + 0.36 * heel_burnish + 0.08 * np.clip(-n_patina, 0.0, 1.5), 0.0, 0.60)
+        edge_burnish = np.clip(0.40 * toe_burnish + 0.34 * heel_burnish + 0.08 * np.clip(-n_patina, 0.0, 1.5), 0.0, 0.58)
 
         # Combine micro-height: pebble grain - recessed brogue holes - seam step + raised stitch lips!
         leather_h = np.clip(
-            0.60 + 0.16 * (pebble_h - 0.5) - 0.48 * brogue_holes - 0.18 * seam_groove + 0.14 * stitch_beads,
+            0.60 + 0.18 * (pebble_h - 0.5) - 0.54 * brogue_holes - 0.22 * seam_groove + 0.18 * stitch_beads,
             0.0, 1.0,
         )
         # AO map: deep recessed darkening inside brogue holes, seam grooves, and pebble valleys
         ao = np.clip(
-            1.0 - 0.72 * brogue_holes - 0.35 * seam_groove - 0.10 * (1.0 - pebble_h),
-            0.18, 1.0,
+            1.0 - 0.82 * brogue_holes - 0.42 * seam_groove - 0.12 * (1.0 - pebble_h),
+            0.12, 1.0,
         )
 
         # Rich Oxblood / Mahogany base color calibrated to `anchor_full_survey.json`
-        # Anchor oxblood lit vamp Lab [29.9, 17.1, 15.8], median [23.3, 11.9, 14.3] -> sRGB approx [0.38, 0.16, 0.11]
         base_oxblood = np.array([0.365, 0.148, 0.098], dtype=np.float32)
         dark_mahog = np.array([0.135, 0.050, 0.036], dtype=np.float32)
-        stitch_col = np.array([0.18, 0.085, 0.055], dtype=np.float32)
-        mottle = (0.96 + 0.055 * np.clip(n_patina, -1.5, 1.5) + 0.045 * (pebble_h - 0.5))[..., None]
+        stitch_col = np.array([0.24, 0.115, 0.072], dtype=np.float32)
+        mottle = (0.96 + 0.055 * np.clip(n_patina, -1.5, 1.5) + 0.05 * (pebble_h - 0.5))[..., None]
         alb = base_oxblood[None, None, :] * (1.0 - edge_burnish[..., None]) + dark_mahog[None, None, :] * edge_burnish[..., None]
         alb = alb * mottle
-        # Darken inside brogue holes & slightly warm stitching
-        alb = alb * (1.0 - 0.68 * brogue_holes[..., None]) * (1.0 - 0.28 * seam_groove[..., None])
-        alb = alb * (1.0 - 0.45 * stitch_beads[..., None]) + stitch_col[None, None, :] * (0.45 * stitch_beads[..., None])
+        # Darken inside brogue holes & subtly warm raised welt/wingtip stitching
+        alb = alb * (1.0 - 0.78 * brogue_holes[..., None]) * (1.0 - 0.34 * seam_groove[..., None])
+        alb = alb * (1.0 - 0.52 * stitch_beads[..., None]) + stitch_col[None, None, :] * (0.52 * stitch_beads[..., None])
 
-        # Specular roughness: glossy mirror-buffed toe-cap & vamp (~0.18-0.25), matte recessed holes (~0.62)
+        # Rich satin-buffed calfskin roughness (0.34-0.44 vamp, ~0.29 burnished toe, ~0.68 recessed brogue holes!)
+        # Eliminates mirror patent-vinyl plastic glare while keeping authentic warm oxblood sheen!
         rough = np.clip(
-            0.25 - 0.06 * toe_burnish + 0.05 * (1.0 - pebble_h) + 0.03 * np.clip(n_patina, -1.0, 1.0)
-            + 0.38 * brogue_holes + 0.22 * seam_groove + 0.18 * stitch_beads,
-            0.15, 0.72,
+            0.40 - 0.08 * toe_burnish + 0.07 * (1.0 - pebble_h) + 0.035 * np.clip(n_patina, -1.0, 1.0)
+            + 0.32 * brogue_holes + 0.22 * seam_groove + 0.20 * stitch_beads,
+            0.28, 0.78,
         )
 
         _write_png_rgb(paths["oxblood_albedo"], np.clip(alb, 0.0, 1.0))
-        _write_png_rgb(paths["oxblood_normal"], _height_to_normal(leather_h, 4.8 * (res / 1024.0)))
+        _write_png_rgb(paths["oxblood_normal"], _height_to_normal(leather_h, 5.2 * (res / 1024.0)))
         _write_png_gray(paths["oxblood_rough"], rough)
         _write_png_gray(paths["oxblood_ao"], ao)
 
@@ -394,87 +405,128 @@ def generate_tweed_and_horn_maps(
         "waistcoat_albedo": tex_dir / f"waistcoat_donegal_albedo_{res}.png",
         "waistcoat_normal": tex_dir / f"waistcoat_donegal_normal_{res}.png",
         "waistcoat_rough": tex_dir / f"waistcoat_donegal_rough_{res}.png",
+        "bishop_linen_albedo": tex_dir / f"bishop_linen_albedo_{res}.png",
+        "bishop_linen_normal": tex_dir / f"bishop_linen_normal_{res}.png",
+        "bishop_linen_rough": tex_dir / f"bishop_linen_rough_{res}.png",
         "horn_albedo": tex_dir / "horn_button_albedo_1k.png",
         "horn_normal": tex_dir / "horn_button_normal_1k.png",
         "horn_rough": tex_dir / "horn_button_rough_1k.png",
         "studio_backdrop": tex_dir / "studio_taupe_backdrop_2k.png",
     }
 
-    # --- A. Warm Brown Vertical-Herringbone Wool Trousers (`Lab [24.8, 10.5, 17.2]`) ---
+    # --- A. Fine Soft Warm Chestnut Wool Herringbone Trousers (`Lab [24.8, 10.5, 17.2]`, ZERO corduroy!) ---
     if not (reuse and all(paths[k].exists() for k in ("trousers_albedo", "trousers_normal", "trousers_rough"))):
         rng = np.random.default_rng(1977201)
         yy, xx = np.mgrid[0:res, 0:res].astype(np.float32)
         sc = float(res) / 1024.0
-        # Narrower vertical herringbone chevron wales creating the warm vertical tweed stripe visible on Anchor!
-        col_w = 20.0 * sc
+        # Fine tailored Savile Row herringbone wool (3x finer wales, subtle 4% chevron shimmer — NO thick corduroy!)
+        col_w = 8.0 * sc
         col_idx = np.floor(xx / col_w)
         sgn = np.where((col_idx.astype(np.int32) % 2) == 0, 1.0, -1.0)
-        # Subtle vertical wale brightness alternation + crisp 45-deg chevron twill ribs
-        wale_mod = np.where((col_idx.astype(np.int32) % 2) == 0, 1.06, 0.92).astype(np.float32)
-        phase = ((xx - col_idx * col_w) * sgn + yy) * (2.0 * math.pi / (13.0 * sc))
+        wale_mod = np.where((col_idx.astype(np.int32) % 2) == 0, 1.025, 0.975).astype(np.float32)
+        phase = ((xx - col_idx * col_w) * sgn + yy) * (2.0 * math.pi / (5.5 * sc))
         twill = 0.5 + 0.5 * np.sin(phase)
-        warp = 0.5 + 0.5 * np.sin(xx * (2.0 * math.pi / (4.0 * sc)))
-        weft = 0.5 + 0.5 * np.sin(yy * (2.0 * math.pi / (4.2 * sc)))
-        # Fine vertical stripe emphasis along column boundaries (matches Anchor's vertical trouser rib!)
-        col_seam = np.exp(-(((xx % col_w) - 0.5 * col_w) / (3.2 * sc)) ** 2)
-        slub = _gauss_wrap(rng.normal(0.0, 0.11, (res, res)).astype(np.float32), 1.3 * sc)
-        mottle = _gauss_wrap(rng.normal(0.0, 0.08, (res, res)).astype(np.float32), 12.0 * sc)
-        h_tr = np.clip(0.56 * twill + 0.18 * (0.5 * warp + 0.5 * weft) + 0.12 * col_seam + slub + mottle, 0.0, 1.0)
+        warp = 0.5 + 0.5 * np.sin(xx * (2.0 * math.pi / (2.6 * sc)))
+        weft = 0.5 + 0.5 * np.sin(yy * (2.0 * math.pi / (2.8 * sc)))
+        wool_nap = _norm_z(_gauss_wrap(rng.normal(0.0, 1.0, (res, res)).astype(np.float32), 0.95 * sc))
+        slub = _gauss_wrap(rng.normal(0.0, 0.10, (res, res)).astype(np.float32), 1.6 * sc)
+        mottle = _gauss_wrap(rng.normal(0.0, 0.085, (res, res)).astype(np.float32), 14.0 * sc)
+        # Soft heathered woven wool relief (zero deep vertical grooves!)
+        h_tr = np.clip(0.42 * twill + 0.24 * (0.5 * warp + 0.5 * weft) + 0.14 * (0.5 + 0.22 * wool_nap) + 0.20 * (0.5 + slub + mottle), 0.0, 1.0)
 
         # Warm chestnut-umber palette (visibly warmer/richer red-ochre than charcoal-brown vest!)
-        dark_tr = np.array([0.072, 0.040, 0.022], dtype=np.float32)
-        light_tr = np.array([0.455, 0.285, 0.158], dtype=np.float32)
-        rgb_tr = dark_tr[None, None, :] + (h_tr ** 1.06)[..., None] * (light_tr - dark_tr)[None, None, :]
+        dark_tr = np.array([0.098, 0.056, 0.032], dtype=np.float32)
+        light_tr = np.array([0.395, 0.252, 0.145], dtype=np.float32)
+        rgb_tr = dark_tr[None, None, :] + (h_tr ** 1.04)[..., None] * (light_tr - dark_tr)[None, None, :]
         rgb_tr *= wale_mod[..., None]
-        # Warm golden-ochre & cinnamon woolen flecks
-        ochre_w = _gauss_wrap((rng.random((res, res)) > 0.968).astype(np.float32), 0.9 * sc)
-        cinn_w = _gauss_wrap((rng.random((res, res)) > 0.972).astype(np.float32), 0.9 * sc)
-        ochre = np.array([0.58, 0.39, 0.18], dtype=np.float32)
-        cinn = np.array([0.48, 0.23, 0.11], dtype=np.float32)
-        w_f = np.clip(0.75 * ochre_w + 0.70 * cinn_w, 0.0, 0.65)[..., None]
-        rgb_tr = np.clip(rgb_tr * (1.0 - w_f) + ochre[None, None, :] * (0.75 * ochre_w[..., None]) + cinn[None, None, :] * (0.70 * cinn_w[..., None]), 0.0, 1.0)
+        # Authentic soft heathered golden-ochre, oatmeal & cinnamon tweed flecks
+        ochre_w = _gauss_wrap((rng.random((res, res)) > 0.952).astype(np.float32), 0.85 * sc)
+        cinn_w = _gauss_wrap((rng.random((res, res)) > 0.958).astype(np.float32), 0.85 * sc)
+        oat_w = _gauss_wrap((rng.random((res, res)) > 0.962).astype(np.float32), 0.85 * sc)
+        ochre = np.array([0.56, 0.37, 0.18], dtype=np.float32)
+        cinn = np.array([0.46, 0.22, 0.11], dtype=np.float32)
+        oat = np.array([0.58, 0.48, 0.34], dtype=np.float32)
+        w_f = np.clip(0.65 * ochre_w + 0.60 * cinn_w + 0.55 * oat_w, 0.0, 0.62)[..., None]
+        rgb_tr = np.clip(
+            rgb_tr * (1.0 - w_f)
+            + ochre[None, None, :] * (0.65 * ochre_w[..., None])
+            + cinn[None, None, :] * (0.60 * cinn_w[..., None])
+            + oat[None, None, :] * (0.55 * oat_w[..., None]),
+            0.0, 1.0,
+        )
 
         _write_png_rgb(paths["trousers_albedo"], rgb_tr)
-        _write_png_rgb(paths["trousers_normal"], _height_to_normal(h_tr, 5.2 * sc))
-        _write_png_gray(paths["trousers_rough"], np.clip(0.88 + 0.09 * (1.0 - h_tr), 0.85, 0.98))
+        _write_png_rgb(paths["trousers_normal"], _height_to_normal(h_tr, 1.85 * sc))
+        _write_png_gray(paths["trousers_rough"], np.clip(0.90 + 0.07 * (1.0 - h_tr), 0.87, 0.98))
 
-    # --- B. Darker Donegal Herringbone Waistcoat (`Lab [25.7, 8.5, 14.8]`, cooler charcoal-brown) ---
+    # --- B. Fine Heavily-Speckled Donegal Herringbone Waistcoat (`Lab [25.7, 8.5, 14.8]`, ZERO corduroy!) ---
     if not (reuse and all(paths[k].exists() for k in ("waistcoat_albedo", "waistcoat_normal", "waistcoat_rough"))):
         rng = np.random.default_rng(1977202)
         yy, xx = np.mgrid[0:res, 0:res].astype(np.float32)
         sc = float(res) / 1024.0
-        col_w = 24.0 * sc
+        # Fine Donegal herringbone with crisp salt-and-pepper oatmeal/amber/rust woolen flecks matching Anchor!
+        col_w = 9.0 * sc
         col_idx = np.floor(xx / col_w)
         sgn = np.where((col_idx.astype(np.int32) % 2) == 0, 1.0, -1.0)
-        phase = ((xx - col_idx * col_w) * sgn + yy) * (2.0 * math.pi / (15.0 * sc))
+        phase = ((xx - col_idx * col_w) * sgn + yy) * (2.0 * math.pi / (6.0 * sc))
         twill = 0.5 + 0.5 * np.sin(phase)
-        warp = 0.5 + 0.5 * np.sin(xx * (2.0 * math.pi / (4.4 * sc)))
-        weft = 0.5 + 0.5 * np.sin(yy * (2.0 * math.pi / (4.4 * sc)))
-        slub = _gauss_wrap(rng.normal(0.0, 0.12, (res, res)).astype(np.float32), 1.4 * sc)
-        mottle = _gauss_wrap(rng.normal(0.0, 0.09, (res, res)).astype(np.float32), 10.0 * sc)
-        h_wc = np.clip(0.62 * twill + 0.20 * (0.5 * warp + 0.5 * weft) + slub + mottle, 0.0, 1.0)
+        warp = 0.5 + 0.5 * np.sin(xx * (2.0 * math.pi / (2.8 * sc)))
+        weft = 0.5 + 0.5 * np.sin(yy * (2.0 * math.pi / (2.8 * sc)))
+        wool_nap = _norm_z(_gauss_wrap(rng.normal(0.0, 1.0, (res, res)).astype(np.float32), 0.9 * sc))
+        slub = _gauss_wrap(rng.normal(0.0, 0.11, (res, res)).astype(np.float32), 1.5 * sc)
+        mottle = _gauss_wrap(rng.normal(0.0, 0.09, (res, res)).astype(np.float32), 11.0 * sc)
+        h_wc = np.clip(0.40 * twill + 0.24 * (0.5 * warp + 0.5 * weft) + 0.16 * (0.5 + 0.24 * wool_nap) + 0.20 * (0.5 + slub + mottle), 0.0, 1.0)
 
-        dark_wc = np.array([0.042, 0.032, 0.025], dtype=np.float32)
-        light_wc = np.array([0.365, 0.285, 0.215], dtype=np.float32)
-        rgb_wc = dark_wc[None, None, :] + (h_wc ** 1.08)[..., None] * (light_wc - dark_wc)[None, None, :]
-        # Signature Donegal oatmeal, amber & rust flecks
-        rust_w = _gauss_wrap((rng.random((res, res)) > 0.960).astype(np.float32), 0.95 * sc)
-        amb_w = _gauss_wrap((rng.random((res, res)) > 0.964).astype(np.float32), 0.95 * sc)
-        oat_w = _gauss_wrap((rng.random((res, res)) > 0.956).astype(np.float32), 0.95 * sc)
-        rust = np.array([0.46, 0.22, 0.11], dtype=np.float32)
-        amb = np.array([0.56, 0.37, 0.15], dtype=np.float32)
-        oat = np.array([0.62, 0.53, 0.40], dtype=np.float32)
-        w_tot = np.clip(0.85 * rust_w + 0.80 * amb_w + 0.78 * oat_w, 0.0, 0.75)[..., None]
+        dark_wc = np.array([0.056, 0.042, 0.032], dtype=np.float32)
+        light_wc = np.array([0.315, 0.248, 0.188], dtype=np.float32)
+        rgb_wc = dark_wc[None, None, :] + (h_wc ** 1.05)[..., None] * (light_wc - dark_wc)[None, None, :]
+        # Signature richly speckled Donegal oatmeal, warm amber & rust tweed flecks!
+        oat_w = _gauss_wrap((rng.random((res, res)) > 0.930).astype(np.float32), 0.85 * sc)
+        amb_w = _gauss_wrap((rng.random((res, res)) > 0.946).astype(np.float32), 0.85 * sc)
+        rust_w = _gauss_wrap((rng.random((res, res)) > 0.948).astype(np.float32), 0.85 * sc)
+        dark_w = _gauss_wrap((rng.random((res, res)) > 0.945).astype(np.float32), 0.85 * sc)
+        oat = np.array([0.66, 0.56, 0.43], dtype=np.float32)
+        amb = np.array([0.56, 0.38, 0.17], dtype=np.float32)
+        rust = np.array([0.45, 0.22, 0.11], dtype=np.float32)
+        dk = np.array([0.025, 0.018, 0.014], dtype=np.float32)
+        w_tot = np.clip(0.95 * oat_w + 0.82 * amb_w + 0.78 * rust_w + 0.70 * dark_w, 0.0, 0.82)[..., None]
         rgb_wc = np.clip(
             rgb_wc * (1.0 - w_tot)
-            + rust[None, None, :] * (0.85 * rust_w[..., None])
-            + amb[None, None, :] * (0.80 * amb_w[..., None])
-            + oat[None, None, :] * (0.78 * oat_w[..., None]),
+            + oat[None, None, :] * (0.95 * oat_w[..., None])
+            + amb[None, None, :] * (0.82 * amb_w[..., None])
+            + rust[None, None, :] * (0.78 * rust_w[..., None])
+            + dk[None, None, :] * (0.70 * dark_w[..., None]),
             0.0, 1.0,
         )
         _write_png_rgb(paths["waistcoat_albedo"], rgb_wc)
-        _write_png_rgb(paths["waistcoat_normal"], _height_to_normal(h_wc, 5.6 * sc))
-        _write_png_gray(paths["waistcoat_rough"], np.clip(0.90 + 0.08 * (1.0 - h_wc), 0.87, 0.99))
+        _write_png_rgb(paths["waistcoat_normal"], _height_to_normal(h_wc, 2.05 * sc))
+        _write_png_gray(paths["waistcoat_rough"], np.clip(0.91 + 0.07 * (1.0 - h_wc), 0.88, 0.99))
+
+    # --- B2. Warm Antique Oatmeal-Flax Woven Bishop-Sleeve Linen (`Lab [61.7, 11.5, 26.2]`) ---
+    if not (reuse and all(paths[k].exists() for k in ("bishop_linen_albedo", "bishop_linen_normal", "bishop_linen_rough"))):
+        rng_l = np.random.default_rng(1977205)
+        sc = float(res) / 1024.0
+        # Fine isotropic flax plain-weave + organic short warp/weft linen slubs + subtle natural crushed-linen grain!
+        g_fine = _norm_z(_gauss_wrap(rng_l.normal(0.0, 1.0, (res, res)).astype(np.float32), 0.85 * sc))
+        g_med = _norm_z(_gauss_wrap(rng_l.normal(0.0, 1.0, (res, res)).astype(np.float32), 3.2 * sc))
+        # Subtle organic diagonal crushed-linen drapery micro-ripples (eliminates sterile CG balloon smoothness!)
+        drape_d1 = _norm_z(_gauss_wrap(rng_l.normal(0.0, 1.0, (res, res)).astype(np.float32), (24.0 * sc, 5.0 * sc)))
+        drape_d2 = _norm_z(_gauss_wrap(rng_l.normal(0.0, 1.0, (res, res)).astype(np.float32), (7.0 * sc, 20.0 * sc)))
+        slub_h = _gauss_wrap((rng_l.random((res, res)) > 0.992).astype(np.float32), (0.8 * sc, 6.5 * sc))
+        slub_v = _gauss_wrap((rng_l.random((res, res)) > 0.992).astype(np.float32), (6.5 * sc, 0.8 * sc))
+        h_lin = np.clip(
+            0.50 + 0.10 * g_fine + 0.08 * g_med + 0.085 * drape_d1 + 0.065 * drape_d2 + 0.42 * (slub_h + slub_v),
+            0.0, 1.0,
+        )
+        # Warm antique oatmeal-flax linen base with subtle darker flax slub threads (zero sterile cold white!)
+        oat_base = np.array([0.84, 0.78, 0.67], dtype=np.float32)
+        flax_slub = np.array([0.62, 0.52, 0.39], dtype=np.float32)
+        slub_w = np.clip(1.6 * (slub_h + slub_v) + 0.12 * np.clip(-drape_d1, 0.0, 1.5), 0.0, 0.48)[..., None]
+        tone = (0.92 + 0.14 * (h_lin - 0.5))[..., None]
+        lin_rgb = np.clip((oat_base[None, None, :] * (1.0 - slub_w) + flax_slub[None, None, :] * slub_w) * tone, 0.0, 1.0)
+        _write_png_rgb(paths["bishop_linen_albedo"], lin_rgb)
+        _write_png_rgb(paths["bishop_linen_normal"], _height_to_normal(h_lin, 2.35 * sc))
+        _write_png_gray(paths["bishop_linen_rough"], np.clip(0.89 + 0.07 * (1.0 - h_lin), 0.86, 0.97))
 
     # --- C. Turned Natural Mottled Amber-Brown Horn Buttons (1K) ---
     if not (reuse and all(paths[k].exists() for k in ("horn_albedo", "horn_normal", "horn_rough"))):
@@ -731,14 +783,14 @@ def oxblood_wingtip_brogue(
         pbr_s.setNamedInput("specular_roughness", sri, "out")
     _wire_normal(ml, pbr_s, "sole", sn_p, p2_s, 1.65)
 
-    # 3. Waxed Braided Shoelaces (`V13_BrogueLaces`)
+    # 3. Matte Waxed Braided Shoelaces (`V13_BrogueLaces`)
     mat_lace, pbr_l = _openpbr(
         ml, "mat_brogue_laces",
         base=tuple(c["lace_color"]),
         rough=float(c["lace_roughness"]),
-        specular_weight=0.45,
-        coat_weight=0.18,
-        coat_roughness=0.30,
+        specular_weight=0.22,
+        coat_weight=0.04,
+        coat_roughness=0.45,
     )
     p2_l = _tiled_p2d(ml, "lace", 0.35, 0.35)
     la_p = wtex / "brogue_laces_albedo_512.png"
@@ -795,7 +847,58 @@ def warm_brown_herringbone_trousers(
         ri = _mtlx_img(ml, "trhb_rgh_tex", rgh_p, sig="float", raw=True)
         ri.setNamedInput("texcoord", p2, "out")
         pbr.setNamedInput("specular_roughness", ri, "out")
-    _wire_normal(ml, pbr, "trhb", nrm_p, p2, float(c["normal_scale"]))
+    # Clamp normal_scale smoothly so fine wool weave never turns into deep corduroy grooves
+    _wire_normal(ml, pbr, "trhb", nrm_p, p2, min(1.75, float(c["normal_scale"])))
+    return mat
+
+
+# ---------------------------------------------------------------------------------------------
+# 2b2. Warm Antique Oatmeal-Flax Slubby Bishop-Sleeve Linen (`Lab [61.7, 11.5, 26.2]`)
+# ---------------------------------------------------------------------------------------------
+
+def antique_bishop_linen(
+    ml: Any,
+    cfg: Dict[str, Any] | None,
+    wtex: Path,
+) -> Any:
+    """Build OpenPBR warm antique oatmeal-flax woven linen with slub grain & organic fold AO."""
+    _require_hou()
+    c = dict(DEFAULT_FULL_MATERIAL_PARAMS["bishop_linen"])
+    if isinstance(cfg, dict):
+        c.update(cfg)
+
+    tint = tuple(float(v) for v in c.get("tint", [0.68, 0.52, 0.34]))
+    mat, pbr = _openpbr(
+        ml, "mat_full_bishop_linen",
+        base=tint,
+        rough=float(c["roughness"]),
+        specular_weight=float(c["specular_weight"]),
+        fuzz_weight=float(c["fuzz"]),
+        fuzz_color=tint,
+        fuzz_roughness=float(c["fuzz_roughness"]),
+        subsurface_weight=0.025,
+        subsurface_radius=0.0014,
+        subsurface_color=(0.74, 0.59, 0.41),
+    )
+    uv_sc = c.get("uv_scale", [0.32, 0.32])
+    p2 = _tiled_p2d(ml, "bln", float(uv_sc[0]), float(uv_sc[1]))
+    alb_p = _find_tex(wtex, "bishop_linen_albedo_2048.png", "bishop_linen_albedo_4096.png", "bishop_linen_albedo_1024.png")
+    rgh_p = _find_tex(wtex, "bishop_linen_rough_2048.png", "bishop_linen_rough_4096.png", "bishop_linen_rough_1024.png")
+    nrm_p = _find_tex(wtex, "bishop_linen_normal_2048.png", "bishop_linen_normal_4096.png", "bishop_linen_normal_1024.png")
+
+    if alb_p.exists():
+        li = _mtlx_img(ml, "bln_alb_tex", alb_p)
+        li.setNamedInput("texcoord", p2, "out")
+        # Normalize against mean texture reflectance ~0.82 so tint tracks linear reflectance directly!
+        lm = _mtlx_mul(ml, "bln_tint", li, [v / 0.82 for v in tint])
+        lm = _apply_cloth_ao(ml, "bishop_linen", lm, float(c.get("crease_ao", 0.54)))
+        pbr.setNamedInput("base_color", lm, "out")
+        pbr.setNamedInput("fuzz_color", lm, "out")
+    if rgh_p.exists():
+        ri = _mtlx_img(ml, "bln_rgh_tex", rgh_p, sig="float", raw=True)
+        ri.setNamedInput("texcoord", p2, "out")
+        pbr.setNamedInput("specular_roughness", ri, "out")
+    _wire_normal(ml, pbr, "bln", nrm_p, p2, float(c["normal_scale"]))
     return mat
 
 
@@ -846,7 +949,7 @@ def donegal_waistcoat_and_buttons(
         wri = _mtlx_img(ml, "wcdon_rgh_tex", wr_p, sig="float", raw=True)
         wri.setNamedInput("texcoord", p2_wc, "out")
         pbr_wc.setNamedInput("specular_roughness", wri, "out")
-    _wire_normal(ml, pbr_wc, "wcdon", wn_p, p2_wc, float(wc["normal_scale"]))
+    _wire_normal(ml, pbr_wc, "wcdon", wn_p, p2_wc, min(1.85, float(wc["normal_scale"])))
 
     # 2. 5 Mottled Amber-Brown Turned Horn Buttons (`V13_DarkHornButton`)
     mat_horn, pbr_h = _openpbr(
@@ -985,6 +1088,7 @@ def build_full_figure_materials(
 
     ox_lth, ox_sole, ox_lace = oxblood_wingtip_brogue(ml, M.get("oxblood_brogue"), wtex)
     tr_mat = warm_brown_herringbone_trousers(ml, M.get("trousers"), wtex)
+    lin_mat = antique_bishop_linen(ml, M.get("bishop_linen"), wtex)
     wc_mat, horn_mat, cuff_mat, bkl_mat = donegal_waistcoat_and_buttons(
         ml, M.get("waistcoat"), M.get("buttons"), wtex,
     )
@@ -995,6 +1099,7 @@ def build_full_figure_materials(
         "brogue_sole_heel": ox_sole,
         "brogue_laces": ox_lace,
         "trousers": tr_mat,
+        "bishop_linen": lin_mat,
         "waistcoat": wc_mat,
         "vest_buttons": horn_mat,
         "cuff_buttons": cuff_mat,

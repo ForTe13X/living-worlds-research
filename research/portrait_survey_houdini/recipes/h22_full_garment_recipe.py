@@ -46,27 +46,29 @@ ANCHOR_TIE_FLUTTER_DEG = 41.0  # midpoint of 45.3 deg overall vector & 36.9 deg 
 FULL_VELLUM_PRESETS: Dict[str, Dict[str, Any]] = {
     "bishop_shirt": {
         "enabled": True,
-        "blend": 0.42,
-        "stretch_stiffness": 95.0,
-        "stretch_exp": 4,
+        "blend": 0.58,
+        "stretch_stiffness": 55.0,
+        "stretch_exp": 3,             # supple linen allows organic gathering folds under gravity!
+        "rest_length_scale": 1.028,   # subtle cuff-gather excess -> natural bishop linen drapery, ZERO balloons!
         "warp_scale": 1.15,
         "weft_scale": 1.00,
-        "shear_scale": 0.28,          # supple bias shear -> organic bishop puff, ZERO accordion ribs!
-        "bend_stiffness": 0.08,
+        "shear_scale": 0.24,          # supple bias shear -> organic diagonal linen drape, ZERO accordion ribs!
+        "bend_stiffness": 0.035,
         "bend_exp": -3,
         "thickness": 0.0018,
         "pin_stiffness": 28.0,
         "pin_exp": 2,
-        "solve_frames": 6,
+        "solve_frames": 10,
         "substeps": 3,
-        "niter": 28,
-        "gravity_y": -7.8,
-        "veldamping": 0.22,
+        "niter": 30,
+        "gravity_y": -8.2,
+        "veldamping": 0.18,
         "smooth_passes": 1,
-        "max_disp_m": 0.045,
+        "max_disp_m": 0.052,
         "use_opencl": True,
         "sleeve_shoulder_pin_frac": 0.16,
         "sleeve_cuff_pin_frac": 0.12,
+        "linen_fold_seed_m": 0.0055,  # organic asymmetric gather-fold seed relaxed by Vellum cloth solver!
     },
     "pleated_trousers": {
         "enabled": True,
@@ -186,7 +188,7 @@ def _merge_colliders(parent: hou.Node, colliders: hou.Node | Tuple[hou.Node, ...
 
 
 def bake_cloth_ao_sop(parent: hou.Node, geo_in: hou.Node, tag: str) -> hou.Node:
-    """Compute geometric cloth fold crevice attribute `f@cloth_ao` (0..1) from local concavity."""
+    """Compute multi-scale geometric cloth fold crevice attribute `f@cloth_ao` (0..1) from concavity & curvature."""
     nrm = parent.createNode("normal", f"{tag}_recompute_n")
     nrm.setInput(0, geo_in)
     _set_parm_if(nrm, "type", 0)  # point normals
@@ -196,18 +198,23 @@ def bake_cloth_ao_sop(parent: hou.Node, geo_in: hou.Node, tag: str) -> hou.Node:
     wr.parm("snippet").set(
         'int nbrs[] = neighbours(0, @ptnum);\n'
         'if (len(nbrs) < 2) { f@cloth_ao = 0.0; return; }\n'
-        'vector avg_p = {0, 0, 0};\n'
+        'vector avg_p1 = {0, 0, 0};\n'
         'float dot_acc = 0.0;\n'
         'foreach (int nb; nbrs) {\n'
         '    vector np = point(0, "P", nb);\n'
         '    vector nn = point(0, "N", nb);\n'
-        '    avg_p += np;\n'
+        '    avg_p1 += np;\n'
         '    dot_acc += clamp(1.0 - dot(@N, nn), 0.0, 1.0);\n'
         '}\n'
-        'avg_p /= float(len(nbrs));\n'
-        'float concav = clamp(dot(avg_p - @P, @N) * 165.0, 0.0, 1.0);\n'
-        'float crease = clamp((dot_acc / float(len(nbrs))) * 2.4, 0.0, 1.0);\n'
-        'f@cloth_ao = clamp(0.65 * concav + 0.35 * crease, 0.0, 1.0);\n'
+        'avg_p1 /= float(len(nbrs));\n'
+        'float concav1 = clamp(dot(avg_p1 - @P, @N) * 210.0, 0.0, 1.0);\n'
+        '// Broader 2-cm fold-trough concavity via spatial pcfind so macro bishop-sleeve drapes shade richly!\n'
+        'int pcn[] = pcfind(0, "P", @P, 0.022, 18);\n'
+        'vector avg_p2 = {0, 0, 0};\n'
+        'foreach (int pn; pcn) avg_p2 += point(0, "P", pn);\n'
+        'float concav2 = (len(pcn) > 2) ? clamp(dot((avg_p2 / float(len(pcn))) - @P, @N) * 145.0, 0.0, 1.0) : 0.0;\n'
+        'float crease = clamp((dot_acc / float(len(nbrs))) * 2.8, 0.0, 1.0);\n'
+        'f@cloth_ao = clamp(0.42 * concav1 + 0.36 * concav2 + 0.22 * crease, 0.0, 1.0);\n'
     )
     return wr
 
@@ -234,6 +241,7 @@ def _wire_vellum_core(
     ctrl_node: hou.Node | None = None,
     blend_parm: str | None = None,
     wind_gain_parm: str | None = None,
+    rest_blend_in: hou.Node | None = None,
 ) -> hou.Node:
     """Shared Houdini 22 GPU Vellum constraint -> solver -> postprocess -> rest-blend pipeline."""
     # 1. Vellum Cloth Constraints (anisotropic warp/weft/shear + optional per-point crease bend scale)
@@ -243,6 +251,8 @@ def _wire_vellum_core(
     _set_parm_if(vc_cloth, "constrainttype", "cloth")
     _set_parm_if(vc_cloth, "stretchstiffness", float(cfg["stretch_stiffness"]))
     _set_parm_if(vc_cloth, "stretchstiffnessexp", int(cfg["stretch_exp"]))
+    if "rest_length_scale" in cfg:
+        _set_parm_if(vc_cloth, "stretchrestscale", float(cfg["rest_length_scale"]))
     _set_parm_if(vc_cloth, "stretchanisotropy", 1)
     _set_parm_if(vc_cloth, "stretchwarpscale", float(cfg.get("warp_scale", 1.10)))
     _set_parm_if(vc_cloth, "stretchweftscale", float(cfg.get("weft_scale", 1.00)))
@@ -336,11 +346,11 @@ def _wire_vellum_core(
     if post.parm("spatialblur") and int(cfg.get("smooth_passes", 0)) > 0:
         post.parm("spatialblur").set(float(cfg["smooth_passes"]) * 0.30)
 
-    # 5. Artist-controlled blend onto rest sculpted pattern (reads `f@drape_free_w` from `pin_wr`!)
+    # 5. Artist-controlled blend onto rest sculpted pattern (reads `f@drape_free_w` from `rest_blend_in` or `pin_wr`!)
     blend_val = float(cfg["blend"])
     max_disp = float(cfg.get("max_disp_m", 0.045))
     bl = parent.createNode("attribwrangle", f"{tag}_blend_drape")
-    bl.setInput(0, pin_wr)
+    bl.setInput(0, rest_blend_in if rest_blend_in is not None else pin_wr)
     bl.setInput(1, post)
 
     # Optional live Houdini control parm expression (for interactive lookdev & Live Jacobian!)
@@ -430,9 +440,39 @@ def build_bishop_sleeve_vellum(
         'f@drape_free_w = is_sleeve ? clamp(1.0 - 0.85 * pin_w, 0.12, 1.0) : 0.08;\n'
     )
 
+    # Organic asymmetric gathered-linen fold seed strictly inside the free mid-to-lower sleeve BEFORE Vellum!
+    # Vellum cloth relaxation turns these cuff-gather & spiral-bias ripples into authentic soft linen folds
+    # (eliminating sterile smooth balloons while maintaining ZERO horizontal accordion rings!).
+    seed_amp = float(cfg.get("linen_fold_seed_m", 0.0055))
+    seed_in = pin_wr
+    if seed_amp > 1e-5:
+        snrm = parent.createNode("normal", f"{tag}_seed_nrm")
+        snrm.setInput(0, pin_wr)
+        _set_parm_if(snrm, "type", 0)
+        seed_wr = parent.createNode("attribwrangle", f"{tag}_linen_fold_seed")
+        seed_wr.setInput(0, snrm)
+        seed_wr.parm("snippet").set(
+            'float fw = f@drape_free_w;\n'
+            'if (fw <= 0.14 || length(v@N) < 1e-4) return;\n'
+            'vector bmin = getbbox_min(0), bmax = getbbox_max(0);\n'
+            'float yn = (@P.y - bmin.y) / max(bmax.y - bmin.y, 1e-4);\n'
+            '// Smooth gather envelope: strongest in mid-to-lower bishop blouson above wrist cuff\n'
+            'float env = smooth(0.14, 0.34, fw) * (0.65 + 0.55 * (1.0 - smooth(0.25, 0.80, yn)));\n'
+            '// Multi-scale asymmetric longitudinal & diagonal-spiral linen folds (3D curl noise + uneven gathers)\n'
+            'vector q1 = set(@P.x * 16.0, @P.y * 5.5, @P.z * 16.0) + set(1.3, 0.7, 2.1);\n'
+            'vector q2 = set(@P.x * 28.0 + @P.y * 10.0, @P.y * 9.5, @P.z * 28.0 - @P.y * 8.0) + set(4.2, -1.9, 0.8);\n'
+            'float n1 = (noise(q1) - 0.5) * 2.0;\n'
+            'float n2 = (noise(q2) - 0.5) * 2.0;\n'
+            '// Soft oblique elbow/forearm drapery wave (zero periodic horizontal accordion!)\n'
+            'float diag = sin(@P.x * 42.0 + @P.z * 36.0 + @P.y * 11.0 + 2.4 * n1);\n'
+            f'float disp = {seed_amp:.5f} * env * (0.52 * n1 + 0.28 * n2 + 0.32 * diag);\n'
+            '@P += normalize(v@N) * disp;\n'
+        )
+        seed_in = seed_wr
+
     return _wire_vellum_core(
-        parent, shirt_in, pin_wr, col, cfg, tag, "bishop_shirt",
-        ctrl_node=ctrl_node, blend_parm=blend_parm,
+        parent, shirt_in, seed_in, col, cfg, tag, "bishop_shirt",
+        ctrl_node=ctrl_node, blend_parm=blend_parm, rest_blend_in=pin_wr,
     )
 
 
