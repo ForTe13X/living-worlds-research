@@ -337,12 +337,13 @@ def _wire_vellum_core(
     ts_c.parm("frame").deleteAllKeyframes()
     ts_c.parm("frame").set(int(cfg["solve_frames"]))
 
-    # 4. Vellum Post-Process (clean detangle + optional gentle fold smoothing)
+    # 4. Vellum Post-Process (clean detangle on single-ply tie only; disable on shirt/trousers so
+    # pleats, cuffs, and double-layered hems NEVER develop detangle crinkle scars!)
     post = parent.createNode("vellumpostprocess", f"{tag}_post")
     post.setInput(0, ts, 0)
     post.setInput(1, ts_c, 0)
     post.setInput(2, solver, 2)
-    _set_parm_if(post, "dodetangle", 0 if garment_key == "bishop_shirt" else 1)
+    _set_parm_if(post, "dodetangle", 0 if garment_key in ("bishop_shirt", "pleated_trousers") else 1)
     if post.parm("spatialblur") and int(cfg.get("smooth_passes", 0)) > 0:
         post.parm("spatialblur").set(float(cfg["smooth_passes"]) * 0.30)
 
@@ -531,15 +532,18 @@ def build_pleated_trouser_vellum(
         '// 1. Waistband hard pin (meets waistcoat notched V-hem cleanly!)\n'
         f'float wb_y = smooth(bmax.y - {wb_band:.4f}, bmax.y - 0.010, @P.y);\n'
         'float wb_pin = max(float(i@is_waistband > 0), wb_y);\n'
-        '// 2. Anatomical high-rise & crotch-seat anti-sag saddle pin (ZERO low-crotch sag!)\n'
+        '// 2. Anatomical high-rise & pelvis/crotch-seat anti-sag & anti-buckle stabilization!\n'
+        '// Keeps tailored upper-pelvis/hip/crotch-rise 100% smooth & sag-free while letting\n'
+        '// lower thighs, knees, and wide-leg hem drape freely over posed legs & brogues!\n'
         f'float cy = clamp({crotch_y:.4f}, bmin.y + 0.58 * span_y, bmax.y - 0.16 * span_y);\n'
+        'float pelvis_band = smooth(cy - 0.065, cy + 0.055, @P.y);\n'
         f'float y_rise_w = exp(-pow((@P.y - (cy + 0.020)) / {rise_band:.4f}, 2.0));\n'
-        'float x_center_w = exp(-pow((@P.x - xc) / 0.085, 2.0));\n'
-        f'float crotch_pin = {crotch_str:.3f} * y_rise_w * x_center_w;\n'
-        'float pin_w = clamp(max(wb_pin, 0.85 * crotch_pin), 0.0, 1.0);\n'
+        'float x_center_w = exp(-pow((@P.x - xc) / 0.095, 2.0));\n'
+        f'float crotch_pin = {crotch_str:.3f} * max(y_rise_w * x_center_w, 0.72 * pelvis_band);\n'
+        'float pin_w = clamp(max(wb_pin, 0.90 * crotch_pin), 0.0, 1.0);\n'
         'i@group_vellum_pin = (pin_w > 0.12) ? 1 : 0;\n'
         'f@pin_scale = clamp(pin_w, 0.08, 1.0);\n'
-        'f@drape_free_w = clamp(1.0 - 0.90 * wb_pin - 0.72 * crotch_pin, 0.05, 1.0);\n'
+        'f@drape_free_w = clamp((1.0 - 0.94 * wb_pin) * (1.0 - 0.88 * pelvis_band), 0.04, 1.0);\n'
         '// 3. Preserve crisp inward front double pleats & pressed center leg crease via bend stiffness!\n'
         'int nbrs[] = neighbours(0, @ptnum);\n'
         'float ang_acc = 0.0;\n'
