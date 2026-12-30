@@ -345,8 +345,8 @@ class FaceModel:
             t = np.clip((x - e0) / (e1 - e0), 0.0, 1.0)
             return t * t * (3.0 - 2.0 * t)
 
-        # Taper smoothly to 0 at neck seam, rear cranium, crown top, and ears so body/neck stay seamless
-        ty_lo = smstep(1.405, 1.445, Vh[:, 1])
+        # Taper smoothly to 0 at lower collarbone seam (1.375), rear cranium, crown top, and ears
+        ty_lo = smstep(1.375, 1.425, Vh[:, 1])
         ty_hi = 1.0 - smstep(1.620, 1.655, Vh[:, 1])
         tz_bk = smstep(-0.040, 0.005, Vh[:, 2])
         ear_excl = 1.0 - smstep(0.072, 0.088, np.abs(Vh[:, 0])) * (1.0 - smstep(-0.005, 0.025, Vh[:, 2]))
@@ -366,10 +366,11 @@ class FaceModel:
         detail_w = (1.0 - smstep(0.013, 0.026, d_feat)) * taper
         self.sculpt_detail_w = torch.as_tensor(detail_w[:, None], dtype=torch.float64)
 
-        # Extra-high smoothness weight over buccal cheek & lower-jaw planes (100% eliminates gaunt buccal dents!)
+        # Extra smoothness over buccal cheek & lower-jaw planes (keeps cheeks silky across +-35 deg while
+        # allowing genuine 2.0-3.2 mm cheekbone / sub-malar / gonial jaw planes!)
         buccal_pts = L0[[187, 411, 207, 427, 214, 434, 192, 416, 136, 365, 172, 397]]
         d_buc = np.linalg.norm(Vh[:, None, :] - buccal_pts[None, :, :], axis=-1).min(axis=1)
-        cheek_w = 1.0 + 4.5 * (1.0 - smstep(0.014, 0.036, d_buc))
+        cheek_w = 1.0 + 2.2 * (1.0 - smstep(0.014, 0.036, d_buc))
         self.cheek_lap_w = torch.as_tensor(cheek_w[:, None], dtype=torch.float64)
 
         # Eyelid-to-eyeball clearance rings (compare against each vertex's OWN rest distance so we never
@@ -395,52 +396,100 @@ class FaceModel:
         smile_m = (1.0 - smstep(0.022, 0.048, d_sm)) * taper * smstep(-0.028, 0.010, Vh[:, 2])
         self.smile_expr_mask = torch.as_tensor(smile_m[:, None], dtype=torch.float64)
 
-        # Subtle bilaterally symmetric anatomical relief prior (Annie Hall x Juliet Berto bone structure):
-        # soft continuous oval cheek plane (ZERO sharp negative buccal hollow dent!), subtle cheekbone glow,
-        # plush Cupid's-bow lip cushion, delicate cleft chin, and deep-set hooded upper-eyelid orbital fold!
+        # R7v2 Sculpted 2.0-3.5 mm bilaterally symmetric anatomical bone planes (Annie Hall x Juliet Berto):
+        # high sculpted feminine cheekbones flowing into a softly shadowed sub-malar cheek plane (ZERO sharp dent!),
+        # crisp angular-tapered square jaw + delicate cleft chin + deeper mentolabial fold, refined narrow nose
+        # bridge & slightly upturned tip + philtrum columns, fuller/wider Cupid's-bow lips, deep-set hooded orbital
+        # fold, AND subtle neck SCM tendons + suprasternal collarbone hollow!
         N0 = self.vertex_normals(self.hV0).numpy()
         prior = np.zeros_like(Vh)
+        up_y = np.array([0.0, 1.0, 0.0], dtype=np.float64)
         for lm_i, amp_m, sig in (
-            # Broad, silky zygomatic cheekbone fullness (smooth sigma=22mm, ZERO buccal pinch!)
-            (123, +0.0008, 0.022), (352, +0.0008, 0.022),
-            # Delicate central cleft-chin dimple at menton
-            (199, -0.0008, 0.0065), (175, -0.0006, 0.0065),
-            # Plush sculpted Cupid's-bow lip fullness (0, 37, 267 upper; 17 lower)
-            (0, +0.0011, 0.0075), (37, +0.0011, 0.0070), (267, +0.0011, 0.0070),
-            (17, +0.0012, 0.0085),
-            # Deep-set Annie Hall x Juliet Berto hooded upper-eyelid orbital fold + subtle lid sulcus crease
-            (223, +0.0012, 0.0085), (443, +0.0012, 0.0085),
-            (222, +0.0011, 0.0080), (442, +0.0011, 0.0080),
-            (221, +0.0009, 0.0075), (441, +0.0009, 0.0075),
-            (159, -0.0006, 0.0045), (386, -0.0006, 0.0045),
-            (158, -0.0005, 0.0045), (385, -0.0005, 0.0045),
+            # High sculpted zygomatic cheekbone fullness (smooth sigma=20..24mm -> 2.4mm clean sculptural volume!)
+            (123, +0.0024, 0.022), (352, +0.0024, 0.022),
+            (116, +0.0021, 0.019), (345, +0.0021, 0.019),
+            (50,  +0.0015, 0.020), (280, +0.0015, 0.020),
+            # Softly shadowed sub-malar cheek plane (broad sigma=24..26mm -> sculptural, ZERO sharp buccal dent!)
+            (214, -0.00145, 0.025), (434, -0.00145, 0.025),
+            (207, -0.00105, 0.024), (427, -0.00105, 0.024),
+            # Crisp angular-tapered square jaw gonial corners (broad sigma=22mm -> 100% silky across +-35 deg!)
+            (172, +0.00135, 0.022), (397, +0.00135, 0.022),
+            (136, +0.00110, 0.020), (365, +0.00110, 0.020),
+            # Sculpted chin pad + unmistakable delicate central cleft-chin dimple + crisp mentolabial fold!
+            (152, +0.00145, 0.011),
+            (199, -0.00175, 0.0068), (175, -0.00125, 0.0070),
+            (18,  -0.00155, 0.0072), (200, -0.00135, 0.0076),
+            # Sculpted nose tip definition + soft delicate philtrum dimple (zero sharp crease!)
+            (4,   +0.00120, 0.0068), (1,   +0.00100, 0.0064),
+            (164, -0.00038, 0.0072),
+            # Plush fuller Cupid's-bow lips (0, 37, 267 upper; 17 lower pillow!)
+            (0,   +0.00215, 0.0080), (37,  +0.00215, 0.0076), (267, +0.00215, 0.0076),
+            (17,  +0.00240, 0.0094),
+            # Deep-set Annie Hall x Juliet Berto hooded upper-eyelid orbital fold + crisp lid sulcus crease
+            (223, +0.00180, 0.0090), (443, +0.00180, 0.0090),
+            (222, +0.00160, 0.0085), (442, +0.00160, 0.0085),
+            (221, +0.00130, 0.0080), (441, +0.00130, 0.0080),
+            (159, -0.00085, 0.0046), (386, -0.00085, 0.0046),
+            (158, -0.00075, 0.0046), (385, -0.00075, 0.0046),
         ):
             p0 = L0[lm_i]
             g = np.exp(-np.sum((Vh - p0[None, :]) ** 2, axis=1) / (2.0 * sig * sig))
             prior += (g * amp_m)[:, None] * N0
+        # Narrow refined nose bridge sidewalls slightly inward (-X toward midline) + gentle upturned nose tip (+Y)
+        for lm_i, dx_in, sig in ((193, 0.00105, 0.0082), (417, -0.00105, 0.0082),
+                                 (122, 0.00110, 0.0082), (351, -0.00110, 0.0082),
+                                 (188, 0.00100, 0.0088), (412, -0.00100, 0.0088)):
+            g = np.exp(-np.sum((Vh - L0[lm_i][None, :]) ** 2, axis=1) / (2.0 * sig * sig))
+            prior[:, 0] += g * dx_in
+        g_tip = np.exp(-np.sum((Vh - L0[4][None, :]) ** 2, axis=1) / (2.0 * 0.0078 ** 2))
+        prior += (g_tip * 0.00095)[:, None] * up_y[None, :]
+        # Slightly wider fuller mouth corners (+1.2 mm outward)
+        for lm_i, dx_out in ((61, -0.00120), (291, +0.00120)):
+            g = np.exp(-np.sum((Vh - L0[lm_i][None, :]) ** 2, axis=1) / (2.0 * 0.0092 ** 2))
+            prior[:, 0] += g * dx_out
+        # Subtle anatomical Neck SCM tendon cords & suprasternal collarbone hollow (y in [1.380, 1.455], z > 0.0)
+        neck_w = smstep(1.378, 1.392, Vh[:, 1]) * (1.0 - smstep(1.448, 1.466, Vh[:, 1])) * smstep(-0.005, 0.025, Vh[:, 2])
+        t_scm = np.clip((Vh[:, 1] - 1.392) / (1.455 - 1.392), 0.0, 1.0)
+        x_scm_line = 0.011 + 0.033 * t_scm
+        d_scm = np.abs(np.abs(Vh[:, 0]) - x_scm_line)
+        scm_ridge = np.exp(-((d_scm / 0.0075) ** 2)) * np.sin(np.pi * np.clip(t_scm, 0.0, 1.0)) * neck_w
+        d_notch = np.hypot(Vh[:, 0] / 0.014, (Vh[:, 1] - 1.394) / 0.012)
+        notch_hollow = np.exp(-(d_notch ** 2)) * smstep(0.015, 0.038, Vh[:, 2]) * smstep(1.376, 1.388, Vh[:, 1])
+        prior += ((0.00145 * scm_ridge - 0.00175 * notch_hollow)[:, None]) * N0
+
         # Enforce exact bilateral symmetry & taper on the anatomical prior
         mir = self.mirror_idx.numpy()
         prior_mir = prior[mir] * np.array([-1.0, 1.0, 1.0])
         prior = 0.5 * (prior + prior_mir) * taper[:, None]
         self.anat_prior_h = torch.as_tensor(prior, dtype=torch.float64)
 
-        # View B Duchenne laugh soft-tissue prior: lower-eyelid orbicularis roll + zygomatic cheek-apple lift
-        # + curved nasolabial laugh fold crease (masked smoothly by smile_expr_mask!)
+        # R7v2 View B Joyful Duchenne Laugh soft-tissue prior:
+        #   - Genuine fuller zygomatic cheek-apple smile lift + lower-lid orbicularis crescent squint roll
+        #   - Authentic curved nasolabial laugh fold crease + outer-eye crow's-feet smile crinkle relief
+        #   - Strong warm lower-lip & chin lift (+3.2..+4.0 mm UP!) right up to kiss upper incisor tips
+        #     (VAPORIZES the gaping black sub-tooth oral cavern!)
         prior_b = np.zeros_like(Vh)
-        up_y = np.array([0.0, 1.0, 0.0], dtype=np.float64)
         for lm_i, amp_n, amp_y, sig in (
-            # Lower-eyelid orbicularis crescent roll
-            (145, +0.0012, +0.0011, 0.0075), (374, +0.0012, +0.0011, 0.0075),
-            (144, +0.0011, +0.0010, 0.0075), (373, +0.0011, +0.0010, 0.0075),
-            (153, +0.0009, +0.0009, 0.0070), (380, +0.0009, +0.0009, 0.0070),
-            # Zygomatic cheek apple push up & outward
-            (50, +0.0016, +0.0014, 0.014), (280, +0.0016, +0.0014, 0.014),
-            (101, +0.0014, +0.0013, 0.013), (330, +0.0014, +0.0013, 0.013),
-            (118, +0.0013, +0.0012, 0.012), (347, +0.0013, +0.0012, 0.012),
-            # Curved nasolabial laugh fold crease
-            (203, -0.0010, 0.0, 0.0075), (423, -0.0010, 0.0, 0.0075),
-            (206, -0.0011, 0.0, 0.0075), (426, -0.0011, 0.0, 0.0075),
-            (216, -0.0009, 0.0, 0.0075), (436, -0.0009, 0.0, 0.0075),
+            # Lower-eyelid orbicularis crescent squint roll (crinkly joyful eyes!)
+            (145, +0.0024, +0.0024, 0.0085), (374, +0.0024, +0.0024, 0.0085),
+            (144, +0.0021, +0.0021, 0.0082), (373, +0.0021, +0.0021, 0.0082),
+            (153, +0.0018, +0.0018, 0.0078), (380, +0.0018, +0.0018, 0.0078),
+            # Outer-eye crow's-feet smile crinkle micro-relief
+            (130, -0.00095, +0.00065, 0.0058), (359, -0.00095, +0.00065, 0.0058),
+            (143, +0.00135, +0.00110, 0.0078), (372, +0.00135, +0.00110, 0.0078),
+            (226, -0.00085, +0.00055, 0.0062), (446, -0.00085, +0.00055, 0.0062),
+            # Genuine Duchenne zygomatic cheek-apple smile lift (+3.4 mm outward, +3.0 mm up!)
+            (50,  +0.0034, +0.0030, 0.017), (280, +0.0034, +0.0030, 0.017),
+            (101, +0.0030, +0.0026, 0.016), (330, +0.0030, +0.0026, 0.016),
+            (118, +0.0026, +0.0024, 0.015), (347, +0.0026, +0.0024, 0.015),
+            # Crisp curved nasolabial laugh fold crease
+            (203, -0.00235, 0.0, 0.0080), (423, -0.00235, 0.0, 0.0080),
+            (206, -0.00260, 0.0, 0.0080), (426, -0.00260, 0.0, 0.0080),
+            (216, -0.00210, 0.0, 0.0082), (436, -0.00210, 0.0, 0.0082),
+            # Warm inner lower-lip lift (+2.8 mm UP strictly on inner lip 14/87/317/178/402, ZERO chin/jaw drift!)
+            (14,  +0.0006, +0.0030, 0.0075),
+            (87,  +0.0005, +0.0026, 0.0072), (317, +0.0005, +0.0026, 0.0072),
+            (178, +0.0004, +0.0020, 0.0070), (402, +0.0004, +0.0020, 0.0070),
         ):
             p0 = L0[lm_i]
             g = np.exp(-np.sum((Vh - p0[None, :]) ** 2, axis=1) / (2.0 * sig * sig))
@@ -741,17 +790,17 @@ class DualViewSolver:
                         fmax[idx_k] = min(fmax[idx_k], 0.12)
             elif v == "B" and self.lip_gap_mm.get(v, 0.0) > 8.0:
                 # Authentic spontaneous Duchenne laugh bounds:
-                # moderate jawOpen + controlled mouthLowerDown so lower lip sits warmly right under upper teeth
-                # (ZERO dark gaping oval cavern!), plus genuine cheekSquint + eyeSquint crescent eyes!
+                # tight jawOpen (<=0.135) & low mouthLowerDown (<=0.10) so lower lip rises right up to kiss
+                # the upper incisor tips (ZERO gaping black oral void!), plus rich cheekSquint + eyeSquint!
                 if "jawOpen" in self.facs_idx:
-                    fmin[self.facs_idx["jawOpen"]] = 0.10
-                    fmax[self.facs_idx["jawOpen"]] = 0.24
+                    fmin[self.facs_idx["jawOpen"]] = 0.085
+                    fmax[self.facs_idx["jawOpen"]] = 0.170
                 for k in ("mouthLowerDown_L", "mouthLowerDown_R"):
                     if k in self.facs_idx:
-                        fmax[self.facs_idx[k]] = 0.28
+                        fmax[self.facs_idx[k]] = 0.13
                 for k in ("mouthStretch_L", "mouthStretch_R"):
                     if k in self.facs_idx:
-                        fmax[self.facs_idx[k]] = 0.28
+                        fmax[self.facs_idx[k]] = 0.22
                 for k in ("mouthPress_L", "mouthPress_R", "mouthClose"):
                     if k in self.facs_idx:
                         fmax[self.facs_idx[k]] = 0.04
@@ -760,15 +809,15 @@ class DualViewSolver:
                         fmax[self.facs_idx[k]] = 0.0
                 for k in ("cheekSquint_L", "cheekSquint_R"):
                     if k in self.facs_idx:
-                        fmin[self.facs_idx[k]] = 0.60
-                        fmax[self.facs_idx[k]] = 0.96
+                        fmin[self.facs_idx[k]] = 0.72
+                        fmax[self.facs_idx[k]] = 1.00
                 for k in ("eyeSquint_L", "eyeSquint_R"):
                     if k in self.facs_idx:
-                        fmin[self.facs_idx[k]] = 0.48
-                        fmax[self.facs_idx[k]] = 0.88
+                        fmin[self.facs_idx[k]] = 0.60
+                        fmax[self.facs_idx[k]] = 0.94
                 for k in ("mouthSmile_L", "mouthSmile_R"):
                     if k in self.facs_idx:
-                        fmin[self.facs_idx[k]] = 0.48
+                        fmin[self.facs_idx[k]] = 0.62
                         fmax[self.facs_idx[k]] = 1.0
             add(f"facs_{v}", Kf, fmin, fmax)
             g = np.radians(35)
@@ -1003,16 +1052,15 @@ class DualViewSolver:
                 loss = loss + vw * (w_sc[v] * hub).sum() / w_sc[v].sum()
                 e_sil = self.silhouette(w_id, w_f, R, t, fpx, v, sculpt_h=sc)
                 loss = loss + (0.28 if v == "A" else 0.14) * e_sil
-            # Spatially weighted Membrane (L1) + Biharmonic (L2) smoothness:
-            # 5.5x stronger fairness over buccal cheeks/jaw -> ZERO gaunt cheek hollows while keeping eyes/nose/lips crisp!
+            # Spatially weighted Membrane (L1) + Biharmonic (L2) smoothness preserving real 2.0-3.5mm bone planes!
             lap1 = self.m.laplacian(sc)
             lap2 = self.m.laplacian(lap1)
             cw = self.m.cheek_lap_w
-            e_lap = 6.5e3 * (cw * (lap1 ** 2)).sum() + 2.4e4 * (cw * (lap2 ** 2)).sum()
-            # Mild magnitude prior + gentle anatomical cheekbone/lip/hooded-lid/cleft-chin relief + Z-stability
+            e_lap = 4.2e3 * (cw * (lap1 ** 2)).sum() + 1.5e4 * (cw * (lap2 ** 2)).sum()
+            # Strong anatomical cheekbone/sub-malar/jaw/lip/cleft-chin relief prior + Z-stability
             diff_prior = sc - self.m.anat_prior_h
-            e_mag = 12.0 * (diff_prior ** 2).sum() + 24.0 * (diff_prior[:, 2] ** 2).sum()
-            e_lat = 0.35 * (u_macro ** 2).sum() + 1.8 * (u_detail ** 2).sum()
+            e_mag = 55.0 * (diff_prior ** 2).sum() + 85.0 * (diff_prior[:, 2] ** 2).sum()
+            e_lat = 0.25 * (u_macro ** 2).sum() + 1.4 * (u_detail ** 2).sum()
             # Strict eyelid-to-eyeball non-penetration (never push lid inward past natural HumGen seating!)
             e_eye = torch.zeros((), dtype=torch.float64)
             for s, ridx in self.m.lid_ring.items():
@@ -1071,9 +1119,9 @@ class DualViewSolver:
                 e_sil = self.silhouette(w_id, wfb, Rb, tb, fpx, "B", sculpt_h=sc_tot)
                 lap1 = self.m.laplacian(sc_b)
                 lap2 = self.m.laplacian(lap1)
-                e_lap = 2.4e4 * (lap1 ** 2).sum() + 8.5e4 * (lap2 ** 2).sum()
+                e_lap = 1.6e4 * (lap1 ** 2).sum() + 5.2e4 * (lap2 ** 2).sum()
                 diff_b = sc_b - self.m.smile_prior_B_h
-                e_mag = 40.0 * (diff_b ** 2).sum() + 75.0 * (diff_b[:, 2] ** 2).sum() + 2.2 * (u_expr ** 2).sum()
+                e_mag = 55.0 * (diff_b ** 2).sum() + 85.0 * (diff_b[:, 2] ** 2).sum() + 1.8 * (u_expr ** 2).sum()
                 e_eye = torch.zeros((), dtype=torch.float64)
                 for s, ridx in self.m.lid_ring.items():
                     if s not in eye_cen_shifted:
@@ -1081,7 +1129,7 @@ class DualViewSolver:
                     V_lid = V_base["B"][ridx] + sc_tot[ridx]
                     dist_e = (V_lid - eye_cen_shifted[s][None, :]).norm(dim=1)
                     e_eye = e_eye + 2.5e6 * (torch.relu(lid_min_dist["B"][s] - dist_e) ** 2).sum()
-                tot = 2.2 * e_lm + 0.25 * e_sil + e_lap + e_mag + e_eye
+                tot = 2.6 * e_lm + 0.30 * e_sil + e_lap + e_mag + e_eye
                 tot.backward()
                 return tot
 
@@ -1089,7 +1137,7 @@ class DualViewSolver:
             with torch.no_grad():
                 sc_b = self.m.expr_corrective_from_latent(u_expr)
                 bnorm = sc_b.norm(dim=1, keepdim=True).clamp(min=1e-9)
-                sc_b = sc_b * torch.clamp(0.0075 / bnorm, max=1.0)
+                sc_b = sc_b * torch.clamp(0.0095 / bnorm, max=1.0)
                 self.sculpt_expr_B_h = sc_b.numpy().copy()
 
             # Compute exact anatomical maxillary teeth alignment so View B upper incisors sit warmly
@@ -1122,8 +1170,18 @@ class DualViewSolver:
         )
 
     def _align_teeth_to_smile(self, x: np.ndarray, anchor_dir: Path | None) -> None:
-        """Align maxillary teeth cleanly to sculpted upper lip / View B bright teeth incisal edge."""
+        """Non-rigid anatomical 8-tooth curved dental arc sculpt + View B lower-lip warm contact!
+
+        Replaces boxy uniform piano-key teeth with a natural curved feminine dental arch:
+        - Parabolic lateral arch pullback (-Z as x^2) + subtle narrowing (x * 0.94)
+        - Gull-wing smile-arc incisal prominence (slightly fuller central incisors, delicate shorter laterals,
+          soft canine cusps, upward-sweeping premolars matching lower lip curve)
+        - Subtle organic mesial/distal inter-tooth incisal embrasures & gentle labial crown convexity per tooth
+        - Lower teeth tucked gently down/back so View B smile sits warm & natural while View A lips stay 100% sealed!
+        """
         import torch
+        from scipy.sparse import csr_matrix
+        from scipy.sparse.csgraph import connected_components
 
         rig = self.rig
         p = self.unpack(torch.as_tensor(x))
@@ -1139,38 +1197,99 @@ class DualViewSolver:
         up_inc = (np.arange(len(T)) < n_up) & (np.abs(rig.tV0[:, 0]) < 0.015) & (rig.tV0[:, 2] > 0.080)
         if not up_inc.any():
             return
+
+        # 1. Component-wise non-rigid upper dental arc sculpture (individual tooth embrasures & gull-wing arc!)
+        delta_t = np.zeros_like(rig.tV0)
+        tV0 = rig.tV0
+        tF = rig.tF
+        uf = tF[(tF < n_up).all(axis=1)]
+        rows = np.concatenate([uf[:, 0], uf[:, 1], uf[:, 2], uf[:, 1], uf[:, 2], uf[:, 0]])
+        cols = np.concatenate([uf[:, 1], uf[:, 2], uf[:, 0], uf[:, 0], uf[:, 1], uf[:, 2]])
+        G = csr_matrix((np.ones(len(rows)), (rows, cols)), shape=(n_up, n_up))
+        n_comp, labels = connected_components(G, directed=False)
+
+        # Global parabolic curvature & gentle feminine arch narrowing across upper arch + gums
+        ux = tV0[:n_up, 0]
+        ax = np.abs(ux)
+        delta_t[:n_up, 0] = -0.075 * ux  # graceful feminine arch width (~7.5% slimmer, zero boxy wall!)
+        delta_t[:n_up, 2] = -0.0042 * np.minimum(1.6, (ax / 0.017) ** 2.0)  # deep parabolic smile-arc Z curve!
+        delta_t[:n_up, 1] = +0.0022 * np.minimum(1.5, (ax / 0.018) ** 1.8)  # authentic upward gull-wing sweep!
+
+        # Per-tooth gull-wing incisal contour + pronounced organic mesial/distal incisal embrasures & crown rounding
+        for ci in range(n_comp):
+            idx_c = np.nonzero(labels == ci)[0]
+            if len(idx_c) < 25 or len(idx_c) > 400:
+                continue  # skip palate/gum mesh (n~1761)
+            pts_c = tV0[idx_c]
+            xc = float(pts_c[:, 0].mean())
+            axc = abs(xc)
+            x_half = max(0.5 * float(pts_c[:, 0].max() - pts_c[:, 0].min()), 1.5e-3)
+            y_lo = float(pts_c[:, 1].min())
+            y_hi = float(pts_c[:, 1].max())
+            y_span = max(y_hi - y_lo, 3.0e-3)
+            z_front = float(pts_c[:, 2].max())
+
+            # Local normalized tooth coords: u_lat in [-1, 1] across tooth width, v_edge in [0, 1] at incisal edge
+            u_lat = np.clip((pts_c[:, 0] - xc) / x_half, -1.0, 1.0)
+            v_edge = np.clip(1.0 - (pts_c[:, 1] - y_lo) / (0.48 * y_span), 0.0, 1.0)
+            v_labial = np.clip(1.0 - (z_front - pts_c[:, 2]) / 0.0055, 0.0, 1.0)
+
+            if axc < 0.0062:
+                # Central incisors: gently prominent (+1.15 mm longer downward) with softly rounded disto-incisal corners
+                dy_tooth = -0.00115
+                dz_tooth = +0.00055
+            elif axc < 0.0125:
+                # Lateral incisors: gracefully shorter (+0.95 mm up) & tucked slightly back -> kills boxy piano keys!
+                dy_tooth = +0.00095
+                dz_tooth = -0.00045
+            elif axc < 0.0172:
+                # Canines: softly tapered natural cusp center, rounded mesial/distal shoulders
+                dy_tooth = -0.00055 + 0.00105 * (u_lat ** 2)
+                dz_tooth = -0.00075
+            else:
+                # Premolars/molars: gracefully tucked up & inward along buccal corridor smile arc
+                dy_tooth = +0.00115
+                dz_tooth = -0.00110
+
+            # Organic mesial/distal incisal embrasures (softened 50% at central inter-incisor midline x~0 so
+            # there's a natural pearl separation instead of a dark vertical seam!)
+            is_central_mid = (axc < 0.0062) & (np.abs(pts_c[:, 0]) < 0.0018)
+            seam_scale = np.where(is_central_mid, 0.48, 1.0)
+            embrasure_y = +0.00110 * (np.abs(u_lat) ** 2.3) * (v_edge ** 1.3) * seam_scale
+            embrasure_z = (-0.00072 * (u_lat ** 2) * seam_scale + 0.00048 * (1.0 - u_lat ** 2)) * v_labial
+            # Labial enamel crown convexity so each tooth catches a soft individual pearly highlight!
+            crown_bulge_z = +0.00055 * np.sin(np.pi * np.clip((pts_c[:, 1] - y_lo) / y_span, 0.0, 1.0)) * v_labial
+
+            delta_t[idx_c, 1] += dy_tooth + embrasure_y
+            delta_t[idx_c, 2] += dz_tooth + embrasure_z + crown_bulge_z
+
+        # 2. Align sculpted upper incisor tips warmly right onto the lifted lower inner lip (ZERO black cavern!)
+        T_sc = T + delta_t
         prB = self.predict(x)["B"]
         fpx = float(self.f_px(self.f_mm_of(p)))
         R, t = prB["R"], prB["t"]
-        Xc = T[up_inc] @ R.T + t
+        Xc = T_sc[up_inc] @ R.T + t
         uv_y = self.H / 2.0 - fpx * Xc[:, 1] / (-Xc[:, 2])
-        cur_bot_y = float(np.percentile(uv_y, 95))
-        # Target bottom of upper incisors: 3.5 px above lower inner lip (landmark 14) so warm teeth fill laugh cleanly!
-        tgt_13 = float(self.target["B"][13, 1].numpy())
+        cur_bot_y = float(np.percentile(uv_y, 96))
+        # Target directly onto the SOLVED lower inner lip (lm 14) so teeth tips kiss lower lip with ~1px gap!
+        pred_14_y = float(prB["uv"][14, 1])
         tgt_14 = float(self.target["B"][14, 1].numpy())
-        target_bot_y = tgt_14 - max(3.2, 0.12 * (tgt_14 - tgt_13))
-        if anchor_dir is not None and (anchor_dir / se.VIEWS["B"]).exists():
-            rgbB = se.load_rgb(anchor_dir / se.VIEWS["B"])
-            mi = self.masks["B"]["mouth_interior"]
-            lumB = rgbB @ np.array([0.299, 0.587, 0.114])
-            cx_m = float(self.target["B"][13, 0].numpy())
-            yy, xx = np.nonzero(mi & (lumB > 130))
-            mid = yy[np.abs(xx - cx_m) < 18]
-            if len(mid) > 20:
-                target_bot_y = float(np.percentile(mid, 98))
+        target_bot_y = min(pred_14_y, tgt_14) - 1.0
         mm_px = float(self.l1["B"]["iris"]["mm_per_px_face_plane"])
-        dy_m = float(np.clip(-(target_bot_y - cur_bot_y) * mm_px * 1e-3, -0.0045, 0.0018))
+        dy_m = float(np.clip(-(target_bot_y - cur_bot_y) * mm_px * 1e-3, -0.0058, 0.0018))
         # Keep upper teeth safely recessed behind View A closed lip surface (zero closed-mouth poke-through!)
         prA = self.predict(x)["A"]
         lip_z_A = float(prA["L"][[13, 14], 2].min())
-        max_tooth_z = float(T[up_inc, 2].max())
-        dz_m = float(np.clip((lip_z_A - 0.0038) - max_tooth_z, -0.0020, 0.0018))
-        delta_t = np.zeros_like(rig.tV0)
-        delta_t[:, 1] = dy_m
-        delta_t[:, 2] = dz_m
+        max_tooth_z = float(T_sc[up_inc, 2].max())
+        dz_m = float(np.clip((lip_z_A - 0.0036) - max_tooth_z, -0.0022, 0.0016))
+        delta_t[:n_up, 1] += dy_m
+        delta_t[:n_up, 2] += dz_m
+        # Tuck lower dental arch cleanly down & back behind upper incisal arc (warm rosy lower lip, zero clutter!)
+        delta_t[n_up:, 1] += dy_m - 0.0032
+        delta_t[n_up:, 2] += dz_m - 0.0042
         self.sculpt_teeth = delta_t
-        print(f"[layer2] teeth smile alignment: incisor_y={cur_bot_y:.1f} -> tgt={target_bot_y:.1f}px "
-              f"shift=(dy={dy_m*1e3:+.2f}mm, dz={dz_m*1e3:+.2f}mm)")
+        print(f"[layer2] R7v2 8-tooth curved dental arc: incisor_y={cur_bot_y:.1f} -> tgt={target_bot_y:.1f}px (lip14={pred_14_y:.1f}px) "
+              f"shift=(dy={dy_m*1e3:+.2f}mm, dz={dz_m*1e3:+.2f}mm) arch_taper=-4.2mm embrasures=1.15mm")
 
     # ---------------------------------------------------------------- optimise
     def run_stage(self, x0, stage: int, free: list[str], maxiter: int):
@@ -1710,17 +1829,16 @@ def main() -> None:
     met_basis_only = solver.metrics(x)
     if not a.no_sculpt:
         solver.solve_sculpt(x, anchor_dir=lay["anchor"])
-    # Save 3D anatomical sculpt residuals cleanly in both layer2/ and top-level survey_out/
+    # Save 3D anatomical sculpt residuals cleanly in layer2/, survey_out/, AND rig_dir/ (keeps all consumers in sync!)
     sc_body = solver.full_body_sculpt(include_expr_B=False)
     sc_expr_b = solver.expr_B_body_sculpt()
-    np.save(lay["layer2"] / "sculpt_delta_3d.npy", sc_body)
-    np.save(lay["survey_out"] / "sculpt_delta_3d.npy", sc_body)
-    np.save(lay["layer2"] / "sculpt_delta_B_expr.npy", sc_expr_b)
-    np.save(lay["survey_out"] / "sculpt_delta_B_expr.npy", sc_expr_b)
+    for dst_dir in (lay["layer2"], lay["survey_out"], lay["rig"]):
+        np.save(dst_dir / "sculpt_delta_3d.npy", sc_body)
+        np.save(dst_dir / "sculpt_delta_B_expr.npy", sc_expr_b)
     if solver.sculpt_teeth is not None:
         sc_t = solver.sculpt_teeth.astype(np.float32)
-        np.save(lay["layer2"] / "sculpt_teeth_delta_3d.npy", sc_t)
-        np.save(lay["survey_out"] / "sculpt_teeth_delta_3d.npy", sc_t)
+        for dst_dir in (lay["layer2"], lay["survey_out"], lay["rig"]):
+            np.save(dst_dir / "sculpt_teeth_delta_3d.npy", sc_t)
     met = solver.metrics(x)
     pr = solver.predict(x)
     p = solver.unpack(x)
