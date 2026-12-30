@@ -279,7 +279,7 @@ DEFAULT_PARAMS: Dict[str, Any] = {
         "tie": {"enabled": True, "blend": 0.10},
         "waistcoat": {"enabled": False},
     },
-    "hat": {"tx": 0.0, "ty": 0.0020, "tz": 0.0, "rx": 0.0, "ry": 0.0, "rz": 0.0, "scale": 0.992},
+    "hat": {"tx": 0.0, "ty": 0.0018, "tz": 0.0, "rx": 0.0, "ry": 0.0, "rz": 0.0, "scale": 0.972},
     "cop_print": {
         "enabled": True,
         "brush_radius": 2,
