@@ -28,7 +28,7 @@ def crossings(vertices, counts, indices, y):
     return a[:, 0] + (y - a[:, 1]) * (b[:, 0] - a[:, 0]) / (b[:, 1] - a[:, 1])
 
 
-def dressed(prim, skin, query, weights):
+def dressed(prim, skin, query, weights, time=1.0):
     """Apply all active dense and sparse offsets before skinning, as in the film."""
     from pxr import UsdSkel, Vt
 
@@ -46,7 +46,7 @@ def dressed(prim, skin, query, weights):
             selected = slice(None) if indices is None else np.asarray(indices)
             deformed[selected] += weight * np.asarray(shape.GetOffsetsAttr().Get())
         points = Vt.Vec3fArray.FromNumpy(deformed)
-    if not query.ComputeSkinnedPoints(skin, points, 1.0):
+    if not query.ComputeSkinnedPoints(skin, points, time):
         raise ValueError(f"Unbound geometry at {prim.GetPath()}")
     return np.asarray(points)
 

@@ -43,6 +43,22 @@ stage.GetRootLayer().Save()
 
 ## Refit
 
+### Check a change before lighting it
+
+Run `measure` against the actor before you render. For a comparison with the painting, use the local `anchor_full_masks.npz` from the full-figure survey. Leave off `--masks` for the original 1024 × 1536 studio grid. A saved fitting uses its frozen poses. Measuring an avatar runs the current fitting code in memory.
+
+```powershell
+$atelier = "research/houdini_22_bridge/render_atelier.py"
+$masks = Join-Path $env:PORTRAIT_SURVEY_ROOT "survey_out_full/anchor_full_masks.npz"
+python -B $atelier --out-dir "E:/Checks/Cut" measure --source "E:/Takes/Studio" --fit study --masks $masks
+python -B $atelier --out-dir "E:/Checks/Print" measure --source "E:/Takes/Room" --masks $masks
+python -B $atelier --out-dir "E:/Checks/Heel" measure --source "E:/Takes/La-Passante" --frame 61.25
+```
+
+- `Survey.npz` locates the closest dressed surface at every pixel centre. Index `paths` by `object_id` and read the triangle number in `element` and the second and third barycentric weights in `weights`. On a hair curve the address is the first vertex of a segment and its interpolation fraction. Depth is axial, in millimetres. Zero object ID means the ray missed the actor.
+- In the studio, `Registration.json` records the two skeletons, hem and waist measurements on the 1024 × 1536 grid. With masks, `manifest.json` compares the projected `region_id` against `target_id` on the masks' own grid. Compare the same pair of poses, resolution and mask digest. A garment boundary in the painting can be ambiguous.
+- For *La passante*, point to the take with `shoot.json` and `Theatre.usdc`. The frame can fall between exposures. The map uses the moving shot camera and deformed mesh. It excludes sets, shadows, lens blur, transparency and paint. Use the final film to judge those.
+
 ### Adjust a published character
 
 For a wardrobe change, start with the existing folder. Keep the result in a separate directory. This reuses the rig, the walk and the bound meshes. It skips remodelling the face and hair.

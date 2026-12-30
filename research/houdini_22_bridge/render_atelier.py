@@ -42,7 +42,14 @@ def arguments(argv=None):
         "--painting", type=Path, help="Optional 1024 by 1536 standing and stride study for the viewer"
     )
     fittings = studies.add_parser("fittings", help="Photograph two independent poses of the published Muse")
-    for studio in (avatar, fittings):
+    measure = studies.add_parser("measure", help="Trace the dressed Muse in her camera without a render")
+    measure.add_argument("--source", type=Path, required=True, help="Avatar, fitting or La passante take")
+    measure.add_argument(
+        "--masks", type=Path, help="Full-figure anchor masks (.npz) for the two-pose studio"
+    )
+    measure.add_argument("--stage", action="store_true", help="Use stage detail on an avatar")
+    measure.add_argument("--frame", type=float, help="Time in La passante (1 to 144)")
+    for studio in (avatar, fittings, measure):
         studio.add_argument(
             "--fit",
             nargs="+",
@@ -220,13 +227,24 @@ def arguments(argv=None):
         args.modules = args.modules.resolve()
         if not all((args.modules / k / "package.json").is_file() for k in ("three", "esbuild")):
             root.error("The viewer requires three and esbuild in --modules")
-    if args.study in ("fittings", "avatar"):
+    if args.study in ("fittings", "avatar", "measure"):
         from atelier import muse_balance
 
         try:
-            args.adjustments = muse_balance.parse(args.fit, studio=args.study == "fittings")
+            args.adjustments = muse_balance.parse(args.fit, studio=args.study != "avatar")
         except ValueError as e:
             root.error(str(e))
+    if args.study == "measure":
+        args.source = args.source.resolve()
+        if not any((args.source / k).is_file() for k in ("manifest.json", "shoot.json")):
+            root.error("Supply an avatar, fitting or take with a receipt")
+        if args.out_dir.is_relative_to(args.source):
+            root.error("Keep the measurement outside the source")
+        if args.masks is not None and (not args.masks.is_file() or args.masks.suffix.lower() != ".npz"):
+            root.error("Supply a local .npz of full-figure masks")
+        if args.frame is not None and not 1.0 <= args.frame <= take.FILMS["passante"][1]:
+            root.error("Choose a frame within La passante")
+        return args
     if args.study == "avatar":
         if args.rig is not None:
             args.rig = args.rig.resolve()
@@ -769,7 +787,9 @@ def main():
         if args.study == "proof":
             folder = unique_folder(args.out_dir)
             env["ATELIER_PROOF_FOLDER"] = str(folder)
-        if args.study in ("avatar", "continuity", "dame", "deliver") or getattr(args, "modules", None):
+        if args.study in ("avatar", "continuity", "dame", "deliver", "measure") or getattr(
+            args, "modules", None
+        ):
             env.update(HOUDINI_MAXTHREADS="10", OPENBLAS_NUM_THREADS="2")
         if args.study in ("workshop", "proof") or (args.study == "fittings" and args.cpu):
             env.update(
@@ -826,6 +846,11 @@ def main():
         measure(args)
     elif args.study == "workshop":
         solve(args)
+    elif args.study == "measure":
+        from atelier import muse_survey
+
+        folder = unique_folder(args.out_dir)
+        record(folder, muse_survey.publish(folder, args))
     elif args.study == "fittings":
         from atelier import fitting_plate
 

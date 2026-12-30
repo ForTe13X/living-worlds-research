@@ -6,6 +6,8 @@ The working unit is a millimetre. View coordinates start at the top left
 
 from __future__ import annotations
 
+from typing import NamedTuple
+
 import numpy as np
 
 from .dentition import BIND
@@ -59,18 +61,56 @@ def place(points, transform):
     return points @ orient.T + shift
 
 
+class Pinhole(NamedTuple):
+    """Perspective in millimetres, with focal lengths and principal point in pixels."""
+
+    size: tuple[int, int]
+    origin: np.ndarray
+    axes: np.ndarray
+    focal: np.ndarray
+    center: np.ndarray
+
+    @classmethod
+    def portrait(cls, lens):
+        return cls(
+            (WIDTH, HEIGHT),
+            ORIGIN,
+            VIEW,
+            np.full(2, lens * WIDTH / SENSOR),
+            np.array([WIDTH, HEIGHT]) * 0.5,
+        )
+
+    @classmethod
+    def from_usd(cls, view, projection, size):
+        """Take the actual shot camera, including its aperture offsets. The stage uses metres."""
+        view, projection = np.asarray(view), np.asarray(projection)
+        axes = view[:3, :3].T * np.array([1, -1, -1])[:, None]
+        if not np.allclose(axes @ axes.T, np.eye(3)):
+            raise ValueError("Use an unscaled view matrix")
+        if not np.allclose(projection[:, 3], [0, 0, -1, 0]) or min(size) < 1:
+            raise ValueError("Use a positive raster and a perspective camera")
+        half = np.asarray(size) * 0.5
+        focal = half * np.diag(projection)[:2]
+        center = half * (1 + projection[2, :2] * [-1, 1])
+        origin = 1000.0 * np.linalg.inv(view)[3, :3]
+        return cls(tuple(size), origin, axes, focal, center)
+
+    def project(self, world):
+        """Return x,y and axial depth. Positive depth is in front of the lens."""
+        view = (np.asarray(world) - self.origin) @ self.axes.T
+        z = view[..., 2]
+        return view[..., :2] * self.focal / z[..., None] + self.center, z
+
+    def direction(self, uv):
+        return ((np.asarray(uv) - self.center) / self.focal) @ self.axes[:2] + self.axes[2]
+
+
 def project(world, lens):
-    """Return x,y and axial depth. Positive depth is in front of the lens."""
-    view = (np.asarray(world) - ORIGIN) @ VIEW.T
-    z = view[..., 2]
-    xy = view[..., :2] * (lens * WIDTH / SENSOR) / z[..., None] + [WIDTH / 2, HEIGHT / 2]
-    return xy, z
+    return Pinhole.portrait(lens).project(world)
 
 
 def backproject(uv, depth, lens):
-    uv = (np.asarray(uv) - [WIDTH / 2, HEIGHT / 2]) * (SENSOR / (WIDTH * lens))
-    ray = uv @ VIEW[:2] + FORWARD
-    return ORIGIN + np.asarray(depth)[..., None] * ray
+    return ORIGIN + np.asarray(depth)[..., None] * Pinhole.portrait(lens).direction(uv)
 
 
 def initial(turn):

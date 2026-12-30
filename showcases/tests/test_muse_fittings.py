@@ -19,6 +19,29 @@ from atelier.forms import rotation
 
 
 class Fittings(unittest.TestCase):
+    def test_the_same_garment_ids_drive_actor_and_anchor_comparisons(self):
+        from atelier import muse_survey as survey
+
+        self.assertEqual(survey.region("Wardrobe", "WeltStitchesL"), 8)
+        self.assertEqual(survey.region("Wardrobe", "WeltStitchL"), 5)
+        self.assertEqual(survey.region("Wardrobe", "PointStitchL"), 4)
+        with self.assertRaises(ValueError):
+            survey.region("Wardrobe", "NewProp")
+        ids = np.arange(9, dtype=np.uint8).reshape(3, 3)
+        fields = {k: ids == i for i, k in enumerate(survey.REGIONS)}
+        target = survey.reference(fields)
+        actual = ids.copy()
+        actual[0, 1] = 0
+        actual[2, 1] = 4
+        result = survey.overlap(target, actual)
+        self.assertEqual(result["silhouette"], {"iou": 0.875, "miss": 1, "excess": 0})
+        self.assertEqual(result["linen_shirt"], {"iou": 0.5, "miss": 0, "excess": 1})
+        with self.assertRaises(ValueError):
+            survey.overlap(target, actual[:1])
+        fields["skin"][1, 2] = True
+        with self.assertRaises(ValueError):
+            survey.reference(fields)
+
     def test_fit_controls_travel_without_camera_marks_and_reject_mistyped_values(self):
         with tempfile.TemporaryDirectory() as work, redirect_stderr(io.StringIO()):
             root = Path(work)

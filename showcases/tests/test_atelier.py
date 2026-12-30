@@ -126,6 +126,30 @@ class Pinhole(unittest.TestCase):
         self.assertEqual(maps["element"][0, 0], -1)
         self.assertEqual(maps["object_id"][0, 0], 0)
 
+    def test_offset_shot_camera_has_its_own_pixel_grid(self):
+        size = (92, 60)
+        view = np.eye(4)
+        view[3, :3] = [-1.0, -2.0, -4.0]
+        projection = np.diag([2.4, 3.68, -1.0, 0.0])
+        projection[2] = [0.25, -0.2, -1.0, -1.0]
+        projection[3, 2] = -0.01
+        lens = sitting.Pinhole.from_usd(view, projection, size)
+        p = np.array([[1.0, 2.0, 1.0], [1.3, 2.06, 1.0], [1.14, 1.78, 1.1]])
+        clip = np.column_stack([p, np.ones(3)]) @ view @ projection
+        expected = size * (0.5 + clip[:, :2] / clip[:, 3:] * [0.5, -0.5])
+        xy, depth = lens.project(p * 1000)
+        np.testing.assert_allclose(expected, xy)
+        np.testing.assert_allclose(lens.origin + lens.direction(xy) * depth[:, None], p * 1000)
+        atlas = rays.SurfaceMap(lens)
+        atlas.mesh("hand", p * 1000, np.array([[0, 1, 2]]))
+        atlas.curves("strand", np.array([[1060, 1910, 2000], [1060, 2040, 2000]]), np.array([2]), 26.0)
+        ids = atlas.arrays()["object_id"]
+        self.assertEqual(ids.shape, (60, 92))
+        self.assertEqual(ids[25, 37], 2)
+        self.assertEqual(ids[25, 40], 1)
+        with self.assertRaises(ValueError):
+            sitting.Pinhole.from_usd(view, np.eye(4), size)
+
     def test_mixed_polygon_ids(self):
         tri = rays.triangles(np.arange(10), np.array([3, 4, 3]))
         np.testing.assert_array_equal(tri, [[0, 1, 2], [3, 4, 5], [3, 5, 6], [7, 8, 9]])

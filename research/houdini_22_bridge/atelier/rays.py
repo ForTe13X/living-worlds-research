@@ -20,10 +20,10 @@ def cross(a, b):
     return a[..., 0] * b[..., 1] - a[..., 1] * b[..., 0]
 
 
-def samples(lo, hi, limit=320000):
+def samples(lo, hi, limit=320000, *, size=(cam.WIDTH, cam.HEIGHT)):
     """Yield pixel centres in screen-space bounding boxes, in bounded batches."""
     a = np.maximum(np.ceil(lo - 0.5), 0).astype(np.int32)
-    b = np.minimum(np.floor(hi - 0.5), [cam.WIDTH - 1, cam.HEIGHT - 1]).astype(np.int32)
+    b = np.minimum(np.floor(hi - 0.5), np.asarray(size) - 1).astype(np.int32)
     w, h = np.maximum(0, b - a + 1).T
     end = np.cumsum(w * h, dtype=np.int64)
     if not len(end):
@@ -34,7 +34,7 @@ def samples(lo, hi, limit=320000):
         local = offset - end[key]
         x = a[key, 0] + local % w[key]
         y = b[key, 1] + 1 + local // w[key]
-        yield key, y * cam.WIDTH + x, np.column_stack((x + 0.5, y + 0.5))
+        yield key, y * size[0] + x, np.column_stack((x + 0.5, y + 0.5))
 
 
 def triangles(faces, counts):
@@ -86,9 +86,9 @@ class SurfaceMap:
     """One surface hit for every camera ray, with reconstructible local addresses."""
 
     def __init__(self, lens):
-        self.lens = lens
+        self.camera = lens if isinstance(lens, cam.Pinhole) else cam.Pinhole.portrait(lens)
         self.paths = ["Paper"]
-        self.depth = np.full(cam.WIDTH * cam.HEIGHT, np.inf)
+        self.depth = np.full(np.prod(self.camera.size), np.inf)
         self.object = np.zeros(len(self.depth), np.uint16)
         self.element = np.full(len(self.depth), -1, np.int32)
         self.weights = np.zeros((len(self.depth), 2), np.float32)
@@ -108,14 +108,14 @@ class SurfaceMap:
         self.weights[ix, 1] = v[valid][winner]
 
     def mesh(self, name, points, tris):
-        uv, z = cam.project(points, self.lens)
+        uv, z = self.camera.project(points)
         if np.any(z <= 0.0) or not np.all(np.isfinite(uv)):
             raise ValueError(f"Bad camera positions on {name}")
         self.paths.append(name)
         for start in range(0, len(tris), 180000):
             ids = tris[start : start + 180000]
             q = uv[ids]
-            for key, pixels, p in samples(q.min(1), q.max(1)):
+            for key, pixels, p in samples(q.min(1), q.max(1), size=self.camera.size):
                 a, b, c = q[key].transpose(1, 0, 2)
                 den = cross(b - a, c - a)
                 safe = np.where(abs(den) > 1.0e-14, den, 1.0)
@@ -131,7 +131,7 @@ class SurfaceMap:
                 self._update(pixels[good], d, key[good] + start, w[:, 1] * d, w[:, 2] * d)
 
     def curves(self, name, points, counts, widths):
-        uv, z = cam.project(points, self.lens)
+        uv, z = self.camera.project(points)
         if np.any(z <= 0.0) or np.any(counts < 2) or counts.sum() != len(points):
             raise ValueError(f"Invalid curve topology in {name}")
         self.paths.append(name)
@@ -140,25 +140,22 @@ class SurfaceMap:
         starts[np.cumsum(counts) - 1] = False
         ix = np.flatnonzero(starts)
         # Conservative tangent-cone bound for the off-axis linear segments.
-        extent = (
-            r
-            / (z - r)
-            * (
-                self.lens * cam.WIDTH / cam.SENSOR
-                + np.max(abs(uv - [cam.WIDTH / 2, cam.HEIGHT / 2]), axis=1)
-            )
-        )
+        extent = r / (z - r) * (self.camera.focal.max() + np.max(abs(uv - self.camera.center), axis=1))
         lo = uv - extent[:, None]
         hi = uv + extent[:, None]
-        for key, pixels, p in samples(np.minimum(lo[ix], lo[ix + 1]), np.maximum(hi[ix], hi[ix + 1])):
-            ray = cam.backproject(p, 1.0, self.lens) - cam.ORIGIN
+        for key, pixels, p in samples(
+            np.minimum(lo[ix], lo[ix + 1]), np.maximum(hi[ix], hi[ix + 1]), size=self.camera.size
+        ):
+            ray = self.camera.direction(p)
             i = ix[key]
-            d, t = swept_sphere(ray, points[i] - cam.ORIGIN, points[i + 1] - cam.ORIGIN, r[i], r[i + 1])
+            d, t = swept_sphere(
+                ray, points[i] - self.camera.origin, points[i + 1] - self.camera.origin, r[i], r[i + 1]
+            )
             # For curves, the element address is the starting point index.
             self._update(pixels, d, i, t, np.zeros(len(t)))
 
     def arrays(self):
-        shape = cam.HEIGHT, cam.WIDTH
+        shape = self.camera.size[::-1]
         return {
             "depth_mm": np.where(np.isfinite(self.depth), self.depth, 0.0).astype("f4").reshape(shape),
             "object_id": self.object.reshape(shape),
