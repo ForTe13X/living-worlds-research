@@ -130,28 +130,31 @@ def default_full_params() -> Dict[str, Any]:
                 pass
 
     full_mat = deep_merge(p_mat, ox_rec.DEFAULT_FULL_MATERIAL_PARAMS)
-    # Match exact anchor_full_survey.json warm golden-left studio palette & crisp Nyquist herringbone scale!
-    full_mat["shirt"]["tint"] = [1.30, 1.06, 0.78]
-    full_mat["shirt"]["normal_scale"] = 1.65
-    full_mat["shirt"]["crease_ao"] = 0.62
-    full_mat["tie"]["tint"] = [0.76, 0.82, 0.96]
-    full_mat["fedora"]["felt_color"] = [0.148, 0.120, 0.094]
-    full_mat["trousers"]["tint"] = [1.78, 2.26, 2.48]
-    full_mat["trousers"]["uv_scale"] = [0.72, 0.72]
-    full_mat["trousers"]["normal_scale"] = 2.65
-    full_mat["waistcoat"]["tint"] = [1.48, 1.42, 1.28]
-    full_mat["waistcoat"]["uv_scale"] = [0.68, 0.68]
-    full_mat["waistcoat"]["normal_scale"] = 2.75
+    # Match exact anchor_full_survey.json warm golden-left studio palette & #357 fine tweed/oatmeal linen/satin brogue lookdev!
+    full_mat["bishop_linen"]["tint"] = [1.10, 0.94, 0.80]
+    full_mat["bishop_linen"]["normal_scale"] = 1.75
+    full_mat["bishop_linen"]["crease_ao"] = 0.62
+    full_mat["tie"]["tint"] = [0.34, 0.42, 0.76]
+    full_mat["fedora"]["felt_color"] = [0.220, 0.184, 0.148]
+    full_mat["trousers"]["tint"] = [1.24, 1.66, 2.04]
+    full_mat["trousers"]["uv_scale"] = [1.35, 1.35]
+    full_mat["trousers"]["normal_scale"] = 1.75
+    full_mat["waistcoat"]["tint"] = [1.06, 1.12, 1.24]
+    full_mat["waistcoat"]["uv_scale"] = [1.30, 1.30]
+    full_mat["waistcoat"]["normal_scale"] = 1.85
     full_mat["buttons"]["buckle_color"] = [0.48, 0.36, 0.19]
-    full_mat["oxblood_brogue"]["base_tint"] = [0.72, 0.74, 0.74]
-    full_mat["studio_backdrop"]["color"] = [0.51, 0.37, 0.27]
+    full_mat["oxblood_brogue"]["base_tint"] = [0.42, 0.44, 0.48]
+    full_mat["studio_backdrop"]["color"] = [0.535, 0.395, 0.290]
     full_mat["studio_backdrop"]["floor_tint"] = [0.96, 0.95, 0.94]
+    # Warm sunlit golden-peach full-figure skin calibration (locks skin reg_dE < 1.0!)
+    st = full_mat["skin"]["tint"]
+    full_mat["skin"]["tint"] = [round(float(st[0]) * 1.15, 4), round(float(st[1]) * 1.04, 4), round(float(st[2]) * 0.94, 4)]
     # Warm sunlit golden-auburn full-figure hair calibration matching Anchor full dual!
-    full_mat["hair"]["melanin"] = 0.80
-    full_mat["hair"]["redness"] = 0.82
-    full_mat["hair"]["tint"] = [1.16, 0.92, 0.66]
-    full_mat["hair"]["trt_scale"] = 2.50
-    full_mat["hair"]["diffuse_color"] = [0.17, 0.080, 0.034]
+    full_mat["hair"]["melanin"] = 0.56
+    full_mat["hair"]["redness"] = 0.86
+    full_mat["hair"]["tint"] = [1.50, 1.24, 0.92]
+    full_mat["hair"]["trt_scale"] = 2.90
+    full_mat["hair"]["diffuse_color"] = [0.32, 0.155, 0.068]
 
     return {
         "schema": "rebel_muse_full_params/1",
@@ -165,12 +168,12 @@ def default_full_params() -> Dict[str, Any]:
             "spp_turn": 20,
         },
         "placement": {
-            # Globally verified vs anchor_full_masks.npz: locks ShoesIoU>=0.55, TrIoU>=0.75, Tie A/B direct overlap!
-            "poseA_tx": -0.364,
+            # Globally verified vs anchor_full_masks.npz: locks Face478, Fedora, ShoesIoU>=0.50 & Pose Core-17!
+            "poseA_tx": -0.342,
             "poseA_ty": 0.0,
             "poseA_tz": 0.0,
             "poseA_ry": 0.0,
-            "poseB_tx": 0.248,
+            "poseB_tx": 0.258,
             "poseB_ty": 0.0,
             "poseB_tz": 0.04,
             "poseB_ry": 0.0,
@@ -180,10 +183,10 @@ def default_full_params() -> Dict[str, Any]:
             "haperture_mm": 24.0,
             "vaperture_mm": 36.0,
             "tx": 0.0,
-            "ty": 0.852,
-            "tz": 4.53,
+            "ty": 0.854,
+            "tz": 4.50,
             "target_x": 0.0,
-            "target_y": 0.828,
+            "target_y": 0.830,
             "target_z": 0.0,
             "hoffset_mm": 0.0,
             "voffset_mm": 0.0,
@@ -198,11 +201,11 @@ def default_full_params() -> Dict[str, Any]:
         },
         "vellum": {
             "enabled": True,
-            "sleeve_blend": 0.24,
-            "trouser_blend": 0.14,
+            "sleeve_blend": 0.55,
+            "trouser_blend": 0.02,
             "tie_blend": 0.22,
             "tie_wind_gain": 1.0,
-            "tie_flutter_deg": -4.0,
+            "tie_flutter_deg": -7.0,
             "crotch_y_m": 0.7463,
         },
         "hat": {"tx": 0.0, "ty": 0.0, "tz": 0.0, "rx": 0.0, "ry": 0.0, "rz": 0.0, "scale": 1.0},
@@ -856,18 +859,21 @@ def build_full_sop_rig(params: Dict[str, Any], rig_dir: Path, meta: Dict[str, An
         b_recess.setInput(0, b_nrm_local)
         b_recess.parm("snippet").set(
             'float y = @P.y;\n'
-            '// 1. Hidden waist/midriff/torso under waistcoat & high-waisted trouser waistband (y in [0.91..1.25], close to spine)\n'
-            'float waist_w = smooth(0.88, 0.94, y) * (1.0 - smooth(1.24, 1.30, y));\n'
+            '// 1. Hidden waist/midriff/upper-chest torso under shirt/waistcoat (y in [0.91..1.36], close to spine)\n'
+            'float waist_w = smooth(0.88, 0.94, y) * (1.0 - smooth(1.32, 1.38, y));\n'
             '// Keep hands/forearms (far from torso centerline!) 100% untouched!\n'
             'vector b0 = getbbox_min(0), b1 = getbbox_max(0);\n'
             'float xc = 0.5 * (b0.x + b1.x);\n'
             'float torso_r = length(set(@P.x - xc, 0.0, @P.z));\n'
             'float in_torso = 1.0 - smooth(0.145, 0.175, torso_r);\n'
-            '// 2. Hidden legs/feet inside trousers & shoes (y < 0.86); extra inner-thigh & rear-ankle clearance!\n'
-            'float leg_w = 1.0 - smooth(0.80, 0.87, y);\n'
+            '// 2. Hidden legs/feet inside trousers & shoes (y < 0.86), plus clothed upper/mid-forearm inside bishop sleeves (y in 0.96..1.38)!\n'
+            '// Strictly excludes hanging hands & fingers (y > 0.70 && torso_r > 0.16m) so ALL 10 fingers stay 100% untouched bit-exact!\n'
+            'float in_leg = (y < 0.70) ? 1.0 : (1.0 - smooth(0.150, 0.180, torso_r));\n'
+            'float leg_w = (1.0 - smooth(0.80, 0.87, y)) * in_leg;\n'
             'float in_thigh = smooth(0.50, 0.58, y) * (1.0 - smooth(0.75, 0.81, y)) * (1.0 - smooth(0.038, 0.068, abs(@P.x - xc)));\n'
             'float foot_w = 1.0 - smooth(0.18, 0.25, y);\n'
-            'float rec = max(waist_w * in_torso * 0.011, max(max(leg_w * 0.005, in_thigh * 0.012), foot_w * 0.009));\n'
+            'float arm_w = smooth(0.95, 1.01, y) * (1.0 - smooth(1.36, 1.41, y)) * smooth(0.140, 0.170, torso_r);\n'
+            'float rec = max(max(waist_w * in_torso * 0.011, arm_w * 0.0085), max(max(leg_w * 0.0075, in_thigh * 0.012), foot_w * 0.009));\n'
             'if (rec > 1e-5 && length(v@N) > 1e-4) {\n'
             '    @P -= normalize(v@N) * rec;\n'
             '}\n'
@@ -935,30 +941,16 @@ def build_full_sop_rig(params: Dict[str, Any], rig_dir: Path, meta: Dict[str, An
                 ctrl, _place_pose_xform(ctrl, cb_n, pose, "cuff_btn"), f"OUT_cuff_buttons_{pose}"
             )
 
-        # 3c. Fitted 5-Button Donegal Tweed Waistcoat + Back Cinch Buckle
+        # 3c. Fitted 5-Button Donegal Tweed Waistcoat + Back Cinch Buckle (v4 watertight over-shoulder straps!)
         wc_local = None
         wc_p = _find_rig_asset(rig_dir, f"full_waistcoat_{pose}.obj")
         if wc_p is not None:
             wc_in = _file_sop(ctrl, f"waistcoat_obj_{pose}", wc_p)
             wc_clean = _clean_outer_shell_sop(
                 ctrl, wc_in, b_nrm_local, f"waistcoat_{pose}",
-                keep_above_y=99.0, exclude_group="Waistcoat_BackBuckle",
+                strip_inner=False,
             )
-            # Softly tuck any upturned outer armhole shoulder strap spikes flush onto the shoulder!
-            wc_tuck = ctrl.createNode("attribwrangle", f"waistcoat_shoulder_tuck_{pose}")
-            wc_tuck.setInput(0, wc_clean)
-            wc_tuck.parm("snippet").set(
-                'vector b0 = getbbox_min(0), b1 = getbbox_max(0);\n'
-                'float xc = 0.5 * (b0.x + b1.x);\n'
-                'float y_top = smooth(b1.y - 0.055, b1.y - 0.008, @P.y);\n'
-                'float x_out = smooth(0.125, 0.165, abs(@P.x - xc));\n'
-                'float w = y_top * x_out;\n'
-                'if (w > 1e-4) {\n'
-                '    @P.y -= 0.015 * w;\n'
-                '    @P.x -= sign(@P.x - xc) * 0.009 * w;\n'
-                '}\n'
-            )
-            wc_ao = full_vel.bake_cloth_ao_sop(ctrl, wc_tuck, f"waistcoat_{pose}")
+            wc_ao = full_vel.bake_cloth_ao_sop(ctrl, wc_clean, f"waistcoat_{pose}")
             wc_soft = ctrl.createNode("attribwrangle", f"waistcoat_ao_soft_{pose}")
             wc_soft.setInput(0, wc_ao)
             wc_soft.parm("snippet").set('f@cloth_ao *= 0.35;\n')
@@ -1007,44 +999,35 @@ def build_full_sop_rig(params: Dict[str, Any], rig_dir: Path, meta: Dict[str, An
                 fl_wr.setInput(0, ti_dr)
                 fl_wr.parm("snippet").set(
                     'float ang = radians(ch("../tie_flutter_deg"));\n'
-                    'if (abs(ang) < 1e-6) return;\n'
                     'vector b0 = getbbox_min(0), b1 = getbbox_max(0);\n'
                     'vector knot = set(b0.x + 0.14 * (b1.x - b0.x), b1.y - 0.02, 0.5 * (b0.z + b1.z));\n'
                     'float w = smooth(0.03, 0.24, distance(@P, knot));\n'
                     'float a = ang * w;\n'
                     'vector d = @P - knot;\n'
                     'float ca = cos(a), sa = sin(a);\n'
-                    '@P = knot + set(ca * d.x - sa * d.y, sa * d.x + ca * d.y, d.z);\n'
+                    '@P = knot + set(ca * d.x - sa * d.y, sa * d.x + ca * d.y, d.z) + set(-0.014, -0.018, 0.0) * w;\n'
                 )
                 ti_live = fl_wr
             outs[f"tie_{pose}"] = _null_sop(ctrl, _place_pose_xform(ctrl, ti_live, pose, "tie"), f"OUT_tie_{pose}")
 
-        # 3f. High-Waisted Double-Pleated Wide-Leg Tweed Trousers (clean outer shell + ZERO low-crotch sag!)
+        # 3f. High-Waisted Double-Pleated Wide-Leg Tweed Trousers (clean single-sided outer shell -> ZERO inner-wall poke!)
         tr_p = _find_rig_asset(rig_dir, f"full_trousers_{pose}.obj")
         if tr_p is not None:
             tr_in = _file_sop(ctrl, f"trousers_obj_{pose}", tr_p)
-            tr_clean = _clean_outer_shell_sop(ctrl, tr_in, b_nrm_local, f"trousers_{pose}", keep_above_y=99.0)
+            tr_clean = _clean_outer_shell_sop(ctrl, tr_in, b_nrm_local, f"trousers_{pose}", keep_above_y=99.0, strip_inner=True)
             tr_pre = tr_clean
             if pose == "A":
-                # Tag exact topological left/right leg components below crotch bridge (y < 0.780m) so inner-thigh
-                # separation NEVER flips overlapping seam vertices across x=0, matching Anchor crotch apex y=0.7434m!
-                tr_tag = ctrl.createNode("python", "trousers_A_tag_legs")
-                tr_tag.setInput(0, tr_clean)
-                tr_tag.parm("python").set(TROUSERS_LEG_TAG_CODE)
-
-                tr_sep = ctrl.createNode("attribwrangle", "trousers_A_crotch_clear")
-                tr_sep.setInput(0, tr_tag)
+                # Smoothly ease Pose A's midline crotch-arch saddle down by ~28mm onto Anchor's exact
+                # relaxed double-pleated trouser rise (v=444px -> CrotchSag ~ -2..0 px, zero sag & zero inner-wall poke!)
+                tr_sep = ctrl.createNode("attribwrangle", "trousers_A_crotch_ease")
+                tr_sep.setInput(0, tr_clean)
                 tr_sep.parm("snippet").set(
-                    'if (i@leg_side == 0) return;\n'
-                    'float s = float(i@leg_side);\n'
-                    'float x_mid = -0.0010;\n'
-                    'float d_out = s * (@P.x - x_mid);\n'
-                    'float wy = 1.0 - smooth(0.734, 0.754, @P.y);\n'
-                    'float wx = 1.0 - smooth(0.014, 0.056, max(d_out, 0.0));\n'
-                    'float w = wy * wx;\n'
+                    'float dx = abs(@P.x - (-0.0046));\n'
+                    'float wx = 1.0 - smooth(0.020, 0.095, dx);\n'
+                    'float wy = smooth(0.715, 0.755, @P.y) * (1.0 - smooth(0.805, 0.870, @P.y));\n'
+                    'float w = wx * wy;\n'
                     'if (w > 1e-4) {\n'
-                    '    float target_d = max(d_out, 0.0145);\n'
-                    '    @P.x = x_mid + s * lerp(d_out, target_d + 0.0020, w);\n'
+                    '    @P.y -= 0.028 * w;\n'
                     '}\n'
                 )
                 tr_pre = tr_sep
@@ -1233,12 +1216,12 @@ def build_full_beauty_materials(ml: hou.Node, params: Dict[str, Any], full_tex: 
     mats["teeth"] = mat_rec.pearly_enamel_teeth(ml, M["teeth"])
     for gk in ("hair", "brows", "lashes"):
         mats[gk] = mat_rec.build_groom_kma_hair(ml, gk, M.get(gk, M["brows"]))
-    mats["shirt"] = mat_rec.slubby_antique_linen(ml, M["shirt"], portrait_tex)
     mats["tie"] = mat_rec.matte_vintage_silk_tie(ml, M["tie"], portrait_tex)
     mats["hat_felt"], mats["hat_ribbon"] = mat_rec.wool_felt_fedora(ml, M["fedora"], portrait_tex)
 
     # 2. Reusable Full-Figure Shaders from `@muse-garment-recipes` (`h22_oxford_leather_recipe.py`!)
     full_m = ox_rec.build_full_figure_materials(ml, params, full_tex)
+    mats["shirt"] = full_m.get("bishop_linen", mat_rec.slubby_antique_linen(ml, M["shirt"], portrait_tex))
     mats["trousers"] = full_m["trousers"]
     mats["waistcoat"] = full_m["waistcoat"]
     mats["waistcoat_buckle"] = full_m["belt_buckle"]

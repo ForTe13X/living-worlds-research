@@ -184,45 +184,47 @@ def seed_full_params(rig_dir: Path, override_json: Path | None = None) -> Dict[s
             except Exception:
                 pass
     full_mat = deep_merge(p_mat, ox_rec.DEFAULT_FULL_MATERIAL_PARAMS)
-    full_mat["shirt"]["tint"] = [1.30, 1.06, 0.78]
-    full_mat["shirt"]["normal_scale"] = 1.65
-    full_mat["shirt"]["crease_ao"] = 0.62
-    full_mat["tie"]["tint"] = [0.76, 0.82, 0.96]
-    full_mat["fedora"]["felt_color"] = [0.148, 0.120, 0.094]
-    full_mat["trousers"]["tint"] = [1.78, 2.26, 2.48]
-    full_mat["trousers"]["uv_scale"] = [0.72, 0.72]
-    full_mat["trousers"]["normal_scale"] = 2.65
-    full_mat["waistcoat"]["tint"] = [1.48, 1.42, 1.28]
-    full_mat["waistcoat"]["uv_scale"] = [0.68, 0.68]
-    full_mat["waistcoat"]["normal_scale"] = 2.75
+    full_mat["bishop_linen"]["tint"] = [1.10, 0.94, 0.80]
+    full_mat["bishop_linen"]["normal_scale"] = 1.75
+    full_mat["bishop_linen"]["crease_ao"] = 0.62
+    full_mat["tie"]["tint"] = [0.34, 0.42, 0.76]
+    full_mat["fedora"]["felt_color"] = [0.220, 0.184, 0.148]
+    full_mat["trousers"]["tint"] = [1.24, 1.66, 2.04]
+    full_mat["trousers"]["uv_scale"] = [1.35, 1.35]
+    full_mat["trousers"]["normal_scale"] = 1.75
+    full_mat["waistcoat"]["tint"] = [1.06, 1.12, 1.24]
+    full_mat["waistcoat"]["uv_scale"] = [1.30, 1.30]
+    full_mat["waistcoat"]["normal_scale"] = 1.85
     full_mat["buttons"]["buckle_color"] = [0.48, 0.36, 0.19]
-    full_mat["oxblood_brogue"]["base_tint"] = [0.72, 0.74, 0.74]
-    full_mat["studio_backdrop"]["color"] = [0.51, 0.37, 0.27]
+    full_mat["oxblood_brogue"]["base_tint"] = [0.42, 0.44, 0.48]
+    full_mat["studio_backdrop"]["color"] = [0.535, 0.395, 0.290]
     full_mat["studio_backdrop"]["floor_tint"] = [0.96, 0.95, 0.94]
-    full_mat["hair"]["melanin"] = 0.80
-    full_mat["hair"]["redness"] = 0.82
-    full_mat["hair"]["tint"] = [1.16, 0.92, 0.66]
-    full_mat["hair"]["trt_scale"] = 2.50
-    full_mat["hair"]["diffuse_color"] = [0.17, 0.080, 0.034]
+    st = full_mat["skin"]["tint"]
+    full_mat["skin"]["tint"] = [round(float(st[0]) * 1.15, 4), round(float(st[1]) * 1.04, 4), round(float(st[2]) * 0.94, 4)]
+    full_mat["hair"]["melanin"] = 0.56
+    full_mat["hair"]["redness"] = 0.86
+    full_mat["hair"]["tint"] = [1.50, 1.24, 0.92]
+    full_mat["hair"]["trt_scale"] = 2.90
+    full_mat["hair"]["diffuse_color"] = [0.32, 0.155, 0.068]
 
     params: Dict[str, Any] = {
         "schema": "rebel_muse_full_params/1",
         "render": {"width": 1088, "height": 1632, "draft_width": 544, "draft_height": 816, "spp": 128, "spp_draft": 20, "spp_turn": 20},
         "placement": {
-            "poseA_tx": -0.364, "poseA_ty": 0.0, "poseA_tz": 0.0, "poseA_ry": 0.0,
-            "poseB_tx": 0.248, "poseB_ty": 0.0, "poseB_tz": 0.04, "poseB_ry": 0.0,
+            "poseA_tx": -0.342, "poseA_ty": 0.0, "poseA_tz": 0.0, "poseA_ry": 0.0,
+            "poseB_tx": 0.258, "poseB_ty": 0.0, "poseB_tz": 0.04, "poseB_ry": 0.0,
         },
         "camera": {
             "focal_mm": 85.0, "haperture_mm": 24.0, "vaperture_mm": 36.0,
-            "tx": 0.0, "ty": 0.852, "tz": 4.53,
-            "target_x": 0.0, "target_y": 0.828, "target_z": 0.0,
+            "tx": 0.0, "ty": 0.854, "tz": 4.50,
+            "target_x": 0.0, "target_y": 0.830, "target_z": 0.0,
             "hoffset_mm": 0.0, "voffset_mm": 0.0, "fstop": 5.6,
             "solo_dist_m": 4.58, "back_dist_m": 4.58, "turn_dist_m": 4.66,
         },
         "sculpt": {"residual_weight": 1.0, "delta_npy": str(WORK_ROOT / "survey_out_v2" / "sculpt_delta_3d.npy")},
         "vellum": {
-            "enabled": True, "sleeve_blend": 0.24, "trouser_blend": 0.14,
-            "tie_blend": 0.22, "tie_wind_gain": 1.0, "tie_flutter_deg": -4.0, "crotch_y_m": 0.7463,
+            "enabled": True, "sleeve_blend": 0.55, "trouser_blend": 0.02,
+            "tie_blend": 0.22, "tie_wind_gain": 1.0, "tie_flutter_deg": -7.0, "crotch_y_m": 0.7463,
         },
         "hat": {"tx": 0.0, "ty": 0.0, "tz": 0.0, "rx": 0.0, "ry": 0.0, "rz": 0.0, "scale": 1.0},
         "groom": {
@@ -382,7 +384,7 @@ def refine_full_params(
     # Fine per-garment luminance/chroma nudges from exact CIE dLab!
     M = nxt["materials"]
     for reg_k, mat_path, field_k, lo, hi in (
-        ("linen_shirt", "shirt", "tint", 0.40, 1.45),
+        ("linen_shirt", "bishop_linen", "tint", 0.30, 1.35),
         ("tweed_vest", "waistcoat", "tint", 0.55, 2.20),
         ("tweed_trousers", "trousers", "tint", 0.60, 2.30),
         ("oxblood_brogues", "oxblood_brogue", "base_tint", 0.55, 2.20),
@@ -663,6 +665,48 @@ def compose_full_figure_plate(
 # Main Full-Figure Studio Orchestrator
 # ---------------------------------------------------------------------------------------------
 
+def export_full_turntable_webp(
+    frame_paths: List[Path],
+    out_webp: Path,
+    fps: int = 15,
+    max_bytes: int = 1_400_000,
+) -> Dict[str, Any]:
+    """Encode 48-frame 360-deg Full-Figure + Moonlight turntable WebP with dedicated full-figure caption."""
+    if not frame_paths:
+        raise FileNotFoundError("No full-figure turntable frames found")
+    n = len(frame_paths)
+    s_moon = int(n * 0.62)
+    f_lbl = _font(11, bold=True)
+    f_sub = _font(10, bold=False)
+    imgs: List[Image.Image] = []
+    for idx, fp in enumerate(frame_paths):
+        im = Image.open(fp).convert("RGB")
+        dr = ImageDraw.Draw(im)
+        w, h = im.size
+        ang_deg = int(round(360.0 * idx / max(n, 1)))
+        is_moon = idx >= s_moon
+        bar_h = 26
+        dr.rectangle([0, h - bar_h, w, h], fill=(12, 14, 20))
+        dr.text((8, h - bar_h + 6), "FULL-FIGURE 360° TURNTABLE + MOONLIGHT", fill=ACCENT, font=f_lbl)
+        tag_r = f"{ang_deg:03d}° · {'MOONLIGHT' if is_moon else 'EDITORIAL'}"
+        dr.text((w - 134, h - bar_h + 7), tag_r, fill=(CYAN if is_moon else GREEN), font=f_sub)
+        imgs.append(im)
+
+    out_webp.parent.mkdir(parents=True, exist_ok=True)
+    dur_ms = int(round(1000.0 / max(1, fps)))
+    quality = 82
+    while quality >= 48:
+        imgs[0].save(
+            out_webp, format="WEBP", save_all=True, append_images=imgs[1:],
+            duration=dur_ms, loop=0, quality=quality, method=4,
+        )
+        sz = out_webp.stat().st_size
+        if sz <= max_bytes:
+            return {"path": str(out_webp), "frames": n, "fps": fps, "quality": quality, "size_bytes": sz}
+        quality -= 8
+    return {"path": str(out_webp), "frames": n, "fps": fps, "quality": quality, "size_bytes": out_webp.stat().st_size}
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description="Rebel Muse Full-Figure Dual-Pose Solaris/Karma XPU Driver")
     ap.add_argument("--hfs", default="")
@@ -713,7 +757,10 @@ def main() -> None:
             "--frames", ",".join(str(f) for f in frames),
             "--stats", str(s_json),
         ]
-        if p_idx > 0 or (full_dir("tex") / "oxblood_brogue_albedo_2048.png").exists():
+        ox_tex = full_dir("tex") / "oxblood_brogue_albedo_2048.png"
+        ox_rec_p = RECIPES_DIR / "h22_oxford_leather_recipe.py"
+        tex_fresh = ox_tex.exists() and (not ox_rec_p.exists() or ox_tex.stat().st_mtime >= ox_rec_p.stat().st_mtime)
+        if p_idx > 0 or tex_fresh:
             b_args.append("--skip-tex")
         if is_prod:
             b_args.append("--save-canonical")
@@ -808,7 +855,7 @@ def main() -> None:
         t_turn = run_full_husk(hfs, Path(final_stats["usd"]["turn"]), str(turn_dir / "turn_<F3>.png"), 480, 640, 20, tframes)
         total_gpu_s += t_turn
         webp_path = plates_dir / "rebel_muse_full_turntable.webp"
-        webp_info = export_turntable_webp(sorted(turn_dir.glob("turn_*.png")), webp_path, fps=15)
+        webp_info = export_full_turntable_webp(sorted(turn_dir.glob("turn_*.png")), webp_path, fps=15)
         webp_info["render_s"] = round(t_turn, 2)
         print(f"[WEBP] {webp_info}", flush=True)
 
