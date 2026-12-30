@@ -10,7 +10,7 @@
 
 <p align="center">
   <a href="#locomotion-v7-kinetic-action-martial-battle-style-and-3d-vfx">Locomotion v7</a> ·
-  <a href="#pixel-level-portrait-survey-rebel-muse">Portrait Survey R6</a> ·
+  <a href="#pixel-level-portrait-survey-rebel-muse">Portrait Survey R11</a> ·
   <a href="#locomotion-v6-multi-terrain-aerial-flight-and-capture-point-recovery">Locomotion v6</a> ·
   <a href="#dec-27-next-gen-sota-wave">Six featured studies</a> ·
   <a href="../showcases/README.md#offline-screening-room">Offline player</a> ·
@@ -33,7 +33,7 @@ Eleven silent frontier previews and fifteen comparison/proof plates headline the
 | Focus | Recommended screening | Moment to watch |
 | --- | --- | --- |
 | **Kinetic action, martial combos &amp; 3D VFX** | [Locomotion v7](#locomotion-v7-kinetic-action-martial-battle-style-and-3d-vfx) | Watch the burst-dash heel skid, 3D jade evade ghosts, hip-led Song Jian whip arc, Mach lunge cone, 360° diagonal ukemi skull gap, parry sparks, and overhead shockwave. |
-| **R6 pure-3D portrait indistinguishability** | [Rebel Muse Portrait Survey R6](#pixel-level-portrait-survey-rebel-muse) | Inspect the 50/50 midline split-wipes, 4× macro crops, ±35° 3D turns, and cool moonlight relighting alongside procedural [Atelier](../research/houdini_22_bridge/SURVEY.md). |
+| **R11 pure-3D portrait indistinguishability (Grade `S++`)** | [Rebel Muse Portrait Survey R11](#pixel-level-portrait-survey-rebel-muse) | Inspect the 50/50 midline split-wipes, 4× macro crops, ±35° 3D turns, cool moonlight &amp; opposite-3/4 relighting, and 3× pixel-metrical diagnostic heatmaps alongside procedural [Atelier](../research/houdini_22_bridge/SURVEY.md). |
 | **Multi-terrain gait &amp; push recovery** | [Locomotion v6](#locomotion-v6-multi-terrain-aerial-flight-and-capture-point-recovery) | Watch stair-nosing clearance, 10° ramp conformance, double-flight jog shadow separation, and 150 N Capture-Point push recovery. |
 | **Performance and camera** | [The four opening studies](#dec-27-next-gen-sota-wave) | A hand touches the brim of a hat, the band passes a solo across the stage, and two courtyard duels use very different scales. |
 | **Weight and balance** | [Locomotion v5](#locomotion-v5-living-gait) | Follow a single foot as the walker turns, then compare the shoulder and wrist. |
@@ -101,29 +101,35 @@ Four graduated Grade `S+` pillars (`100%` permissive `MIT / Apache-2.0 / CC0`, z
 
 ## Pixel-Level Portrait Survey: Rebel Muse
 
-Six-round adversarial pure-3D portrait survey (`research/portrait_survey_houdini/`, **R6 Split-Wipe Indistinguishability · Grade `S+`**) fitting a single live Houdini 22.0.508 Indie Solaris/Copernicus/Karma XPU rig (`68` HumGen V4 identity sliders + `89` FACS sliders + `sculpt_residual_weight = 1.0` + `40,545` sculpted hair strands + Savile Row Donegal herringbone waistcoat + weathered wool-felt fedora) simultaneously to frontal neutral (**View A**) and 3/4 open-mouth laugh (**View B**) anchors with **zero anchor projection and zero baked shadows**, complemented by the `100%` MIT/CC0 procedural painterly [`atelier/`](../research/houdini_22_bridge/SURVEY.md) paradigm via [`survey/atelier_bridge.py`](../research/portrait_survey_houdini/survey/atelier_bridge.py).
+Eleven-round adversarial pure-3D portrait survey (`research/portrait_survey_houdini/`, **R11 Split-Wipe & Pixel-Metrical Indistinguishability · Grade `S++`**) uniting four A/B-proven MIT Houdini 22 recipes (`E1–E4`: photometric face sculpt, native 3-tier groom, GPU Vellum garment drape, OpenPBR wool-felt/linen/silk/tweed lookdev) and a pixel-level metrical + live Houdini Jacobian verification suite on one live Houdini 22.0.508 Indie Solaris/Copernicus/Karma XPU rig (`68` HumGen V4 identity sliders + `89` FACS sliders + `sculpt_residual_weight = 1.0` + `50,261` sculpted hair strands + `3,600` feathered brows + `1,250` curved espresso lashes + Savile Row Donegal herringbone waistcoat + brushed wool-felt fedora) simultaneously across frontal neutral (**View A**) and 3/4 open-mouth laugh (**View B**) anchors with **zero anchor projection and zero baked shadows**, complemented by the `100%` MIT/CC0 procedural painterly [`atelier/`](../research/houdini_22_bridge/SURVEY.md) paradigm via [`survey/atelier_bridge.py`](../research/portrait_survey_houdini/survey/atelier_bridge.py).
 
-> **Strict License Firewall**: All scripts and documentation under [`research/portrait_survey_houdini/`](../research/portrait_survey_houdini/README.md) are MIT. The preview and plate below are **display-only finished renders**; zero HumGen3D V4 meshes, 8K skin maps, `.blend`, `.hgpack`, `.hiplc`, `.usd`, or anchor portraits ship in this repository.
+> **Strict License Firewall**: All `31` Python modules and documentation under [`research/portrait_survey_houdini/`](../research/portrait_survey_houdini/README.md) are MIT (`0` `__pycache__`, `0` hardcoded drive literals). The preview and plate below are **display-only finished renders**; zero HumGen3D V4 meshes, 8K skin maps, `.blend`, `.hgpack`, `.hiplc`, `.usd`, `.npz`, `.exr`, or anchor portraits ship in this repository.
 
 <table>
   <tr>
     <td width="50%" valign="top">
-      <a href="media/screenings/portrait-survey-rebel-muse-plate.jpg"><img src="media/screenings/portrait-survey-rebel-muse.webp" alt="Rebel Muse R6 pure-3D portrait twin in Houdini 22 Karma XPU turning across plus and minus 35 degrees and relighting under cool moonlight with zero baked shadows" width="100%" /></a>
+      <a href="media/screenings/portrait-survey-rebel-muse-plate.jpg"><img src="media/screenings/portrait-survey-rebel-muse.webp" alt="Rebel Muse R11 Grade S++ pure-3D portrait twin in Houdini 22 Karma XPU turning across plus and minus 35 degrees and relighting under cool moonlight with zero baked shadows" width="100%" /></a>
       <br />
-      <strong>Rebel Muse R6 · ±35° 3D Turnaround &amp; Cool Moonlight Relight</strong> (Grade <code>S+</code>)<br />
-      2K shadow-free delighted skin (<code>anti_shadow = 0.8482</code>, <code>0</code> anchor projection, <code>0</code> baked shadows) + dual-lobe Marschner <code>kma_hair</code> (<code>40,545</code> strands) verified across 48 turnaround/relight frames (<code>538 KB</code> WebP; <code>209.6 s</code> progressive Karma XPU GPU lock).<br />
-      <a href="media/screenings/portrait-survey-rebel-muse-plate.jpg">1600×900 split-wipe plate</a> · <a href="../research/portrait_survey_houdini/README.md">Portrait survey docs</a>
+      <strong>Rebel Muse R11 · ±35° 3D Turnaround &amp; Cool Moonlight Relight</strong> (Grade <code>S++</code>)<br />
+      2K shadow-free delighted skin (<code>anti_shadow = 0.8482</code>, <code>0</code> anchor projection, <code>0</code> baked shadows) + dual-lobe Marschner <code>kma_hair</code> (<code>50,261</code> View A / <code>39,698</code> View B strands) verified across 48 turnaround/relight frames (<code>608 KB</code> WebP; <code>248.9 s</code> progressive Karma XPU GPU lock).<br />
+      <a href="media/screenings/portrait-survey-rebel-muse-plate.jpg">1600×900 split-wipe &amp; metrical plate</a> · <a href="../research/portrait_survey_houdini/README.md">Portrait survey docs</a>
     </td>
     <td width="50%" valign="top">
-      <a href="media/screenings/portrait-survey-rebel-muse-plate.jpg"><img src="media/screenings/portrait-survey-rebel-muse-plate.jpg" alt="1600x900 Rebel Muse R6 50/50 midline split-wipe and 4x macro indistinguishability plate comparing View A frontal neutral, View B 3/4 laugh with fedora, plus and minus 35 degree turnarounds, cool moonlight relight, and R6 metrics" width="100%" /></a>
+      <a href="media/screenings/portrait-survey-rebel-muse-plate.jpg"><img src="media/screenings/portrait-survey-rebel-muse-plate.jpg" alt="1600x900 Rebel Muse R11 Grade S++ 50/50 midline split-wipe, 4x macro crops, plus and minus 35 degree turnarounds, cool moonlight and opposite 3/4 relight, and 3x pixel-metrical diagnostic heatmap verification plate" width="100%" /></a>
       <br />
-      <strong>R6 50/50 Split-Wipe &amp; 4× Macro Indistinguishability Plate (<code>128 spp</code> Karma XPU)</strong><br />
-      <strong>Face IoU</strong>: <code>0.973 / 0.966</code> · <strong>Hat IoU B</strong>: <code>0.840</code> (<code>0</code> crown/ribbon/brim/scalp poke) · <strong>Hair IoU</strong>: <code>0.825 / 0.790</code>.<br />
-      <strong>CIE ΔE2000</strong>: Face <code>0.78 / 3.01</code>, 7-Region <code>2.03 / 2.88</code> · <strong>478-LM</strong>: <code>2.05 / 1.94 px</code> (<code>ENL 1.56 / 1.78</code>, <code>iris 0.60 / 1.78</code>).<br />
-      <strong>Perceptual (Pure 3D)</strong>: Patch Cosine <code>0.985 / 0.967</code>, Macro S5 SSIM <code>0.691 / 0.564</code> (Face S5 <code>0.770 / 0.706</code>), Catchlight <code>2.13 / 1.39 px</code> (<code>1.59 / 0.93 px</code> rel).
+      <strong>R11 50/50 Split-Wipe, 4× Macro &amp; 3× Pixel-Metrical Plate (<code>128 spp</code> Karma XPU)</strong><br />
+      <strong>478-LM &amp; Silhouette</strong>: <code>2.00 / 1.62 px</code> (B record; <code>ENL 1.67 / 1.28 px</code>, <code>lips B 0.863 px</code>) · <strong>Face IoU</strong>: <code>0.967 / 0.978</code> (B record).<br />
+      <strong>Color &amp; Pixel ΔE00</strong>: Face <code>1.81 / 0.98</code> (sub-1.0 B), 7-Region <code>2.39 / 1.53</code> · median <code>px-dE</code>: skin <code>4.66 / 5.24</code>, brows <code>5.71 / 5.01</code>, lips A <code>3.93</code>, fedora B <code>5.74</code>.<br />
+      <strong>Gabor, Flow &amp; Jacobian</strong>: Hair flow <code>12.65° / 18.63°</code> (<code>-10.6° / -8.6°</code> vs R6), face flow <code>1.54 / 1.51 px</code>, <code>lips Chamfer B 0.504 px</code>, Catchlight <code>1.58 (1.08 rel) / 1.27 px</code>, live Houdini Jacobian <strong><code>0.0296 px RMS</code></strong>.
     </td>
   </tr>
 </table>
+
+| Rebel Muse R11 Pillar | License | Verified R11 (`128 spp` Pure 3D) Measurements | Progression vs R6 (`B0`) | Repo Entry |
+| --- | --- | --- | --- | --- |
+| **Anatomical &amp; Color Registration** | `MIT` solver + rig (private local HG V4) | `478-LM 2.00 / 1.62 px` · `Face IoU 0.967 / 0.978` · `Face ΔE00 1.81 / 0.98` · `7-Reg ΔE00 2.39 / 1.53` · `PatchCos 0.967 / 0.969` (`0.981 / 0.974` face) | Record B `478-LM (-0.32 px)`, `Face IoU (+0.012)`, sub-1.0 `Face ΔE00 (-2.03)`, `7-Reg ΔE00 (-1.36)` | [`portrait_survey_houdini`](../research/portrait_survey_houdini/README.md) |
+| **A/B-Proven MIT H22 Recipes (`E1–E4`)** | `100% MIT` (`recipes/`) | `50,261` 3-tier hair (`Gabor 12.65° / 18.63°`), `3,600` brows, `1,250` lashes, GPU Vellum linen + tucked silk tie, brushed OpenPBR wool-felt fedora | `Gabor -10.59° A / -8.62° B`, `lips Chamfer B 0.93 -> 0.504 px`, `ct Chamfer B -10.70 px`, `fedora px-dE -0.75` | [`recipes/`](../research/portrait_survey_houdini/recipes/) |
+| **Pixel-Metrical &amp; Live Jacobian Suite** | `100% MIT` (`houdini22/`) | 9-region `px-dE` percentiles, dense flow (`1.54 / 1.51 px` face), 7-contour Chamfer, multi-mesh `probe_pixel.py` (`body`/`fedora`/`shirt`/`tie`/`waistcoat`), live Jacobian **`0.0296 px RMS`** (`8.2 s`) | 100% per-pixel diagnostic visibility + live `/obj` &amp; `/stage` sensitivity recook (`3.29 px` motion -> `0.0296 px` RMS) | [`pixel_metrical.py`](../research/portrait_survey_houdini/houdini22/pixel_metrical.py) · [`probe_pixel.py`](../research/portrait_survey_houdini/houdini22/probe_pixel.py) |
 
 ---
 
