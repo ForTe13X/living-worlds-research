@@ -28,7 +28,12 @@ import hou
 import numpy as np
 
 HERE = Path(__file__).resolve().parent
+RECIPES_DIR = HERE.parent / "recipes"
 sys.path.insert(0, str(HERE))
+if str(RECIPES_DIR) not in sys.path:
+    sys.path.insert(0, str(RECIPES_DIR))
+import h22_lookdev_textures_recipe as tex_rec  # noqa: E402
+import h22_openpbr_textiles_recipe as mat_rec  # noqa: E402
 from portrait_env import HUMGEN_CONTENT, apply_env, hou_dir, resolve_rig_file  # noqa: E402
 from twin_params import (CTRL, SHOTS, apply_trim, houdini_camera, light_position, load_params,  # noqa: E402
                          orbit_camera)
@@ -76,9 +81,27 @@ def mtlx_mul_color(ml: hou.Node, name: str, src: hou.Node, rgb: list[float] | tu
 
 def build_materials(ml: hou.Node, params: dict, masks: dict, tex_alb: Path) -> dict:
     M = params["materials"]
-    sk = M["skin"]
     pbrdir = HUMGEN_CONTENT / "textures" / "female" / "Default 8K" / "PBR"
+    eyedir = HUMGEN_CONTENT / "textures" / "eyes"
     wtex = hou_dir("tex")
+    if M.get("r7_openpbr", True):
+        mats = {}
+        mats["body"] = mat_rec.matte_satin_8k_skin(ml, M["skin"], M["lips"], masks, tex_alb, pbrdir)
+        mats["eyes_inner"], mats["cornea"] = mat_rec.soulful_hazel_iris(
+            ml, M["iris"], M["sclera"], M["cornea"], eyedir, wtex,
+        )
+        mats["teeth"] = mat_rec.pearly_enamel_teeth(ml, M["teeth"])
+        for key in ("hair", "brows", "lashes"):
+            mats[key] = mat_rec.build_groom_kma_hair(ml, key, M.get(key, M["brows"]))
+        mats["shirt"] = mat_rec.slubby_antique_linen(ml, M["shirt"], wtex)
+        mats["waistcoat"], mats["waistcoat_buttons"] = mat_rec.donegal_herringbone_tweed(ml, M["waistcoat"], wtex)
+        mats["tie"] = mat_rec.matte_vintage_silk_tie(ml, M["tie"], wtex)
+        mats["hat_felt"], mats["hat_ribbon"] = mat_rec.wool_felt_fedora(ml, M["fedora"], wtex)
+        mats["hat"] = mats["hat_felt"]
+        mats["backdrop"] = mat_rec.archival_parchment_backdrop(ml, M["backdrop"], wtex)
+        ml.layoutChildren()
+        return mats
+    sk = M["skin"]
     mats = {}
 
     # ---- 1. 8K Micro-Craft Skin (Copernicus 8K albedo + 8K normal + 8K RSC pore cavity + velvety rose-terracotta lips)
@@ -1019,8 +1042,12 @@ def main() -> None:
     rig = build_sop_rig(params, meta, basis_npz)
     pivot = meta.get("head_center_yup", [0.0, 1.545, 0.013])
     tex = hou_dir("tex")
-    masks = build_uv_masks(rig["npz"], tex, params=params) if "UV" in rig["npz"].files else {}
-    cop = build_copernicus(params, masks, reuse=args.skip_cop, reuse_wardrobe=args.skip_wardrobe_cop)
+    if params.get("materials", {}).get("r7_openpbr", True):
+        masks = tex_rec.build_r7_uv_masks(rig["npz"], tex, params=params) if "UV" in rig["npz"].files else {}
+        cop = tex_rec.build_r7_copernicus_skin(params, masks, reuse=args.skip_cop, reuse_wardrobe=args.skip_wardrobe_cop)
+    else:
+        masks = build_uv_masks(rig["npz"], tex, params=params) if "UV" in rig["npz"].files else {}
+        cop = build_copernicus(params, masks, reuse=args.skip_cop, reuse_wardrobe=args.skip_wardrobe_cop)
     tex_alb = Path(cop["out"])
 
     W, H = int(params["render"]["width"]), int(params["render"]["height"])

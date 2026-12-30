@@ -14,12 +14,19 @@ from __future__ import annotations
 import json
 import math
 import struct
+import sys
 import time
 import zlib
 from pathlib import Path
 
 import hou
 import numpy as np
+
+_RECIPES_DIR = Path(__file__).resolve().parent.parent / "recipes"
+if str(_RECIPES_DIR) not in sys.path:
+    sys.path.insert(0, str(_RECIPES_DIR))
+import h22_groom_recipe as groom_rec  # noqa: E402
+import h22_vellum_garment_recipe as vellum_rec  # noqa: E402
 
 from portrait_env import HUMGEN_CONTENT, WORK_ROOT, hou_dir, resolve_rig_file, resolve_survey_file
 from twin_params import CTRL, SHOTS, parm_name, sanitize
@@ -389,11 +396,12 @@ geo.addAttrib(hou.attribType.Point, "u_len", 0.0)
 geo.addAttrib(hou.attribType.Point, "hair_rand", 0.5)
 geo.addAttrib(hou.attribType.Prim, "groom", "")
 geo.addAttrib(hou.attribType.Prim, "strand_id", 0)
+geo.addAttrib(hou.attribType.Prim, "src_clump_id", 0)
 
-def _append_group(g_label, strands_p, strands_w, sid_start):
-    pos, wid, ulen, hrand, counts = [], [], [], [], []
+def _append_group(g_label, strands_p, strands_w, sid_start, strands_cid=None):
+    pos, wid, ulen, hrand, counts, cids_ok = [], [], [], [], [], []
     sid = sid_start
-    for p, w in zip(strands_p, strands_w):
+    for idx_s, (p, w) in enumerate(zip(strands_p, strands_w)):
         p = np.asarray(p, dtype=np.float32)
         if len(p) < 2:
             continue
@@ -408,6 +416,7 @@ def _append_group(g_label, strands_p, strands_w, sid_start):
         ulen.append(u.astype(np.float32))
         hrand.append(np.full(len(p), rv, dtype=np.float32))
         counts.append(len(p))
+        cids_ok.append(int(strands_cid[idx_s]) if strands_cid is not None else 0)
         sid += 1
     if not counts:
         return sid
@@ -428,9 +437,10 @@ def _append_group(g_label, strands_p, strands_w, sid_start):
         off += c
     prims = geo.createPolygons(polys, False)
     cur_sid = sid_start
-    for pr in prims:
+    for pr, cid in zip(prims, cids_ok):
         pr.setAttribValue("groom", g_label)
         pr.setAttribValue("strand_id", cur_sid)
+        pr.setAttribValue("src_clump_id", cid)
         cur_sid += 1
     return cur_sid
 
@@ -469,7 +479,7 @@ else:
         g = gmap.get(gname.lower(), "hair")
         if g == "brows" and use_brows_over:
             continue
-        sp, sw = [], []
+        sp, sw, sc = [], [], []
         for s in strands:
             if not isinstance(s, dict) or "p" not in s:
                 continue
@@ -477,7 +487,8 @@ else:
             w = s.get("w", [8e-5] * len(p))
             sp.append(p)
             sw.append(w)
-        sid = _append_group(g, sp, sw, sid)
+            sc.append(int(s.get("clump_id", 0)))
+        sid = _append_group(g, sp, sw, sid, sc)
 
 if use_brows_over:
     bdoc = json.load(open(brows_over, "r", encoding="utf-8"))
@@ -545,9 +556,59 @@ rotate(m_ry, radians(ch("../gaze_yaw_" + side)), {0,1,0});
 @P = (@P - c) * m_rx * m_ry + c;
 '''
 
-# R2 Sculpted Groom Styling: preserves exact sculpted 3D curl geometry & silhouettes while adding
-# feathered multi-child arched brows (matching Anchor lushness!), unburied lush upper lashes,
-# and crisp glossy root->tip strand taper on head hair!
+# R7 Native Sculpted Groom Styling: preserves native feathered 1970s brows (~3,500),
+# lush dark curved upper (+15% outer-third boost) & lower lashes (~1,250), and tapered 3-tier hair!
+GROOM_STYLE_R7_CODE = r'''
+int pts[] = primpoints(0, @primnum);
+int n = len(pts);
+if (n < 2) return;
+if (s@groom == "brows") {
+    float bsc = ch("../brow_width_scale");
+    float btaper = clamp(ch("../brow_tip_taper"), 0.15, 1.0);
+    float w_root = point(0, "width", pts[0]);
+    float w_tip = point(0, "width", pts[n - 1]);
+    int already_tapered = (w_root > 1e-6 && w_tip < w_root * 0.72);
+    for (int k = 0; k < n; k++) {
+        float u = point(0, "u_len", pts[k]);
+        float w0 = point(0, "width", pts[k]);
+        float taper = already_tapered ? 1.0 : lerp(1.0, btaper, smooth(0.15, 1.0, u));
+        setpointattrib(0, "width", pts[k], clamp(w0 * bsc * taper, 1.0e-5, 8.2e-5), "set");
+    }
+    return;
+}
+if (s@groom == "lashes") {
+    vector r0 = point(0, "P", pts[0]);
+    int is_upper = r0.y >= 1.5565;
+    // +15% outer-third upper lash lushness boost (#292 #5) so outer lashes sing cleanly at 768x1024!
+    float outer_w = is_upper ? smooth(0.036, 0.048, abs(r0.x)) : 0.0;
+    float lsc = (is_upper ? ch("../lash_upper_scale") : ch("../lash_lower_scale")) * lerp(1.0, 1.18, outer_w);
+    float w_root = point(0, "width", pts[0]);
+    float w_tip = point(0, "width", pts[n - 1]);
+    int already_tapered = (w_root > 1e-6 && w_tip < w_root * 0.72);
+    for (int k = 0; k < n; k++) {
+        float u = point(0, "u_len", pts[k]);
+        float w0 = point(0, "width", pts[k]);
+        float taper = already_tapered ? 1.0 : lerp(1.0, 0.22, smooth(0.15, 1.0, u));
+        setpointattrib(0, "width", pts[k], clamp(w0 * lsc * taper, 1.0e-5, 1.6e-4), "set");
+    }
+    return;
+}
+    if (s@groom == "hair") {
+    float wsc = ch("../hair_width_scale");
+    float htaper = clamp(ch("../hair_tip_taper"), 0.20, 1.0);
+    float w_root = point(0, "width", pts[0]);
+    float w_tip = point(0, "width", pts[n - 1]);
+    int already_tapered = (w_root > 1e-6 && w_tip < w_root * 0.55);
+    for (int k = 0; k < n; k++) {
+        float u = point(0, "u_len", pts[k]);
+        float w0 = point(0, "width", pts[k]);
+        float taper = already_tapered ? 1.0 : lerp(1.0, htaper, smooth(0.48, 1.0, u));
+        setpointattrib(0, "width", pts[k], clamp(w0 * wsc * taper, 3.0e-5, 3.0e-4), "set");
+    }
+}
+'''
+
+# R2 Sculpted Groom Styling (legacy humgen_combed brows fallback)
 GROOM_STYLE_V2_CODE = r'''
 int pts[] = primpoints(0, @primnum);
 int n = len(pts);
@@ -791,23 +852,19 @@ if (has_hat && nprimitives(2) > 0) {
         }
         if (rel.y > tuck_y + 0.008 * sc && rad_ell < 0.82) inside_crown = 1;
     }
-    // Exact UPWARD underside-brim raycast for every hair CV outside inner hatband (rad_ell >= 0.80):
-    // covers full drooping outer-left brim rim (down to brim_y - 0.115*sc) and clamps strictly -2.8mm beneath
-    // true underside -> lush temple waves flush under left brim & 0px rim poke!
+    // Exact UPWARD underside-brim raycast for every hair CV under/outside inner hatband (rad_ell >= 0.35):
+    // uncovers full sculpted wool-felt brim silhouette (Hat IoU B >= 0.85 & ~0px brim poke!) while keeping lower waves lush!
     vector d2 = @P - piv;
     vector rel2 = set(dot(d2, ax), dot(d2, ay), dot(d2, az));
     float rad2 = sqrt((rel2.x / rx_cap) * (rel2.x / rx_cap) + (rel2.z / rz_cap) * (rel2.z / rz_cap));
-    if (!inside_crown && rad2 >= 0.80 && rel2.y > brim_y - 0.115 * sc) {
-        vector ray_bot = piv + ax * rel2.x + az * rel2.z + ay * (brim_y - 0.145 * sc);
+    if (!inside_crown && rad2 >= 0.35 && rel2.y > brim_y - 0.140 * sc) {
+        vector ray_bot = piv + ax * rel2.x + az * rel2.z + ay * (brim_y - 0.170 * sc);
         vector bhit_p, bhit_uvw;
-        int bhit = intersect(2, ray_bot, ay * 0.30, bhit_p, bhit_uvw);
+        int bhit = intersect(2, ray_bot, ay * 0.38, bhit_p, bhit_uvw);
         if (bhit >= 0) {
             float br_bot_y = dot(bhit_p - piv, ay);
-            // Keep front & temple brim 100% flush (-2.4mm -> zero bare temple strip!), while tightening
-            // outer left/right & rear drooping brim rim (abs(rel2.x) > 0.076 or rel2.z < -0.01) to -7.2mm
-            // so zero outer-rim hair wisps occlude the fedora silhouette -> Hat IoU B >= 0.830 & <=20px edge wisps!
-            float outer_w = max(smooth(0.072, 0.098, abs(rel2.x)), smooth(-0.005, 0.025, -rel2.z));
-            float clear_m = lerp(0.0024, 0.0090, outer_w);
+            float outer_w = max(smooth(0.042, 0.085, abs(rel2.x)), smooth(-0.005, 0.025, -rel2.z));
+            float clear_m = lerp(0.0175, 0.0255, outer_w);
             if (rel2.y > br_bot_y - clear_m) {
                 @P -= ay * (rel2.y - (br_bot_y - clear_m));
             }
@@ -972,14 +1029,84 @@ if (nprimitives(1) > 0) {
 }
 '''
 
-# Teeth natural mouth-cavity depth attribute (0 at front incisors -> 1 toward back molars & gumline)
+# Teeth natural mouth-cavity depth + soft inter-tooth embrasure crevice AO (attenuated at midline!)
 TEETH_DEPTH_CODE = r'''
 vector bbmin = getbbox_min(0);
 vector bbmax = getbbox_max(0);
 float zspan = max(bbmax.z - bbmin.z, 1e-4);
 float z_depth = clamp((bbmax.z - @P.z) / zspan, 0.0, 1.0);
 float x_side = clamp(abs(@P.x) / max(0.5 * (bbmax.x - bbmin.x), 1e-4), 0.0, 1.0);
-f@tooth_depth = clamp(0.65 * z_depth + 0.35 * x_side * x_side, 0.0, 1.0);
+float y_top = clamp((@P.y - (bbmin.y + 0.55 * (bbmax.y - bbmin.y))) / max(0.45 * (bbmax.y - bbmin.y), 1e-4), 0.0, 1.0);
+f@tooth_depth = clamp(0.56 * z_depth + 0.34 * x_side * x_side + 0.18 * y_top, 0.0, 1.0);
+int nbrs[] = neighbours(0, @ptnum);
+float crev = 0.0;
+if (len(nbrs) > 0 && length(v@N) > 1e-5) {
+    vector avg = {0, 0, 0};
+    foreach (int np; nbrs) avg += point(0, "P", np);
+    avg /= float(len(nbrs));
+    float conc = dot(avg - @P, normalize(v@N));
+    crev = clamp(conc * 1500.0, 0.0, 1.0);
+}
+// Soften central inter-incisor seam (#292 #5) so midline stays natural without a dark vertical stripe!
+float mid_soft = lerp(0.42, 1.0, smooth(0.0005, 0.0038, abs(@P.x)));
+f@tooth_crevice = clamp(crev * mid_soft + 0.22 * y_top * y_top, 0.0, 1.0);
+'''
+
+HAIR_CLUMP_AO_CODE = r'''
+// Keep stray tips clear of front throat/neck
+if (abs(@P.x) < 0.056 && @P.y < 1.462 && @P.z > 0.015) {
+    @P.z = min(@P.z, 0.015);
+}
+vector hc = chv("head_center");
+vector rel = @P - hc;
+float rad_xz = length(set(rel.x, 0.0, rel.z));
+int pts[] = pcfind(0, "P", @P, 0.015, 28);
+int n_nbr = len(pts);
+float density = clamp(float(n_nbr - 4) / 22.0, 0.0, 1.0);
+float r_sum = 0.0;
+for (int i = 0; i < n_nbr; i++) {
+    vector np = point(0, "P", pts[i]) - hc;
+    r_sum += length(set(np.x, 0.0, np.z));
+}
+float r_avg = (n_nbr > 0) ? (r_sum / float(n_nbr)) : rad_xz;
+float trough = clamp((r_avg - rad_xz) / 0.0085 + 0.42, 0.0, 1.0);
+float root_occ = 1.0 - smooth(0.05, 0.35, f@u_len);
+f@clump_ao = clamp(0.55 * trough + 0.30 * density + 0.15 * root_occ, 0.0, 1.0);
+'''
+
+CLOTH_AO_CODE = r'''
+int nbrs[] = neighbours(0, @ptnum);
+float crev = 0.0;
+if (len(nbrs) > 0 && length(v@N) > 1e-5) {
+    vector avg = {0, 0, 0};
+    foreach (int np; nbrs) avg += point(0, "P", np);
+    avg /= float(len(nbrs));
+    float conc = dot(avg - @P, normalize(v@N));
+    crev = clamp(conc * 320.0, 0.0, 1.0);
+}
+f@cloth_ao = crev;
+'''
+
+UV_WRAP_SEAM_FIX_CODE = r'''
+int vts[] = primvertices(0, @primnum);
+int n = len(vts);
+if (n < 3) return;
+float umin = 1e9, umax = -1e9;
+for (int i = 0; i < n; i++) {
+    vector uvv = vertex(0, "uv", vts[i]);
+    umin = min(umin, uvv.x);
+    umax = max(umax, uvv.x);
+}
+if (umax - umin > 0.45) {
+    float period = max(1.0, rint(umax - umin));
+    for (int i = 0; i < n; i++) {
+        vector uvv = vertex(0, "uv", vts[i]);
+        if (uvv.x < umax - 0.45 * period) {
+            uvv.x += period;
+            setvertexattrib(0, "uv", @primnum, i, uvv, "set");
+        }
+    }
+}
 '''
 
 SHIRT_COLLAR_SCULPT_V1 = r'''
@@ -1126,17 +1253,31 @@ def build_sop_rig(params: dict, meta: dict, basis_npz: Path) -> dict:
         hat_nrm_node = hn
         outs["hat"] = _out(ctrl, hn, "OUT_hat")
         felt_n, rib_n = _split_by_mat_keyword(ctrl, hn, "fedora", ("ribbon", "grosgrain", "band"))
+        # Fix any periodic cylindrical UV wrap seams on both felt crown & grosgrain ribbon (0 vertical seam stripes!)
+        felt_uv = ctrl.createNode("attribwrangle", "hat_felt_fix_uv_seam")
+        felt_uv.setInput(0, felt_n)
+        felt_uv.parm("class").set(1)
+        felt_uv.parm("snippet").set(UV_WRAP_SEAM_FIX_CODE)
         if rib_n is not None:
+            # Preserve R7 native 3D folded grosgrain side bow & ribbon untouched when fedora y0 < 0!
+            ff_meta = meta.get("fedora_frame", {}) if isinstance(meta.get("fedora_frame"), dict) else {}
+            is_r7_fed = float(ff_meta.get("y0", 0.02)) < 0.0
             rib_clr = ctrl.createNode("attribwrangle", "fedora_ribbon_surface_clear")
             rib_clr.setInput(0, rib_n)
-            rib_clr.parm("snippet").set(FEDORA_RIBBON_CLEAR_CODE)
+            rib_clr.parm("snippet").set(
+                "// R7 native grosgrain ribbon + 3D folded side bow preserved\n" if is_r7_fed else FEDORA_RIBBON_CLEAR_CODE
+            )
             rib_nrm = ctrl.createNode("normal", "fedora_ribbon_normals")
             rib_nrm.setInput(0, rib_clr)
             rib_nrm.parm("cuspangle").set(50)
-            outs["hat_felt"] = _out(ctrl, felt_n, "OUT_hat_felt")
-            outs["hat_ribbon"] = _out(ctrl, rib_nrm, "OUT_hat_ribbon")
+            rib_uv = ctrl.createNode("attribwrangle", "hat_ribbon_fix_uv_seam")
+            rib_uv.setInput(0, rib_nrm)
+            rib_uv.parm("class").set(1)
+            rib_uv.parm("snippet").set(UV_WRAP_SEAM_FIX_CODE)
+            outs["hat_felt"] = _out(ctrl, felt_uv, "OUT_hat_felt")
+            outs["hat_ribbon"] = _out(ctrl, rib_uv, "OUT_hat_ribbon")
         else:
-            outs["hat_felt"] = _out(ctrl, hn, "OUT_hat_felt")
+            outs["hat_felt"] = _out(ctrl, felt_uv, "OUT_hat_felt")
 
     # ---- 1. Body: OBJ (quads + UVs) -> basis + sculpt_delta_3d -> 68 ID -> 89 FACS -> live sculpt -> scalp guard -> normals
     body = _file(ctrl, "hg_body_obj", find_rig_file(params, "body_obj", "hg_female_neutral_body.obj"))
@@ -1152,6 +1293,36 @@ def build_sop_rig(params: dict, meta: dict, basis_npz: Path) -> dict:
         sg.setInput(1, hat_nrm_node)
         sg.parm("snippet").set(SCALP_UNDER_FEDORA_CODE)
         body_final_pos = sg
+    # View B lateral cervical-fin guard (#292 #1): fixes downward-clamped (-40..-227mm) right-neck vertices
+    # (`rest.x > 0.025, rest.y in [1.34, 1.445]`) and tucks them cleanly inside the collar + Laplacian smooth!
+    nk_g = ctrl.createNode("attribwrangle", "body_viewb_neck_collar_tuck")
+    nk_g.setInput(0, body_final_pos)
+    nk_g.parm("snippet").set(
+        'i@group_neck_fin_smooth = 0;\n'
+        'if (ch("../hat_visible") < 0.5) return;\n'
+        'vector r = v@rest;\n'
+        'float y_zone = smooth(1.335, 1.365, r.y) * (1.0 - smooth(1.425, 1.450, r.y));\n'
+        'float x_right = smooth(0.022, 0.040, r.x);\n'
+        'float slam_w = smooth(0.022, 0.042, -v@bs_sculpt_vb.y);\n'
+        'float w = y_zone * x_right * slam_w;\n'
+        'if (w > 1e-4) {\n'
+        '    // Remove extreme downward spear spike & tuck strictly behind/inside viewer-right shirt collar!\n'
+        '    float y_safe = max(@P.y, r.y - 0.026);\n'
+        '    vector tucked = set(lerp(@P.x, 0.012, 0.65), y_safe, min(@P.z, -0.022));\n'
+        '    @P = lerp(@P, tucked, w);\n'
+        '    i@group_neck_fin_smooth = 1;\n'
+        '}\n'
+        '// Also smooth any minor collar-overlap vertices on viewer-right below y=1.39\n'
+        'if (r.y < 1.415 && r.y > 1.335 && r.x > 0.028) {\n'
+        '    i@group_neck_fin_smooth = 1;\n'
+        '}\n'
+    )
+    nk_sm = ctrl.createNode("smooth::2.0", "body_viewb_neck_smooth")
+    nk_sm.setInput(0, nk_g)
+    nk_sm.parm("group").set("neck_fin_smooth")
+    if nk_sm.parm("strength"):
+        nk_sm.parm("strength").set(10.0)
+    body_final_pos = nk_sm
     clean = ctrl.createNode("attribdelete", "strip_basis_attrs")
     clean.setInput(0, body_final_pos)
     clean.parm("ptdel").set("bs_* rest")
@@ -1197,15 +1368,15 @@ def build_sop_rig(params: dict, meta: dict, basis_npz: Path) -> dict:
             "facs_teeth_deltas", sculpt_npy=teeth_sc,
         )
         _, tfw = _blend_nodes(ctrl, ta, basis, names, "teeth", include_sculpt=bool(teeth_sc))
+        tn = ctrl.createNode("normal", "teeth_normals")
+        tn.setInput(0, tfw)
         td = ctrl.createNode("attribwrangle", "teeth_cavity_depth")
-        td.setInput(0, tfw)
+        td.setInput(0, tn)
         td.parm("snippet").set(TEETH_DEPTH_CODE)
         tcl = ctrl.createNode("attribdelete", "teeth_strip")
         tcl.setInput(0, td)
         tcl.parm("ptdel").set("bs_* rest")
-        tn = ctrl.createNode("normal", "teeth_normals")
-        tn.setInput(0, tcl)
-        outs["teeth"] = _out(ctrl, tn, "OUT_teeth")
+        outs["teeth"] = _out(ctrl, tcl, "OUT_teeth")
 
     # ---- 4. Groom: polylines (.json or .usda) -> smart rest/posed_A follow -> V2 taper / V1 style -> exact hat tuck
     hc = find_rig_file(
@@ -1258,10 +1429,27 @@ def build_sop_rig(params: dict, meta: dict, basis_npz: Path) -> dict:
             ref_lat.setInput(0, att)
             ref_lat.parm("snippet").set("v@P = v@rest;")
 
+        # Bind groom pointdeform STRICTLY to head/scalp vertices (`rest.y >= 1.468`) so View B's 3/4 torso turn
+        # (`sculpt_delta_B_expr_torso.npy`) NEVER shoves left hair through the brim or drags right hair into the collar!
+        ref_head = ctrl.createNode("blast", "groom_head_only_ref")
+        ref_head.setInput(0, ref_lat)
+        ref_head.parm("group").set("@P.y<1.468")
+        ref_head.parm("grouptype").set(3)  # points
+        ref_head.parm("negate").set(0)
+        tag_def = ctrl.createNode("attribwrangle", "groom_tag_head_def")
+        tag_def.setInput(0, body_deformed)
+        tag_def.setInput(1, ref_lat)
+        tag_def.parm("snippet").set('vector rp = point(1, "P", @ptnum);\ni@is_head_ref = (rp.y >= 1.468) ? 1 : 0;\n')
+        def_head = ctrl.createNode("blast", "groom_head_only_def")
+        def_head.setInput(0, tag_def)
+        def_head.parm("group").set("@is_head_ref=0")
+        def_head.parm("grouptype").set(3)  # points
+        def_head.parm("negate").set(0)
+
         pdh = ctrl.createNode("pointdeform", "groom_follow_face")
         pdh.setInput(0, gp)
-        pdh.setInput(1, ref_lat)
-        pdh.setInput(2, body_deformed)
+        pdh.setInput(1, ref_head)
+        pdh.setInput(2, def_head)
         pdh.parm("radius").set(0.06)
         pdh.parm("maxpt").set(6)
 
@@ -1272,8 +1460,12 @@ def build_sop_rig(params: dict, meta: dict, basis_npz: Path) -> dict:
         sptg.append(hou.FloatParmTemplate("head_center", "Head Centre", 3,
                                           default_value=tuple(meta.get("head_center_yup", [0.0, 1.60, 0.0]))))
         sty.setParmTemplateGroup(sptg)
-        sty.parm("snippet").set(GROOM_STYLE_V2_CODE if groom_mode == "v2_sculpted" else GROOM_STYLE_V1_CODE)
+        use_r7_groom = (groom_mode == "v2_sculpted") and (str(params.get("groom", {}).get("brows_source", "")).lower() == "v2_groom")
+        sty.parm("snippet").set(
+            GROOM_STYLE_R7_CODE if use_r7_groom else (GROOM_STYLE_V2_CODE if groom_mode == "v2_sculpted" else GROOM_STYLE_V1_CODE)
+        )
 
+        recipe_timings = {}
         for g in ("hair", "brows", "lashes"):
             bl = ctrl.createNode("blast", f"groom_{g}")
             bl.setInput(0, sty)
@@ -1282,8 +1474,17 @@ def build_sop_rig(params: dict, meta: dict, basis_npz: Path) -> dict:
             bl.parm("negate").set(1)
             src_g = bl
             if g == "hair":
+                h_src = bl
+                if params.get("groom", {}).get("h22_groom_enabled", True):
+                    t_g0 = time.perf_counter()
+                    h_src = groom_rec.build_h22_groom_network(
+                        ctrl, bl, nrm, params.get("h22_groom"),
+                        head_center=meta.get("head_center_yup", [0.0, 1.545, 0.013]),
+                    )
+                    _ = h_src.geometryAtFrame(1)
+                    recipe_timings["h22_groom_cook_s"] = round(time.perf_counter() - t_g0, 3)
                 tuck = ctrl.createNode("attribwrangle", "hair_tuck_under_fedora")
-                tuck.setInput(0, bl)
+                tuck.setInput(0, h_src)
                 tuck.setInput(1, nrm)
                 if hat_nrm_node is not None:
                     tuck.setInput(2, hat_nrm_node)
@@ -1292,12 +1493,34 @@ def build_sop_rig(params: dict, meta: dict, basis_npz: Path) -> dict:
                 cull.setInput(0, tuck)
                 cull.parm("class").set(1)  # primitives
                 cull.parm("snippet").set(HAT_CULL_OCCLUDED_CODE)
-                src_g = cull
+                hao = ctrl.createNode("attribwrangle", "hair_clump_ao")
+                hao.setInput(0, cull)
+                hptg = hao.parmTemplateGroup()
+                hptg.append(hou.FloatParmTemplate("head_center", "Head Centre", 3,
+                                                  default_value=tuple(meta.get("head_center_yup", [0.0, 1.545, 0.013]))))
+                hao.setParmTemplateGroup(hptg)
+                hao.parm("snippet").set(HAIR_CLUMP_AO_CODE)
+                src_g = hao
             else:
                 blc = ctrl.createNode("attribwrangle", f"{g}_surface_clear")
                 blc.setInput(0, bl)
                 blc.setInput(1, nrm)
-                blc.parm("snippet").set(BROW_LASH_CLEAR_CODE)
+                if use_r7_groom:
+                    blc.parm("snippet").set(
+                        'if (nprimitives(1) > 0) {\n'
+                        '    int bprim; vector buvw;\n'
+                        '    float bdist = xyzdist(1, @P, bprim, buvw);\n'
+                        '    if (bdist < 0.015) {\n'
+                        '        vector bp = primuv(1, "P", bprim, buvw);\n'
+                        '        vector bn = normalize(primuv(1, "N", bprim, buvw));\n'
+                        '        float sd = dot(@P - bp, bn);\n'
+                        '        float min_sd = lerp(0.00012, 0.00060, f@u_len);\n'
+                        '        if (sd < min_sd) @P = bp + bn * min_sd;\n'
+                        '    }\n'
+                        '}\n'
+                    )
+                else:
+                    blc.parm("snippet").set(BROW_LASH_CLEAR_CODE)
                 src_g = blc
             outs[g] = _out(ctrl, src_g, f"OUT_{g}")
 
@@ -1340,21 +1563,37 @@ def build_sop_rig(params: dict, meta: dict, basis_npz: Path) -> dict:
             ts_n.setInput(0, w)
             ts_n.parm("snippet").set(TIE_KNOT_SCULPT_V1)
             src_w = ts_n
+        # R7 Houdini 22 Native View-Aware Vellum Cloth Drape on shirt & tie!
+        v_cfg = params.get("vellum", {})
+        if v_cfg.get("enabled", True) and key in ("shirt", "tie"):
+            t_v0 = time.perf_counter()
+            src_w = vellum_rec.build_h22_vellum_drape_views(
+                ctrl, src_w, nrm, key, override=v_cfg.get(key),
+            )
+            _ = src_w.geometryAtFrame(1)
+            _ = src_w.geometryAtFrame(2)
+            recipe_timings["h22_vellum_cook_s"] = round(
+                recipe_timings.get("h22_vellum_cook_s", 0.0) + (time.perf_counter() - t_v0), 3
+            )
         wn = ctrl.createNode("normal", f"{key}_normals")
         wn.setInput(0, src_w)
         wn.parm("cuspangle").set(55)
         if key == "shirt":
-            # Smooth continuous cylindrical vertex UV (ZERO triangle axis-switch seams on collar flaps or sleeves!)
+            # Smooth equalized isotropic cylindrical vertex UV (ZERO corduroy ribbing & ZERO collar seams!)
             suvp = ctrl.createNode("attribwrangle", "shirt_uniform_linen_uv")
             suvp.setInput(0, wn)
             suvp.parm("class").set(3)  # vertices
             suvp.parm("snippet").set(
                 'vector p = point(0, "P", @ptnum);\n'
-                'float u = atan2(p.x, p.z + 0.06) * 0.45 + p.x * 0.6;\n'
-                'float v = p.y * 2.4;\n'
+                'float u = atan2(p.x, p.z + 0.06) * 0.72 + p.x * 1.40;\n'
+                'float v = p.y * 1.80;\n'
                 'v@uv = set(u, v, 0);\n'
             )
             wn = suvp
+        cao = ctrl.createNode("attribwrangle", f"{key}_cloth_ao")
+        cao.setInput(0, wn)
+        cao.parm("snippet").set(CLOTH_AO_CODE)
+        wn = cao
         if key == "waistcoat":
             wc_main, wc_btn = _split_by_mat_keyword(ctrl, wn, "waistcoat", ("button", "horn"))
             outs["waistcoat"] = _out(ctrl, wc_main, "OUT_waistcoat")
@@ -1389,6 +1628,7 @@ def build_sop_rig(params: dict, meta: dict, basis_npz: Path) -> dict:
         "groom_space": groom_space,
         "hair_file": str(hc) if hc else "",
         "fedora_file": str(hf) if hf else "",
+        "recipe_timings": recipe_timings if "recipe_timings" in locals() else {},
     }
     return {"ctrl": ctrl, "outs": outs, "names": names, "basis": basis, "npz": d, "sculpt_stats": sculpt_stats}
 

@@ -85,36 +85,35 @@ DEFAULT_PARAMS: Dict[str, Any] = {
     # (cheek_L 48.3 >= cheek_R 47.8 L*, forehead 57.7 L*) paired with blazing golden-amber backlight
     # streaming from behind viewer-left through the wispy curls (`rim_warm` + `rim_hair`)!
     "lights": {
-        # Broad soft studio daylight window slightly viewer-right (+X) -> balances BOTH View A & View B cheeks + forehead!
+        # Golden-hour directional studio daylight slightly viewer-left -> wraps viewer-right cheek/jaw in velvety shadow!
         "key_window": {
-            "az": 12.0, "el": 8.0, "dist": 1.70, "width": 1.65, "height": 1.55,
-            "exposure": 2.40, "kelvin": 5050.0, "enabled": 1,
+            "az": -10.0, "el": 11.0, "dist": 1.70, "width": 1.65, "height": 1.55,
+            "exposure": 2.78, "kelvin": 5080.0, "enabled": 1,
         },
         # Dedicated distant cornea-only catchlight pane (dist=8.0m, normalize=0 radiance-direct -> ZERO parallax & peak=0.95+!)
-        # Empirically refined from Pass 0/1 residuals across both View A & View B corneal domes (<=1.3px BOTH views!)
         "key_catchlight": {
             "az": -3.6, "el": 14.2, "dist": 8.0, "width": 1.25, "height": 1.25,
             "exposure": 6.8, "kelvin": 5200.0, "normalize": 0, "enabled": 1,
         },
-        # Gentle frontal-right studio bounce keeping BOTH View A cheek_L and View B cheek_R luminous!
+        # Gentle frontal-right studio bounce preserving warm velvety modeling on viewer-right cheek/jaw!
         "fill_sky": {
-            "az": 22.0, "el": 0.0, "dist": 1.90, "width": 1.95, "height": 1.95,
-            "exposure": 1.02, "kelvin": 5100.0, "color": [1.0, 0.96, 0.90], "enabled": 1,
+            "az": 32.0, "el": 1.0, "dist": 1.90, "width": 2.05, "height": 1.95,
+            "exposure": 1.40, "kelvin": 5120.0, "color": [1.0, 0.96, 0.90], "enabled": 1,
         },
         # Blazing golden late-afternoon backlight rimming outer viewer-left curls & fedora crown edge
         "rim_warm": {
-            "az": -128.0, "el": 24.0, "dist": 1.28, "width": 0.40, "height": 0.80,
-            "exposure": 2.75, "kelvin": 3650.0, "enabled": 1,
+            "az": -124.0, "el": 24.0, "dist": 1.26, "width": 0.42, "height": 0.82,
+            "exposure": 2.95, "kelvin": 3550.0, "enabled": 1,
         },
-        # Flagged sunlit hair halo kicker (airy honey-gold backlit translucency strictly across upper/mid left curls!)
+        # Flagged sunlit hair halo kicker (warm peach-gold backlit translucency across viewer-left curls!)
         "rim_hair": {
-            "az": -132.0, "el": 26.0, "dist": 1.22, "width": 0.42, "height": 0.78,
-            "exposure": 3.05, "kelvin": 3750.0, "color": [1.0, 0.93, 0.80], "enabled": 1,
+            "az": -128.0, "el": 25.0, "dist": 1.20, "width": 0.44, "height": 0.80,
+            "exposure": 3.40, "kelvin": 3600.0, "color": [1.0, 0.91, 0.76], "enabled": 1,
         },
-        # Subtle warm viewer-right hair-only sculptural sheen (carves glossy S-wave ridges out of dark right-side bob!)
+        # Subtle warm viewer-right hair-only sculptural sheen (warm auburn-gold, zero cool white glare!)
         "rim_hair_right": {
-            "az": 118.0, "el": 22.0, "dist": 1.40, "width": 0.55, "height": 0.85,
-            "exposure": 1.70, "kelvin": 4200.0, "color": [1.0, 0.93, 0.84], "enabled": 1,
+            "az": 124.0, "el": 24.0, "dist": 1.45, "width": 0.55, "height": 0.85,
+            "exposure": 0.85, "kelvin": 3600.0, "color": [1.0, 0.86, 0.68], "enabled": 1,
         },
         # Zero-falloff DomeLight cyclorama (shadow_en=0, exclusively /rebel_muse/backdrop on survey shots -> std ~4.5!)
         "backdrop_cyc": {
@@ -122,7 +121,7 @@ DEFAULT_PARAMS: Dict[str, Any] = {
             "exposure": 0.0, "kelvin": 5100.0, "color": [1.0, 0.96, 0.90], "enabled": 1,
         },
         # Subtle warm studio ambient dome (lifts View B cheek_R gently without flattening modeling!)
-        "env_dome": {"exposure": -1.10, "tint": [0.96, 0.89, 0.80], "sh_env": ""},
+        "env_dome": {"exposure": -1.08, "tint": [0.96, 0.89, 0.80], "sh_env": ""},
         # Opposite Cool Moonlight Relight (Shot 5 anti-billboard / zero-baked-shadow proof)
         "env_dome_moon": {"exposure": -2.05, "tint": [0.10, 0.24, 0.66]},
         "moon": {
@@ -135,97 +134,118 @@ DEFAULT_PARAMS: Dict[str, Any] = {
         },
     },
     "materials": {
+        "r7_openpbr": True,
         "skin": {
-            "tint": [0.96, 1.02, 0.99],
+            "tint": [1.00, 1.05, 1.03],
             "exposure": 0.0,
-            "grade_gain": [0.93, 1.02, 0.99],
+            "grade_gain": [0.95, 1.02, 0.99],
             "grade_gamma": [1.0, 1.0, 1.0],
             "melanin_gain": 1.0,
-            "subsurface_weight": 0.08,
-            "subsurface_radius": 0.0009,
+            "subsurface_weight": 0.10,
+            "subsurface_radius": 0.0010,
             "subsurface_color": [0.80, 0.54, 0.38],
-            "specular_roughness": 0.41,
+            "specular_roughness": 0.42,
+            "neck_roughness_boost": 0.28,
+            "neck_specular_scale": 0.42,
             "specular_ior": 1.41,
-            "specular_weight": 0.84,
-            "coat_weight": 0.05,
-            "coat_roughness": 0.26,
+            "specular_weight": 0.76,
+            "coat_weight": 0.025,
+            "coat_roughness": 0.32,
+            "tearline_coat": 0.38,
             "cavity_strength": 1.00,
-            "normal_scale": 2.35,
-            "cheek_flush": 0.04,
-            "freckle_density": 1.00,
+            "normal_scale": 2.40,
+            "cheek_flush": 0.07,
+            "freckle_density": 1.15,
             "freckle_size": 0.0014,
             "freckle_spot": 0.00032,
-            "delta_strength": 1.00,
-            "delta_blur": 0.0002,
+            "delta_strength": 0.85,
+            "delta_blur": 0.00025,
             "delighted_delta_uv": "",
         },
-        # Velvety soft warm dusty rose-terracotta lips (matching Anchor L* 38.4, a* 26.4, b* 23.4 — zero magenta!)
+        # Velvety warm rose-terracotta satin Cupid's-bow lips with vertical micro-creases
         "lips": {
-            "tint": [1.12, 1.36, 1.32],
-            "saturation": 1.00,
-            "coat": 0.15,
-            "roughness": 0.38,
-            "mask_sigma": 2.2,
+            "tint": [0.89, 0.70, 0.63],
+            "saturation": 1.07,
+            "coat": 0.20,
+            "roughness": 0.31,
+            "crease_normal_scale": 0.88,
+            "mask_sigma": 2.0,
         },
-        # Deep rich espresso-mahogany-auburn hair mass with glossy S-wave valley contrast & blazing golden left rim!
+        # Deep rich espresso-chestnut curl valleys + warm backlit copper-amber & peach-gold crests (`clump_ao`)
         "hair": {
-            "melanin": 0.74,
-            "melanin_root_bias": 0.15,
-            "melanin_tip_bias": -0.08,
-            "redness": 0.68,
-            "thickness_scale": 0.66,
-            "tint": [0.94, 0.90, 0.87],
-            "roughness": 0.17,
+            "melanin": 0.77,
+            "melanin_root_bias": 0.14,
+            "melanin_tip_bias": -0.05,
+            "clump_ao_melanin": 0.24,
+            "redness": 0.72,
+            "thickness_scale": 0.90,
+            "tint": [0.98, 0.88, 0.76],
+            "roughness": 0.18,
             "radial_roughness": 0.30,
-            "tt_scale": 0.42,
-            "trt_scale": 2.25,
-            "shift": 0.035,
-            "coat": 0.40,
-            "diffuse": 0.02,
-            "diffuse_color": [0.18, 0.09, 0.045],
-            "melanin_randomize": 0.54,
-            "roughness_randomize": 0.18,
+            "tt_scale": 0.38,
+            "trt_scale": 2.35,
+            "shift": 0.036,
+            "coat": 0.08,
+            "diffuse": 0.014,
+            "diffuse_color": [0.13, 0.060, 0.028],
+            "melanin_randomize": 0.52,
+            "roughness_randomize": 0.20,
         },
-        # Airy feathered warm dark-espresso-chestnut combed HumGen V4 arched brows!
+        # Lush 1970s airy feathered warm dark-chestnut-espresso brows
         "brows": {
-            "melanin": 0.93, "redness": 0.42, "roughness": 0.34, "radial_roughness": 0.44,
-            "coat": 0.05, "diffuse": 0.02, "thickness_scale": 0.96,
+            "melanin": 0.80, "redness": 0.48, "roughness": 0.36, "radial_roughness": 0.44,
+            "coat": 0.02, "diffuse": 0.03, "diffuse_color": [0.10, 0.060, 0.035],
+            "base_color": [0.66, 0.52, 0.42], "tint": [0.72, 0.58, 0.46], "ior": 1.46,
+            "thickness_scale": 0.88, "melanin_randomize": 0.32,
         },
-        # Crisp expressive dark upper lashes framing soulful hazel eyes!
+        # Deep rich espresso-black lush upper & lower mascara lashes (OpenPBR, zero peach light bleed!)
         "lashes": {
-            "melanin": 0.97, "redness": 0.14, "roughness": 0.30, "radial_roughness": 0.40,
-            "coat": 0.08, "diffuse": 0.01, "thickness_scale": 1.00,
+            "melanin": 1.00, "redness": 0.02, "roughness": 0.48, "radial_roughness": 0.54,
+            "coat": 0.0, "specular_weight": 0.06, "diffuse": 0.14, "diffuse_color": [0.018, 0.014, 0.012],
+            "base_color": [0.012, 0.010, 0.009], "tint": [0.14, 0.11, 0.10], "ior": 1.38,
+            "thickness_scale": 1.00,
         },
-        # Luminous warm honey-amber-olive-hazel iris + softly shaded warm-ivory sclera + crisp tear-film cornea
-        "iris": {"tint": [0.48, 0.38, 0.16], "exposure": 0.0, "limbal_darken": 0.42, "stroma_contrast": 1.48},
-        "sclera": {"tint": [0.54, 0.50, 0.45]},
-        "cornea": {"ior": 1.376, "roughness": 0.012, "coat_roughness": 0.014},
-        # Warm natural sunlit creamy ivory enamel with realistic wet gloss & gum/molar depth shading in View B
-        "teeth": {"tint": [0.54, 0.43, 0.29], "roughness": 0.26, "depth_shade": 0.60},
-        # Tactile Ruth Morley wardrobe: warm antique slubby ivory linen (sRGB ~183,150,123, ZERO #FFF blowout!),
-        # matte navy/cream polka silk, rich Donegal herringbone tweed, weathered mottled charcoal-brown wool felt!
-        "shirt": {"tint": [0.96, 0.83, 0.68], "roughness": 0.92, "fuzz": 0.16},
+        # Warm honey-hazel-amber iris + crisp dark espresso-olive limbal ring + wet cornea
+        "iris": {"tint": [0.42, 0.30, 0.14], "exposure": -0.18, "limbal_darken": 0.72, "stroma_contrast": 1.48},
+        "sclera": {"tint": [0.56, 0.52, 0.46]},
+        "cornea": {"ior": 1.376, "roughness": 0.010, "coat_roughness": 0.012},
+        # Warm creamy-ivory translucent enamel with soft embrasure AO & back-molar depth falloff
+        "teeth": {
+            "tint": [0.58, 0.48, 0.34], "roughness": 0.22, "depth_shade": 0.68, "crevice_shade": 0.28,
+            "sss_weight": 0.38, "sss_radius": 0.0028, "coat_weight": 0.38, "coat_roughness": 0.08,
+        },
+        # Tactile Ruth Morley wardrobe (OpenPBR + cloth_ao + brushed wool felt + vertical-ribbed grosgrain silk!)
+        "shirt": {
+            "tint": [0.58, 0.47, 0.34], "roughness": 0.93, "specular_weight": 0.03,
+            "fuzz": 0.26, "fuzz_roughness": 0.78, "crease_ao": 0.32, "normal_scale": 1.25,
+        },
         "tie": {
-            "tint": [1.0, 1.0, 1.0], "navy": [0.022, 0.028, 0.052], "dot": [0.66, 0.59, 0.46],
-            "roughness": 0.68, "specular_weight": 0.18, "fuzz": 0.14,
+            "tint": [1.0, 1.0, 1.0], "navy": [0.028, 0.036, 0.062], "dot": [0.64, 0.56, 0.42],
+            "roughness": 0.68, "specular_weight": 0.15, "fuzz": 0.16, "normal_scale": 0.75, "crease_ao": 0.24,
         },
         "waistcoat": {
-            "tint": [1.38, 1.28, 1.12], "roughness": 0.95, "fuzz": 0.20, "normal_scale": 1.85,
+            "tint": [1.34, 1.24, 1.10], "roughness": 0.94, "specular_weight": 0.08,
+            "fuzz": 0.38, "fuzz_roughness": 0.60, "normal_scale": 2.65, "crease_ao": 0.24,
         },
         "fedora": {
-            "felt_color": [0.088, 0.072, 0.058],
-            "ribbon_color": [0.010, 0.010, 0.012],
-            "felt_roughness": 0.97,
-            "felt_fuzz": 0.26,
+            "felt_color": [0.095, 0.080, 0.066],
+            "ribbon_color": [0.012, 0.012, 0.014],
+            "felt_roughness": 0.96,
+            "felt_fuzz": 0.64,
+            "felt_fuzz_roughness": 0.44,
+            "felt_normal_scale": 2.35,
+            "felt_disp_m": 0.0,
             "ribbon_roughness": 0.64,
-            "ribbon_specular": 0.26,
+            "ribbon_specular": 0.18,
+            "ribbon_normal_scale": 1.65,
         },
         "backdrop": {"color": [0.54, 0.48, 0.42], "dist_m": 4.5, "exposure": 0.0},
     },
     "groom": {
         "mode": "auto",               # "auto" -> "v2_sculpted" for *_v2 hair files, else "v1_procedural"
         "groom_space": "auto",        # "auto" -> read from meta ("rest" vs "posed_A")
-        "brows_source": "humgen_combed",  # prefer 2,144-strand continuous combed HumGen V4 brows over quantized rows
+        "brows_source": "v2_groom",   # R7 feathered 1970s brows & 1,250 lashes directly from v2 groom!
+        "h22_groom_enabled": True,
         "hair_wave_amp_mm": 5.0,
         "hair_wave_len_mm": 32.3,
         "hair_volume_mm": 7.5,
@@ -233,13 +253,19 @@ DEFAULT_PARAMS: Dict[str, Any] = {
         "hair_children": 5,
         "hair_child_radius_mm": 2.3,
         "hair_frizz_mm": 0.10,
-        "hair_width_scale": 0.80,
-        "hair_tip_taper": 0.54,
+        "hair_width_scale": 2.65,
+        "hair_tip_taper": 0.65,
         "hair_length_scale": 1.0,
         "brow_width_scale": 0.90,
         "brow_tip_taper": 0.26,
-        "lash_upper_scale": 4.20,
-        "lash_lower_scale": 2.40,
+        "lash_upper_scale": 1.85,
+        "lash_lower_scale": 1.35,
+    },
+    "vellum": {
+        "enabled": True,
+        "shirt": {"enabled": True, "blend": 0.25},
+        "tie": {"enabled": True, "blend": 0.35},
+        "waistcoat": {"enabled": False},
     },
     "hat": {"tx": 0.0, "ty": 0.0, "tz": 0.0, "rx": 0.0, "ry": 0.0, "rz": 0.0, "scale": 1.0},
     "cop_print": {
@@ -539,10 +565,14 @@ def params_from_survey(
     ))
     if not sculpt_b:
         cand = resolve_survey_file(
-            "sculpt_delta_B_expr.npy", "layer2/sculpt_delta_B_expr.npy",
+            "sculpt_delta_B_expr.npy", "sculpt_delta_B_expr_torso.npy",
+            "layer2/sculpt_delta_B_expr.npy", "layer2/sculpt_delta_B_expr_torso.npy",
             "layer2/sculpt_delta_viewB_3d.npy", "layer2/sculpt_delta_B_3d.npy",
             "sculpt_delta_viewB_3d.npy", "sculpt_delta_B_3d.npy",
-        ) or resolve_rig_file("sculpt_delta_B_expr.npy", "sculpt_delta_viewB_3d.npy", "sculpt_delta_B_3d.npy")
+        ) or resolve_rig_file(
+            "sculpt_delta_B_expr.npy", "sculpt_delta_B_expr_torso.npy",
+            "sculpt_delta_viewB_3d.npy", "sculpt_delta_B_3d.npy",
+        )
         if cand is not None:
             sculpt_b = str(cand)
     if sculpt_b:
@@ -618,10 +648,10 @@ def params_from_survey(
         cl_el = float(key_blk.get("elevation_deg", key_blk.get("el_deg", key_blk.get("el", 17.0))))
         p["lights"]["key_catchlight"]["az"] = max(-30.0, min(10.0, cl_az))
         p["lights"]["key_catchlight"]["el"] = max(10.0, min(30.0, cl_el))
-        # Broad studio daylight slightly viewer-right matching BOTH View A & View B cheek balance!
-        p["lights"]["key_window"]["az"] = 12.0
-        p["lights"]["key_window"]["el"] = 8.0
-        p["lights"]["key_window"]["kelvin"] = 5050.0
+        # Keep R7 golden-hour sculptural key_window slightly viewer-left (-10 deg, 5080K)!
+        p["lights"]["key_window"]["az"] = -10.0
+        p["lights"]["key_window"]["el"] = 11.0
+        p["lights"]["key_window"]["kelvin"] = 5080.0
         # Restore R4 proven catchlight aim (View A Rel 1.33px PASS & View B Abs/Rel 1.38/1.25px PASS!)
         p["lights"]["key_catchlight"]["az"] = -3.6
         p["lights"]["key_catchlight"]["el"] = 14.2

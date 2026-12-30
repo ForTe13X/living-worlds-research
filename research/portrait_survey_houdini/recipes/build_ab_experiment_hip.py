@@ -34,7 +34,7 @@ import h22_openpbr_textiles_recipe as mat_rec  # noqa: E402
 import h22_vellum_garment_recipe as vellum_rec  # noqa: E402
 import twin_rig_sops as sops  # noqa: E402
 from portrait_env import HUMGEN_CONTENT, apply_env, hou_dir, resolve_rig_file  # noqa: E402
-from twin_params import CTRL, deep_merge, load_params  # noqa: E402
+from twin_params import CTRL, camera_from_survey, deep_merge, load_params  # noqa: E402
 
 
 HAIR_CLUMP_AO_VEX = r'''
@@ -159,7 +159,7 @@ def _exp_param_overrides(exp: str) -> dict:
                 "cavity_strength": 1.00, "normal_scale": 2.40, "cheek_flush": 0.07,
                 "freckle_density": 1.15, "delta_strength": 0.85, "delta_blur": 0.00025,
             },
-            "lips": {"tint": [0.88, 0.65, 0.57], "saturation": 1.10, "coat": 0.20, "roughness": 0.31, "crease_normal_scale": 0.88, "mask_sigma": 2.0},
+            "lips": {"tint": [0.89, 0.70, 0.63], "saturation": 1.07, "coat": 0.20, "roughness": 0.31, "crease_normal_scale": 0.88, "mask_sigma": 2.0},
             "hair": {
                 "melanin": 0.75, "melanin_root_bias": 0.15, "melanin_tip_bias": -0.09,
                 "clump_ao_melanin": 0.20, "redness": 0.74, "thickness_scale": 0.88,
@@ -169,10 +169,10 @@ def _exp_param_overrides(exp: str) -> dict:
                 "melanin_randomize": 0.54, "roughness_randomize": 0.20,
             },
             "brows": {
-                "melanin": 0.95, "redness": 0.22, "roughness": 0.42, "radial_roughness": 0.50,
-                "coat": 0.0, "diffuse": 0.10, "diffuse_color": [0.042, 0.030, 0.020],
-                "base_color": [0.28, 0.21, 0.16], "tint": [0.38, 0.30, 0.22], "ior": 1.44,
-                "thickness_scale": 0.95, "melanin_randomize": 0.16,
+                "melanin": 0.80, "redness": 0.50, "roughness": 0.36, "radial_roughness": 0.44,
+                "coat": 0.02, "diffuse": 0.03, "diffuse_color": [0.10, 0.060, 0.035],
+                "base_color": [0.68, 0.54, 0.44], "tint": [0.74, 0.60, 0.48], "ior": 1.46,
+                "thickness_scale": 0.85, "melanin_randomize": 0.32,
             },
             "lashes": {
                 "melanin": 1.00, "redness": 0.02, "roughness": 0.48, "radial_roughness": 0.54,
@@ -278,7 +278,7 @@ if (s@groom == "brows") {
         float u = point(0, "u_len", pts[k]);
         float w0 = point(0, "width", pts[k]);
         float taper = already_tapered ? 1.0 : lerp(1.0, btaper, smooth(0.15, 1.0, u));
-        setpointattrib(0, "width", pts[k], clamp(w0 * bsc * taper, 1.0e-5, 1.0e-4), "set");
+        setpointattrib(0, "width", pts[k], clamp(w0 * bsc * taper, 1.0e-5, 7.5e-5), "set");
     }
     return;
 }
@@ -376,7 +376,7 @@ def _patch_sop_rig_for_exp(exp: str, rig: dict, params: dict, pivot) -> dict:
         sty = ctrl.node("groom_style_survey")
         if sty is not None:
             sty.parm("snippet").set(R7_NATIVE_GROOM_STYLE_VEX)
-        for pnm, val in (("brow_width_scale", 1.45), ("lash_upper_scale", 1.75), ("lash_lower_scale", 1.35), ("hair_width_scale", 2.15)):
+        for pnm, val in (("brow_width_scale", 0.82), ("lash_upper_scale", 1.75), ("lash_lower_scale", 1.35), ("hair_width_scale", 2.15)):
             if ctrl.parm(pnm):
                 ctrl.parm(pnm).set(val)
         for g in ("brows", "lashes"):
@@ -384,8 +384,58 @@ def _patch_sop_rig_for_exp(exp: str, rig: dict, params: dict, pivot) -> dict:
             if blc is not None:
                 blc.parm("snippet").set(R7_BROW_LASH_CLEAR_VEX)
 
-    # Hair Clump AO + (E2/ALL) Houdini 22 Native Groom Pipeline (`hairclump::2.0` + `guideprocess`)
+    # Hair Clump AO + (E2/ALL) Houdini 22 Native 3-Tier Groom Pipeline (`hairclump::2.0` + `guideprocess`)
     if exp in ("E2", "E4", "ALL") and "hair" in outs:
+        # Expose explicit `src_clump_id` from JSON strands so H22 3-tier groom honors Tier 1 core / Tier 2 ribbons / Tier 3 flyaways!
+        if exp in ("E2", "ALL"):
+            g_in = ctrl.node("groom_curves_in")
+            if g_in is not None:
+                hc_path = g_in.parm("curves").eval()
+                if hc_path and hc_path.lower().endswith(".json") and Path(hc_path).exists():
+                    cid_sop = ctrl.createNode("python", "groom_attach_clump_id")
+                    cid_sop.setInput(0, g_in)
+                    cid_sop.parm("python").set(
+                        "import json, hou\n"
+                        "node = hou.pwd(); geo = node.geometry()\n"
+                        f"doc = json.load(open({str(hc_path)!r}, 'r', encoding='utf-8'))\n"
+                        "cids = [int(s.get('clump_id', 0)) for s in doc.get('groups', {}).get('head_hair', {}).get('strands', [])]\n"
+                        "if cids:\n"
+                        "    if geo.findPrimAttrib('src_clump_id') is None:\n"
+                        "        geo.addAttrib(hou.attribType.Prim, 'src_clump_id', 0)\n"
+                        "    hi = 0\n"
+                        "    for pr in geo.prims():\n"
+                        "        if pr.attribValue('groom') == 'hair':\n"
+                        "            if hi < len(cids): pr.setAttribValue('src_clump_id', cids[hi])\n"
+                        "            hi += 1\n"
+                    )
+                    pdh = ctrl.node("groom_follow_face")
+                    if pdh is not None:
+                        pdh.setInput(0, cid_sop)
+
+        # CRITICAL: Bind `groom_follow_face` (`pointdeform`) STRICTLY to head/scalp vertices (`rest.y >= 1.468`)
+        # so View B's 3/4 torso/shoulder turn (`sculpt_delta_B_expr_torso.npy`) NEVER shoves left hair +70mm up
+        # through the fedora brim OR drags right hair -25mm down into the shirt collar!
+        pdh = ctrl.node("groom_follow_face")
+        if pdh is not None and len(pdh.inputs()) >= 3:
+            ref_in, def_in = pdh.inputs()[1], pdh.inputs()[2]
+            if ref_in is not None and def_in is not None:
+                ref_head = ctrl.createNode("blast", "groom_head_only_ref")
+                ref_head.setInput(0, ref_in)
+                ref_head.parm("group").set("@P.y<1.468")
+                ref_head.parm("grouptype").set(3)  # points
+                ref_head.parm("negate").set(0)
+                tag_def = ctrl.createNode("attribwrangle", "groom_tag_head_def")
+                tag_def.setInput(0, def_in)
+                tag_def.setInput(1, ref_in)
+                tag_def.parm("snippet").set('vector rp = point(1, "P", @ptnum);\ni@is_head_ref = (rp.y >= 1.468) ? 1 : 0;\n')
+                def_head = ctrl.createNode("blast", "groom_head_only_def")
+                def_head.setInput(0, tag_def)
+                def_head.parm("group").set("@is_head_ref=0")
+                def_head.parm("grouptype").set(3)  # points
+                def_head.parm("negate").set(0)
+                pdh.setInput(1, ref_head)
+                pdh.setInput(2, def_head)
+
         out_hair = outs["hair"]
         src_hair = out_hair.inputs()[0]
         if exp in ("E2", "ALL"):
@@ -403,13 +453,18 @@ def _patch_sop_rig_for_exp(exp: str, rig: dict, params: dict, pivot) -> dict:
                 _ = h22_g.geometryAtFrame(1)
                 timings["h22_groom_cook_s"] = round(time.perf_counter() - t_g0, 3)
 
-        # Always add `clump_ao` on OUT_hair for E2/E4/ALL so deep espresso troughs vs peach-gold crests pop!
+        # Always add `clump_ao` + subtle front-throat stray guard on OUT_hair so deep espresso troughs vs peach-gold crests pop!
         hao = ctrl.createNode("attribwrangle", "hair_clump_ao_exp")
         hao.setInput(0, src_hair)
         hptg = hao.parmTemplateGroup()
         hptg.append(hou.FloatParmTemplate("head_center", "Head Centre", 3, default_value=tuple(pivot)))
         hao.setParmTemplateGroup(hptg)
-        hao.parm("snippet").set(HAIR_CLUMP_AO_VEX)
+        hao.parm("snippet").set(
+            '// Keep stray tips clear of front throat/neck\n'
+            'if (abs(@P.x) < 0.056 && @P.y < 1.462 && @P.z > 0.015) {\n'
+            '    @P.z = min(@P.z, 0.015);\n'
+            '}\n' + HAIR_CLUMP_AO_VEX
+        )
         out_hair.setInput(0, hao)
 
     # E3 / ALL: Houdini 22 Native Vellum Cloth Drape on Shirt & Tie colliding against OUT_body!
@@ -477,6 +532,7 @@ def main() -> None:
     ap.add_argument("--skip-cop", action="store_true")
     ap.add_argument("--stats", default="")
     # Optional isolated asset overrides (from @muse-groom-sculpt E1/E2/E3/E4 experiment folders!)
+    ap.add_argument("--fit-result", default="", help="Optional E1v2 fit_result.json syncing w_id, w_facs, gaze, camera")
     ap.add_argument("--sculpt-npy", default="")
     ap.add_argument("--sculpt-vb-npy", default="")
     ap.add_argument("--sculpt-teeth-npy", default="")
@@ -496,6 +552,28 @@ def main() -> None:
     t0 = time.perf_counter()
 
     params = load_params(Path(args.base_params))
+    if args.fit_result and Path(args.fit_result).exists():
+        fr = json.loads(Path(args.fit_result).read_text(encoding="utf-8"))
+        if isinstance(fr.get("w_id"), dict):
+            for k, v in fr["w_id"].items():
+                if isinstance(v, (int, float)):
+                    params["identity"][k] = float(v)
+        for vw in ("A", "B"):
+            vb = fr.get("views", {}).get(vw, {})
+            if isinstance(vb.get("w_facs"), dict):
+                for k, v in vb["w_facs"].items():
+                    if isinstance(v, (int, float)):
+                        params["views"][vw]["facs"][k] = float(v)
+            gz = vb.get("gaze_deg", vb.get("gaze", {}))
+            if isinstance(gz, dict):
+                for k in ("yaw_L", "pitch_L", "yaw_R", "pitch_R"):
+                    if k in gz and isinstance(gz[k], (int, float)):
+                        params["views"][vw]["gaze"][k] = float(gz[k])
+            cam = vb.get("camera")
+            if isinstance(cam, dict):
+                params["views"][vw]["camera"] = camera_from_survey(cam, 768, 1024)
+                if vw == "B" and "head_euler_in_cam_xyz_deg" in cam:
+                    params["view_b_yaw_deg"] = float(cam["head_euler_in_cam_xyz_deg"][1])
     params = deep_merge(params, _exp_param_overrides(args.exp))
     if args.override_json and Path(args.override_json).exists():
         params = deep_merge(params, json.loads(Path(args.override_json).read_text(encoding="utf-8")))

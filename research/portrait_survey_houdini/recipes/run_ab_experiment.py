@@ -101,6 +101,7 @@ def main() -> None:
     ap.add_argument("--res", default="384x512")
     ap.add_argument("--spp", type=int, default=20)
     ap.add_argument("--frames", default="1,2")
+    ap.add_argument("--fit-result", default="")
     ap.add_argument("--sculpt-npy", default="")
     ap.add_argument("--sculpt-vb-npy", default="")
     ap.add_argument("--sculpt-teeth-npy", default="")
@@ -114,6 +115,7 @@ def main() -> None:
     ap.add_argument("--waistcoat-obj", default="")
     ap.add_argument("--waistcoat-b-obj", default="")
     ap.add_argument("--wardrobe-meta", default="")
+    ap.add_argument("--skip-cop", action="store_true")
     args = ap.parse_args()
 
     exp_name = args.name or f"{args.exp}_ablation"
@@ -137,6 +139,7 @@ def main() -> None:
         "--stats", str(stats_p),
     ]
     for flag, val in (
+        ("--fit-result", args.fit_result),
         ("--override-json", args.override_json),
         ("--sculpt-npy", args.sculpt_npy),
         ("--sculpt-vb-npy", args.sculpt_vb_npy),
@@ -155,6 +158,8 @@ def main() -> None:
         if val:
             hy_args.extend([flag, val])
 
+    if args.skip_cop:
+        hy_args.append("--skip-cop")
     print(f"=== [{exp_name}] Building isolated Houdini 22 stage ({args.res} @ {args.spp} spp) ===", flush=True)
     hy_s = _run_hython_isolated(
         HERE / "build_ab_experiment_hip.py", hy_args, exp_dir, hfs,

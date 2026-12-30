@@ -298,7 +298,7 @@ def build_r7_textiles_and_eye(tex: Path, params: Dict[str, Any], reuse: bool = F
             np.clip(alb_l * (0.95 - 0.015 * coarse_cloth), 0.0, 1.0),
         ], axis=-1)
         _write_png_rgb(po_alb, alb_rgb)
-        _save_bump_normal(h_lin, 3.2, po_nrm)
+        _save_bump_normal(h_lin, 3.9, po_nrm)
         write_png_gray(po_rgh, np.clip(0.87 + 0.07 * (1.0 - h_lin), 0.85, 0.94))
     out["oxford_albedo"] = str(po_alb)
     out["oxford_normal"] = str(po_nrm)
@@ -534,9 +534,10 @@ def build_r7_copernicus_skin(params: Dict[str, Any], masks: Dict[str, Path], reu
         bc.parm("signature").set("RGB")
         bc.setInput(0, cur, 0)
         bc.setInput(1, bm, 0)
-        bc.parm("master_multr").set(1.03)
-        bc.parm("master_multg").set(1.02)
-        bc.parm("master_multb").set(1.00)
+        # Subtle warm dark-brown brow under-skin tint (#292 #3) grounding lush feathered 1970s brows naturally!
+        bc.parm("master_multr").set(0.76)
+        bc.parm("master_multg").set(0.70)
+        bc.parm("master_multb").set(0.64)
         cur = bc
 
     if "lash_line" in masks:

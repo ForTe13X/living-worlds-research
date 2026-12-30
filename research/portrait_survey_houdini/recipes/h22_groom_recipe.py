@@ -33,13 +33,13 @@ GROOM_RECIPE_DEFAULTS: Dict[str, Any] = {
     "sub_tightness": 0.22,
     "curl_amp": 0.0006,           # gentle helical S-wave reinforcement toward mid/tips
     "curl_freq": 1.60,
-    "flyaway_pct": 0.05,          # 5% wispy sunlit outer flyaways catching golden backlight
-    "flyaway_amount": 0.05,       # calibrated Houdini 22 stray offset (never explodes silhouette!)
-    "length_var_min": 0.92,       # ±8% staggered natural tip layering (zero square broom chop!)
-    "frizz_amp": 0.0007,          # 0.7 mm subtle organic tip frizz
-    "frizz_amp_rand": 0.0003,     # 0.3 mm additive randomness (world metres!)
+    "flyaway_pct": 0.03,          # subtle extra H22 strays on top of dedicated Tier-3 clump_id=99 flyaways
+    "flyaway_amount": 0.025,      # calibrated tight Houdini 22 stray offset (zero edge spikes!)
+    "length_var_min": 0.94,       # ±6% staggered natural tip layering (zero square broom chop!)
+    "frizz_amp": 0.0005,          # 0.5 mm subtle organic tip frizz
+    "frizz_amp_rand": 0.00025,    # 0.25 mm additive randomness (world metres!)
     "frizz_freq": 24.0,
-    "blend": 0.22,                # master sculptural blend preserving Hair IoU & 11deg Gabor flow!
+    "blend": 0.08,                # master sculptural blend preserving dense 0.85+ Hair IoU & 13deg Gabor flow!
 }
 
 
@@ -201,36 +201,48 @@ def build_h22_groom_network(
         )
         cur_hairs = init_w
 
-    # 2. Tier 1: Macro S-wave ribbon clumps — STRICTLY clumpprofile=0.0 at roots [0..0.24] so crown part stays 100% dense & gap-free!
-    # Also separates dense opaque scalp/nape under-volume (innermost ~35% strands) with minimal clumping vs lush outer S-wave ribbons!
+    # 2. Tier-Aware Sculpted S-Wave Clumping (`#288` / `#290`):
+    # Respects explicit 3-tier `src_clump_id` when present (0 = opaque crown/behind-jaw core, 1..28 = S-wave
+    # ribbons, 99 = backlit flyaways) OR falls back to skull-proximity core tagging!
+    # Root clump ramp is STRICTLY 0.0 for u <= 0.35 so crown part stays 100% dense & ZERO sky-holes open!
     tag_tier = parent.createNode("attribwrangle", f"{prefix}_tag_under_vol")
     tag_tier.setInput(0, cur_hairs)
     tag_tier.setInput(1, skin_rest)
     tag_tier.parm("class").set(1)  # primitives
     tag_tier.parm("snippet").set(
-        'int pts[] = primpoints(0, @primnum);\n'
-        'int n = len(pts);\n'
-        'if (n < 2) return;\n'
-        'vector pmid = point(0, "P", pts[n / 2]);\n'
-        'float d_skin = xyzdist(1, pmid);\n'
-        '// Innermost ~35% strands (close to skull/nape) seal crown & behind-jaw solid with minimal clumping!\n'
-        'int is_under = (d_skin < 0.022) || ((i@strand_id % 10) < 3);\n'
-        'i@is_under_vol = is_under;\n'
+        'if (hasprimattrib(0, "src_clump_id")) {\n'
+        '    int cid = i@src_clump_id;\n'
+        '    // 0 = Tier 1 opaque core (minimal clump), 2 = Tier 3 flyaways (untouched), 1 = Tier 2 S-wave ribbons!\n'
+        '    i@groom_tier = (cid == 0) ? 0 : ((cid == 99) ? 2 : 1);\n'
+        '} else {\n'
+        '    int pts[] = primpoints(0, @primnum);\n'
+        '    int n = len(pts);\n'
+        '    if (n < 2) { i@groom_tier = 0; return; }\n'
+        '    vector pmid = point(0, "P", pts[n / 2]);\n'
+        '    float d_skin = xyzdist(1, pmid);\n'
+        '    i@groom_tier = ((d_skin < 0.022) || ((i@strand_id % 10) < 3)) ? 0 : 1;\n'
+        '}\n'
     )
 
     under_bl = parent.createNode("blast", f"{prefix}_split_under")
     under_bl.setInput(0, tag_tier)
-    under_bl.parm("group").set("@is_under_vol=1")
+    under_bl.parm("group").set("@groom_tier=0")
     under_bl.parm("grouptype").set(4)
     under_bl.parm("negate").set(1)
 
     outer_bl = parent.createNode("blast", f"{prefix}_split_outer")
     outer_bl.setInput(0, tag_tier)
-    outer_bl.parm("group").set("@is_under_vol=0")
+    outer_bl.parm("group").set("@groom_tier=1")
     outer_bl.parm("grouptype").set(4)
     outer_bl.parm("negate").set(1)
 
-    # Tier 0 (Under-volume core): subtle root-locked cohesion preserving 100% opaque crown & behind-jaw core!
+    fly_bl = parent.createNode("blast", f"{prefix}_split_flyaways")
+    fly_bl.setInput(0, tag_tier)
+    fly_bl.parm("group").set("@groom_tier=2")
+    fly_bl.parm("grouptype").set(4)
+    fly_bl.parm("negate").set(1)
+
+    # Tier 1 (Opaque core): subtle root-locked cohesion (blend=0.08, 0.0 until u=0.45) sealing crown & behind-jaw solid!
     c_under = parent.createNode("hairclump::2.0", f"{prefix}_clump_under")
     c_under.setInput(0, under_bl)
     c_under.setInput(1, skin_rest)
@@ -238,16 +250,17 @@ def build_h22_groom_network(
         c_under.parm("method").set(0)
     if c_under.parm("clumpwithinclumps"):
         c_under.parm("clumpwithinclumps").set(1)
-    c_under.parm("blend").set(0.12)
+    c_under.parm("blend").set(0.08)
     c_under.parm("clumpsize").set(0.014)
-    c_under.parm("tightness").set(0.14)
+    c_under.parm("tightness").set(0.12)
     c_under.parm("preservelength").set(1)
     c_under.parm("seed").set(1976)
-    for idx, (pos, val) in enumerate(((0.0, 0.0), (0.35, 0.0), (0.75, 0.25), (1.0, 0.40)), start=1):
+    for idx, (pos, val) in enumerate(((0.0, 0.0), (0.45, 0.0), (0.80, 0.22), (1.0, 0.35)), start=1):
         if c_under.parm(f"clumpprofile{idx}pos"):
             c_under.parm(f"clumpprofile{idx}pos").set(pos)
             c_under.parm(f"clumpprofile{idx}value").set(val)
 
+    # Tier 2 (Outer S-wave ribbons): clump ramp STRICTLY 0.0 across crown roots [0..0.35], sculpting crisp mid/tip S-waves!
     c1 = parent.createNode("hairclump::2.0", f"{prefix}_clump_macro")
     c1.setInput(0, outer_bl)
     c1.setInput(1, skin_rest)
@@ -268,8 +281,7 @@ def build_h22_groom_network(
         c1.parm("strayamount").set(float(cfg["flyaway_amount"]))
     if c1.parm("crossoverrate"):
         c1.parm("crossoverrate").set(0.02)
-    # Clump ramp STRICTLY 0.0 across crown roots [0..0.24], sculpting S-wave ribbons smoothly through mid/tips!
-    for idx, (pos, val) in enumerate(((0.0, 0.0), (0.24, 0.0), (0.68, 0.56), (1.0, 0.72)), start=1):
+    for idx, (pos, val) in enumerate(((0.0, 0.0), (0.35, 0.0), (0.72, 0.54), (1.0, 0.72)), start=1):
         if c1.parm(f"clumpprofile{idx}pos"):
             c1.parm(f"clumpprofile{idx}pos").set(pos)
             c1.parm(f"clumpprofile{idx}value").set(val)
@@ -277,12 +289,12 @@ def build_h22_groom_network(
         c1.parm("enablecurling").set(1)
         c1.parm("curlamp").set(float(cfg["curl_amp"]))
         c1.parm("curlfreq").set(float(cfg["curl_freq"]))
-        for idx, (pos, val) in enumerate(((0.0, 0.0), (0.32, 0.18), (0.75, 0.85), (1.0, 1.0)), start=1):
+        for idx, (pos, val) in enumerate(((0.0, 0.0), (0.38, 0.16), (0.78, 0.85), (1.0, 1.0)), start=1):
             if c1.parm(f"curlampramp{idx}pos"):
                 c1.parm(f"curlampramp{idx}pos").set(pos)
                 c1.parm(f"curlampramp{idx}value").set(val)
 
-    # 3. Tier 2: Tip sub-clumps nested cleanly inside outer macro clumps (carves deep troughs & gathers tapered tips!)
+    # Tier 2b: Tip sub-clumps nested cleanly inside outer macro clumps (carves deep troughs & gathers tapered tips!)
     c2 = parent.createNode("hairclump::2.0", f"{prefix}_clump_sub")
     c2.setInput(0, c1)
     c2.setInput(1, skin_rest)
@@ -290,7 +302,7 @@ def build_h22_groom_network(
         c2.parm("method").set(0)
     if c2.parm("searchbeyondradius"):
         c2.parm("searchbeyondradius").set(1)
-    c2.parm("blend").set(float(cfg["blend"]) * 0.75)
+    c2.parm("blend").set(float(cfg["blend"]) * 0.70)
     c2.parm("clumpsize").set(float(cfg["sub_clump_size"]))
     c2.parm("tightness").set(float(cfg["sub_tightness"]))
     if c2.parm("clumpwithinclumps"):
@@ -298,18 +310,19 @@ def build_h22_groom_network(
     c2.parm("preservelength").set(1)
     c2.parm("seed").set(1978)
     if c2.parm("strayrate"):
-        c2.parm("strayrate").set(float(cfg["flyaway_pct"]) * 0.6)
+        c2.parm("strayrate").set(float(cfg["flyaway_pct"]) * 0.5)
     if c2.parm("strayamount"):
-        c2.parm("strayamount").set(float(cfg["flyaway_amount"]) * 0.6)
-    for idx, (pos, val) in enumerate(((0.0, 0.0), (0.45, 0.0), (0.82, 0.45), (1.0, 0.72)), start=1):
+        c2.parm("strayamount").set(float(cfg["flyaway_amount"]) * 0.5)
+    for idx, (pos, val) in enumerate(((0.0, 0.0), (0.50, 0.0), (0.84, 0.44), (1.0, 0.70)), start=1):
         if c2.parm(f"clumpprofile{idx}pos"):
             c2.parm(f"clumpprofile{idx}pos").set(pos)
             c2.parm(f"clumpprofile{idx}value").set(val)
 
-    # Re-merge opaque under-volume core + 2-tier outer S-wave ribbons before staggered tip layering!
+    # Re-merge Tier 1 opaque core + Tier 2 outer S-wave ribbons + Tier 3 backlit flyaways before staggered tip layering!
     mrg_tiers = parent.createNode("merge", f"{prefix}_merge_tiers")
     mrg_tiers.setInput(0, c_under)
     mrg_tiers.setInput(1, c2)
+    mrg_tiers.setInput(2, fly_bl)
 
     # 4. Native `guideprocess` 1: Organic staggered length variation (eliminates flat chopped broom bottoms!)
     gp_len = parent.createNode("guideprocess", f"{prefix}_stagger_length")

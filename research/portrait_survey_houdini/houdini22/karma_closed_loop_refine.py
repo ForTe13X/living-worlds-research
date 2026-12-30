@@ -220,10 +220,10 @@ def refine_params_from_residuals(
     dist_ev = (2.0 * math.log2(max(float(cl_lt.get("dist", 8.0)), 1.0) / 1.60)) if use_norm else 0.0
     peak_cl = min(float(clA["R"]["render"].get("peak_luma", 0.0)), float(clA["L"]["render"].get("peak_luma", 0.0)))
     if peak_cl >= 0.45:
-        d_cl_az = _clamp(-damp * du_rel * 0.85, -3.0, 3.0)
-        d_cl_el = _clamp(+damp * dv_rel * 0.85, -2.5, 2.5)
-        cl_lt["az"] = round(_clamp(cl_lt["az"] + d_cl_az, -14.0, 3.0), 2)
-        cl_lt["el"] = round(_clamp(cl_lt["el"] + d_cl_el, 12.8, 22.0), 2)
+        d_cl_az = _clamp(-damp * du_rel * 0.45, -0.8, 0.8)
+        d_cl_el = _clamp(+damp * dv_rel * 0.45, -0.8, 0.8)
+        cl_lt["az"] = round(_clamp(cl_lt["az"] + d_cl_az, -9.0, 1.0), 2)
+        cl_lt["el"] = round(_clamp(cl_lt["el"] + d_cl_el, 12.8, 18.0), 2)
         b1["catchlight_az_el_delta"] = [round(d_cl_az, 2), round(d_cl_el, 2)]
     else:
         cl_lt["exposure"] = round(_clamp(cl_lt.get("exposure", 6.8 + dist_ev) + 0.8, 5.8 + dist_ev, 8.4 + dist_ev), 3)
@@ -251,9 +251,9 @@ def refine_params_from_residuals(
         anc_contrast = rlA["cheek_R"]["anchor_lab"][0] - rlA["cheek_L"]["anchor_lab"][0]
         diff_c = ren_contrast - anc_contrast
         d_kaz = _clamp(damp * diff_c * 1.0, -7.0, 7.0)
-        L["key_window"]["az"] = round(_clamp(L["key_window"]["az"] + d_kaz, -4.0, 30.0), 2)
+        L["key_window"]["az"] = round(_clamp(L["key_window"]["az"] + d_kaz, -22.0, 22.0), 2)
         d_fill = _clamp(damp * diff_c * 0.08, -0.55, 0.65)
-        L["fill_sky"]["exposure"] = round(_clamp(L["fill_sky"]["exposure"] + d_fill, 0.1, 2.0), 3)
+        L["fill_sky"]["exposure"] = round(_clamp(L["fill_sky"]["exposure"] + d_fill, 0.2, 2.2), 3)
         b1["cheek_contrast_ren_anc"] = [round(ren_contrast, 2), round(anc_contrast, 2)]
         b1["d_key_az"] = round(d_kaz, 2)
         b1["d_fill_exp"] = round(d_fill, 3)
@@ -313,7 +313,7 @@ def refine_params_from_residuals(
 
     if "brows" in rlA:
         dL_b = rlA["brows"]["dLab"][0]
-        M["brows"]["melanin"] = round(_clamp(M["brows"]["melanin"] + damp * dL_b * 0.013, 0.72, 0.96), 3)
+        M["brows"]["melanin"] = round(_clamp(M["brows"]["melanin"] + damp * dL_b * 0.013, 0.72, 0.90), 3)
         b2["brows_mel"] = M["brows"]["melanin"]
 
     if "iris" in rlA:
@@ -394,7 +394,7 @@ def refine_params_from_residuals(
         pred_y = cy0 + sc_step * (-sr * rx0 + cr * ry0)
         need_dx = (float(cs[0]) + dc * dx) - pred_x
         need_dy = (float(cs[1]) + dc * dy) - pred_y
-        xy_lim = 10.0 if vw == "A" else 0.9
+        xy_lim = 10.0 if vw == "A" else 3.2
         tr["dx_px"] = round(_clamp(float(tr["dx_px"]) + need_dx, -xy_lim, xy_lim), 3)
         tr["dy_px"] = round(_clamp(float(tr["dy_px"]) + need_dy, -xy_lim, xy_lim), 3)
         tr["scale"] = round(new_sc, 5)
@@ -501,7 +501,11 @@ def main() -> None:
 
         print(f"\n=== [{tag.upper()}] Building Houdini 22 v2 scene ({cur_W}x{cur_H} @ {spp} spp, frames={frames_build}) ===", flush=True)
         t_hy0 = time.perf_counter()
-        run_hython(build_script, cmd_args, hfs=hfs)
+        if params.get("vellum", {}).get("enabled", True):
+            with gpu_lease(f"muse-r7-hython-{tag}"):
+                run_hython(build_script, cmd_args, hfs=hfs)
+        else:
+            run_hython(build_script, cmd_args, hfs=hfs)
         t_hy = round(time.perf_counter() - t_hy0, 2)
         bstats = json.loads(s_json.read_text(encoding="utf-8"))
         if is_final:
@@ -682,6 +686,29 @@ def main() -> None:
         (passes_dir / "houdini_live_parm_audit.json").write_text(
             json.dumps(final_build_stats["live_parms"], indent=1), encoding="utf-8"
         )
+
+    # ---- Run Pixel-Level Metrical Evaluation + Live Houdini Jacobian Verification into houdini22_v2/metrical/ ----
+    metrical_dir = hou_dir("metrical")
+    pm_script = HERE / "pixel_metrical.py"
+    if pm_script.exists():
+        pm_cmd = [
+            sys.executable, "-B", str(pm_script),
+            "--ren-a", str(renders_dir / "pass_final_shot_01.png"),
+            "--id-a", str(renders_dir / f"{ftag}_id_01.png"),
+            "--ren-b", str(renders_dir / "pass_final_shot_02.png"),
+            "--id-b", str(renders_dir / f"{ftag}_id_02.png"),
+            "--out-dir", str(metrical_dir),
+            "--tag", f"R7_{ftag}",
+        ]
+        hip_jac = final_build_stats.get("canonical_hip") or final_build_stats.get("hip")
+        if (not args.draft_only) and hip_jac and Path(hip_jac).exists():
+            pm_cmd.extend(["--jacobian-hip", str(hip_jac)])
+        print(f"\n=== Running Pixel-Level Metrical Evaluation + Jacobian -> {metrical_dir} ===", flush=True)
+        res_pm = subprocess.run(pm_cmd, capture_output=True, text=True)
+        if res_pm.returncode == 0:
+            sys.stdout.write(res_pm.stdout[-2500:])
+        else:
+            print(f"[WARN] pixel_metrical.py returned {res_pm.returncode}: {res_pm.stderr[-800:]}", flush=True)
 
     plate_path = plates_dir / "portrait_survey_indistinguishability_plate.png"
     compose_plate(metrics_path, plate_path, Path(args.brain_dir) if args.brain_dir else None)

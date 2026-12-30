@@ -436,8 +436,8 @@ def pearly_enamel_teeth(ml: hou.Node, te: Dict[str, Any]) -> hou.Node:
     pbr.parm("subsurface_radius_scaleg").set(0.78)
     pbr.parm("subsurface_radius_scaleb").set(0.55)
 
-    d_shade = float(te.get("depth_shade", 0.62))
-    c_shade = float(te.get("crevice_shade", 0.34))
+    d_shade = float(te.get("depth_shade", 0.68))
+    c_shade = float(te.get("crevice_shade", 0.28))
     gp_td = ml.createNode("mtlxgeompropvalue", "teeth_depth_attr")
     gp_td.parm("signature").set("float")
     gp_td.parm("geomprop").set("tooth_depth")
@@ -634,7 +634,8 @@ def donegal_herringbone_tweed(ml: hou.Node, wc_cfg: Dict[str, Any], wtex: Path) 
         fuzz_roughness=float(wc_cfg.get("fuzz_roughness", 0.60)),
     )
     if (wtex / "herringbone_tweed_2k.png").exists():
-        p2d = _tiled_p2d(ml, "hb", 0.24, 0.24)
+        # Native matched waistcoat UVs (0.78/0.93 UV/m across front & lapels) @ scale=0.22 -> bold crisp herringbone!
+        p2d = _tiled_p2d(ml, "hb", 0.22, 0.22)
         hb = mtlx_image(ml, "herringbone_tex", wtex / "herringbone_tweed_2k.png")
         hb.parm("uaddressmode").set("periodic"); hb.parm("vaddressmode").set("periodic")
         hb.setNamedInput("texcoord", p2d, "out")

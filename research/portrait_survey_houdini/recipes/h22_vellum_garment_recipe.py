@@ -22,7 +22,7 @@ import hou
 VELLUM_PRESETS: Dict[str, Dict[str, Any]] = {
     "shirt": {
         "enabled": True,
-        "blend": 0.55,               # blends soft gravity drape onto sculpted rest linen without losing collar IoU!
+        "blend": 0.38,               # blends soft gravity drape onto sculpted C2 rolled linen without pinching collar corners!
         "stretch_stiffness": 100.0,
         "stretch_exp": 4,            # linen resists stretch
         "bend_stiffness": 0.10,
@@ -95,8 +95,8 @@ def build_h22_vellum_drape(
         pin_wr.parm("snippet").set(
             'vector bmin = getbbox_min(0), bmax = getbbox_max(0);\n'
             'float yn = (@P.y - bmin.y) / max(bmax.y - bmin.y, 1e-4);\n'
-            '// Pin bottom hem & upper back-neck collar stand softly; let front collar blades & sleeves drape freely!\n'
-            'int is_pin = (yn < 0.14) || (@P.z < -0.025 && yn > 0.72) || (abs(@P.x) < 0.045 && @P.z < 0.01 && yn > 0.78);\n'
+            '// Soft-pin bottom hem & upper collar-stand / shoulder seam; let front collar blades & sleeves drape softly!\n'
+            'int is_pin = (yn < 0.14) || (@P.z < -0.020 && yn > 0.72) || (abs(@P.x) < 0.105 && yn > 0.74);\n'
             'i@group_vellum_pin = is_pin;\n'
         )
     elif garment_key == "tie":
