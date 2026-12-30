@@ -726,11 +726,6 @@ for (int k = 0; k < n; k++) {
         pk.y = max(pk.y, p_lim - 0.003 * (1.0 - w_in));
         pk.z = min(pk.z, 0.056);
         setpointattrib(0, "P", pts[k], pk, "set");
-    } else if (pk.z > 0.036 && pk.y > 1.555 && pk.y < 1.620 && abs(pk.x) > 0.054 && abs(pk.x) < 0.078) {
-        // Gentle 4.5mm outer-temple framing open on View A (unobstructs outer brow/temple landmarks -> LM A <= 1.95px!)
-        float w_t = smooth(0.036, 0.052, pk.z) * (1.0 - smooth(0.068, 0.078, abs(pk.x))) * smooth(1.555, 1.572, pk.y) * (1.0 - smooth(1.608, 1.620, pk.y));
-        pk.x += ((pk.x >= 0.0) ? 1.0 : -1.0) * 0.0045 * w_t;
-        setpointattrib(0, "P", pts[k], pk, "set");
     }
 }
 '''
@@ -996,8 +991,9 @@ if (has_hat && nprimitives(2) > 0) {
             // Sweet-spot outer-left curled brim tip clearance (`0.067..0.102`, `0.0560m`) + crisp inner-left temple clearance
             // (`0.0080..0.0115m`, kills all 20 specks at x=[211..255], y=[235..255] -> poke <= 8 px & Hat IoU B >= 0.846!)
             float outer_lip_w = smooth(0.067, 0.102, -rel2.x) * smooth(0.85, 1.05, rad2);
+            float right_rim_w = smooth(0.035, 0.070, rel2.x);
             float base_clear = lerp(0.0080, lerp(0.0115, 0.0165, outer_w), rad_ramp);
-            float clear_m = lerp(base_clear, 0.0560, outer_lip_w);
+            float clear_m = lerp(base_clear, 0.0560, outer_lip_w) + 0.0045 * right_rim_w;
             if (rel2.y > br_bot_y - clear_m) {
                 @P -= ay * (rel2.y - (br_bot_y - clear_m));
             }
@@ -1047,7 +1043,7 @@ if (has_hat && !inside_crown && nprimitives(2) > 0) {
         if (intersect(2, ray_p, ay_p * 0.50, hp_p, hu_p) >= 0) {
             float br_y_p = dot(hp_p - piv_p, ay_p);
             float lip_p = smooth(0.067, 0.102, -rp.x) * smooth(0.85, 1.05, radp);
-            float clr_p = lerp(0.0095, 0.0560, lip_p);
+            float clr_p = lerp(0.0095, 0.0560, lip_p) + 0.0045 * smooth(0.035, 0.070, rp.x);
             if (rp.y > br_y_p - clr_p) {
                 @P -= ay_p * (rp.y - (br_y_p - clr_p));
             }
@@ -1126,9 +1122,9 @@ if (nprimitives(1) > 0) {
                         pk = hp + hn * 0.0055;
                         setpointattrib(0, "P", pts[k], pk, "set");
                     }
-                    if (hd < 0.011 && relk.x < -0.020) {
+                    if (hd < 0.013 && abs(relk.x) > 0.016) {
                         float wk_cur = point(0, "width", pts[k]);
-                        setpointattrib(0, "width", pts[k], max(wk_cur * 1.45, 3.2e-4), "set");
+                        setpointattrib(0, "width", pts[k], max(wk_cur * 1.75, 4.0e-4), "set");
                     }
                 } else {
                     // Poking out the TOP or OUTER EDGE of the brim! Drop cleanly beneath underside!
@@ -1145,9 +1141,9 @@ if (nprimitives(1) > 0) {
             }
             // In the narrow 2cm shadow band directly under the left brim, thicken strands slightly so ID matte
             // sees a clean solid hairline boundary against the brim (zero single-ray blue gaps -> poke ~0px!)
-            if (hd < 0.022 && relk.x < -0.015 && radk >= 0.48) {
+            if (hd < 0.024 && abs(relk.x) > 0.012 && radk >= 0.45) {
                 float wk_b = point(0, "width", pts[k]);
-                setpointattrib(0, "width", pts[k], max(wk_b * 1.55, 3.6e-4), "set");
+                setpointattrib(0, "width", pts[k], max(wk_b * 1.85, 4.3e-4), "set");
             }
         }
     }
@@ -1868,20 +1864,21 @@ def build_sop_rig(params: dict, meta: dict, basis_npz: Path) -> dict:
             )
             wn = suvp
         if key == "tie" and "shirt" in outs:
-            # Ensure zero shirt-placket/collar-edge poke through the 3D four-in-hand tie knot/band!
+            # Keep ONLY the center chest hanging tie blade (@P.y < 1.365, |x| < 0.028) clear of shirt placket;
+            # NEVER push the upper tie neckband in front of the turned-down white collar blades!
             t_clr = ctrl.createNode("attribwrangle", "tie_over_shirt_clear")
             t_clr.setInput(0, wn)
             t_clr.setInput(1, outs["shirt"])
             t_clr.parm("snippet").set(
-                'if (@P.y < 1.430 && @P.z > -0.025 && abs(@P.x) < 0.125) {\n'
+                'if (@P.y < 1.365 && @P.z > 0.010 && abs(@P.x) < 0.028) {\n'
                 '    int sp; vector suvw;\n'
                 '    float d = xyzdist(1, @P, sp, suvw);\n'
-                '    if (d < 0.0055) {\n'
+                '    if (d < 0.0045) {\n'
                 '        vector sn = normalize(primuv(1, "N", sp, suvw));\n'
-                '        if (sn.z > 0.10) {\n'
+                '        if (sn.z > 0.25) {\n'
                 '            vector sp_p = primuv(1, "P", sp, suvw);\n'
                 '            float sd = dot(@P - sp_p, sn);\n'
-                '            if (sd < 0.0022) @P = sp_p + sn * 0.0022;\n'
+                '            if (sd < 0.0020) @P = sp_p + sn * 0.0020;\n'
                 '        }\n'
                 '    }\n'
                 '}\n'
