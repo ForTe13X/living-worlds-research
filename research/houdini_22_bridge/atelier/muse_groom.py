@@ -645,7 +645,14 @@ def parting(name, points, colors, count):
     )
     color = field(colors)
     contrast = (0.61 + 2.04 * rand() ** 1.8) * (1.0 + 0.39 * np.sin(t * 9.11 + phase))
-    dye = color * contrast[..., None] + tint("bb6637") * (0.14 * wandering + 0.076 * rand())[..., None]
+    # Pale filaments travel in small groups around a darker core. Let the
+    # group cross the surface with the wave, then taper both ends into it.
+    spun = fade(0.67, 0.94, cluster()) * fade(0.12, 0.59, rand())
+    crest = 0.57 + 0.43 * np.cos(12.56 * t + phase)
+    lift = spun * crest * fade(0.0, 0.17, t) * fade(1.0, 0.75, t)
+    thick *= 1.0 + 0.31 * lift
+    dye = color * (contrast + 0.61 * lift)[..., None]
+    dye += tint("d8814a") * (0.105 * wandering + 0.061 * rand() + 0.39 * lift)[..., None]
     return hairs.swapaxes(0, 1), thick.T, dye.swapaxes(0, 1)
 
 
@@ -694,7 +701,7 @@ class CrownComb(Comb):
                     points[5:-5] += 0.2 * (points[:-10] + points[10:] - 2.0 * points[5:-5])
             if name.startswith("Fall"):
                 points = mean + (points - mean) * (1.0 - 0.94 * fade(0.74, 0.978, t))
-            colors = colors * 0.88 + tint("421f12") * 0.11
+            colors = colors * 0.99 + tint("391e10") * 0.062
             count = (
                 27
                 if name.startswith("Curl")

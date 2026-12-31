@@ -12,6 +12,22 @@ from atelier import muse_motion, muse_performance, muse_tailor
 
 
 class Promenade(unittest.TestCase):
+    def test_hidden_cornea_stays_below_both_upper_folds(self):
+        from atelier import face, muse_features
+
+        # Measured on the Hero mesh in head space (mm). The inner fold
+        # sits deepest in the grin, the opposite outer fold at rest.
+        x, y, lid = np.array(
+            [
+                [-21.0, 4.65, 0.983],
+                [-19.9, 5.48, 0.430],
+                [41.6, 5.20, -4.930],
+                [42.0, 5.27, -5.489],
+            ]
+        ).T
+        cap = face.cornea(x, y) - muse_features.guard(x, y)
+        self.assertGreater((lid - cap).min(), 0.4)
+
     def test_face_field_preserves_eye_line_and_soft_tissue_through_the_grin(self):
         from atelier.muse_features import contour
 

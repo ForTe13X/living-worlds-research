@@ -84,7 +84,7 @@ def complexion(rgb, high):
     burn = spot((a - 29.0) / 19.0, (y + 22.0) / 15.0) + 0.58 * spot(x / 12.1, (y + 20.0) / 22.0)
     lid = spot((a - 30.0) / 19.3, (y - 0.57) / 7.5)
     nose = spot((a - 9.4) / 9.0, (y + 37.0) / 5.7)
-    lip = fade(10.84, 6.5, abs(y + 65.2)) * fade(27.0, 19.0, a)
+    lip = fade(10.84, 6.5, abs(y + 65.2)) * fade(29.0, 22.0, a)
     root = 16.75 + 0.216 * (a - 14.0) - 0.0129 * (a - 31.0) ** 2
     brow = spot((y - root) / 3.62) * fade(11.8, 19.8, a) * fade(53.1, 42.6, a)
     eyes = spot((a - 31.0) / 18.0, (y - 8.0) / 9.0)
@@ -123,8 +123,15 @@ def complexion(rgb, high):
     cream *= light[..., None]
     cream *= 1.0 - cheek[..., None] * np.array([-0.027, 0.078, 0.037])
     cream += water[..., None] * np.array([0.022, 0.013, 0.011])
-    # Keep the dark root pigment where the top locks leave the forehead.
-    return mix(rgb, cream, edge * fade(66.0, 40.0, y))
+    # Match the lightness under the fringe without erasing the fine dark
+    # roots. The direct studio light can take the red channel past white
+    # on the upper forehead, turning it yellow in a bounded sRGB chart.
+    hairline = fade(35.0, 65.0, y)
+    crown = hairline * fade(0.14, 0.48, base[..., 0])
+    cream = mix(cream, rose, crown * 0.63)
+    cream *= (1.0 - 0.22 * hairline - 0.081 * eyes)[..., None]
+    amount = np.maximum(fade(61.0, 45.0, y), crown)
+    return mix(rgb, cream, edge * amount)
 
 
 def soft_normals(prim, n):
