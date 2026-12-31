@@ -70,6 +70,31 @@ class TrouserBlock(unittest.TestCase):
             self.assertTrue((boundary[ankle, :, 0] < -0.1).all(axis=1).any())
             self.assertEqual(len(p) - len(edges) + len(f), -1)
 
+    def test_opposing_thighs_keep_the_front_of_the_rise_open(self):
+        from atelier.forms import rotation
+
+        def areas(points, quads):
+            a, b, c, d = points[quads].transpose(1, 0, 2)
+            return np.linalg.norm([np.cross(b - a, c - a), np.cross(c - a, d - a)], axis=-1)
+
+        for draw in (self.full, self.draft):
+            # A long stride about the hip pivots. The previous narrow
+            # transfer compressed one triangle almost to a line in motion.
+            r = np.repeat(np.eye(3)[None], len(draw.order), axis=0)
+            off = np.zeros((len(r), 3))
+            for side, sign in (("L", 1), ("R", -1)):
+                hip = np.array([sign * 0.093, 0.946, -0.008])
+                turn = rotation(0, -30 * sign, 0)
+                for key in ("upperleg01.", "upperleg02."):
+                    j = draw.order[key + side]
+                    r[j], off[j] = turn, hip - turn @ hip
+            panel = draw.panels["TailoredSerge"]
+            height = panel.points[panel.faces, 1].mean(axis=1)
+            faces = panel.faces[(height > 0.67) & (height < 0.904)]
+
+            posed = panel.deform(r, off)
+            self.assertGreater((areas(posed, faces) / areas(panel.points, faces)).min(), 0.50)
+
     def test_ground_and_reflected_oxfords(self):
         for draw in (self.full, self.draft):
             for panel in draw.panels.values():

@@ -79,10 +79,11 @@ _BAND = tint("4d3527")
 def _leg_weights(points):
     x, y, z = points.T
     w = waist_weights(y)
-    # The two legs share vertices on the saddle. Partition both thigh
-    # influences across this narrow bridge to let the hips rotate freely.
-    thigh = 1 - fade(0.775, 0.950, y)
-    leg = fade(0.774, 0.675, y)
+    # The shared saddle is a single surface. Carry some of the step on
+    # the pelvis before the cloth reaches the fly, so it cannot double
+    # back when the two thigh rotations oppose each other.
+    thigh = 1 - fade(0.719, 0.963, y)
+    leg = fade(0.719, 0.611, y)
     shin = fade(0.587, 0.436, y)
     calf = fade(0.408, 0.298, y)
     ankle = 0.34 * fade(0.201, 0.058, y)
@@ -91,10 +92,11 @@ def _leg_weights(points):
     ankle += (0.90 - ankle) * fade(0.026, 0.074, z) * fade(0.206, 0.095, y)
     for key in w:
         w[key] *= 1 - thigh
-    spread = fade(0.488, 0.714, y)
-    left = (1 - spread) * fade(-0.046, 0.046, x) + spread * (
-        0.5 + 0.5 * np.sign(x) * fade(0, 0.118, abs(x))
-    )
+    # Widen the transfer up each thigh. The front seam moves much less
+    # than the knees, even when one foot passes the opposite calf.
+    spread = fade(0.490, 0.773, y)
+    width = 0.046 + 0.132 * spread
+    left = fade(-width, width, x)
     for side, k in (("L", left), ("R", 1 - left)):
         w["upperleg01." + side] = (thigh - leg) * k
         w["upperleg02." + side] = (leg - shin) * k
@@ -117,7 +119,15 @@ def _block(h, a, sign):
     leg = fade(931, 781, h)
     midx, midz, rx, rz = (profile(h, _LEG[:, [0, i]]) for i in range(1, 5))
     lx, lz = midx + rx * s, midz + rz * c
-    lx += 6.2 * spot((h - 605) / 129) * fade(-0.41, -0.91, s)
+    # Add ease high on the inside leg, and take it out under the seat.
+    inseam = fade(-0.19, -0.94, s)
+    # A little relief above the knee keeps the rising inseam clear of
+    # the supporting thigh as it passes under the weight of the coat.
+    lx += (5.2 * spot((h - 588) / 98) + 5.8 * spot((h - 635) / 51)) * inseam
+    lx -= 22 * spot((h - 718.0) / 87.0) * inseam
+    lx -= 4.0 * s * spot((h - 315) / 136) * fade(158, 226, h)
+    lz -= 7 * fade(0.35, 1.0, c) * spot((h - 781) / 76)
+    lz += 4 * fade(-0.21, -0.91, c) * spot((h - 719) / 123)
     q = np.minimum(np.pi, (a - _START) / 1.5)
     tx, _, tz = np.moveaxis(1000 * waist(h * 0.001, q), -1, 0)
     saddle = fade(889, 827, h)
@@ -127,11 +137,12 @@ def _block(h, a, sign):
     tx = np.where(inside, 0, tx)
     width = profile(h, _BLOCK[:, [0, 3]]) - profile(h, _BLOCK[:, [0, 2]])
     tz = np.where(inside, tz + inner * (width - 41 * saddle), tz)
+    tx += 5.1 * spot((h - 903.0) / 62.0) * fade(976, 929, h) * fade(0.24, 0.98, np.sin(q))
     x = lx + (tx - lx) * t
     z = lz + (tz - lz) * t
     fall = 14 * spot(q / 0.34) + 11 * spot((q - np.pi) / 0.34)
     y = h - t * fade(917, 838, h) * np.where(inside, 11 + 3 * inner + 17 * np.sin(inner * np.pi), fall)
-    y -= 27.0 * fade(667.0, 835.0, h) * fade(986.0, 843.0, h) * fade(124.0, 4.0, x)
+    y -= 36.0 * fade(667.0, 835.0, h) * fade(986.0, 843.0, h) * fade(124.0, 4.0, x)
     y += (12 + 17 * c + 8 * c * c + 3.6 * np.sin(3 * a + sign)) * fade(196, 51, h)
     # The turn of the top and bottom edges is part of the cloth.
     rim = np.where(h < 60, profile(h, [(51, -1.9), (52, 0.16), (54, 0.8), (60, 0)]), 0)
@@ -218,7 +229,30 @@ def _block(h, a, sign):
     zline = h - 218.0 + 75.0 * s + 19.0 * side * sign
     buckle = spot(zline / 23.0) - 0.81 * spot((zline + 27.0) / 19.0)
     buckle *= fade(0.0, 0.78, c) * fade(131.0, 222.0, h)
-    folds += drag + kick + timber + 4.6 * bias + 5.15 * buckle
+    # Feed an oblique pull from the fly into the opening pleats.
+    # Around the back it dies out just below the pocket at the seat.
+    diagonal = h - 769.0 - (0.163 + 0.41 * sign) * (x - 85.0) - 16.0 * sign + 0.00104 * (x - 89.0) ** 2
+    fan = fade(0.15, 0.83, c) * fade(18.0, 58.0, x) * fade(941.0, 827.0, h)
+    arc = (
+        fan
+        * (0.79 + 0.21 * sign)
+        * (
+            6.7 * spot((diagonal - 20.0) / 24.0)
+            - 6.0 * spot(diagonal / 16.0)
+            + 3.6 * spot((diagonal + 32.0) / 26.0)
+        )
+    )
+    gather = h - 766.0 - 92.0 * s - 11.0 * sign
+    pool = fade(-0.11, -0.8, c) * fade(960, 824, h)
+    arc += 3.66 * pool * (spot((gather - 21) / 23) - 0.84 * spot(gather / 15))
+    folds += (
+        0.84 * arc
+        + 0.69 * drag
+        + (1.0 + 0.24 * fade(149.0, 189.0, h)) * kick
+        + timber
+        + 4.6 * bias
+        + 5.15 * buckle
+    )
     # Allow the side seam to draw in. Align fine shadow stripes to the cut.
     seam = spot(c / 0.036)
     width = fade(0, 33, x)
@@ -240,7 +274,7 @@ def _block(h, a, sign):
     shade += 0.102 * clean * side * spot(s / 0.071)
     shade -= 0.105 * clean * side * spot((s + 0.11) / 0.068)
     shade += 0.093 * edge * (spot((line + 0.04) / 0.13) - 1.34 * spot((line - 0.21) / 0.16))
-    shade += 0.132 * bias + 0.015 * drag + 0.019 * kick
+    shade += 0.132 * bias + 0.011 * drag + 0.019 * kick + 0.02 * arc
     shade -= 0.12 * fade(727.0, 850.0, h) * fade(1048.0, 975.0, h) * spot(x / 22.0) * front
     shade += 0.068 * noise(a * 12.0, h * 0.013, 11) + 0.055 * noise(a * 28.0, h * 0.027, 5)
     shade += 0.145 * stripe * width * fade(1017, 1012, h)
@@ -281,7 +315,22 @@ def knee_fold(panel, side):
     )
     pull = fade(326.0, 400.0, y) * fade(695.0, 610.0, y) * fade(18.0, 57.0, x * side)
     shape = (gather * fade(0.48, -0.68, c) + knee * fade(-0.36, 0.74, c)) * pull
-    return 0.001 * v3(side * s * shape, pull * (s * 3.0 - 5.0) * spot(h / 75.0), c * shape)
+    # Compression travels up the back of the leg as the heel leaves
+    # the ground. Work on the flat cloth so the fold cannot jump sides
+    # when the knee bends, and release it below the rolled pocket lip.
+    station = 1063.0 - 1012.0 * panel.st[:, 1]
+    a = _START + TAU * panel.st[:, 0]
+    longitudinal, transverse = np.cos(a), np.sin(a)
+    rise = station - 721.0 - 66.0 * transverse + 8.0 * side
+    high = fade(561, 702, station) * fade(849, 781, station) * fade(18, 82, side * x)
+    seat = 6.9 * spot((rise - 23.0) / 27.0) - 5.4 * spot(rise / 15.0) + 3.8 * spot((rise + 34.0) / 30.0)
+    rolled = high * seat * fade(-0.14, -0.78, longitudinal)
+    diagonal = station - 737.0 + 0.38 * (side * x - 90) - 13 * side
+    valley = 4.1 * spot((diagonal - 23.0) / 20.0) - 4.2 * spot(diagonal / 17.0)
+    rolled += high * valley * fade(0.031, 0.93, longitudinal)
+    shift = v3(side * transverse * rolled, -0.83 * high, longitudinal * rolled)
+    base = v3(side * s * shape, pull * (s * 3.0 - 5.0) * spot(h / 75.0), c * shape)
+    return 0.001 * (base + shift)
 
 
 def _trousers(draw, detail):
@@ -301,8 +350,8 @@ def _trousers(draw, detail):
         57,
         np.linspace(62, 185, max(8, round(33 * detail))),
         np.linspace(190, 425, max(12, round(33 * detail))),
-        np.linspace(430, 565, max(9, round(28 * detail))),
-        np.linspace(570, _RISE, max(15, round(50 * detail))),
+        np.linspace(430, 565, max(17, round(28 * detail))),
+        np.linspace(570, _RISE, max(29, round(50 * detail))),
     ]
     upper = np.r_[
         np.linspace(843, 1014, max(13, round(39 * detail))),
