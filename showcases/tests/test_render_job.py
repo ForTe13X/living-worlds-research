@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MIT
 """Exercise a throwaway process tree, without opening Houdini or the GPU."""
 
+import os
 import subprocess
 import sys
 import tempfile
@@ -48,7 +49,11 @@ class ShortProof(unittest.TestCase):
             popen = subprocess.Popen
             attempts = []
 
+            prior = os.environ.get("KARMA_XPU_DISABLE_EMBREE_DEVICE")
+
             def child(cmd, **options):
+                self.assertEqual(options["env"]["KARMA_XPU_DISABLE_EMBREE_DEVICE"], "1")
+                self.assertEqual(os.environ.get("KARMA_XPU_DISABLE_EMBREE_DEVICE"), prior)
                 # A wedged device can keep writing after a valid frame.
                 if not attempts:
                     code = f"import time;print({msg!r},flush=True);time.sleep(8)"
@@ -64,7 +69,9 @@ class ShortProof(unittest.TestCase):
                 redirect_stdout(StringIO()),
                 self.assertRaisesRegex(RuntimeError, "fresh frame"),
             ):
-                solaris.render("husk", folder / "room.usd", "/Cam", folder / "take.$F4.png", 4, 3, 1)
+                solaris.render(
+                    "husk", folder / "room.usd", "/Cam", folder / "take.$F4.png", 4, 3, 1, optix_only=True
+                )
             self.assertEqual(len(attempts), 2)
             self.assertEqual(attempts[1].returncode, 0)
             self.assertIn(msg, next(folder.glob("*.failed")).read_text())

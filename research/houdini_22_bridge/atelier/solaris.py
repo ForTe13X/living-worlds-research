@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 import time
@@ -188,13 +189,13 @@ _FAULT = re.compile(
 )
 
 
-def _run_husk(cmd, logfile):
+def _run_husk(cmd, logfile, *, env=None):
     """Stop only this child on device loss. Always reap it before a retry."""
     faults = []
     retry = False
     with (
         logfile.open("wb", buffering=0) as log,
-        subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as worker,
+        subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env) as worker,
     ):
         try:
             for row in worker.stdout:
@@ -233,8 +234,19 @@ def render(
     log=None,
     threads=None,
     cpu=False,
+    optix_only=False,
 ):
     """Render from USD with an outer GPU lease. Check every frame individually."""
+    env = None
+    if optix_only:
+        if cpu:
+            raise ValueError("Choose either CPU or OptiX rendering")
+        # Only this renderer and its retry inherit the device selection.
+        # The compositor and other workers in the studio keep their own settings.
+        env = os.environ.copy()
+        env["KARMA_XPU_DISABLE_EMBREE_DEVICE"] = "1"
+        env.setdefault("KARMA_XPU_NUM_PER_DEVICE_BLENDING_THREADS", "4")
+        print("Karma XPU using OptiX only", flush=True)
     out = Path(output)
     out.parent.mkdir(exist_ok=True, parents=True)
     cmd = [
@@ -267,7 +279,7 @@ def render(
     targets = [Path(str(out).replace("$F4", str(f).zfill(4))) for f in frames]
     for attempt in range(2):
         previous = {path: _stamp(path) for path in targets}
-        code, faults, retry = _run_husk(cmd, logfile)
+        code, faults, retry = _run_husk(cmd, logfile, env=env)
         if not attempt and retry:
             diagnostic = logfile.with_suffix(f".{time.time_ns()}.failed")
             logfile.rename(diagnostic)

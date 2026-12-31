@@ -237,7 +237,7 @@ def shoot_session(info, frames, lock, batch=None):
         yield lock, batch
 
 
-def plates(folder, info, husk, frames, lock, threads=None, batch=None):
+def plates(folder, info, husk, frames, lock, threads=None, batch=None, *, optix_only=False):
     """Commit a checksum only after husk and every required layer pass.
 
     A stopped or rejected batch leaves the completed batches available. Each
@@ -278,6 +278,7 @@ def plates(folder, info, husk, frames, lock, threads=None, batch=None):
                 group,
                 log=folder / f"batch-{group[0]:04d}.husk.log",
                 threads=threads,
+                optix_only=optix_only,
             )
         released = time.monotonic()
         for f in group:

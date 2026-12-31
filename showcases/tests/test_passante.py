@@ -259,7 +259,9 @@ class Passage(unittest.TestCase):
             self.assertTrue(render_atelier.arguments(cli + ["--resume"]).resume)
 
             orbit = ["--out-dir", d, "turntable"]
-            hair = render_atelier.arguments(orbit + ["--avatar", d, "--view", "hair"])
+            hair = render_atelier.arguments(orbit + ["--avatar", d, "--view", "hair", "--optix-only"])
+            self.assertTrue(hair.optix_only)
+            self.assertFalse(args.optix_only)
             self.assertEqual((hair.width, hair.samples, hair.frames), (1152, 160, list(range(1, 145))))
             for flags in (["--avatar", d, "--width", "100"], ["--resume", "--view", "hair"]):
                 with self.assertRaises(SystemExit):

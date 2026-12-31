@@ -20,6 +20,8 @@ Use `reprint --take` for a complete editable film from a finished shoot. Changes
 
 Film jobs check the first frame before committing to a longer batch. The next batch uses the previous time per frame to target about six minutes on the shared device, with one to twelve frames per checkpoint. A single slow frame can exceed this target. Set `--batch` for a fixed count. On a partial resume only the selected frames go to the printer. When the roll is complete the printer checks all 144 exposures and grades them together. Without an explicit `--temp-root`, sibling jobs share `.atelier-cache` beside the output directory.
 
+For films and turntables on a workstation with NVIDIA OptiX, try `--optix-only` on a short batch. That skips the Embree rendering device in each husk worker. Host threads still prepare the scene and combine the samples. Keep the same samples and resolution when timing the two modes. Device scheduling can change fine-scale sampling noise. Pick a mode before the shoot when a consistent device mix matters. The shared GPU lease and resume checks apply to both modes.
+
 ## Hard Architectural Guarantees
 
 - **100% Permissive License Firewall**: Consumes strictly `Apache-2.0 / MIT / CC0-1.0` geometry (exported NAVER Anny-104J body & sewn Northern Song `交领右衽` garment OBJs, plus 100% procedural SOP/COP geometry). Zero HumGen V4, SMPL, or GPL assets.

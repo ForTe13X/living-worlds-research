@@ -269,6 +269,11 @@ def arguments(argv=None):
         command.add_argument(
             "--threads", type=int, help="Limit CPU threads in husk on a shared workstation"
         )
+        command.add_argument(
+            "--optix-only",
+            action="store_true",
+            help="Keep Karma XPU rendering on NVIDIA devices and leave CPU cores available for other work",
+        )
         command.add_argument("--frames", default="all", help="Proof subset, e.g. 1,45-53,139")
     args = root.parse_args(argv)
     args.out_dir = args.out_dir.resolve()
@@ -822,7 +827,14 @@ def shoot(args):
         return
     with take.shoot_session(info, args.frames, acquire_rtx4090_lock, args.batch) as (lease, batch):
         frames = take.plates(
-            folder, info, houdini_bin(args.hfs, "husk"), args.frames, lease, args.threads, batch
+            folder,
+            info,
+            houdini_bin(args.hfs, "husk"),
+            args.frames,
+            lease,
+            args.threads,
+            batch,
+            optix_only=args.optix_only,
         )
         if args.study != "turntable":
             take.print_take(folder, info, frames, lease)
