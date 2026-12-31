@@ -256,6 +256,23 @@ class Promenade(unittest.TestCase):
         tip = clear_collar(np.array([[14.2, -125.2, -52.8]]), True)
         self.assertGreater(tip[0, 0], 28.0)
 
+    def test_skin_wash_stays_in_physical_space_and_spares_the_lip(self):
+        from atelier import muse_dermis as skin
+
+        y, x = np.mgrid[-76:-17, 2:44]
+        rest = np.column_stack([x.ravel(), y.ravel(), np.zeros(x.size)])
+        c = np.tile(np.array([0.53, 0.232, 0.11]), (len(rest), 1))
+        c[::2] *= 1.37
+        lip = (np.abs(rest[:, 1] + 64) < 7) & (rest[:, 0] < 20)
+        c[lip] = [0.27, 0.045, 0.021]
+        result = skin.complexion(rest)(c)
+        np.testing.assert_allclose(result[lip], c[lip], atol=1e-8)
+        # Adding samples to already occupied bins leaves the light unchanged.
+        ix = np.r_[np.arange(len(c)), np.arange(1, len(c), 3)]
+        np.testing.assert_allclose(skin.complexion(rest[ix])(c[ix])[: len(c)], result)
+        cheek = (rest[:, 0] > 29) & (rest[:, 1] > -33)
+        self.assertLess(result[cheek, 0].std(), 0.54 * c[cheek, 0].std())
+
     def test_fine_hair_keeps_the_same_roots_and_centres_at_both_densities(self):
         from atelier import muse_tendrils as hair
 

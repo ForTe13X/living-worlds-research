@@ -365,8 +365,7 @@ def body(bind, draw, detail, cache=None):
     # The material sits above the cached expressions. Re-lighting the
     # pores must never require another solve of the mouth or eyelids.
     muse_dermis.finish(src)
-    if detail < 0.6:
-        muse_dermis.stamp(src)
+    muse_dermis.stamp(src, preview=detail < 0.6)
     for prim in src.GetPrimAtPath("/World/Face").GetChildren():
         move_to_head(prim, bind)
     dress(src, draw)

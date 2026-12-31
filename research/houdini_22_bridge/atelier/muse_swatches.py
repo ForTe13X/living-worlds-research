@@ -112,7 +112,8 @@ def complexion(rgb, high):
     rose = np.array([0.560, 0.278, 0.175]) + burn[..., None] * np.array([0.041, -0.042, -0.033])
     rose *= 1 - (0.22 * eyes + 0.24 * brow)[..., None]
     base = rgb.copy()
-    cream = base + (rose - base) * (0.607 - 0.568 * keep)[..., None]
+    wash = 0.397 if high.HasAttribute("muse:freckles") else 0.607
+    cream = base + (rose - base) * (wash - (wash - 0.039) * keep)[..., None]
     texture = noise(x * 0.36, y * 0.41, 203)
     dry = noise(0.94 * x + 0.2 * y, 0.83 * y - 0.24 * x, 523)
     freckle = fade(0.49, 0.87, dry * 0.90 + 0.32 * texture) * sat(1.07 * burn + 0.174)
@@ -288,6 +289,16 @@ def chart(prim, high, *, skin_size=2048):
         return
     pigment = pigment.reshape(h, w, 3)
     if name == "Mask":
+        # The atlas is sampled from Hero in both detail levels. Remove
+        # its vertex footprint before stamping once at full texel pitch.
+        marks = high.GetAttribute("muse:freckles")
+        if marks:
+            from .muse_dermis import absorption
+
+            original = np.asarray(marks.Get(), dtype=np.float32).tobytes()
+            pigment = pigment / absorption(
+                coordinates(high).reshape(pigment.shape), original, preview=False
+            )
         pigment = complexion(pigment, high)
         if prim.HasAttribute("primvars:SmilePaint"):
             pigment = pigment * TINT_ROOM
