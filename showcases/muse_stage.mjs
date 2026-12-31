@@ -178,7 +178,7 @@ export async function openStage(view,{insert=false}={}){
     }
     if(m.name==='Mucosa')m.color.setRGB(.33,.31,.30);
     if(m.name==='Enamel'){m.roughness=.61;m.color.setRGB(.996,.97,.969);}
-    if(m.name==='Cornea'){m.roughness=.137;m.color.setRGB(1.22,1.15,1.13);}
+    if(m.name.startsWith('Cornea')){m.roughness=.137;m.color.setRGB(1.22,1.15,1.13);}
     if(m.name.startsWith('Linen'))m.color.setRGB(.88,.814,.71);
     if(m.name.startsWith('Tweed'))m.color.setRGB(1.18,1.16,1.095);
     if(m.name==='Oxblood'){m.color.setRGB(.65,.67,.68);m.roughness=.46;}

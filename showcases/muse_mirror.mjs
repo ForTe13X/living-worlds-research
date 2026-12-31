@@ -71,7 +71,7 @@ function paint(object,cache){
     m.roughness=.75;
     if(hand)m.color.setRGB(...(visitor?[1.25,1.34,1.39]:[1.65,1.63,1.50]));
     else m.color.setRGB(.87,.87,.92);
-  }else if(name==='Cornea'){
+  }else if(name.startsWith('Cornea')){
     m.roughness=.19;m.color.setRGB(1.08,1.05,1.09);
   }else if(name==='Enamel'){
     m.roughness=.62;m.color.setRGB(.91,.92,.98);
