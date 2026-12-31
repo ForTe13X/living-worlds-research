@@ -514,6 +514,8 @@ def retint(name, p, c, proxy, smile=0.0, *, look=0.0):
             wet = 0.498 * spot((a - 19.18) / 0.415, (y + 2.56) / 0.352)
             wet += 1.64 * spot((a - 17.13) / 0.372, (y + 3.05) / 0.373)
         c *= np.exp(light)[:, None]
+        c *= 1.0 + white[:, None] * np.array([0.038, -0.024, -0.061])
+        c *= 1.0 + iris[:, None] * np.array([0.022, -0.014, 0.059])
         c += tint("ffddba") * (wet * (0.42 if proxy else 1.0))[:, None]
         # Two unequal reflections of the casement, separated by a dark
         # mullion. Place them on the cornea so they pass under the lids.
@@ -524,7 +526,7 @@ def retint(name, p, c, proxy, smile=0.0, *, look=0.0):
     elif name.endswith("Lid"):
         c = c * 0.72
     elif name.endswith("Waterline"):
-        c = c * 0.704
+        c = c * 0.638
     elif name in ("UpperLashes", "LowerLashes", "Brows"):
         c = c * {"UpperLashes": 0.72, "LowerLashes": 0.81, "Brows": 0.82}[name]
     elif "Tooth" in name:
@@ -600,9 +602,40 @@ def retint(name, p, c, proxy, smile=0.0, *, look=0.0):
         gain += 0.402 * smile * fade(17.4, 28.7, px) * spot((dome - 3.46) / 0.88, (ax - 31.4) / 14.0)
         gain -= 0.225 * spot(dome / 0.74) + 0.234 * spot(h / 0.45) + 0.122 * corner * spot(h / 1.3)
         gain -= (0.063 + 0.141 * smile) * spot((h - 0.99) / 1.12)
+        # Join the broken tufts at the lash bed, leaving the catchlights
+        # in the tear film. Carry the reflected copper of the cheek up to
+        # the lower rim and tuck the outer end of the roll into the socket.
+        fan = fade(17.8, 27.0, ax) * fade(48.4, 40.0, ax)
+        eyeliner = spot((dome - 0.158) / (0.453 + 0.193 * fan))
+        gain -= fan * ((0.32 + 0.151 * smile) * eyeliner + 0.22 * creaseline)
+        gain -= 0.228 * spot((h - 0.574) / 0.434) * (0.47 + 0.53 * fan)
+        fold_shade = spot((h - 6.86) / 1.92, (ax - 37.1) / 10.4)
+        gain -= (0.184 + 0.073 * smile) * fold_shade
+        gain -= smile * 0.526 * fade(17.6, 32.1, px) * spot((h - 8.62) / 1.7)
+        warmth = spot((h - 3.86) / 4.11, (ax - 32.0) / 15.0) * rim
         c[area] *= np.exp(gain * rim)[:, None]
+        c[area] *= 1.0 + warmth[:, None] * np.array([0.076, -0.03, -0.112])
         wet = spot((h - 0.8) / 0.36) * spot((ax - 28.0) / 8.6) * (1.0 + 0.67 * noise(px * 1.23, py, 181))
         c[area] += tint("fdbd96") * (0.078 * rim * wet)[:, None]
+        # The thinner skin over the bridge catches a narrow warm light.
+        # A broken value around the alae keeps the return to the cheek soft.
+        tip = spot((x - 0.48) / 4.37, (y + 31.95) / 2.73)
+        wing = spot((a - 12.93) / 4.78, (y + 39.64) / 2.47)
+        base = spot((y + 42.1) / 3.42, x / 7.11)
+        skin = front * fade(-15.0, 1.0, z)
+        c *= np.exp(skin * (0.13 * tip - 0.133 * wing - 0.102 * base))[:, None]
+        mid = spot((a - 27.8) / 15.7, (y + 30.3) / 15.7)
+        tinting = mid * front
+        c *= 1.0 + tinting[:, None] * np.array([0.007, -0.038, -0.041])
+        c *= np.exp(-0.066 * mid * front - 0.141 * smile * far * cheek * front)[:, None]
+        # Break the broad reflected stripe on the vermilion into fine
+        # vertical gashes, particularly on the lip below the central incisors.
+        lip = fade(2.84, 3.87, c[:, 0] / np.maximum(0.012, c[:, 1]))
+        lip *= fade(15.8, 8.47, abs(y + 65.0)) * fade(31.2, 19.8, a) * front
+        rib = noise(1.62 * x - 0.23 * np.sin(y * 0.71), y * 0.31, 436)
+        line = spot((y + 69.6 + 1.8 * smile) / 3.28, x / 17.59)
+        c *= np.exp(lip * (rib * 0.152 - 0.083 * smile))[:, None]
+        c += tint("f5bb9d") * (0.124 * lip * line * fade(0.036, 0.77, rib))[:, None]
         # The close roots stay on the skin as the two wigs move in the
         # breeze. Grade into them around the part and the receding temples.
         line = 73.6 - 21.0 * fade(10.0, 55.0, a) - 14.0 * fade(-10.0, -48.0, z)
@@ -720,7 +753,10 @@ def lashes(prim, local, smile, proxy):
         weight = (1.11 + 0.25 * long) * (1.0 + 0.47 * span**1.39)
         weight *= 1.0 - 0.295 * outer - 0.225 * fine
     else:
-        curves[..., 1] += 0.067 * offsets[..., 1] * span
+        # Let the filaments leave the lower fold before they turn down.
+        curves[..., 1] += 0.041 * offsets[..., 1] * span
+        curves[..., 2] += 0.00041 * fade(0.0, 0.41, span)
+        curves[..., 2] += 0.00018 * span * long
         weight = (1.09 + 0.32 * span) * (1.0 - 0.26 * fade(0.285, 0.461, w[:, :1] * 1000.0))
     width = (w * weight * (0.79 if proxy else 1.0)).astype("f4").ravel()
     prim.GetAttribute("points").Set(_vec(local))

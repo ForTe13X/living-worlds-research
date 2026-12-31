@@ -325,7 +325,16 @@ class Promenade(unittest.TestCase):
     def test_portable_eye_preserves_the_tear_film_on_shared_and_independent_aims(self):
         from types import SimpleNamespace
 
-        from atelier import muse_gltf
+        from atelier import muse_gltf, muse_skin
+
+        # The radial finish belongs to the iris only. A bright reflection
+        # and the white at either edge must survive resampling unaltered.
+        chart = np.full((7, 9, 3), 0.057, dtype=np.float32)
+        ink = muse_skin.iris(chart, 1, 128)
+        self.assertEqual(ink.shape, (64, 128, 3))
+        np.testing.assert_allclose(ink[:, [0, -1]], 0.057, atol=1e-6)
+        self.assertGreater(np.std(ink[:, 49:79]), 0.004)
+        np.testing.assert_allclose(muse_skin.iris(chart + 0.5, -1, 128), 0.557, atol=1e-6)
 
         rgb = np.array(
             [

@@ -228,6 +228,130 @@ def bake(raw, columns, cuts, size, sites):
     return Maps(*textures(strips(field, cuts, size, sites=sites), (True, False, False)))
 
 
+def contact(prim):
+    """Small ambient shadows in the exchange viewer.
+
+    Accumulate the projected coverage of the actual brow hairs and lash
+    roots in the plane of the neutral face. Sample it onto the skin chart
+    once so the dark edge rolls with the eyelid in every pose. No camera
+    or still-image shading is baked into the texture.
+    """
+    p = np.asarray(prim.GetAttribute("points").Get())
+    curves = []
+    for name, amount, limit in (("Brows", 0.29, 8), ("UpperLashes", 0.94, 4), ("LowerLashes", 0.49, 2)):
+        hair = prim.GetParent().GetChild(name)
+        if not hair:
+            continue
+        n = len(hair.GetAttribute("curveVertexCounts").Get())
+        q = np.asarray(hair.GetAttribute("points").Get()).reshape(n, -1, 3)[:, :limit]
+        w = np.asarray(hair.GetAttribute("widths").Get()).reshape(n, -1)[:, :limit]
+        length = np.linalg.norm(np.diff(q[..., :2], axis=1), axis=2)
+        thickness = (w[:, 1:] + w[:, :-1]) * 0.5
+        weight = length * thickness * amount
+        curves.append((0.5 * (q[:, 1:] + q[:, :-1]), weight))
+    if not curves:
+        return np.zeros(len(p), dtype=np.float32)
+    scale = 2800.0
+    roots = np.concatenate([q.reshape(-1, 3) for q, _ in curves])
+    weight = np.concatenate([w.ravel() for _, w in curves]) * scale**2
+    origin = roots[:, :2].min(0) - 0.004
+    count = np.ceil((roots[:, :2].max(0) - origin + 0.004) * scale).astype(int)
+
+    def taps(xy):
+        x, y = (scale * (xy - origin)).T
+        i, j = np.floor(x).astype(int), np.floor(y).astype(int)
+        u, v = x - i, y - j
+        for a, b, mass in (
+            (0, 0, (1 - u) * (1 - v)),
+            (1, 0, u * (1 - v)),
+            (0, 1, (1 - u) * v),
+            (1, 1, u * v),
+        ):
+            yield i + a, j + b, mass
+
+    field = np.zeros(tuple(count), dtype=np.float32)
+    for a, b, mass in taps(roots[:, :2]):
+        np.add.at(field, (a, b), mass * weight)
+    for _ in range(4):
+        for axis in (0, 1):
+            field = 0.5 * field + 0.25 * (np.roll(field, 1, axis=axis) + np.roll(field, -1, axis=axis))
+    local = scale * (p[:, :2] - origin)
+    valid = ((local >= 0) & (local < count - 1)).all(axis=1) & (p[:, 2] > roots[:, 2].min() - 0.006)
+    out = np.zeros(len(p), np.float32)
+    for a, b, mass in taps(p[valid, :2]):
+        out[valid] += mass * field[a, b]
+    return 1 - np.exp(-out)
+
+
+def fold(prim, rgb):
+    """Return pigment to the narrow turns lost to ambient light in the viewer."""
+    from . import muse_swatches
+
+    points = muse_swatches.coordinates(prim).reshape(rgb.shape)
+    x, y, z = np.moveaxis(points, -1, 0)
+    a = abs(x)
+    _, _, _, cuts = muse_swatches.layout(prim)
+    edge = cuts[-2]
+    upper = np.arange(len(x))[:, None] >= edge
+    margin = np.where(upper, y[edge], y[edge - 1])
+    distance = abs(y - margin)
+    corner = fade(13.2, 18.1, a) * fade(48.9, 43.2, a)
+    side = fade(17.3, 38.8, a)
+    line = spot(distance / (0.47 + 0.46 * side))
+    socket = spot((distance - 4.41 + 0.68 * side) / 0.67)
+    # Keep the wet margin distinct from both the dark roots and the lid pad.
+    shade = np.where(upper, 1.17 * line + 0.302 * socket, 0.67 * line)
+    wet = spot((distance - 0.49) / 0.23) * corner * (~upper)
+    bed = contact(prim).reshape(a.shape)
+    bridge = spot(x / 11.81, (y + 27.52) / 13.28)
+    skin = fade(-46.0, -22.0, z)
+    amount = 1.14 * bed + skin * corner * shade + 0.065 * bridge * skin
+    tint = np.array([0.87, 1.06, 1.11], dtype=np.float32)
+    result = rgb * np.exp(-amount[..., None] * tint)
+    result += np.array([0.11, 0.047, 0.031]) * (wet * skin)[..., None]
+    return result
+
+
+def iris(paint, side, width):
+    """A fine radial layer on the same chart as the travelling catchlights."""
+    from . import face, muse_features, sitting
+
+    e = sitting.expression(muse_features.pose(1.0))
+    gx, gy = face.iris_xy(side, e)
+    h, w, _ = paint.shape
+    # The optical cap spans 32 by 17.2 mm. Its pigment stays behind the
+    # lids, even when only a sliver of the cornea can be seen.
+    t = np.linspace(0.0, 1.0, width, dtype=np.float32)
+    f = np.linspace(0.0, 1.0, width // 2, dtype=np.float32)
+    cols, rows = (w - 1) * t, (h - 1) * f
+    i = np.minimum(w - 2, cols.astype(int))
+    j = np.minimum(h - 2, rows.astype(int))
+    u = ((cols - i).astype(np.float32))[None, :, None]
+    v = ((rows - j).astype(np.float32))[:, None, None]
+    x = (side * 30.5 + 32.0 * t - 16.0 - float(gx))[None, :]
+    y = (17.2 * f - 8.4 - float(gy))[:, None]
+    base = paint[:, i] * (1 - u) + paint[:, i + 1] * u
+    pigment = base[j] * (1 - v) + base[j + 1] * v
+    r = face.limbus(x, y, side, e)
+    inside = fade(1.82, 2.68, r) * fade(5.56, 4.82, r)
+    # Wrap once around the noise table so the radial fibres meet on both
+    # sides of the polar cut. Let them divide beyond the collarette.
+    angle = np.arctan2(y, x) * (512.0 / (2.0 * np.pi))
+    offset = float(side * 41)
+    rays = grain(angle + 0.57 * r, 0.46 * r + offset)
+    threads = grain(2 * angle + 0.7 * rays, 1.77 * r - offset)
+    fleck = grain(x * 6.37, y * 6.37 + offset)
+    cuff = spot((r - 3.05 - 0.28 * rays) / 0.19)
+    limbus = spot((r - 5.17) / 0.38)
+    glint = fade(0.16, 0.048, pigment[..., 1])
+    gain = inside * (0.47 * rays + 0.193 * threads + 0.117 * fleck + 0.122 * cuff - 0.078)
+    gain -= 0.32 * limbus + 0.123 * fade(2.18, 1.87, r)
+    pigment *= np.exp(gain * glint)[..., None]
+    honey = inside * glint * fade(0.39, 0.97, rays + 0.38 * threads) * fade(3.8, -1.6, y)
+    pigment += honey[..., None] * np.array([0.061, 0.027, 0.011], np.float32)
+    return pigment
+
+
 def maps(primitive, albedo, cuts, size=2048, sites=b""):
     from .muse_swatches import coordinates
 
