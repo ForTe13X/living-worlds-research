@@ -68,7 +68,7 @@ def offset(prim, name, points):
     return delta
 
 
-def complexion(prim, matrices, weights):
+def complexion(prim, matrices, weights, channels):
     """Follow the eyelids, lips and rising cheek from this camera, including in glass."""
     from pxr import UsdGeom, Vt
 
@@ -80,8 +80,12 @@ def complexion(prim, matrices, weights):
     # A seam marks the first row of the next strip. The row immediately
     # before it takes a backward difference, never a chord across the mouth.
     cuts = seams[1:-1] - 1
-    shapes = [offset(prim, name, points) for name in muse_performance.POSES]
-    smiles = weights @ np.asarray([smile for smile, _ in muse_performance.POSES.values()])
+    # Follow the channels bound to this face. Earlier casts move just the
+    # eyebrow hairs on a lift, while newer casts also raise the skin.
+    names = [name for name in channels if prim.GetChild(name)]
+    weights = weights[:, [channels.index(key) for key in names]]
+    shapes = [offset(prim, name, points) for name in names]
+    smiles = weights @ np.asarray([muse_performance.POSES.get(name, (0.0, 0.0))[0] for name in names])
     field = filbert.read()
     # Preserve the change of basis at the half smile, even when the
     # scalar smile is linear, and key the short fold of each blink.
@@ -138,8 +142,6 @@ def follow(actor, camera, count=1):
     """Evaluate at sparse knots on the shot layer. Keep the shared cast untouched."""
     from pxr import Usd, UsdSkel
 
-    from . import muse_performance
-
     rig = UsdSkel.Skeleton(actor.GetChild("Rig"))
     cache = UsdSkel.Cache()
     cache.Populate(UsdSkel.Root(actor), Usd.PrimDefaultPredicate)
@@ -154,8 +156,7 @@ def follow(actor, camera, count=1):
         mats.append(np.asarray(world * camera.ComputeLocalToWorldTransform(t).GetInverse()))
         weights.append(np.asarray(anim.ComputeBlendShapeWeights(t)))
     mats, weights = np.asarray(mats), np.stack(weights)
-    ids = [channels.index(k) for k in muse_performance.POSES]
-    complexion(actor.GetChild("Face").GetChild("Mask"), mats, weights[:, ids])
+    complexion(actor.GetChild("Face").GetChild("Mask"), mats, weights, channels)
     wind = weights[:, channels.index("Breeze")]
     keys = stations(mats, wind)
     poses = [(i + 1 if count > 1 else Usd.TimeCode.Default(), mats[i], wind[i]) for i in keys]

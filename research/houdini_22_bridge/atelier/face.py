@@ -1660,14 +1660,15 @@ def incision(theta, y, edges, e):
     return limits
 
 
-def mask_chart(e, quality, *, vertices=None):
-    """Rest chart and band boundaries shared by the artist and the section tool."""
+def mask_rows(e, quality):
+    """Distribute meridians and rings before evaluating the sculpted depth."""
     segments = int(800 * quality)
     theta = np.linspace(-np.pi, np.pi, segments, endpoint=False)[None, :]
-    face = np.cos(theta) > 0
     lip1, lip2 = incision(theta, -65.0, mouth, e)
     n1, n2 = incision(theta, -39.6, nostril, e)
     eye1, eye2 = incision(theta, 0.0, eyelid, e)
+    if e.blink:
+        open_lower, open_upper = incision(theta, 0.0, eyelid, replace(e, blink=0.0))
     # Bisect the surface along the rims. Coincident edges away from the
     # openings share a normal to avoid a line in glancing light.
     bands = [(-108.0, lip1, 154), (lip2, n1, 117), (n2, eye1, 159), (eye2, 111.0, 233)]
@@ -1680,17 +1681,34 @@ def mask_chart(e, quality, *, vertices=None):
             # Redistribute the first few intervals in radius, retaining
             # the exact count, slope and coincidence at the oral cut.
             f = f * (1.0 - 0.997 * np.exp(-f / 0.173) * (1.0 - f) ** 2)
-        rows.append(lo + (hi - lo) * f)
+        # The upper lid unfolds from the socket. Linear interpolation to
+        # the crown would drag the eyebrow almost all the way down with
+        # the lashes. Release the motion before the brow and cheek pads.
+        if e.blink and len(rows) == 3:
+            travel = (hi - open_upper) * f
+            row = open_upper + travel + (eye2 - open_upper) * fade(11.2, 0.0, travel)
+        elif e.blink and len(rows) == 2:
+            travel = (open_lower - lo) * (1.0 - f)
+            row = open_lower - travel + (eye1 - open_lower) * fade(10.8, 0.0, travel)
+        else:
+            row = lo + (hi - lo) * f
+        rows.append(row)
         cuts.append(sum(len(r) for r in rows) - 1)
-    y = np.concatenate(rows)
+    return theta, np.concatenate(rows), cuts[:-1]
+
+
+def mask_chart(e, quality, *, vertices=None):
+    """Rest chart and band boundaries shared by the artist and the section tool."""
+    theta, y, cuts = mask_rows(e, quality)
+    face = np.cos(theta) > 0
     if vertices is not None:
         # Keep the original meridians and exact seam locations. A survey
         # needs only the vertices referenced by its visible triangles.
-        row, col = np.divmod(vertices, segments)
+        row, col = np.divmod(vertices, theta.shape[1])
         y, theta, face = y[row, col], theta[0, col], face[0, col]
     x = width(y, e) * np.sin(theta)
     z, state = anatomy(x, y, e, face)
-    return v3(x, y, z), state, cuts[:-1]
+    return v3(x, y, z), state, cuts
 
 
 def accents(x, y, state, e):

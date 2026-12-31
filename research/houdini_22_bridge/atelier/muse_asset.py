@@ -177,6 +177,7 @@ def source_copy(folder):
         "muse_hands",
         "muse_hip",
         "muse_motion",
+        "muse_orbit",
         "muse_oxford",
         "muse_performance",
         "muse_swatches",

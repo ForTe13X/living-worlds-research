@@ -14,6 +14,7 @@ from . import (
     muse_fit,
     muse_groom,
     muse_hands,
+    muse_orbit,
     muse_performance,
     muse_tailor,
     muse_trousers,
@@ -169,8 +170,11 @@ def hairstyles(bind, detail, hat, tucked):
 
 def shapes(stage, detail, build=muse_features.sculpt):
     face = stage.GetPrimAtPath("/World/Face")
+    roots = muse_orbit.roots(face)
+    muse_orbit.settle(face, roots)
     for key, (smile, blink) in muse_performance.POSES.items():
         target = muse_features.features(detail, smile, blink, build=build)
+        muse_orbit.settle(target.GetPrimAtPath("/World/Face"), roots, smile)
         if key in muse_performance.TINTS:
             muse_features.expression_paint(stage, key, target)
         for prim in face.GetChildren():
@@ -191,15 +195,7 @@ def shapes(stage, detail, build=muse_features.sculpt):
 
             usd.morph(prim, key, diff("points"), diff("normals"))
         del target
-    # Only the brow strokes respond to this control. Avoid generating
-    # another dental cast, full mask and two eyes for a single curve set.
-    p = muse_features.pose(detail, raise_brow=1.0)
-    lifted = muse_features.paper(p)
-    portrait.brows(lifted, p)
-    brow = face.GetChild("Brows")
-    rest = np.asarray(brow.GetAttribute("points").Get())
-    raised = np.asarray(lifted.GetPrimAtPath(brow.GetPath()).GetAttribute("points").Get())
-    usd.morph(brow, "LiftBrow", raised - rest, None)
+    muse_orbit.raise_brow(face, roots)
     for i in ["LeftEye", "RightEye"]:
         eye = face.GetChild(i)
         p, n = [np.asarray(eye.GetAttribute(k).Get()) for k in ("points", "normals")]
@@ -275,7 +271,7 @@ def identity(detail, cache=None):
         return _cached(cache / "Sculpt", row, lambda: muse_features.sculpt(p, neutral))
 
     key = source.copy()
-    for module in ("muse_features.py", "muse_relief.py"):
+    for module in ("muse_features.py", "muse_relief.py", "muse_orbit.py"):
         key.update((base / module).read_bytes())
     for func in (identity, shapes, usd.morph):
         key.update(inspect.getsource(func).encode())

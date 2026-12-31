@@ -12,6 +12,48 @@ from atelier import muse_motion, muse_performance, muse_tailor
 
 
 class Promenade(unittest.TestCase):
+    def test_blink_finishes_at_the_socket(self):
+        from dataclasses import replace
+
+        from atelier import face, muse_features, sitting
+
+        eye = sitting.expression(muse_features.pose(0.25))
+        _, opened, cuts = face.mask_rows(eye, 0.25)
+        _, closed, _ = face.mask_rows(replace(eye, blink=1.0), 0.25)
+        low = cuts[-1]
+        np.testing.assert_allclose(closed[low], closed[low + 1], atol=1e-6)
+        self.assertGreater(np.max(opened[low + 1] - closed[low + 1]), 6.0)
+        stable = (opened >= 17.0) | (opened <= -17.0)
+        np.testing.assert_allclose(closed[stable], opened[stable], atol=1e-6)
+        self.assertGreaterEqual(np.diff(closed, axis=0).min(), -1e-6)
+
+    def test_brow_and_lash_roots_follow_the_supporting_triangle(self):
+        from atelier import muse_orbit
+
+        # A meridian with a cut between rows seven and eight. Deform
+        # the sheet at the same time as the strands and the brow pad.
+        r, c = np.mgrid[:28, :80]
+        grid = np.stack(
+            ((c - 40) * 4.0, (r - 8) * 2.0 + np.where(r < 8, 0, 4), 7.0 - 0.034 * (c - 40) ** 2), axis=-1
+        )
+        shifted = grid.copy()
+        shifted[..., 1] += 1.47 * np.cos(0.4 * c + 0.19 * r)
+        shifted[..., 2] += np.sin(0.7 * r)
+        t = np.linspace(0, 1, 8)
+        for key, y in (("UpperLashes", 4.0), ("LowerLashes", -3.0), ("Brows", 15.0)):
+            line = np.stack([22.37 + t, y + 2 * t, 6.0 + t], axis=-1)[None]
+            data = muse_orbit.groom(grid, 8, key, line)
+            indices, weights = data[0]
+            self.assertTrue(np.all(weights >= 0))
+            self.assertTrue((np.count_nonzero(weights, axis=1) <= 3).all())
+            a = muse_orbit.carry(grid, key, data, line)
+            b = muse_orbit.carry(shifted, key, data, line)
+            mid = muse_orbit.sample(0.35 * grid + 0.65 * shifted, data[0])
+            np.testing.assert_allclose(0.35 * a[0, 0] + 0.65 * b[0, 0], mid[0])
+            self.assertTrue(((indices[0] // 80 < 8) == (key == "LowerLashes")).all())
+        self.assertFalse(muse_orbit.elevation(grid[:10].reshape(-1, 3), 1, 1).any())
+        self.assertGreater(muse_orbit.elevation(grid.reshape(-1, 3), 0, 1)[:, 1].max(), 5.0)
+
     def test_lip_and_lid_normals_do_not_bridge_the_opening(self):
         from atelier import face
         from atelier.forms import unit
