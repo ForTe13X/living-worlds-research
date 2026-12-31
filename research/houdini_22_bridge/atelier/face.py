@@ -1668,12 +1668,29 @@ def incision(theta, y, edges, e):
     return limits
 
 
-def mask_rows(e, quality):
+def nasal_meridians(theta, e):
+    """Carry each corner of the nasal inlet on the same pair of columns."""
+
+    def ends(p):
+        r = nostril_radius(p)
+        a = nostril_axis(p)
+        x = nostril_center(p) + np.array([-a - r, -a + r, a - r, a + r])
+        y = nostril(x, p)[0]
+        return np.r_[-0.35, np.arcsin(x / width(y, p)), 0.35]
+
+    if not e.smile:
+        return theta
+    rest = ends(replace(e, smile=0.0))
+    return theta + np.interp(theta, rest, ends(e) - rest)
+
+
+def mask_rows(e, quality, *, skinned=False):
     """Distribute meridians and rings before evaluating the sculpted depth."""
     segments = int(800 * quality)
     theta = np.linspace(-np.pi, np.pi, segments, endpoint=False)[None, :]
     lip1, lip2 = incision(theta, -65.0, mouth, e)
-    n1, n2 = incision(theta, -39.6, nostril, e)
+    seam = nasal_meridians(theta, e) if skinned else theta
+    n1, n2 = incision(seam, -39.6, nostril, e)
     eye1, eye2 = incision(theta, 0.0, eyelid, e)
     if e.blink:
         open_lower, open_upper = incision(theta, 0.0, eyelid, replace(e, blink=0.0))
@@ -1702,18 +1719,23 @@ def mask_rows(e, quality):
             row = lo + (hi - lo) * f
         rows.append(row)
         cuts.append(sum(len(r) for r in rows) - 1)
-    return theta, np.concatenate(rows), cuts[:-1]
+    y = np.concatenate(rows)
+    if skinned:
+        # Release the lateral motion before it can reach the lids or mouth.
+        theta = theta + (seam - theta) * fade(10.0, 5.0, abs(y + 39.6))
+    return theta, y, cuts[:-1]
 
 
-def mask_chart(e, quality, *, vertices=None):
+def mask_chart(e, quality, *, vertices=None, skinned=False):
     """Rest chart and band boundaries shared by the artist and the section tool."""
-    theta, y, cuts = mask_rows(e, quality)
+    theta, y, cuts = mask_rows(e, quality, skinned=skinned)
     face = np.cos(theta) > 0
     if vertices is not None:
         # Keep the original meridians and exact seam locations. A survey
         # needs only the vertices referenced by its visible triangles.
         row, col = np.divmod(vertices, theta.shape[1])
-        y, theta, face = y[row, col], theta[0, col], face[0, col]
+        band = row if skinned else 0
+        y, theta, face = y[row, col], theta[band, col], face[band, col]
     x = width(y, e) * np.sin(theta)
     z, state = anatomy(x, y, e, face)
     return v3(x, y, z), state, cuts
@@ -1744,12 +1766,12 @@ def band_normals(grid, cuts):
     return normal
 
 
-def mask_mesh(draw, e, quality, *, micro=1.0):
+def mask_mesh(draw, e, quality, *, micro=1.0, skinned=False):
     if getattr(draw, "geometry_only", False):
-        grid, _, _ = mask_chart(e, quality, vertices=getattr(draw, "mask_vertices", None))
+        grid, _, _ = mask_chart(e, quality, vertices=getattr(draw, "mask_vertices", None), skinned=skinned)
         draw.mesh("Mask", grid)
         return
-    grid, state, cuts = mask_chart(e, quality)
+    grid, state, cuts = mask_chart(e, quality, skinned=skinned)
     x, y = grid[..., 0], grid[..., 1]
     c = paint(x, y, state, e)
     normals = band_normals(grid, cuts)
@@ -2145,7 +2167,32 @@ def oral_lining(e, quality=1.0):
     return mesh, tones
 
 
-def recesses(draw, e, quality=1.0):
+def inlet(draw, name, grid, pigment):
+    """Weld the two corners and omit the closed continuation under the skin.
+
+    A morph cannot open a triangle that a renderer discarded at rest.
+    Each fan ends on the exact meridian shared with the facial cut.
+    """
+    from .pattern import smooth
+
+    active = np.flatnonzero(grid[-1, :, 1] - grid[0, :, 1] > 1e-4)
+    left, right = active[0] - 1, active[-1] + 1
+
+    def collect(values):
+        body = values[:, left + 1 : right].reshape(-1, 3)
+        return np.vstack((values[0, left], body, values[0, right]))
+
+    n = right - left - 1
+    body = np.arange(1, len(grid) * n + 1, dtype=np.int32).reshape(-1, n)
+    ids = np.pad(body, ((0, 0), (1, 1)), constant_values=(0, body.size + 1))
+    quads = ids.ravel()[quad_grid(ids.shape)]
+    tri = quads[:, [0, 1, 2, 0, 2, 3]].reshape(-1, 3)
+    faces = tri[(tri[:, 0] != tri[:, 1]) & (tri[:, 1] != tri[:, 2]) & (tri[:, 0] != tri[:, 2])]
+    points = collect(grid)
+    draw.mesh(name, points, faces, "Vestibule", collect(pigment), smooth(points, faces))
+
+
+def recesses(draw, e, quality=1.0, *, skinned=False):
     # Sew both openings to the *same* meridians as the face. A second
     # independently sampled ellipse leaves pinholes at either corner
     # and interpolation fails where the upper and lower rims meet.
@@ -2154,6 +2201,8 @@ def recesses(draw, e, quality=1.0):
     v = np.linspace(0.0, 1.0, 41)[:, None]
     for side, label in ((-1, "Left"), (1, "Right")):
         theta = (2.0 * np.pi * ((n // 2 + side * cells) / n - 0.5))[None, ::side]
+        if skinned:
+            theta = nasal_meridians(theta, e)
         lo, hi = incision(theta, -39.6, nostril, e)
         xlo = width(lo, e) * np.sin(theta)
         xhi = width(hi, e) * np.sin(theta)
@@ -2193,7 +2242,10 @@ def recesses(draw, e, quality=1.0):
             # The reflective inner sill catches ochre from the lower
             # lip. Let the vault remain dark in the upper half.
             pigment = mix(pigment, tint("a75932"), pocket * (0.038 - 0.023 * e.smile))
-        draw.grid(label + "Naris", v3(x, y, z), "Vestibule", pigment)
+        if skinned:
+            inlet(draw, label + "Naris", v3(x, y, z), pigment)
+        else:
+            draw.grid(label + "Naris", v3(x, y, z), "Vestibule", pigment)
         pad = buccal_pad(e, side)
         draw.grid(
             label + "Buccal",
@@ -2208,17 +2260,17 @@ def recesses(draw, e, quality=1.0):
         draw.grid("Mouth", points, "Mucosa", colors, wrap=True, flip=True)
 
 
-def face(draw, e, quality=1.0, *, pressure=0.0, pinned=False, features=True, micro=1.0, makeup_only=False):
-    mask_mesh(draw, e, quality, micro=micro)
+def face(draw, e, quality=1.0, *, pressure=0.0, pinned=False, features=True, micro=1.0, skinned=False):
+    mask_mesh(draw, e, quality, micro=micro, skinned=skinned)
     ears(draw, pinned=pinned)
-    glazes(draw, e, makeup_only=makeup_only)
+    glazes(draw, e, makeup_only=skinned)
     if pressure:
         from . import freckles
 
         freckles.draw(draw, e, pressure)
     if features:
         eyes(draw, e, quality)
-    recesses(draw, e, quality)
+    recesses(draw, e, quality, skinned=skinned)
     if features:
         eyebrows(draw, e)
         lashes(draw, e)

@@ -175,6 +175,36 @@ class Promenade(unittest.TestCase):
             for eye, key, i in routed:
                 self.assertEqual(labels[i], (eye if labels != shared else "") + key)
 
+    def test_nostril_corners_stay_on_the_same_skin_faces_through_the_smile(self):
+        from atelier import face, muse_asset, muse_features, pattern, sitting
+
+        for quality in muse_asset.LEVELS.values():
+            count = int(800 * quality)
+            theta = np.linspace(-np.pi, np.pi, count, endpoint=False)
+            theta = theta[abs(theta) < 0.35][None, :]
+            reference = None
+            for smile in (0.0, 0.5, 1.0):
+                pose = sitting.expression(muse_features.pose(quality, smile))
+                seam = face.nasal_meridians(theta, pose)
+                self.assertGreater(np.diff(seam).min(), 0.0)
+                low, high = face.incision(seam, -39.6, face.nostril, pose)
+                opened = high - low > 1e-4
+                if reference is not None:
+                    np.testing.assert_array_equal(opened, reference)
+                reference = opened
+                # Exercise the actual fan indices on both cuts with an
+                # unfolded lining. A pinched edge must use just one vertex.
+                for side in (-1, 1):
+                    keep = (theta * side >= 0)[0]
+                    y = low + (high - low) * np.linspace(0, 1, 4)[:, None]
+                    grid = face.v3(face.width(y, pose) * np.sin(seam), y, np.zeros_like(y))[:, keep]
+                    sample = pattern.Fitting()
+                    face.inlet(sample, "lining", grid, grid)
+                    mesh = sample["lining"]
+                    a, b, c = mesh.points[mesh.faces].transpose(1, 0, 2)
+                    self.assertGreater(np.cross(b - a, c - a)[:, 2].min(), 0.0)
+                    self.assertEqual(len(mesh.points), 2 + len(grid) * opened[0, keep].sum())
+
     def test_moving_makeup_stays_on_lids_and_lips_without_folding(self):
         from unittest.mock import Mock
 
