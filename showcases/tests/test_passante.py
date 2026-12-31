@@ -83,6 +83,9 @@ class Passage(unittest.TestCase):
             self.assertGreater(stop, 2.0)
         p.prelude = 0.0
         wide = passante.lens(1, rails, p)
+        for t in (1, 8, 15, 22, 27):
+            camera, aim, _, depth, _ = passante.lens(t, rails, p)
+            self.assertAlmostEqual(depth, (eyes[t - 1] - camera) @ passante.unit(aim - camera), places=10)
         p.prelude = 1.0
         close = passante.lens(1, rails, p)
         self.assertLess(close[3], 0.6 * wide[3])

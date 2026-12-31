@@ -202,7 +202,9 @@ def lens(t, rail, p):
     aim = eye + forward
     focal += (43.5 - focal) * opening
     focus = (eyes - eye) @ forward
-    change = float(fade(11.0, 27.0, t))
+    # The same dial controls the rack and the camera move. Without
+    # the insert, stay with her eyes from the first exposed frame.
+    change = 1.0 - p.prelude * (1.0 - float(fade(11.0, 27.0, t)))
     near = max(0.38, (mark - eye) @ forward)
     focus = 1.0 / ((1.0 - change) / near + change / focus)
     stop = p.iris * (2.79 - 0.37 * change + 1.72 * fade(99.0, 137.0, t))
