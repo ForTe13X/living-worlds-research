@@ -158,15 +158,65 @@ def blades(src, bind, detail, held, tucked):
             usd.morph(prim, "Breeze", v3(0.003 * f, 0.0008 * f, 0.0015 * f))
 
 
-def hairstyles(bind, detail, hat, tucked):
+def comb(detail, hat, cache):
+    """Cache the loose or pinned groom in head space, before rig and costume.
+
+    A fitting changes both the bind coordinates and the blade of the tie.
+    Neither belongs in this plate. The artist can also change wind or skin
+    without regenerating the dense curls and all their native filaments.
+    """
     p = muse_features.pose(detail, hat=hat)
-    src = troupe.paper()
-    portrait.finishes(src, p)
-    UsdGeom.Xform.Define(src, "/World/Hair")
-    muse_groom.style(portrait._head(src, "Hair", p), p, detail)
-    if hat:
-        UsdGeom.Xform.Define(src, "/World/Fedora")
-        muse_groom.felt(portrait._head(src, "Fedora", p), detail)
+
+    def build():
+        src = troupe.paper()
+        portrait.finishes(src, p)
+        UsdGeom.Xform.Define(src, "/World/Hair")
+        muse_groom.style(portrait._head(src, "Hair", p), p, detail)
+        if hat:
+            UsdGeom.Xform.Define(src, "/World/Fedora")
+            muse_groom.felt(portrait._head(src, "Fedora", p), detail)
+        return src
+
+    if cache is None:
+        return build()
+
+    import hashlib
+    import inspect
+    from pathlib import Path
+
+    from pxr import Usd
+
+    key = hashlib.sha256(repr((vars(p), Usd.GetVersion(), np.__version__)).encode())
+    base = Path(__file__).parent
+    sources = (
+        "muse_groom",
+        "muse_tendrils",
+        "waves",
+        "tresses",
+        "fibre",
+        "millinery",
+        "sitting",
+        "forms",
+        "stage",
+        "streaks",
+        "combing",
+        "feather",
+        "hairshade",
+        "strays",
+    )
+    for name in (*sources, "gilt"):
+        for ext in (".py", ".csv"):
+            path = base / (name + ext)
+            if path.is_file():
+                key.update(path.name.encode())
+                key.update(hashlib.sha256(path.read_bytes()).digest())
+    for func in (build, portrait._head, portrait.finishes, troupe.paper):
+        key.update(inspect.getsource(func).encode())
+    return _cached(Path(cache) / "Groom", key, build, "/World/Hair/Lining")
+
+
+def hairstyles(bind, detail, hat, tucked, cache=None):
+    src = comb(detail, hat, cache)
     blades(src, bind, detail, hat, tucked)
     portrait.bristles(src)
     for prim in src.GetPrimAtPath("/World/Necktie").GetChildren():
@@ -223,7 +273,7 @@ def shapes(stage, detail, build=muse_features.sculpt):
             usd.morph(eye, key, q - p, a - n)
 
 
-def _cached(cache, key, cook):
+def _cached(cache, key, cook, probe):
     """Write once and work on an independent layer. Never edit the cached USD."""
     import os
     import tempfile
@@ -238,7 +288,7 @@ def _cached(cache, key, cook):
     signature = plate.with_suffix(".sha256")
     if plate.is_file() and signature.is_file() and signature.read_bytes() == digest(plate).encode("ascii"):
         isolated = Usd.Stage.Open(Sdf.Layer.OpenAsAnonymous(plate.as_posix()))
-        if isolated and isolated.GetPrimAtPath("/World/Face/Mask"):
+        if isolated and isolated.GetPrimAtPath(probe):
             print("Reused", cache.name, plate.stem[:8], flush=True)
             return isolated
     stage = cook()
@@ -287,7 +337,7 @@ def identity(detail, cache=None):
     def restore(p, neutral):
         row = source.copy()
         row.update(repr((vars(p), neutral)).encode())
-        return _cached(cache / "Sculpt", row, lambda: muse_features.sculpt(p, neutral))
+        return _cached(cache / "Sculpt", row, lambda: muse_features.sculpt(p, neutral), "/World/Face/Mask")
 
     key = source.copy()
     for module in ("muse_features.py", "muse_relief.py", "muse_orbit.py"):
@@ -305,7 +355,7 @@ def identity(detail, cache=None):
             )
         ).encode()
     )
-    return _cached(cache, key, lambda: finish(restore))
+    return _cached(cache, key, lambda: finish(restore), "/World/Face/Mask")
 
 
 def body(bind, draw, detail, cache=None):
@@ -365,7 +415,7 @@ def publish(root, source, levels, *, cache=None):
         hair = {}
         for held in (False, True):
             label = "Fedora" if held else "Loose"
-            file = store(hairstyles(bind, detail, held, tucked), name + label)
+            file = store(hairstyles(bind, detail, held, tucked, cache), name + label)
             hair[label] = file.split("/")[-1]
         usd.variant(component, "styling", hair, "Loose")
         path = usd.save(component, layers / (name + ".usda"))
