@@ -129,7 +129,25 @@ def _sweep(stage, origin, axes):
     colour = "87817c"
     surface(stage, "Paper", colour, roughness=0.92, specular=0.12)
     draw = Drawing(stage, "/Studio", matrix=axes, offset=origin * [1, 0, 1])
-    draw.grid("Sweep", profile, "Paper", tint(colour))
+    return draw.grid("Sweep", profile, "Paper", tint(colour))
+
+
+def _orbit(objects, focus):
+    """Carry the whole turn in USD, including a single-frame Solaris export."""
+    from pxr import Gf
+
+    pivot = Gf.Vec3d(*map(float, focus))
+    for item in objects:
+        initial = item.GetOrderedXformOps()
+        move = item.AddTranslateOp(opSuffix="centre")
+        spin = item.AddRotateYOp(opSuffix="orbit")
+        back = item.AddTranslateOp(opSuffix="centre", isInverseOp=True)
+        item.SetXformOpOrder([move, spin, back, *initial])
+        move.Set(pivot)
+        # Linear angular interpolation keeps the radius constant, even
+        # on subframes. The return key lies just beyond the 144 prints.
+        spin.Set(0.0, 1.0)
+        spin.Set(360.0, 145.0)
 
 
 def studio(stage, p):
@@ -148,13 +166,10 @@ def studio(stage, p):
     focus[1] = 0.918
     if p.close:
         focus = pose[names.index("head"), 3, :3] + [0.0, 0.016, 0.0]
-    # Keep the illumination in the same relationship to the lens.
-    # The camera makes one complete turn, without a duplicate last frame.
-    yaw = p.orbit + ((p.frame - 1.0) * 360.0 / 144.0 if p.turntable else 0.0)
-    axes = rotation(yaw)
+    axes = rotation(p.orbit)
     distance = (1.48 if p.close else 6.14) / p.size
     eye = focus + axes @ [0.0, p.lift, distance]
-    camera(
+    lens = camera(
         stage,
         "Fitting",
         eye,
@@ -165,7 +180,7 @@ def studio(stage, p):
         np.linalg.norm(eye - focus),
         0.0,
     )
-    _sweep(stage, focus, axes)
+    stand = [lens, _sweep(stage, focus, axes)]
     if p.clay:
         from pxr import UsdShade
 
@@ -183,4 +198,6 @@ def studio(stage, p):
         ("Edge", (1.31, 1.61, -1.25), 0.68, 16.8, (1.0, 0.763, 0.504)),
         ("Footlight", (-0.54, -0.61, 1.89), 0.84, 0.68, (1.0, 0.891, 0.772)),
     ]:
-        light(stage, name, focus + axes @ origin, focus, width, intensity, tint)
+        stand.append(light(stage, name, focus + axes @ origin, focus, width, intensity, tint))
+    if p.turntable:
+        _orbit(stand, focus)
