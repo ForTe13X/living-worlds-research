@@ -197,7 +197,7 @@ HEAD = (
 )
 
 
-def expression(f, hat, detail=0.71):
+def expression(f, hat, detail=0.71, *, direction_override=None):
     p = sitting.presets(hat)
     t = int(hat)
     keys = (REST, RETURN)[t]
@@ -216,7 +216,7 @@ def expression(f, hat, detail=0.71):
         crook=-0.14851 + 0.20561 * smile,
     )
     pose = SimpleNamespace(**p)
-    pose.eyelines = eyelines(f, hat, pose, direction())
+    pose.eyelines = eyelines(f, hat, pose, direction_override or direction())
     return pose
 
 

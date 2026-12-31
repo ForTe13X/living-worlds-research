@@ -145,13 +145,7 @@ def sight(stage, p):
     for path in PLAYERS:
         heads.append(head_path(stage, path, times))
         clips.append(UsdSkel.Animation.Get(stage, path + "/Touch"))
-        for name in glass.EYE_KEYS:
-            api = UsdSkel.BindingAPI(stage.GetPrimAtPath(path + "/Face/" + name))
-            channels = api.GetBlendShapesAttr()
-            ids = list(channels.Get())
-            if not set(muse_performance.AIM).issubset(ids):
-                raise ValueError(f"Missing aim shapes on {path}/{name}")
-            channels.Set([name + key if key in muse_performance.AIM else key for key in ids])
+        muse_performance.separate_eyes(stage, path)
     camera_path = np.array([np.asarray(camera.GetCamera(t).transform)[3, :3] for t in times])
     for other, clip in enumerate(clips):
         order = clip.GetBlendShapesAttr()

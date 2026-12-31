@@ -212,8 +212,8 @@ MOOD = (
 EYES_LOCAL = muse_fit.EYE_LINE + muse_fit.HEAD_SCALE * 0.001 * np.array(
     [[-30.38, 0.575, -11.40], [30.38, 0.275, -11.40]]
 )
-EYE_KEYS = ("LeftEye", "RightEye")
-GLANCE = tuple(eye + key for eye in EYE_KEYS for key in muse_performance.AIM)
+EYE_KEYS = muse_performance.EYE_KEYS
+GLANCE = muse_performance.GLANCE
 LIMITS = np.sin(np.radians([q for pair in muse_performance.AIM.values() for q in pair if q]))
 NEUTRAL = np.sin(np.radians(1.5))
 

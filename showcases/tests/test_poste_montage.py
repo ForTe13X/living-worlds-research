@@ -13,7 +13,7 @@ from showcases import houdini_master
 from showcases.tests import review
 
 # isort: split
-from atelier import montage, take
+from atelier import garden_cast, mise, montage, muse_performance, take
 
 
 def programme():
@@ -33,6 +33,36 @@ def programme():
             strict=True,
         )
     ]
+
+
+class GardenPlayers(unittest.TestCase):
+    def test_card_convergence_and_release_are_shared_by_skin_and_pupils(self):
+        p = mise.direction()
+        names = muse_performance.CHANNELS + muse_performance.GLANCE
+        for frame, tracking in [(55, False), (112.25, True), (141, True), (179, False)]:
+            hat = frame >= mise.WIPE
+            face, eyes = garden_cast.expression(frame, hat, p)
+            self.assertEqual(len(face), len(muse_performance.CONTROLS))
+            values = np.r_[face, 0.0, 0.0, eyes]
+            self.assertEqual(len(values), len(names))
+            pupils = [values[i] for _, _, i in muse_performance.pupil_channels(names)]
+            left, right = eyes.reshape(2, -1)
+            np.testing.assert_allclose(pupils, np.r_[left[:2], right[:2]])
+            if tracking:
+                self.assertGreater(right[0] - left[0], 0.1)
+            else:
+                np.testing.assert_array_equal(left, right)
+
+    def test_silk_follows_gust_without_changing_smile_or_aim(self):
+        p = mise.direction()
+        moving, gaze = garden_cast.expression(179, True, p)
+        p.gust = 0.0
+        still, fixed = garden_cast.expression(179, True, p)
+        self.assertGreater(moving[0], 0.98)
+        self.assertNotEqual(moving[muse_performance.CONTROLS.index("Breeze")], 0.0)
+        np.testing.assert_array_equal(moving[:-3], still[:-3])
+        np.testing.assert_array_equal(still[-3:], 0.0)
+        np.testing.assert_array_equal(gaze, fixed)
 
 
 class Montage(unittest.TestCase):

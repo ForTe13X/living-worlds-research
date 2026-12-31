@@ -18,6 +18,8 @@ POSES = {
     "BlinkHalf": (0.50, 1.0),
 }
 AIM = {"LookLeft": (-21.0, 0.0), "LookRight": (21.0, 0.0), "LookUp": (0.0, 9.0), "LookDown": (0.0, -10.0)}
+EYE_KEYS = ("LeftEye", "RightEye")
+GLANCE = tuple(eye + key for eye in EYE_KEYS for key in AIM)
 CONTROLS = (*POSES, *AIM, "LiftBrow", "Breeze", "TakeAir", "InFlight")
 CHANNELS = (*CONTROLS, "KneeL", "KneeR")
 
@@ -34,8 +36,8 @@ def tint_weights(values):
 
 
 def pupil_channels(channels):
-    """Resolve the shared target or the separately aimed eyes in the mirror."""
-    for eye in ("LeftEye", "RightEye"):
+    """Resolve a shared target or independently aimed eyes."""
+    for eye in EYE_KEYS:
         for key in GAZE:
             label = eye + key if eye + key in channels else key
             yield eye, key, channels.index(label)
@@ -62,7 +64,7 @@ def gaze_driver(stage, path, channels=CHANNELS):
     return sample
 
 
-def tint_driver(stage, path):
+def tint_driver(stage, path, channels=CHANNELS):
     """Drive the cheek and eye pigments with six scalars per pose."""
     from pxr import Sdf, UsdGeom
 
@@ -70,7 +72,7 @@ def tint_driver(stage, path):
     props = UsdGeom.PrimvarsAPI(mask)
     controls = [props.CreatePrimvar(k + "Tint", Sdf.ValueTypeNames.Float, "constant") for k in TINTS]
 
-    aim = gaze_driver(stage, path)
+    aim = gaze_driver(stage, path, channels)
 
     def sample(values, time=None):
         aim(values, time)
@@ -81,6 +83,23 @@ def tint_driver(stage, path):
                 prop.Set(weight, time)
 
     return sample
+
+
+def separate_eyes(stage, path):
+    """Route left and right look targets to independent animation channels."""
+    from pxr import UsdSkel
+
+    for name in EYE_KEYS:
+        api = UsdSkel.BindingAPI(stage.GetPrimAtPath(path + "/Face/" + name))
+        channels = api.GetBlendShapesAttr()
+        ids = list(channels.Get())
+        if not set(AIM).issubset(ids):
+            raise ValueError(f"Missing aim shapes on {path}/{name}")
+        channels.Set([name + key if key in AIM else key for key in ids])
+
+
+def aim_weights(yaw, pitch):
+    return np.clip([-yaw / 21.0, yaw / 21.0, pitch / 9.0, -pitch / 10.0], 0.0, 1.0)
 
 
 def expression(smile, blink, yaw, pitch, brow=0.0, breeze=0.0, *, silk=None):
@@ -94,10 +113,7 @@ def expression(smile, blink, yaw, pitch, brow=0.0, breeze=0.0, *, silk=None):
         (1.0 - half - full) * b,
         full * b,
         half * b,
-        -yaw / 21.0,
-        yaw / 21.0,
-        pitch / 9.0,
-        -pitch / 10.0,
+        *aim_weights(yaw, pitch),
         brow,
     ]
     wind = np.clip(breeze, -1.0, 1.0)
