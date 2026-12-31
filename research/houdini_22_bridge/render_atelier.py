@@ -191,6 +191,13 @@ def arguments(argv=None):
     origin.add_argument("--foley", type=Path, help="Garden recording Parc.wav and optional effects")
     origin.add_argument("--resume", action="store_true", help="Continue the sealed take at --out-dir")
     poste.add_argument("--actors", type=Path, help="Reuse verified character layers from another take")
+    orbit = studies.add_parser("turntable", help="Orbit the fitted figure or the loose hair in 144 frames")
+    original = orbit.add_mutually_exclusive_group(required=True)
+    original.add_argument("--avatar", type=Path, help="A published Muse component")
+    original.add_argument("--resume", action="store_true", help="Complete an existing turntable")
+    orbit.add_argument(
+        "--view", choices=("figure", "hair"), help="Hold a full stride (default) or frame the bob"
+    )
     walk = studies.add_parser(
         "passante", help="La passante. A six-second tracking shot with a referenced Muse."
     )
@@ -232,6 +239,7 @@ def arguments(argv=None):
         )
         shot.add_argument("--foley", type=Path, help="Optional ambience folder containing Parc.wav")
     for command, format, width, count, angle in [
+        (orbit, "4:5", 1152, 160, None),
         (walk, "37:20", 2220, 168, 135),
         (insert, "37:20", 2220, 168, 135),
         (mirror, "37:20", 2220, 168, 135),
@@ -241,7 +249,10 @@ def arguments(argv=None):
     ]:
         command.add_argument("--width", type=int, help=f"Width of the {format} film ({width})")
         command.add_argument("--samples", type=int, help=f"Karma path samples ({count})")
-        command.add_argument("--shutter", type=float, help=f"Shutter opening in degrees ({angle})")
+        if angle is None:
+            command.set_defaults(shutter=None)
+        else:
+            command.add_argument("--shutter", type=float, help=f"Shutter opening in degrees ({angle})")
         command.add_argument(
             "--batch", type=int, help="Fixed checkpoint size. Default adapts to frame times (1 to 12)"
         )
@@ -344,7 +355,9 @@ def arguments(argv=None):
         root.error("Supply --avatar or --reuse to start a shot, or --resume to finish one")
     if args.study == "poste" and not (args.resume or args.foley or args.reuse):
         root.error("Supply --foley or --reuse to start a shot, or --resume to finish one")
-    if args.study == "fittings" or (args.study in take.BOOKSHOP and args.avatar is not None):
+    if args.study == "fittings" or (
+        args.study in (*take.BOOKSHOP, "turntable") and args.avatar is not None
+    ):
         args.avatar = args.avatar.resolve()
         if not (args.avatar / "manifest.json").is_file():
             root.error("Supply the avatar directory containing manifest.json")
@@ -367,16 +380,16 @@ def arguments(argv=None):
             if not args.painting.is_file():
                 root.error("Supply a local figure study")
     if (
-        (args.study in take.FILMS or args.study == "fittings")
+        (args.study in take.SHOOTS or args.study == "fittings")
         and args.threads is not None
         and args.threads < 1
     ):
         root.error("Thread count must be positive")
-    if args.study in take.FILMS:
+    if args.study in take.SHOOTS:
         from showcases.showcase_media import parse_frames
 
         try:
-            args.frames = sorted(parse_frames(args.frames, take.FILMS[args.study][1]))
+            args.frames = sorted(parse_frames(args.frames, take.SHOOTS[args.study][1]))
         except ValueError as e:
             root.error(str(e))
         if args.batch is not None and args.batch < 1:
@@ -406,13 +419,19 @@ def arguments(argv=None):
                 root.error(str(e))
         if args.resume:
             if getattr(args, "stage", None) is not None or any(
-                getattr(args, k, None) is not None for k in ("garden", "foley", "actors")
+                getattr(args, k, None) is not None for k in ("garden", "foley", "actors", "view")
             ):
                 root.error("A resumed take keeps its original set, performers and foley")
             if any(v is not None for v in (args.samples, args.width, args.shutter)):
                 root.error("A resumed take keeps its original resolution, exposure and samples")
             if not (args.out_dir / "shoot.json").is_file():
                 root.error("Supply an unfinished take with shoot.json as --out-dir")
+        elif args.study == "turntable":
+            args.width = 1152 if args.width is None else args.width
+            args.samples = 160 if args.samples is None else args.samples
+            if args.width < 8 or args.width % 8:
+                root.error("A 4:5 turntable needs a positive width divisible by 8")
+            args.view = args.view or "figure"
         elif args.study in take.BOOKSHOP:
             if args.foley is not None:
                 args.foley = args.foley.resolve()
@@ -704,7 +723,7 @@ def solve(args):
 
 def shoot(args):
     layout = getattr(args, "modules", None) is not None
-    if not layout and len(args.frames) == take.FILMS[args.study][1]:
+    if not layout and len(args.frames) == take.SHOOTS[args.study][1]:
         take.requirements()
     folder = args.out_dir if args.resume else unique_folder(args.out_dir)
     print(f"Preparing {folder}" if layout else f"Shooting in {folder}", flush=True)
@@ -722,6 +741,10 @@ def shoot(args):
     if args.resume:
         if not layout:
             info = take.resume(folder, args.study)
+    elif args.study == "turntable":
+        from atelier import muse_hip
+
+        info = muse_hip.turntable(folder, args.avatar, args.view, args.width, args.samples)
     elif args.study in take.BOOKSHOP:
         from atelier import passante
 
@@ -778,7 +801,11 @@ def shoot(args):
         frames = take.plates(
             folder, info, houdini_bin(args.hfs, "husk"), args.frames, lease, args.threads, batch
         )
-        take.print_take(folder, info, frames, lease)
+        if args.study != "turntable":
+            take.print_take(folder, info, frames, lease)
+    if args.study == "turntable":
+        info["scene"] = "Stage.hiplc"
+        take.measure_frames(folder, (info["width"], info["height"]), frames)
     finish_film(folder, info, frames)
 
 
@@ -924,7 +951,7 @@ def main():
         finish_film(folder, info, range(1, info["count"] + 1))
     elif args.study == "reprint":
         reprint(args)
-    elif args.study in take.FILMS:
+    elif args.study in take.SHOOTS:
         shoot(args)
     elif args.study == "portrait":
         portrait(args)

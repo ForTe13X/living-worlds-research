@@ -19,6 +19,8 @@ FILMS = {
 }
 
 
+SHOOTS = {**FILMS, "turntable": ("Turntable", 144)}
+
 BOOKSHOP = ("passante", "signet", "miroir")
 
 
@@ -291,7 +293,14 @@ def plates(folder, info, husk, frames, lock, threads=None, batch=None):
 
     index = folder / "plates.json"
     finished = json.loads(index.read_text(encoding="utf8")) if index.is_file() else {}
-    wanted = {f: f"light/shot.{f:04d}.exr" for f in frames}
+    # A studio loop is the direct camera image. Reuse the same renderer,
+    # file checks and resumable ledger without needing a paint pass.
+    target = "frames/shot.$F4.png" if info["study"] == "turntable" else "light/shot.$F4.exr"
+
+    def plate(f):
+        return target.replace("$F4", f"{f:04d}")
+
+    wanted = {f: plate(f) for f in frames}
     todo = [
         f for f, name in wanted.items() if name not in finished or not match(folder, {name: finished[name]})
     ]
@@ -307,7 +316,7 @@ def plates(folder, info, husk, frames, lock, threads=None, batch=None):
                 husk,
                 folder / "Theatre.usdc",
                 info["camera"],
-                folder / "light/shot.$F4.exr",
+                folder / target,
                 width,
                 height,
                 info["samples"],
@@ -336,7 +345,7 @@ def plates(folder, info, husk, frames, lock, threads=None, batch=None):
     if len(finished) < info["count"]:
         return list(wanted)
     roll = list(range(1, info["count"] + 1))
-    if finished.keys() != {f"light/shot.{f:04d}.exr" for f in roll} or not match(folder, finished):
+    if finished.keys() != {plate(f) for f in roll} or not match(folder, finished):
         raise ValueError("Changed or missing plates. Resume the full take before the final print.")
     return roll
 

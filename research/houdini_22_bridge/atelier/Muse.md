@@ -2,6 +2,18 @@
 
 Open `Rebel-Muse.hiplc` in Houdini Indie 22.0.508 to direct the performance. The scene opens halfway between frames 61 and 62 as she looks back. Frame 1 suits the standing comparison with **Fit fedora** switched off. Keep the folder together when moving the character.
 
+## Render a complete turn
+
+Use an output directory outside the character folder. These commands start each turn and print the four cardinal views. To finish the six-second loops, repeat each command with `turntable --resume` in place of the arguments starting at `turntable`.
+
+```powershell
+$atelier = "research/houdini_22_bridge/render_atelier.py"
+python -B $atelier --out-dir "E:/Takes/Revolution" turntable --avatar "E:/Takes/Studio" --view figure --frames 1,37,73,109
+python -B $atelier --out-dir "E:/Takes/Coiffure" turntable --avatar "E:/Takes/Studio" --view hair --frames 1,37,73,109
+```
+
+**Figure** holds the stride at 61½ under the fedora. **Hair** frames the loose bob at 118. Each folder has an editable `Stage.hiplc` and a flattened `Theatre.usdc` with the entire orbit. Karma writes the numbered frames directly. `--resume` checks the character, studio and finished frames before reusing them. The completed `Turntable.mp4` plays at 24 fps with a silent track. Set `--width` to a multiple of eight for a 4∶5 print.
+
 ## Direct the shot
 
 - Use **Director** under `/stage` to switch the walk, wardrobe and detail. The studio camera and lamps live downstream of **OUT_CHARACTER**. Render from **Karma_XPU** or take the clean character into another scene.

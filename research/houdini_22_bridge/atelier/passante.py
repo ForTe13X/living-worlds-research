@@ -380,16 +380,16 @@ def cast_files(files=(), prefix=""):
     return required
 
 
-def using(folder, source):
+def using(folder, source, *, cast="Cast"):
     """Reference just the component and its parts. Keep the shot relocatable."""
     receipt = json.loads((source / "manifest.json").read_text(encoding="utf8"))
     if receipt.get("study") != "avatar" or receipt.get("component") != "Rebel-Muse.usda":
         raise ValueError("Use a published Rebel Muse asset")
     take.copy_verified(
-        source, folder / "Cast", {n: receipt["files"][n] for n in sorted(cast_files(receipt["files"]))}
+        source, folder / cast, {n: receipt["files"][n] for n in sorted(cast_files(receipt["files"]))}
     )
     take.write(
-        folder / "Cast" / "Source.json",
+        folder / cast / "Source.json",
         {
             "receipt_sha256": take.digest(source / "manifest.json"),
             "component_sha256": receipt["files"]["Rebel-Muse.usda"],

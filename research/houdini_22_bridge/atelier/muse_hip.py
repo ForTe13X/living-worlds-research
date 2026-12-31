@@ -95,7 +95,7 @@ controls.skeleton(node,controls.frame_of_pose(panel,hou.frame()),panel.evalParm(
     return out
 
 
-def graph(folder, *, draft=True):
+def graph(folder, *, draft=True, save=True):
     path = folder / "Rebel-Muse.hiplc"
     live.package_sources(folder, LIVE_MODULES)
     net = live.begin(path, 144)
@@ -154,5 +154,64 @@ import_module(package+'.muse_control').studio(node.editableStage(),p)
         raise RuntimeError([str((n.name(), n.errors(), n.warnings())) for n in net.children()])
     k.setDisplayFlag(True)
     choices.setCurrent(True, clear_all_selected=True)
-    hou.hipFile.save(path.as_posix(), save_to_recent_files=False)
+    if save:
+        hou.hipFile.save(path.as_posix(), save_to_recent_files=False)
     return path
+
+
+def turntable(folder, source, view, width, samples):
+    """Cook the KineFX pose once. Only the studio camera, lights and sweep orbit."""
+    import wave
+
+    from . import passante, take
+
+    stem, count = take.SHOOTS["turntable"]
+    close = view == "hair"
+    actor = passante.using(folder, source, cast=".")
+    graph(folder, draft=False, save=False)
+    panel = hou.node("/stage/Director")
+    panel.setParms(
+        {
+            "turntable": 1,
+            "poseframe": 118.0 if close else 61.5,
+            "close": close,
+            "fedora": not close,
+            "orbit": -53.0 if close else -72.0,
+        }
+    )
+    hou.setFrame(1)
+    render = hou.node("/stage/Karma_XPU")
+    height = width * 5 // 4
+    render.setParms(
+        {
+            "resolutionx": width,
+            "resolutiony": height,
+            "samplesperpixel": samples,
+            "picture": "$HIP/frames/shot.$F4.png",
+        }
+    )
+    solaris.save_stage(render, folder / "Theatre.usdc", end_frame=count)
+
+    # Match the sample clock of the edited takes without introducing a seam.
+    with wave.open(str(folder / "Foley.wav"), "wb") as audio:
+        audio.setparams((2, 2, 48000, 0, "NONE", "not compressed"))
+        audio.writeframes(bytes(count * 2000 * 4))
+    return take.fixed(
+        folder,
+        {
+            "study": "turntable",
+            "stem": stem,
+            "count": count,
+            "camera": "/Cameras/Fitting",
+            "width": width,
+            "height": height,
+            "samples": samples,
+            "fields": [],
+            "shutter": 0.0,
+            "view": view,
+            "pose": panel.evalParm("poseframe"),
+            "detail": "Hero",
+            "styling": "Loose" if close else "Fedora",
+            "fit": actor["fit"],
+        },
+    )

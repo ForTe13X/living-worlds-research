@@ -222,6 +222,13 @@ class Passage(unittest.TestCase):
                     render_atelier.arguments(cli + flags)
             self.assertTrue(render_atelier.arguments(cli + ["--resume"]).resume)
 
+            orbit = ["--out-dir", d, "turntable"]
+            hair = render_atelier.arguments(orbit + ["--avatar", d, "--view", "hair"])
+            self.assertEqual((hair.width, hair.samples, hair.frames), (1152, 160, list(range(1, 145))))
+            for flags in (["--avatar", d, "--width", "100"], ["--resume", "--view", "hair"]):
+                with self.assertRaises(SystemExit):
+                    render_atelier.arguments(orbit + flags)
+
     def test_one_lease_for_a_small_proof_and_normal_schedule_for_large_exposures(self):
         queue = []
 

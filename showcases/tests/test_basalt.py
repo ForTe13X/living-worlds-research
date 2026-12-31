@@ -216,7 +216,7 @@ class Checkpoints(unittest.TestCase):
             def render(husk, stage, camera, output, width, height, samples, frames, **kwargs):
                 groups.append(frames)
                 for f in frames:
-                    (folder / f"light/shot.{f:04d}.exr").write_bytes(bytes([f]))
+                    Path(str(output).replace("$F4", f"{f:04d}")).write_bytes(bytes([f]))
                 return 112.0 * len(frames)
 
             def shoot(frames, batch=None):
@@ -236,6 +236,14 @@ class Checkpoints(unittest.TestCase):
                     shoot([8])
                 self.assertEqual(shoot(range(1, 9)), list(range(1, 9)))
                 self.assertEqual(groups[-2:], [[8], [3]])
+
+                # Direct studio prints use the same ledger without an EXR.
+                folder = folder / "turn"
+                (folder / "frames").mkdir(parents=True)
+                info.update(study="turntable", count=2)
+                self.assertEqual(shoot([2]), [2])
+                self.assertEqual(shoot([1]), [1, 2])
+                self.assertEqual((folder / "frames/shot.0002.png").read_bytes(), bytes([2]))
 
     def test_partial_take_and_validation(self):
         with tempfile.TemporaryDirectory() as d:

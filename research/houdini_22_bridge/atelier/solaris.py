@@ -107,7 +107,7 @@ def exposure(stage, camera, frames):
                 attr.Set(value, t)
 
 
-def local_outputs(layer, folder: Path):
+def local_outputs(layer, folder: Path, *, sequence=None):
     """Keep the render targets portable in a flattened, standalone USD.
 
     A RenderProduct name is a token, so USD's asset path rewriter skips it.
@@ -125,6 +125,13 @@ def local_outputs(layer, folder: Path):
     ]
     if not products:
         raise ValueError("Missing USD render product")
+    if sequence is not None and len(products) == 1 and products[0].GetNumTimeSamples() <= 1:
+        # A held KineFX pose can leave only the current render filename
+        # on a stage with animated transforms. Evaluate just the output
+        # parameter over the shot, without cooking the geometry 144 times.
+        picture, end_frame = sequence
+        for frame in range(1, end_frame + 1):
+            products[0].Set(picture.evalAsStringAtFrame(frame), frame)
     for name in products:
         edits = []
         for time_code in [Usd.TimeCode.Default(), *name.GetTimeSamples()]:
@@ -158,7 +165,8 @@ def save_stage(krs, outpath: Path, *, shutter_frames=(), end_frame=None):
         layer.framesPerSecond = layer.timeCodesPerSecond = 24.0
     if shutter_frames:
         exposure(Usd.Stage.Open(layer), krs.parm("camera").eval(), shutter_frames)
-    local_outputs(layer, outpath.parent)
+    sequence = (krs.parm("picture"), end_frame) if end_frame is not None else None
+    local_outputs(layer, outpath.parent, sequence=sequence)
     if not layer.Export(str(outpath)):
         raise OSError(outpath)
     check = Usd.Stage.Open(str(outpath))
