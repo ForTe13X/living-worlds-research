@@ -786,6 +786,37 @@ class PremiereTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Promenade"):
                 join(actor)
 
+    def test_sculpture_needs_the_same_held_poses_and_camera_stages(self):
+        actor = {"receipt": "Studio"}
+        stages = {}
+        lenses = {}
+        for roll, view, pose in (("Revolution", "figure", 61.5), ("Coiffure", "hair", 118.0)):
+            record(self.root / roll, {"Theatre.usdc": view.encode()})
+            stages[view] = premiere.file_digest(self.root / roll / "Theatre.usdc")
+            lenses[view] = {"pose": pose, "camera": [[0] * 16] * 144}
+
+        def inspect():
+            record(
+                self.root / "Sculpture",
+                {"Sculpture.html": b"page", "Lenses.json": json.dumps(lenses).encode()},
+                study="sculpture",
+                avatar_sha256="Studio",
+                page="Sculpture.html",
+                detail="Hero",
+                joints=104,
+                skin_size=8192,
+                stages=stages,
+            )
+            return self.programme.sculpture(actor, True)
+
+        self.assertEqual(inspect()["url"], "Sculpture/Sculpture.html")
+        with patch.dict(actor, {"receipt": "Original"}), self.assertRaisesRegex(ValueError, "release"):
+            inspect()
+        with patch.dict(lenses["figure"], {"pose": 118}), self.assertRaisesRegex(ValueError, "lens"):
+            inspect()
+        with patch.dict(stages, {"hair": stages["figure"]}), self.assertRaisesRegex(ValueError, "stages"):
+            inspect()
+
     def test_unsafe_scene_links_are_rejected_even_with_a_valid_digest(self):
         folder = self.root / "Houdini"
         folder.mkdir()

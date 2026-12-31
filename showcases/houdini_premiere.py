@@ -399,6 +399,40 @@ class Programme:
                 self.asset(actor["folder"], original, name)
         return cast
 
+    def sculpture(self, actor: dict, printed: bool) -> dict:
+        """Match a high-resolution browser rig to both original camera stages."""
+        folder = self.root / "Sculpture"
+        path = folder / "manifest.json"
+        record = manifest(path)
+        if (
+            record.get("study") != "sculpture"
+            or record.get("avatar_sha256") != actor["receipt"]
+            or (record.get("detail"), record.get("joints"), record.get("skin_size")) != ("Hero", 104, 8192)
+            or record.get("page") != "Sculpture.html"
+        ):
+            raise ValueError("Unexpected sculpture or character release")
+        page = self.asset(folder, record, "Sculpture.html")
+        measurements = self.asset(folder, record, "Lenses.json")
+        lenses = json.loads(measurements.read_text(encoding="utf8"))
+        for view, roll, held in (("figure", "Revolution", 61.5), ("hair", "Coiffure", 118.0)):
+            lens = lenses.get(view, {})
+            if lens.get("pose") != held or len(lens.get("camera", [])) != 144:
+                raise ValueError(f"Incomplete {view} lens in {measurements}")
+            if printed:
+                # The assembled programme has already verified these stages on disk.
+                take = manifest(self.root / roll / "manifest.json")
+                if take["files"]["Theatre.usdc"] != record["stages"][view]:
+                    raise ValueError(f"Sculpture and {view} print use different stages")
+        return {
+            "url": self.url(page),
+            "mb": round(page.stat().st_size / 1e6),
+            "files": [
+                ["Sculpture · 8K", self.url(page)],
+                ["Studio cameras", self.url(measurements)],
+                ["Sculpture manifest", self.url(path)],
+            ],
+        }
+
     def in_the_round(self, actor: dict) -> dict | None:
         """Pair completed rotations of the same fitted character by source frame number."""
         folders = (self.root / "Revolution", self.root / "Coiffure")
@@ -837,6 +871,13 @@ def build(
         rotations = programme.in_the_round(alternate)
         if rotations:
             entries["turns"] = rotations
+        if (root / "Sculpture" / "manifest.json").is_file():
+            sculpture = programme.sculpture(alternate, bool(rotations))
+            for item in (muse, rotations):
+                if item:
+                    item["sculpture"] = sculpture["url"]
+                    item["sculptureMB"] = sculpture["mb"]
+                    item["files"].extend(sculpture["files"])
         entries["muse"] = muse
     lag = entries.get("miroir", {}).get("direction", {}).get("lag", 23)
     answer = "One hand stays" if lag >= 14 else "Withdrawal"

@@ -54,6 +54,14 @@ def arguments(argv=None):
     avatar.add_argument(
         "--painting", type=Path, help="Optional 1024 by 1536 standing and stride study for the viewer"
     )
+    sculpture = studies.add_parser("sculpture", help="Inspect one or both turns with the full Hero model")
+    sculpture.add_argument(
+        "--avatar", required=True, type=Path, help="Fitted character used for both turns"
+    )
+    sculpture.add_argument("--figure", required=True, type=Path, help="Full figure turntable")
+    sculpture.add_argument("--hair", required=True, type=Path, help="Close-up turntable")
+    sculpture.add_argument("--modules", required=True, type=Path, help="Node modules for the local viewer")
+    sculpture.add_argument("--painting", type=Path, help="Optional figure painting for the comparison")
     fittings = studies.add_parser("fittings", help="Photograph two independent poses of the published Muse")
     measure = studies.add_parser("measure", help="Trace the dressed Muse in her camera without a render")
     measure.add_argument("--source", type=Path, required=True, help="Avatar, fitting or La passante take")
@@ -268,6 +276,18 @@ def arguments(argv=None):
         args.modules = args.modules.resolve()
         if not all((args.modules / k / "package.json").is_file() for k in ("three", "esbuild")):
             root.error("The viewer requires three and esbuild in --modules")
+    if args.study == "sculpture":
+        for key in ("avatar", "figure", "hair"):
+            path = getattr(args, key).resolve()
+            receipt = "manifest.json" if key == "avatar" else "shoot.json"
+            if args.out_dir.is_relative_to(path) or not (path / receipt).is_file():
+                root.error(f"Use a separate output and supply the published {key} at --{key}")
+            setattr(args, key, path)
+        if args.painting:
+            args.painting = args.painting.resolve()
+            if not args.painting.is_file():
+                root.error("Supply the original figure painting")
+        return args
     if args.study in ("fittings", "avatar", "measure"):
         from atelier import muse_balance
 
@@ -891,6 +911,11 @@ def main():
         if "ATELIER_PROOF_FOLDER" not in os.environ:
             raise RuntimeError("Use the ordinary Python launcher for CPU proofs")
         develop(args.source, Path(os.environ["ATELIER_PROOF_FOLDER"]), args.frames)
+    elif args.study == "sculpture":
+        from atelier import muse_inspection
+
+        folder = unique_folder(args.out_dir)
+        record(folder, muse_inspection.publish(folder, args))
     elif args.study == "avatar":
         from atelier import muse_asset
 

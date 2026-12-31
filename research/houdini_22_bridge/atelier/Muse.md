@@ -28,6 +28,22 @@ Run the same command again when both rotations above have finished at equal reso
 
 As the takes arrive, the same page adds `Poste-Restante`, `Le-Signet`, `La-Passante`, `Le-Miroir` and their edit `La-Dame-de-Coeur`. Each shot must use the same Studio release. Keep all folders together when moving the page.
 
+### Open the sculpture at a photographed angle
+
+Both turns store their cameras in USD when the studio is built. The high-resolution viewer can be prepared while the frames are rendering.
+
+```powershell
+python -B $atelier --out-dir "E:/Takes/Sculpture" sculpture --avatar "E:/Takes/Studio" --figure "E:/Takes/Revolution" --hair "E:/Takes/Coiffure" --modules "E:/Tools/node_modules" --painting "E:/Art/Full-Figure-Study-II.png"
+```
+
+`Sculpture.html` embeds the full Hero model, its 104 joints, both hairstyles and three 8192-pixel skin maps. Allow a few hundred MB for the file and use a desktop GPU. Keep `Fitting-Room.html` for lighter devices.
+
+* Open `Sculpture.html#hair=37` or `Sculpture.html#figure=73` to start on a particular exposure. **Orbit** holds the filmed pose. Drag or step through the 144 camera positions with the arrow keys. **Fedora** and **Loose hair** match the wide and close views at that point in the turn. The pale rectangle shows the 4∶5 camera frame. Double-click to reset zoom.
+* **Walk** returns the time slider to the performance. Use **Portrait**, **Tailoring**, **Signet** and **Shoes** for free inspection. The studio controls adjust the face and the breeze.
+* The lens and orientation come from the two exported cameras. WebGL lights the rig locally. Use the original Karma prints in **In the round** for the final colour and shadows.
+
+Run the character programme command again to link the sculpture from the two turntables and the revised fitting. It checks both stage digests before linking a photographed angle.
+
 ## Direct the shot
 
 - Use **Director** under `/stage` to switch the walk, wardrobe and detail. The studio camera and lamps live downstream of **OUT_CHARACTER**. Render from **Karma_XPU** or take the clean character into another scene.

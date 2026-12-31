@@ -283,7 +283,7 @@ h1 {
   text-wrap: pretty;
 }
 #format { font: 13px/1.6 var(--mono); margin-top: 16px; }
-#onSet, #openModel {
+#onSet, #openModel, #openFigure {
   display: inline-flex;
   align-items: center;
   gap: 10px;
@@ -292,8 +292,9 @@ h1 {
   font-size: 15px;
 }
 #onSet #pose { color: var(--gold); font-family: var(--mono); }
-#onSet:hover, #openModel:hover { color: var(--gold); }
-#onSet svg, #openModel svg { width: 16px; height: 16px; }
+#onSet:hover, #openModel:hover, #openFigure:hover { color: var(--gold); }
+#openFigure { margin-right: 22px; }
+#onSet svg, #openModel svg, #openFigure svg { width: 16px; height: 16px; }
 #chapters, #studies { margin: clamp(28px, 4vh, 55px) 0; }
 .shots #onSet:not([hidden]) + #chapters { margin-top: 7px; }
 .notes h2 { margin: 0 0 11px; }
@@ -666,7 +667,8 @@ dialog p { color: var(--stone); font-size: 15px; margin: 18px 0 24px; }
     <h1 id="title" aria-live="polite"></h1>
     <p id="synopsis"></p>
     <p id="format"></p>
-    <a id="openModel" target="_blank" rel="noopener" hidden>Explore the model in 3D<svg aria-hidden="true"><use href="#external"/></svg></a>
+    <a id="openFigure" target="_blank" rel="noopener" hidden>Figure in 3D<svg aria-hidden="true"><use href="#external"/></svg></a>
+    <a id="openModel" target="_blank" rel="noopener" hidden><span>Explore the model in 3D</span><svg aria-hidden="true"><use href="#external"/></svg></a>
     <a id="onSet" target="_blank" rel="noopener" hidden><span><span id="inspect">Inspect frame </span><span id="pose"></span> in 3D</span><svg aria-hidden="true"><use href="#external"/></svg></a>
     <div id="chapters">
       <h2 id="cueTitle" class="label"></h2>
@@ -686,6 +688,7 @@ dialog p { color: var(--stone); font-size: 15px; margin: 18px 0 24px; }
       </div>
       <a id="survey" target="_blank" rel="noopener">Portrait survey<svg aria-hidden="true"><use href="#external"/></svg></a>
       <a id="smile" target="_blank" rel="noopener">Anatomy of the smile<svg aria-hidden="true"><use href="#external"/></svg></a>
+      <a id="fullModel" target="_blank" rel="noopener" hidden><span></span><svg aria-hidden="true"><use href="#external"/></svg></a>
       <a id="fitting" target="_blank" rel="noopener" hidden>Fitting room · 3D<svg aria-hidden="true"><use href="#external"/></svg></a>
       <p id="splitHint">In Split, drag or use the arrow keys. <span id="whichSide">Painting on the left and print on the right.</span> <span id="measure" hidden></span></p>
     </div>
@@ -789,6 +792,10 @@ function count(n) {
     byId("pose").textContent = local ? pad(local) : "";
     byId("onSet").href = programme[key].rehearsal + (local ? "#frame=" + local : "");
   }
+  if (entry.mate && entry.sculpture) {
+    byId("openFigure").href = entry.sculpture + "#figure=" + frame;
+    byId("openModel").href = entry.sculpture + "#hair=" + frame;
+  }
   byId("back").disabled = frame === 1;
   byId("step").disabled = frame === entry.frames.length;
   const buttons = byId("cues").children;
@@ -838,9 +845,9 @@ function hold(frame = positions[id], keepPoster = false) {
     if (token === revision) report("A paired print is unavailable. Keep both rotation folders together.");
   });
 }
-byId("onSet").addEventListener("click", () => {
-  if (running) hold();
-});
+for (const link of ["onSet", "openFigure", "openModel"]) {
+  byId(link).addEventListener("click", () => { if (running) hold(); });
+}
 function play() {
   if (!entry.movie) return;
   if (running) return hold();
@@ -1034,6 +1041,11 @@ function prints() {
   byId("open").querySelector("span").textContent = changes ? "Open original" : "Open painting";
   const actor = work.avatar || entry.avatar;
   if (actor) byId("fitting").href = actor;
+  byId("fullModel").hidden = !entry.sculpture || original;
+  if (entry.sculpture) {
+    byId("fullModel").href = entry.sculpture;
+    byId("fullModel").querySelector("span").textContent = "Sculpture · 8K · " + entry.sculptureMB + " MB";
+  }
   const [width, height] = work.size;
   const [front, reference, description] = figure
     ? ["The Muse standing and stepping forward in the same studio", "Full figure painting", "Figure comparison"]
@@ -1115,7 +1127,11 @@ function select() {
     ? "  ·  " + Number((entry.frames.length / entry.fps).toFixed(2)) + " s  ·  " + entry.fps + " fps"
     : "  ·  per print");
   byId("onSet").hidden = !entry.rehearsal && !entry.stages?.length;
+  byId("openFigure").hidden = !entry.mate || !entry.sculpture;
+  byId("openFigure").removeAttribute("href");
   byId("openModel").hidden = !entry.mate;
+  byId("openModel").querySelector("span").textContent = entry.sculpture ? "Hair in 3D" : "Explore the model in 3D";
+  if (entry.mate && entry.sculpture) byId("format").textContent += "  ·  3D " + entry.sculptureMB + " MB";
   if (entry.mate) byId("openModel").href = entry.avatar;
   else byId("openModel").removeAttribute("href");
   byId("fitting").hidden = !entry.avatar;

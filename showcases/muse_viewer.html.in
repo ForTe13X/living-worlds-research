@@ -71,11 +71,16 @@ aside{top:3.1%;right:5%;width:auto;align-items:flex-end}#studio{display:block}.c
 @media(max-width:680px){h1{font-size:clamp(29px,7.8vw,39px)}#compare{margin-top:.53rem;padding:.35rem .63rem;font-size:.635rem;gap:.5em}#compare svg{width:1.42em;height:1.6em}.open .controls{max-height:calc(100dvh - 123px);overflow-y:auto;box-shadow:0 9px 35px #45271918}aside .buttons{gap:.6rem}aside>div:not(.controls) button{letter-spacing:.055em}#views{bottom:15%}#review .review-title{margin-left:auto;padding-right:4%}#review .tools{padding:8px 4px;align-content:center}#review .fade{flex-basis:100%;justify-content:center}.fade label{min-width:2.4em}#fade{width:146px}#labels{bottom:71px}#labels span{font-size:.61rem}}
 @media(max-width:365px){#views button{font-size:.61rem}aside>div:not(.controls) button{font-size:.61rem}#views{gap:.25rem}#review .tools{gap:.65rem}}
 @media(max-height:630px) and (max-width:680px){.open .controls{gap:.29em;padding:.76em;max-height:calc(82dvh - 94px)}.open .value :is(label,output){font-size:.71rem}.open input{height:18px}}
+.orbiting:not(.comparing) #stage{top:2%;bottom:calc(4.5% + 52px)}
+@media(max-width:680px){.orbiting:not(.comparing) #stage{top:18%;bottom:22%}}
+#gate{z-index:1;position:absolute;pointer-events:none;inset:0;margin:auto;width:min(100%,80dvh);aspect-ratio:4/5;max-height:100%;border-inline:1px solid #fff6db38;box-shadow:0 0 0 100vmax #36201316}
+.orbiting header .hint{max-width:200px}
+@media(max-width:680px){.controls .buttons:has(#orbit:not([hidden])){gap:.43rem}#gate{border-block:1px solid #fff6db45}}
 </style>
 </head>
 <body>
 <main>
-<div id="stage" tabindex="0" role="region" aria-label="Interactive 3D character. Drag to orbit, wheel to zoom. Use the arrow keys to rotate and Space to play."></div>
+<div id="stage" tabindex="0" role="region" aria-label="Interactive 3D character. Drag to orbit, wheel to zoom. Use the arrow keys to rotate and Space to play."><div id="gate" aria-hidden="true" hidden></div></div>
 <header>
 <div class="small"><svg aria-hidden="true" viewBox="0 0 28 32" fill="currentColor"><path d="M14 0Q15 15 28 16Q15 17 14 32Q13 17 0 16Q13 15 14 0Z"/></svg> Atelier &nbsp;/&nbsp; 01</div>
 <h1>Rebel Muse</h1>
@@ -93,7 +98,7 @@ aside{top:3.1%;right:5%;width:auto;align-items:flex-end}#studio{display:block}.c
 <button id="studio" aria-expanded="false" aria-controls="panel">Controls</button>
 <div class="buttons"><button id="hat" aria-pressed="true">Fedora</button><button id="loose" aria-pressed="false">Loose hair</button></div>
 <div class="controls" id="panel">
-<div class="buttons"><button id="walk" aria-pressed="true">Walk</button><button id="rest" aria-pressed="false">Bind pose</button></div>
+<div class="buttons"><button id="walk" aria-pressed="true">Walk</button><button id="orbit" aria-pressed="false" hidden>Orbit</button><button id="rest" aria-pressed="false">Bind pose</button></div>
 <!-- SLIDERS -->
 <div class="buttons"><button id="rig" aria-pressed="false">Joints</button><button id="reset">Reset</button></div>
 </div>
@@ -119,6 +124,7 @@ aside{top:3.1%;right:5%;width:auto;align-items:flex-end}#studio{display:block}.c
   <section id="labels" class="small"><span id="paperLabel">Painted study</span><span id="modelLabel">Houdini · 001</span></section>
 </section>
 </main>
+<!-- TURNS -->
 @@MODELS@@
 <script>@@SCRIPT@@</script>
 </body></html>

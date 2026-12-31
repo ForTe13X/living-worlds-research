@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import * as T from 'three';
 import { openStage } from './muse_stage.mjs';
+import { studioMaterials, studioTurns } from './muse_turns.mjs';
 
 const $=id=>document.getElementById(id);
 const view=$('stage'), status=$('status');
@@ -8,7 +9,9 @@ const clamp=T.MathUtils.clamp, rad=T.MathUtils.degToRad;
 const vec=(...a)=>new T.Vector3(...a);
 const press=(id,on)=>$(id).setAttribute('aria-pressed',String(on));
 const state={frame:61.5,style:'Fedora',playing:false,bound:false,rig:false,preset:'full',yaw:-66,pitch:0,zoom:1};
+const turns=studioTurns();
 const overrides=new Map();
+const clock=()=>state.orbit?state.angle:state.frame;
 const sliders=['smile','blink','gaze','tilt','brow','air'];
 const presets={
   full:{span:2.46,yaw:-66,pitch:0},
@@ -20,11 +23,45 @@ const presets={
 
 async function start(){
   const camera=new T.PerspectiveCamera(26,1,.015,32);
-  const {scene,renderer,model,nodes,parts,shapes,rig,mixer,action,position,contacts}=await openStage(view);
+  const {scene,renderer,model,nodes,parts,shapes,rig,mixer,action,position,contacts}=await openStage(view,{progress:turns?percent=>{
+    status.textContent=percent<100?'Unpacking the sculpt · '+percent+'%':'Lighting the studio…';
+  }:null});
+  const enamel=turns?studioMaterials(parts):null;
+  if(turns){
+    renderer.shadowMap.type=renderer.extensions.has('EXT_color_buffer_float') ? T.VSMShadowMap : T.PCFShadowMap;
+    const bounce=scene.children.find(o=>o.isHemisphereLight);
+    if(bounce)bounce.intensity=1.02;
+  }
   // Keep the bounced studio lights in camera space for a portrait.
   // Film registration and the other camera positions use world space.
   const lights=scene.children.filter(o=>o.isDirectionalLight).map(l=>[l,l.position.clone()]);
   const upAxis=vec(0,1,0);
+  const centre=vec(0,.94,0);
+  const key=lights.find(([lamp])=>lamp.castShadow)?.[0];
+  function studioLight(yaw,face){
+    // The 2K shadow map normally covers a whole figure. In close-up give
+    // those samples to the lashes, the enamel and the edge of the hat.
+    const pivot=face?position("head"):centre;
+    if(turns){
+      const intensities=face?[2.06,.76,.43,3.14,1.08]:[1.94,.82,.47,3.28,1.16];
+      lights.forEach(([lamp],i)=>{lamp.intensity=intensities[i]??lamp.intensity;});
+    }
+    for(const [lamp,home] of lights){
+      lamp.target.position.copy(pivot);
+      lamp.position.copy(home).sub(centre).applyAxisAngle(upAxis,yaw).add(pivot);
+    }
+    if(key){
+      const soft=renderer.shadowMap.type===T.VSMShadowMap;
+      key.shadow.intensity=face ? .74 : .65;
+      key.shadow.radius=soft ? (face ? 16 : 11) : 3.5;
+      key.shadow.blurSamples=11;
+      const span=face ? .34 : 1.64;
+      Object.assign(key.shadow.camera,{left:-span,right:span,top:span,bottom:-span});
+      key.shadow.camera.updateProjectionMatrix();
+      key.shadow.bias=face?-.000053:-.00023;
+      key.shadow.normalBias=face ? .0003 : .00142;
+    }
+  }
   // Frame the face relative to the performing head. Its bind orientation
   // includes the bone's own axes, so remove them before measuring yaw.
   const head=nodes.get('head'), neck=new T.Matrix4();
@@ -51,6 +88,7 @@ async function start(){
       air:overrides.get('air')??weight('Breeze'),
       brow:overrides.get('brow')??weight('LiftBrow'),
     };
+    if(enamel)enamel(values.smile);
     const half=1-Math.abs(values.smile*2-1),full=values.smile-.5*half;
     const k=values.blink,wind=Math.max(0,values.air),billow=1-Math.abs(2*wind-1);
     for(const [key,v] of Object.entries({
@@ -152,6 +190,7 @@ async function start(){
       const p=saved.pose;
       select(p.preset);bind(p.bound);dress(p.style==='Fedora');
       Object.assign(state,p,{playing:false});
+      if(p.orbit){match(true);state.zoom=p.zoom;}
       press('rig',p.rig);
       for(const [k,v] of saved.values)overrides.set(k,v);
       if(p.playing)setPlaying(true);
@@ -187,6 +226,7 @@ async function start(){
   const natural=shapes.map(o=>o.morphTargetInfluences.slice());
   function paint(){
     framePending=false;
+    if(state.orbit)state.frame=turns.lens(state.style).pose;
     model.position.set(0,0,0);
     // Restore the unmodified animation before applying the live controls.
     // A mixer may skip unchanged tracks when a slider is released.
@@ -229,12 +269,19 @@ async function start(){
     camera.lookAt(target);
     camera.setViewOffset(camera.aspect,1,0,wide?(state.preset==='full'?.042:.005):.039,camera.aspect,1);
     camera.updateProjectionMatrix();
-    $('frame').textContent=String(Math.floor(state.frame)).padStart(3,'0')+(state.frame%1?String(state.frame%1).slice(1):'');
-    $('scrub').value=state.frame;
-    $('scrub').style.setProperty('--amount',((state.frame-1)/143*100)+'%');
-    const lightYaw=state.preset==='portrait'&&!review.open?azimuth:0;
-    for(const [lamp,home] of lights)lamp.position.copy(home).applyAxisAngle(upAxis,lightYaw);
-    renderer.render(scene,review.open?matchProjection():camera);
+    const time=clock();
+    $('frame').textContent=String(Math.floor(time)).padStart(3,'0')+(time%1?String(time%1).slice(1):'');
+    $('scrub').value=time;
+    $('scrub').style.setProperty('--amount',((time-1)/143*100)+'%');
+    const active=state.orbit?turns.align(state,camera.aspect):review.open?matchProjection():camera;
+    const close=state.orbit?state.style==='Loose':state.preset==='portrait'&&!review.open;
+    const direction=vec(0,0,1).applyQuaternion(active.quaternion);
+    const lightYaw=state.orbit?Math.atan2(direction.x,direction.z):close?azimuth:0;
+    if(turns)studioLight(lightYaw,close);
+    else for(const [lamp,home] of lights)lamp.position.copy(home).applyAxisAngle(upAxis,lightYaw);
+    renderer.render(scene,active);
+    if(state.orbit)view.dataset.angle=String(state.angle);
+    else delete view.dataset.angle;
     view.dataset.frame=String(state.frame);
   }
 
@@ -247,7 +294,13 @@ async function start(){
   const sizing=()=>{
     const w=view.clientWidth,h=view.clientHeight;
     if(!w||!h)return;
-    const scale=review.open?clamp(devicePixelRatio,1.85,2.5):clamp(devicePixelRatio,1.13,1.85);
+    if(state.orbit){
+      const printHeight=Math.min(h,w/.8);
+      Object.assign($('gate').style,{height:printHeight+'px',width:.8*printHeight+'px'});
+    }
+    const scale=review.open?clamp(devicePixelRatio,1.85,2.5)
+      :turns?Math.min(2.25,Math.sqrt(6000000/(w*h)),Math.max(1.85,devicePixelRatio))
+      :clamp(devicePixelRatio,1.13,1.85);
     if(scale!==renderer.getPixelRatio())renderer.setPixelRatio(scale);
     renderer.setSize(w,h,false);
     camera.aspect=w/h;
@@ -257,30 +310,50 @@ async function start(){
   let playStart=0;
   const run=now=>{
     if(!state.playing)return;
-    state.frame=clamp((now-playStart)*.024+1,1,144);
+    const t=clamp((now-playStart)*.024+1,1,144);
+    if(state.orbit)state.angle=Math.floor(t);
+    else state.frame=t;
     redraw();
-    if(state.frame===144)setPlaying(false);
+    if(clock()===144)setPlaying(false);
     else requestAnimationFrame(run);
   };
   function setPlaying(on){
     if(on){
-      if(state.frame>=144)state.frame=1;
+      if(clock()>=144){
+        if(state.orbit)state.angle=1;
+        else state.frame=1;
+      }
       bind(false);
       overrides.clear();
-      playStart=performance.now()-(state.frame-1)/.024;
+      playStart=performance.now()-(clock()-1)/.024;
     }
     state.playing=on;
     $('play').firstElementChild.firstElementChild.setAttribute('d',on?'M5 3H10V21H5ZM14 3H19V21H14Z':'M7 3L21 12L7 21Z');
-    $('play').setAttribute('aria-label',on?'Pause walk':'Play walk');
+    $('play').setAttribute('aria-label',(on?'Pause ':'Play ')+(state.orbit?'rotation':'walk'));
     if(on)requestAnimationFrame(run);
   }
   function bind(on){
     if(on)setPlaying(false);
-    state.bound=on;press('rest',on);press('walk',!on);
+    state.bound=on;press('rest',on);press('walk',!on&&!state.orbit);
     overrides.clear();
     redraw();
   }
+  function match(on){
+    if(!turns)return;
+    setPlaying(false);
+    state.orbit=on;state.zoom=1;
+    if(on)bind(false);
+    press('orbit',on);press('walk',!state.bound&&!on);
+    for(const b of document.querySelectorAll('[data-preset]'))b.setAttribute('aria-pressed',!on&&b.dataset.preset===state.preset);
+    $('scrub').step=on?'1':'.25';
+    $('scrub').setAttribute('aria-label',on?'Exposure in the studio turn':'Pose in the six-second walk');
+    $('play').setAttribute('aria-label',on?'Play rotation':'Play walk');
+    main.classList.toggle('orbiting',on);
+    $('gate').hidden=!on;
+    sizing();
+  }
   function select(name){
+    if(state.orbit)match(false);
     Object.assign(state,{preset:name,zoom:1,yaw:presets[name].yaw,pitch:presets[name].pitch});
     for(const b of document.querySelectorAll('[data-preset]'))b.setAttribute('aria-pressed',String(b.dataset.preset===name));
     redraw();
@@ -301,7 +374,8 @@ async function start(){
   }
   function scrub(f){
     setPlaying(false);bind(false);
-    state.frame=clamp(f,1,144);
+    if(state.orbit)state.angle=clamp(Math.round(f),1,144);
+    else state.frame=clamp(f,1,144);
     redraw();
   }
   for(const el of document.querySelectorAll('[data-preset]')){
@@ -311,8 +385,17 @@ async function start(){
   $('scrub').oninput=()=>scrub(Number($('scrub').value));
   $('hat').onclick=()=>dress(true);
   $('loose').onclick=()=>dress(false);
-  $('rest').onclick=()=>bind(true);
-  $('walk').onclick=()=>bind(false);
+  $('rest').onclick=()=>{if(state.orbit)match(false);bind(true);};
+  $('walk').onclick=()=>{if(state.orbit)match(false);bind(false);};
+  if(turns){
+    const initial=turns.start();
+    state.angle=initial.angle;
+    $('orbit').hidden=false;
+    $('orbit').onclick=()=>{match(true);showControls(false);};
+    $('rest').textContent='Rest';
+    dress(initial.hat);
+    match(true);
+  }
   $('reset').onclick=restart;
   $('rig').onclick=()=>{state.rig=!state.rig; press('rig',state.rig);redraw();};
   $('play').onclick=()=>setPlaying(!state.playing);
@@ -328,6 +411,12 @@ async function start(){
     if(review.open&&[' ','.',','].includes(e.key))return;
     if(e.target.matches?.('input,button')||e.altKey||e.ctrlKey||e.metaKey)return;
     const move=e.shiftKey?1:6;
+    if(state.orbit&&['ArrowLeft','ArrowRight','ArrowDown','ArrowUp',',','.'].includes(e.key)){
+      e.preventDefault();
+      const delta=['ArrowLeft','ArrowDown',','].includes(e.key)?-1:1;
+      scrub(1+(state.angle+143+delta)%144);
+      return;
+    }
     switch(e.key){
       case ' ':setPlaying(!state.playing);break;
       case 'Escape':showControls(false);restart();break;
@@ -344,12 +433,18 @@ async function start(){
   let drag=null;
   view.onpointerdown=e=>{
     view.setPointerCapture(e.pointerId);
-    drag={x:e.clientX,y:e.clientY,yaw:state.yaw,pitch:state.pitch};
+    if(state.orbit)setPlaying(false);
+    drag={x:e.clientX,y:e.clientY,yaw:state.yaw,pitch:state.pitch,angle:state.angle};
     showControls(false);
   };
   view.onpointerup=view.onpointercancel=view.onlostpointercapture=()=>{drag=null;};
   view.onpointermove=e=>{
     if(!drag)return;
+    if(state.orbit){
+      const angle=drag.angle-1-Math.round((e.clientX-drag.x)*144/Math.max(360,view.clientWidth*.8));
+      state.angle=1+((angle%144)+144)%144;
+      redraw();return;
+    }
     state.yaw=drag.yaw-(e.clientX-drag.x)*.32;
     state.pitch=clamp(drag.pitch+(e.clientY-drag.y)*.23,-67,79);
     redraw();
@@ -357,7 +452,7 @@ async function start(){
   view.addEventListener('wheel',e=>{
     e.preventDefault();state.zoom=clamp(state.zoom*Math.exp(-e.deltaY*.0011),.51,2.3);redraw();
   },{passive:false});
-  view.ondblclick=()=>review.open?poseStudy(review.step):select(state.preset);
+  view.ondblclick=()=>state.orbit?match(true):review.open?poseStudy(review.step):select(state.preset);
   document.addEventListener('visibilitychange',()=>{if(document.hidden)setPlaying(false);});
   sizing();
   paint();

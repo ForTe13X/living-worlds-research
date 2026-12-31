@@ -192,6 +192,35 @@ class Passage(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Duplicate"):
             take.direct("miroir", ["lag=0", "lag=23"])
 
+    def test_full_sculpture_keeps_the_character_and_both_turns_intact(self):
+        with tempfile.TemporaryDirectory() as tmp, redirect_stderr(io.StringIO()):
+            folder = Path(tmp)
+            for name, receipt in (
+                ("actor", "manifest.json"),
+                ("figure", "shoot.json"),
+                ("hair", "shoot.json"),
+                ("three", "package.json"),
+                ("esbuild", "package.json"),
+            ):
+                (folder / name).mkdir()
+                (folder / name / receipt).touch()
+            cli = [
+                "sculpture",
+                "--avatar",
+                str(folder / "actor"),
+                "--figure",
+                str(folder / "figure"),
+                "--hair",
+                str(folder / "hair"),
+                "--modules",
+                tmp,
+            ]
+            cmd = render_atelier.arguments(["--out-dir", str(folder / "Viewer"), *cli])
+            self.assertEqual(cmd.hair, (folder / "hair").resolve())
+            for key in ("avatar", "figure", "hair"):
+                with self.assertRaises(SystemExit):
+                    render_atelier.arguments(["--out-dir", str(getattr(cmd, key) / "Viewer"), *cli])
+
     def test_avatar_and_sealed_take_are_distinct_entry_points(self):
         with tempfile.TemporaryDirectory() as d, redirect_stderr(io.StringIO()):
             folder = Path(d)

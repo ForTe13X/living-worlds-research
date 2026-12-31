@@ -87,7 +87,7 @@ def embed(page, output, models):
     return digests
 
 
-def build(source, output, modules, study=None):
+def build(source, output, modules, study=None, *, lenses=None):
     modules = modules.resolve()
     if not source.is_file() or source.stat().st_size < 24:
         raise ValueError("Expected the viewer GLB with both hair sets")
@@ -100,6 +100,14 @@ def build(source, output, modules, study=None):
             raise ValueError("Missing the loose hair variant")
     script = bundle_script(modules, "muse_viewer.mjs")
     shell = (HERE / "muse_viewer.html.in").read_text(encoding="utf8")
+    if lenses is not None:
+        encoded = json.dumps(lenses, separators=(",", ":"), allow_nan=False).replace("<", r"\u003c")
+        shell = shell.replace(
+            "<!-- TURNS -->", f'<script type="application/json" id="turns">{encoded}</script>'
+        )
+        shell = shell.replace("Atelier &nbsp;/&nbsp; 01", "Sculpture &nbsp;/&nbsp; 8K")
+        shell = shell.replace("Rebel Muse · Fitting room", "Rebel Muse · Sculpture")
+        shell = shell.replace("Fitting the costume…", "Loading the full sculpt and 8K skin…")
     if study is not None:
         png = study.read_bytes()
         if png[:24] != bytes.fromhex("89504e470d0a1a0a0000000d494844520000040000000600"):

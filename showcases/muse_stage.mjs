@@ -12,7 +12,7 @@ function unpack(text){
   return data;
 }
 
-async function modelBytes(id){
+async function modelBytes(id,progress){
   const el=document.getElementById(id),blocks=el.content;
   el.remove();
   const raw=new Uint8Array(Number(el.dataset.size));
@@ -27,19 +27,24 @@ async function modelBytes(id){
   // Both the fitting room and the rehearsal declare the original GLB size.
   // Inflate one block at a time into the buffer that goes to GLTFLoader.
   const reader=zipped.pipeThrough(new DecompressionStream('gzip')).getReader();
-  let offset=0;
+  let offset=0,next=0;
   for(;;){
     const {done,value}=await reader.read();
     if(done)break;
     raw.set(value,offset);
     offset+=value.length;
+    if(progress&&offset>=next){
+      progress(Math.floor(offset/raw.byteLength*100));
+      next=offset+raw.byteLength/32;
+    }
   }
   if(offset!==raw.byteLength)throw Error('Incomplete 3D model');
+  if(progress)progress(100);
   return raw.buffer;
 }
 
-export async function readModel(id='model'){
-  return new GLTFLoader().parseAsync(await modelBytes(id),'');
+export async function readModel(id='model',progress=null){
+  return new GLTFLoader().parseAsync(await modelBytes(id,progress),'');
 }
 
 function illumination(world,insert=false){
@@ -143,11 +148,11 @@ export function stageRenderer(view){
   return renderer;
 }
 
-export async function openStage(view,{insert=false}={}){
+export async function openStage(view,{insert=false,progress=null}={}){
   const scene=new T.Scene();
   const renderer=stageRenderer(view);
   const floor=illumination(scene,insert);
-  const file=await readModel();
+  const file=await readModel('model',progress);
   const model=file.scene;
   scene.add(model);
   if(file.animations.length!==1)throw new Error("Can't find the performance");
