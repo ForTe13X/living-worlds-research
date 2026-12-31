@@ -4,6 +4,8 @@
 from __future__ import annotations
 
 import json
+import shutil
+from pathlib import Path
 from typing import NamedTuple
 
 import numpy as np
@@ -355,6 +357,8 @@ def prepare(folder, args):
     ):
         raise ValueError("The performance references did not survive the export")
     stats = sound(folder, stage, args.foley)
+    shutil.copyfile(folder / "Company/Cast/LICENSE", folder / "LICENSE")
+    shutil.copyfile(Path(__file__).with_name("Doublure.md"), folder / "Notes.md")
     return take.fixed(
         folder,
         {

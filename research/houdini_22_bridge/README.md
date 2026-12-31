@@ -2,6 +2,10 @@
 
 Cleanroom, 100% MIT-licensed headless `hython` / `husk` bridge adapting **Houdini 22.0.508 Indie** (`Solaris USD`, `Karma XPU`, GPU `Vellum` multi-layer cloth, GPU `Copernicus` 2K OpenPBR synthesis, and `RBD` Material Fracture) into our permissive Apache-2.0 / MIT / CC0 Living Worlds character & world pipeline.
 
+## Rebel Muse Studio
+
+Begin with the [fitted character](atelier/Muse.md). Use the same Hero component for [the garden](atelier/Poste.md), [the bookmark](atelier/Signet.md), [the walk](atelier/Passante.md) and [the looking glass](atelier/Miroir.md). The [performance library](atelier/Muse.md#reuse-the-filmed-gestures) lifts the six roles from their original sets. [La doublure](atelier/Doublure.md) brings them together in a new studio, with an editable lens, light and synchronized footsteps. [La dame de cœur](atelier/Montage.md) assembles the original shots.
+
 ## Reuse a Houdini exposure
 
 For changes to the Copernicus paint or grade, `proof` reads the existing EXRs and runs the current finishing graph with CPU OpenCL. A film can keep its GPU lease. Start in the repository root with ordinary Python. Point `$work` at a directory containing your own renders.

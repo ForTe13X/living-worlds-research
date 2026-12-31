@@ -67,6 +67,8 @@ You can also reference `Repertoire.usda` directly. Select the `performance` vari
 
 Both garden performances stand on the floor in metres. **Answer** faces out of the glass without the set's reflection transform. **Bookmark** is the isolated right sleeve, signet hand and card. The same 104 joints drive all six actions, including the insert. Eye aim, expression, cloth corrections and the original shutter samples travel with the acting.
 
+[La doublure](Doublure.md) brings all six performances into a single photographic studio. Open the film at frame 306 to inspect the contact of the two index fingers.
+
 ## Direct the shot
 
 - Use **Director** under `/stage` to switch the walk, wardrobe and detail. The studio camera and lamps live downstream of **OUT_CHARACTER**. Render from **Karma_XPU** or take the clean character into another scene.
