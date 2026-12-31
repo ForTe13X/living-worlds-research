@@ -167,10 +167,10 @@ def hairstyles(bind, detail, hat, tucked):
     return result
 
 
-def shapes(stage, detail):
+def shapes(stage, detail, build=muse_features.sculpt):
     face = stage.GetPrimAtPath("/World/Face")
-    for key, (smile, blink) in {**muse_performance.POSES, "LiftBrow": (0.0, 0.0)}.items():
-        target = muse_features.features(detail, smile, blink, float(key == "LiftBrow"))
+    for key, (smile, blink) in muse_performance.POSES.items():
+        target = muse_features.features(detail, smile, blink, build=build)
         if key in muse_performance.TINTS:
             muse_features.expression_paint(stage, key, target)
         for prim in face.GetChildren():
@@ -191,6 +191,15 @@ def shapes(stage, detail):
 
             usd.morph(prim, key, diff("points"), diff("normals"))
         del target
+    # Only the brow strokes respond to this control. Avoid generating
+    # another dental cast, full mask and two eyes for a single curve set.
+    p = muse_features.pose(detail, raise_brow=1.0)
+    lifted = muse_features.paper(p)
+    portrait.brows(lifted, p)
+    brow = face.GetChild("Brows")
+    rest = np.asarray(brow.GetAttribute("points").Get())
+    raised = np.asarray(lifted.GetPrimAtPath(brow.GetPath()).GetAttribute("points").Get())
+    usd.morph(brow, "LiftBrow", raised - rest, None)
     for i in ["LeftEye", "RightEye"]:
         eye = face.GetChild(i)
         p, n = [np.asarray(eye.GetAttribute(k).Get()) for k in ("points", "normals")]
@@ -199,69 +208,25 @@ def shapes(stage, detail):
             usd.morph(eye, key, q - p, a - n)
 
 
-def identity(detail, cache=None):
-    """Cache only the expression library in the sculpt's own space.
-
-    Walking, wardrobe, head scale, binding and material edits are applied
-    to a fresh anonymous copy. A published file never references the cache.
-    """
-    if cache is None:
-        stage = muse_features.features(detail, base=True)
-        shapes(stage, detail)
-        muse_features.shade(stage)
-        return stage
-
-    import hashlib
-    import inspect
+def _cached(cache, key, cook):
+    """Write once and work on an independent layer. Never edit the cached USD."""
     import os
     import tempfile
     from pathlib import Path
 
     from pxr import Usd
 
-    key = hashlib.sha256(
-        repr(
-            (
-                detail,
-                Usd.GetVersion(),
-                np.__version__,
-                muse_performance.POSES,
-                muse_performance.AIM,
-                muse_performance.CHANNELS,
-            )
-        ).encode()
-    )
-    key.update(inspect.getsource(shapes).encode())
-    key.update(inspect.getsource(identity).encode())
-    # Keep the sculpt tied to the *same* module set as the portable HIP.
-    # Editing a film, motion curve, boot or viewer cannot dirty the sculpt.
-    from .live import PORTRAIT_MODULES
+    from .take import digest
 
-    base = Path(__file__).parent
-    models = (*PORTRAIT_MODULES, "forms", "stage", "muse_features", "mise", "cues", "cartomancy", "troupe")
-    key.update(inspect.getsource(usd.morph).encode())
-    key.update(inspect.getsource(muse_fit.map_normals).encode())
-    for f in sorted([*(base / (n + ".py") for n in models), *base.glob("*.csv")]):
-        key.update(f.name.encode())
-        key.update(hashlib.sha256(f.read_bytes()).digest())
-
-    def digest(path):
-        outer = hashlib.sha256()
-        with path.open("rb") as stream:
-            for chunk in iter(lambda: stream.read(2**20), b""):
-                outer.update(chunk)
-        return outer.hexdigest()
-
-    cache = Path(cache)
     cache.mkdir(parents=True, exist_ok=True)
     plate = cache / (key.hexdigest() + ".usdc")
     signature = plate.with_suffix(".sha256")
     if plate.is_file() and signature.is_file() and signature.read_bytes() == digest(plate).encode("ascii"):
         isolated = Usd.Stage.Open(Sdf.Layer.OpenAsAnonymous(plate.as_posix()))
         if isolated and isolated.GetPrimAtPath("/World/Face/Mask"):
-            print("Expression library hit", detail, flush=True)
+            print("Reused", cache.name, plate.stem[:8], flush=True)
             return isolated
-    stage = identity(detail)
+    stage = cook()
     with tempfile.TemporaryDirectory(dir=cache) as tmp:
         layer = usd.save(stage, Path(tmp) / plate.name)
         checksum = Path(tmp) / signature.name
@@ -269,6 +234,60 @@ def identity(detail, cache=None):
         os.replace(layer, plate)
         os.replace(checksum, signature)
     return stage
+
+
+def identity(detail, cache=None):
+    """Reuse the cut under a new finish, or the finished library under a new rig."""
+
+    def finish(build):
+        stage = muse_features.features(detail, base=True, build=build)
+        shapes(stage, detail, build)
+        muse_features.shade(stage)
+        return stage
+
+    if cache is None:
+        return finish(muse_features.sculpt)
+
+    import hashlib
+    import inspect
+    from pathlib import Path
+
+    from pxr import Usd
+
+    from .live import PORTRAIT_MODULES
+
+    cache = Path(cache)
+    base = Path(__file__).parent
+    # Only the upstream cut and pigment depend on the portable portrait
+    # sources. A correction to a lip, cornea or material starts after this.
+    source = hashlib.sha256(repr((detail, Usd.GetVersion(), np.__version__)).encode())
+    modules = (*PORTRAIT_MODULES, "forms", "stage", "mise", "cues", "cartomancy", "troupe")
+    for f in sorted([*(base / (n + ".py") for n in modules), *base.glob("*.csv")]):
+        source.update(f.name.encode())
+        source.update(hashlib.sha256(f.read_bytes()).digest())
+    for func in (muse_features.paper, muse_features.aperture, muse_features.sculpt):
+        source.update(inspect.getsource(func).encode())
+
+    def restore(p, neutral):
+        row = source.copy()
+        row.update(repr((vars(p), neutral)).encode())
+        return _cached(cache / "Sculpt", row, lambda: muse_features.sculpt(p, neutral))
+
+    key = source.copy()
+    key.update((base / "muse_features.py").read_bytes())
+    for func in (identity, shapes, usd.morph, muse_fit.map_normals):
+        key.update(inspect.getsource(func).encode())
+    key.update(
+        repr(
+            (
+                muse_performance.POSES,
+                muse_performance.AIM,
+                muse_performance.CHANNELS,
+                muse_performance.TINTS,
+            )
+        ).encode()
+    )
+    return _cached(cache, key, lambda: finish(restore))
 
 
 def body(bind, draw, detail, cache=None):

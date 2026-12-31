@@ -418,24 +418,37 @@ def finish(stage, smile, detail, base):
             bounds.Set(_vec(np.array([changed.min(0), changed.max(0)]) - pad))
 
 
-def features(detail, smile=0.0, blink=0.0, raise_brow=0.0, *, base=False):
+def paper(p):
     from pxr import UsdGeom
 
-    from . import pigment, portrait, troupe
+    from . import portrait, troupe
 
-    p = pose(detail, smile, blink, raise_brow)
     stage = troupe.paper()
     portrait.finishes(stage, p)
     UsdGeom.Xform.Define(stage, "/World/Face")
-    face.eyes(*portrait._features(stage, p), max(0.68, detail), cap=aperture)
-    fit_caps(stage, blink, max(0.68, detail))
+    return stage
+
+
+def sculpt(p, base):
+    """Cut a complete expression in the portrait's local millimetre chart."""
+    from . import pigment, portrait
+
+    stage = paper(p)
+    face.eyes(*portrait._features(stage, p), max(0.68, p.detail), cap=aperture)
     portrait.sculpt(stage, p)
     portrait.marks(stage, p)
     portrait.brows(stage, p)
     portrait.lashes(stage, p)
-    if base or (smile and not blink):
+    if base or (p.smile and not p.blink):
         pigment.layer(stage, SimpleNamespace(**dict.fromkeys(pigment.LABELS, 1.0)))
     if base:
         portrait.bristles(stage)
+    return stage
+
+
+def features(detail, smile=0.0, blink=0.0, *, base=False, build=sculpt):
+    p = pose(detail, smile, blink)
+    stage = build(p, base)
+    fit_caps(stage, blink, max(0.68, detail))
     finish(stage, smile, detail, base)
     return stage

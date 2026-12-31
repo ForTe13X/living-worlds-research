@@ -94,6 +94,8 @@ python -B research/houdini_22_bridge/render_atelier.py --out-dir "E:/Takes/Muse"
 
 Use `--no-glb` for a native-only iteration. To make the comparison viewer, add `--modules E:/Tools/node_modules --painting E:/Art/Full-Figure-Study-II.png`. The build uses Node with Three 0.180.0 and esbuild 0.25.12. The optical guides are specific to that second 1024 × 1536 study. Published assets do not depend on the builder, the local expression cache or a running service.
 
+Keep the same `--temp-root` when iterating. `Expressions/Sculpt` holds the six unposed facial cuts per detail level. A finish change can reuse those cuts before fitting the corneas, shaping the cheeks and applying the pigments. A change to the hair, costume or walk can reuse the complete expression library in `Expressions`. Both layers are checked against their source and file digests. Each build reads an independent copy. The brow lift only cooks the brow strokes.
+
 A native rebuild also works from the delivered folder. Run in a new hython session with the package directory as the working directory. The rebuild opens a new Houdini scene.
 
 ```python
