@@ -825,7 +825,9 @@ def sculpt(p, base):
 
     stage = paper(p)
     face.eyes(*portrait._features(stage, p), max(0.68, p.detail), cap=aperture)
-    portrait.sculpt(stage, p)
+    # Only the larger variations belong on a vertex. Both resolutions
+    # sample the same fine skin in rest space when a ray hits the face.
+    portrait.sculpt(stage, p, micro=0.325)
     portrait.marks(stage, p)
     portrait.brows(stage, p)
     portrait.lashes(stage, p)

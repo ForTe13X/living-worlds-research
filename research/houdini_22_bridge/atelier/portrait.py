@@ -83,8 +83,8 @@ def _features(stage, p):
     return _head(stage, "Face", p, e), e
 
 
-def sculpt(stage, p):
-    face.face(*_features(stage, p), p.detail, pinned=p.fedora, features=False)
+def sculpt(stage, p, *, micro=1.0):
+    face.face(*_features(stage, p), p.detail, pinned=p.fedora, features=False, micro=micro)
 
 
 def eyes(stage, p, *, rims=True):

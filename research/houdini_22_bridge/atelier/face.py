@@ -1584,7 +1584,7 @@ def wash(x, y, state, e):
     return mix(tint("b77546"), c, mask)
 
 
-def skin_variation(x, y, state, c, n):
+def skin_variation(x, y, state, c, n, *, micro=1.0):
     """Surface-space pigmentation and pores survive changes of lens or light."""
     mask, cheek, _, _, line, ud, ld, _, _, lo, _, bottom, top, t, _, _ = state
     a = abs(x)
@@ -1612,6 +1612,8 @@ def skin_variation(x, y, state, c, n):
         sat((0.142 * pool + 0.09 * mottle + 0.078 * dry) * (0.84 * cheek + 0.56 * nose + 0.38)),
     )
     color = 0.054 * pool + 0.07 * mottle + 0.11 * dry + 0.095 * stipple + 0.11 * running
+    if micro != 1.0:
+        color -= (1.0 - micro) * (0.083 * dry + 0.095 * stipple + 0.11 * running)
     c *= 1.0 + color[..., None]
     # Short meridional furrows on the lower lip, finer and less ordered
     # elsewhere. Only perturb normals here. The survey keeps geometric depth.
@@ -1619,7 +1621,7 @@ def skin_variation(x, y, state, c, n):
     dx = 0.51 * stipple + 0.46 * running + 0.29 * dry
     dy = noise(1.31 * v + 0.73 * u, 0.89 * u - 1.16 * v, 11)
     relief = 0.104 * (1.0 - 0.34 * line * spot(ud / 3.3)) * (1.0 + 0.123 * flush) * mask
-    grain = v3((dx + 1.09 * lip * seam) * relief, dy * relief, 0.0)
+    grain = v3((micro * dx + 1.09 * lip * seam) * relief, micro * dy * relief, 0.0)
     n = unit(n + grain - n * (n * grain).sum(axis=-1, keepdims=True))
     accent = spot((a - 33.0) / 10.0, (y + 24.0) / 5.14)
     shine = 0.13 + 0.21 * nose + 0.19 * accent + 0.221 * lip + 0.17 * film + 0.21 * bridge
@@ -1701,7 +1703,7 @@ def accents(x, y, state, e):
     return mask * sat(0.412 * lip + 0.413 * seam + 0.479 * eyes + 0.408 * nose)
 
 
-def mask_mesh(draw, e, quality):
+def mask_mesh(draw, e, quality, *, micro=1.0):
     if getattr(draw, "geometry_only", False):
         grid, _, _ = mask_chart(e, quality, vertices=getattr(draw, "mask_vertices", None))
         draw.mesh("Mask", grid)
@@ -1718,7 +1720,7 @@ def mask_mesh(draw, e, quality):
         dv = (grid[inside] - grid[edge]) * (inside - edge)
         du = np.roll(grid[edge], -1, axis=0) - np.roll(grid[edge], 1, axis=0)
         normals[edge, opening] = unit(np.cross(du, dv))[opening]
-    c, normals, spec, coat = skin_variation(x, y, state, c, normals)
+    c, normals, spec, coat = skin_variation(x, y, state, c, normals, micro=micro)
     falloff = 1.0 - 0.94 * spot((abs(x) - nostril_axis(e)) / 4.63, (y + 41.01 - 1.4 * e.smile) / 2.38)
     spec *= falloff
     coat *= falloff
@@ -2172,8 +2174,8 @@ def recesses(draw, e, quality=1.0):
         draw.grid("Mouth", points, "Mucosa", colors, wrap=True, flip=True)
 
 
-def face(draw, e, quality=1.0, *, pressure=0.0, pinned=False, features=True):
-    mask_mesh(draw, e, quality)
+def face(draw, e, quality=1.0, *, pressure=0.0, pinned=False, features=True, micro=1.0):
+    mask_mesh(draw, e, quality, micro=micro)
     ears(draw, pinned=pinned)
     glazes(draw, e)
     if pressure:

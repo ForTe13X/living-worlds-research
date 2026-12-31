@@ -43,9 +43,7 @@ class Promenade(unittest.TestCase):
         # In particular check the unobserved region of the volume next
         # to the ear. A surface-only falloff can invert that whole strip.
         p = np.mgrid[-65:66:5, -106:-19:5, -93:18:7].reshape(3, -1).T.astype(float)
-        grad = np.stack(
-            [(field.warp(p + d) - field.warp(p - d)) / 0.02 for d in np.eye(3) * 0.01], axis=1
-        )
+        grad = np.stack([(field.warp(p + d) - field.warp(p - d)) / 0.02 for d in np.eye(3) * 0.01], axis=1)
         self.assertGreater(np.linalg.det(grad).min(), 0.3)
 
     def test_cubic_cage_carries_the_paint_and_its_normal_together(self):
@@ -220,6 +218,48 @@ class Promenade(unittest.TestCase):
         # Identical meridians have the same pigment at either resolution.
         field = lock_colour(color, 133, 288)
         np.testing.assert_allclose(field[:, ::2], lock_colour(color, 133, 144))
+
+    def test_skin_map_obeys_cuts_and_streaming_boundaries(self):
+        from atelier import muse_skin as skin
+        from atelier import muse_swatches as swatches
+
+        seams = (0, 7, 13, 19, 27)
+        uv = skin.uv(32, seams)
+        self.assertTrue(np.all(np.diff(uv[:, 0, 1]) > 0))
+        self.assertTrue(np.all(np.diff(uv[0, :, 0]) > 0))
+        self.assertGreater(uv[0, 22, 0] - uv[0, 10, 0], 0.64)
+        self.assertTrue(np.array_equal(uv[:, ::2], skin.uv(16, seams)))
+
+        # A rising cheek with a sheared texture grid. The slope in the
+        # material frame must still give the same two tangent components.
+        v, u = np.mgrid[:27, :32].astype(float)
+        points = np.stack([u + 0.38 * v, v, 0.0 * v], axis=2)
+        dh = 0.07 * points[..., 0] - 0.13 * v
+        rgb = skin.relief(points, dh)
+        normal = 2.0 * rgb - 1.0
+        np.testing.assert_allclose((normal / normal[..., 2:]).mean((0, 1)), [-0.07, 0.13, 1.0], atol=1e-6)
+        points = points.reshape(-1, 3)
+        axis = np.broadcast_to([0.0, 0.0, 1.0], points.shape)
+        tangent = skin.tangent(points, axis, 32)
+        np.testing.assert_allclose(np.linalg.norm(tangent, axis=1), 1.0)
+        np.testing.assert_allclose(np.sum(tangent * axis, axis=1), 0.0)
+
+        field = np.zeros((27, 32, 8), np.float32)
+        field[..., :3] = points.reshape(27, 32, 3)
+        field[7:13, :, 3] = 0.51
+        field[13:19, :, 4] = 0.26
+        field[19:, :, 5] = 0.72
+
+        def bake(n):
+            return tuple(swatches.textures(skin.strips(field, seams, 128, rows=n), (True, False, False)))
+
+        paint, film, normals = bake(7)
+        self.assertEqual((paint, film, normals), bake(128))
+        self.assertIn(b"sRGB", paint[:50])
+        for layer in (film, normals):
+            self.assertNotIn(b"sRGB", layer[:50])
+        image = np.concatenate([s[0] for s in skin.strips(field, seams, 128)])
+        self.assertFalse((np.count_nonzero(image, axis=-1) > 1).any())
 
     def test_portable_eye_preserves_the_tear_film_on_shared_and_independent_aims(self):
         from types import SimpleNamespace

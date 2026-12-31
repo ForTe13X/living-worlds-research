@@ -22,27 +22,46 @@ from .muse_fit import EYE_LINE, HEAD_SCALE
 TINT_ROOM = 1.21
 
 
-def pigment_map(rgb):
-    """Encode linear RGB samples as a portable sRGB colour texture."""
-    h, w, d = rgb.shape
-    if d != 3 or not np.isfinite(rgb).all():
-        raise ValueError("Invalid RGB surface chart")
-    rgb = np.clip(rgb, 0.0, 1.0)
-    samples = np.where(rgb < 0.0031308, rgb * 12.92, 1.055 * rgb ** (1.0 / 2.4) - 0.055)
-    rows = np.zeros((h, w * 3 + 1), np.uint8)
-    rows[:, 1:] = np.rint(samples.reshape(h, w * 3) * 255)
+def textures(strips, srgb):
+    """Encode corresponding RGB strips without a full floating point raster.
+
+    Only colour textures use the sRGB transfer function and tag. Roughness
+    and tangent normals are linear data even inside an ordinary PNG.
+    """
+    streams = [(zlib.compressobj(4), bytearray()) for _ in srgb]
+    h = w = 0
+    for strip in strips:
+        rows, width = strip[0].shape[:2]
+        if w and w != width:
+            raise ValueError("Inconsistent chart width")
+        h += rows
+        w = width
+        packed = np.zeros((rows, w * 3 + 1), np.uint8)
+        for rgb, colour, (stream, data) in zip(strip, srgb, streams, strict=True):
+            if rgb.shape != (rows, w, 3) or not np.isfinite(rgb).all():
+                raise ValueError("Invalid RGB surface chart")
+            rgb = np.clip(rgb, 0.0, 1.0)
+            if colour:
+                rgb = np.where(rgb < 0.0031308, rgb * 12.92, 1.055 * rgb ** (1.0 / 2.4) - 0.055)
+            packed[:, 1:] = np.rint(rgb.reshape(rows, w * 3) * 255.0)
+            data.extend(stream.compress(packed))
+    if not w or not h:
+        raise ValueError("Empty surface chart")
 
     def chunk(kind, data):
-        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+        checksum = zlib.crc32(data, zlib.crc32(kind))
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", checksum)
 
-    header = struct.pack(">2I5B", w, h, 8, 2, 0, 0, 0)
-    return (
-        b"\x89PNG\r\n\x1a\n"
-        + chunk(b"IHDR", header)
-        + chunk(b"sRGB", b"\0")
-        + chunk(b"IDAT", zlib.compress(rows.tobytes(), 6))
-        + chunk(b"IEND", b"")
-    )
+    header = chunk(b"IHDR", struct.pack(">2I5B", w, h, 8, 2, 0, 0, 0))
+    for colour, (stream, data) in zip(srgb, streams, strict=True):
+        data.extend(stream.flush())
+        tag = chunk(b"sRGB", b"\0") if colour else b""
+        yield b"\x89PNG\r\n\x1a\n" + header + tag + chunk(b"IDAT", data) + chunk(b"IEND", b"")
+
+
+def pigment_map(rgb):
+    """Encode linear RGB samples as a portable sRGB colour texture."""
+    return next(textures([(rgb,)], (True,)))
 
 
 def layout(p):
@@ -224,7 +243,7 @@ def eye_layers(prim):
     )
 
 
-def chart(prim, high):
+def chart(prim, high, *, skin_size=2048):
     if not high:
         return
     name = prim.GetName()
@@ -269,6 +288,10 @@ def chart(prim, high):
         pigment = complexion(pigment, high)
         if prim.HasAttribute("primvars:SmilePaint"):
             pigment = pigment * TINT_ROOM
+        if closed and len(cuts) == 5 and high.HasAttribute("primvars:moisture"):
+            from . import muse_skin
+
+            return muse_skin.uv(cols, cuts), muse_skin.maps(high, pigment, seams, skin_size)
     elif eye:
         pigment = eye_layers(high).max(axis=0).reshape(h, w, 3)
     elif hair:

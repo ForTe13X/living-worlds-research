@@ -34,6 +34,13 @@ def arguments(argv=None):
     actor.add_argument("--refit", type=Path, help="Rebuild a character from an existing Muse component")
     avatar.add_argument("--no-glb", action="store_true", help="Skip the two standalone glTF exports")
     avatar.add_argument(
+        "--skin-size",
+        type=int,
+        choices=(2048, 4096, 8192),
+        default=2048,
+        help="Width and height of the standalone glTF skin maps. The interactive viewer keeps 2K.",
+    )
+    avatar.add_argument(
         "--modules",
         type=Path,
         help="Include an offline viewer using a node_modules containing Three and esbuild",
@@ -851,6 +858,7 @@ def main():
             args.rig,
             cache,
             binary=not args.no_glb,
+            skin_size=args.skin_size,
             modules=args.modules,
             painting=args.painting,
             refit=args.refit,

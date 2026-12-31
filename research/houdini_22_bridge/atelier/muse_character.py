@@ -294,7 +294,12 @@ def identity(detail, cache=None):
 
 
 def body(bind, draw, detail, cache=None):
+    from . import muse_dermis
+
     src = identity(detail, cache)
+    # The material sits above the cached expressions. Re-lighting the
+    # pores must never require another solve of the mouth or eyelids.
+    muse_dermis.finish(src)
     for prim in src.GetPrimAtPath("/World/Face").GetChildren():
         move_to_head(prim, bind)
     dress(src, draw)

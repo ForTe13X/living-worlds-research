@@ -15,7 +15,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import muse_swatches
+from . import muse_skin, muse_swatches
 from .forms import quad_grid, unit
 from .mannequin import smooth
 
@@ -24,7 +24,8 @@ _TYPES = {1: "SCALAR", 2: "VEC2", 3: "VEC3", 4: "VEC4", 16: "MAT4"}
 
 
 class Scene:
-    def __init__(self, *, pose_at_open=False):
+    def __init__(self, *, pose_at_open=False, skin_size=2048):
+        self.skin_size = skin_size
         self.pose_at_open = pose_at_open
         self.blob = bytearray()
         self.doc = {
@@ -123,19 +124,30 @@ class Scene:
             if texture is not None:
                 self.doc.setdefault("images", [])
                 self.doc.setdefault("textures", [])
-                source = self.add(
-                    "images",
-                    {
-                        "name": name,
-                        "mimeType": "image/png",
-                        "bufferView": self.view(np.frombuffer(texture, dtype="u1")),
-                    },
-                )
                 self.doc["samplers"] = [
                     {"wrapS": 33071, "wrapT": 33071, "magFilter": 9729, "minFilter": 9987}
                 ]
-                image = self.add("textures", {"source": source, "sampler": 0})
-                mat["pbrMetallicRoughness"]["baseColorTexture"] = {"index": image}
+
+                def map_to(label, data):
+                    source = self.add(
+                        "images",
+                        {
+                            "name": label,
+                            "mimeType": "image/png",
+                            "bufferView": self.view(np.frombuffer(data, dtype="u1")),
+                        },
+                    )
+                    return {"index": self.add("textures", {"source": source, "sampler": 0})}
+
+                pbr = mat["pbrMetallicRoughness"]
+                if isinstance(texture, muse_skin.Maps):
+                    # The green channel is linear roughness. Give the dry
+                    # regions headroom above the damp nose and lip.
+                    pbr["roughnessFactor"] = 0.612
+                    pbr["metallicRoughnessTexture"] = map_to(name + "_Film", texture.finish)
+                    mat["normalTexture"] = map_to(name + "_Pores", texture.normal)
+                    texture = texture.pigment
+                pbr["baseColorTexture"] = map_to(name, texture)
             self.materials[key] = self.add("materials", mat)
         return self.materials[key]
 
@@ -363,7 +375,7 @@ def surface(scene, prim, prefix="", *, namespace="", mirror_z=False):
         p = original[index]
         n = np.asarray(prim.GetAttribute("normals").Get())[index]
     elif not line and scene.hero is not None:
-        tex = muse_swatches.chart(prim, scene.hero.GetPrimAtPath(prim.GetPath()))
+        tex = muse_swatches.chart(prim, scene.hero.GetPrimAtPath(prim.GetPath()), skin_size=scene.skin_size)
         if tex is not None:
             grid, texture = tex
             index, faces, uv = muse_swatches.seam(grid, index, faces)
@@ -411,6 +423,18 @@ def surface(scene, prim, prefix="", *, namespace="", mirror_z=False):
         "JOINTS_0": scene.accessor(joints, "u1", target=34962),
         "WEIGHTS_0": scene.accessor(weights, target=34962),
     }
+    dermis = isinstance(texture, muse_skin.Maps)
+    if dermis:
+        columns = grid.shape[1] - 1
+
+        def along(q, m):
+            # Reuse the same tangent on both copies of the back seam.
+            count = len(original)
+            return muse_skin.tangent(q[:count], m[:count], columns)[index]
+
+        tangents = along(p, n)
+        sign = np.full(len(p), -1.0 if mirror_z else 1.0)
+        attrs["TANGENT"] = scene.accessor(np.column_stack([tangents, sign]), target=34962)
     pigments = tint_morphs(scene, prim, index, color, texture is not None)
     if pigments:
         attrs["COLOR_0"] = pigments[0]
@@ -446,12 +470,15 @@ def surface(scene, prim, prefix="", *, namespace="", mirror_z=False):
                     rows[:, 2] *= -1
                 return rows
 
-            target = {
-                "POSITION": scene.accessor(transfer(shape.GetOffsetsAttr()), limit=True, target=34962)
-            }
+            shift = transfer(shape.GetOffsetsAttr())
+            target = {"POSITION": scene.accessor(shift, limit=True, target=34962)}
             offset = shape.GetNormalOffsetsAttr()
             if not line and offset.HasAuthoredValue():
-                target["NORMAL"] = scene.accessor(transfer(offset, normal=True), target=34962)
+                turn = transfer(offset, normal=True)
+                target["NORMAL"] = scene.accessor(turn, target=34962)
+                if dermis:
+                    dt = along(p + shift, unit(n + turn)) - tangents
+                    target["TANGENT"] = scene.accessor(dt, target=34962)
             if pigments:
                 _, zero, changes = pigments
                 target["COLOR_0"] = changes.get(names[len(targets)], zero)
@@ -483,7 +510,7 @@ def instance(scene, mesh, source, *, alternative=False):
         )
 
 
-def export(source, path, style="Fedora", level="Stage", *, viewer=False):
+def export(source, path, style="Fedora", level="Stage", *, viewer=False, skin_size=2048):
     from pxr import Usd, UsdGeom
 
     stage = Usd.Stage.Open(Path(source).as_posix())
@@ -494,7 +521,7 @@ def export(source, path, style="Fedora", level="Stage", *, viewer=False):
             key, value
         ):
             raise ValueError(f"Missing variant {key}={value}")
-    scene = Scene()
+    scene = Scene(skin_size=skin_size)
     if "Hero" in switches.GetVariantSet("detail").GetVariantNames():
         scene.hero = Usd.Stage.Open(Path(source).as_posix())
         scene.hero.SetEditTarget(scene.hero.GetSessionLayer())
@@ -523,4 +550,5 @@ def export(source, path, style="Fedora", level="Stage", *, viewer=False):
         "joints": len(scene.doc["skins"][0]["joints"]),
         "style": style,
         "level": level,
+        "skin_size": skin_size,
     }

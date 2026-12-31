@@ -167,6 +167,9 @@ def source_copy(folder):
         "muse_character",
         "muse_control",
         "muse_features",
+        "muse_relief",
+        "muse_dermis",
+        "patina",
         "muse_fit",
         "muse_gltf",
         "muse_groom",
@@ -177,6 +180,7 @@ def source_copy(folder):
         "muse_oxford",
         "muse_performance",
         "muse_swatches",
+        "muse_skin",
         "muse_tailor",
         "muse_trousers",
         "muse_asset",
@@ -272,7 +276,18 @@ def alter(folder, adjustments):
         raise OSError(COMPONENT)
 
 
-def publish(folder, rig, cache, *, binary=True, modules=None, painting=None, refit=None, adjustments=None):
+def publish(
+    folder,
+    rig,
+    cache,
+    *,
+    binary=True,
+    skin_size=2048,
+    modules=None,
+    painting=None,
+    refit=None,
+    adjustments=None,
+):
     from . import muse_balance, muse_character, muse_fit, muse_gltf, muse_hip
 
     if painting is not None and modules is None:
@@ -294,7 +309,9 @@ def publish(folder, rig, cache, *, binary=True, modules=None, painting=None, ref
     exports = []
     if binary:
         for style in LOOKS:
-            exports.append(muse_gltf.export(component, folder / (style + ".glb"), style))
+            exports.append(
+                muse_gltf.export(component, folder / (style + ".glb"), style, skin_size=skin_size)
+            )
     viewer = None
     if modules is not None:
         from showcases import muse_viewer
