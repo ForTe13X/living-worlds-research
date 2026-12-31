@@ -8,7 +8,7 @@ Open `Fittings.hiplc` in Houdini. On `/stage/Direction`, change the lighting, le
 
 ## Compare the face
 
-Use `fittings --avatar <directory> --view front --width 768` for the loose hair or `--view turn` for the smile under the fedora. These 3:4 prints use the same held performances as the full figure. The width must be divisible by three. The default `--view full` keeps the 2:3 sheet.
+Use `fittings --avatar <directory> --view front --width 768` for the loose hair or `--view turn` for the smile under the fedora. These 3:4 prints keep the expression and the foot marks of the wide shot. **Portrait bearing** turns the head on the four neck joints to bring the shirt into the angle of the painted sitting. Set it to zero for the original walking posture. The dial follows **Head turn** and starts at zero on the full sheet. The width must be divisible by three. The default `--view full` keeps the 2:3 sheet.
 
 `/Cameras/StandingClose` and `/Cameras/WalkingClose` carry the portrait lenses into the two fitted skulls. They compensate for head scale, eye height and the pose of the head joint. Inspect each with its own camera gate. A camera match makes shifts in the eyes, hairline and smile easier to see. The body, hair, expression and skin still come from the 3D character. `Registration.json` always measures the two full figures with `/Cameras/Portrait` on the 1024 × 1536 grid.
 

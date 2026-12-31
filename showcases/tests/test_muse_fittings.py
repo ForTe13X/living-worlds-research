@@ -188,6 +188,30 @@ class Fittings(unittest.TestCase):
             got, _ = view.project(live * 1000)
             np.testing.assert_allclose(got, want, atol=1e-8, rtol=0.0)
 
+    def test_portrait_bearing_fits_the_shirt_from_the_eyes_without_turning_the_body(self):
+        from atelier import sitting
+
+        self.assertEqual(fittings.for_view("full", {})["bearing"], 0.0)
+        names = ["spine01", "neck01", "neck02", "neck03", "head", "arm"]
+        parents = [-1, 0, 1, 2, 3, 0]
+        bind = np.tile(np.eye(4), (len(names), 1, 1))
+        bind[:, 3, 1] = [1.3, 1.42, 1.46, 1.5, 1.55, 1.4]
+        bind[4, :3, :3] = rotation(0, 16)
+        for view, bias in (("front", (0, -4, 1)), ("turn", (2, 7, -3.6))):
+            world = bind.copy()
+            fittings.turn(world, parents, 0, rotation(45, 11, 4))
+            fittings.turn(world, parents, 1, rotation(-32, 3, -5))
+            before = world.copy()
+            side = view == "turn"
+            fittings.head_bearing(world, bind, names, parents, side, fittings.for_view(view, {})["bearing"])
+            np.testing.assert_array_equal(world[[0, 5]], before[[0, 5]])
+            lengths = np.linalg.norm(np.diff(world[:5, 3, :3], axis=0), axis=1)
+            np.testing.assert_allclose(lengths, [0.12, 0.04, 0.04, 0.05])
+            pose = SimpleNamespace(**sitting.alignment(side))
+            skin = np.linalg.inv(bind) @ world
+            shirt = sitting.head(pose)[0] @ skin[4, :3, :3] @ skin[0, :3, :3].T
+            np.testing.assert_allclose(shirt, rotation(*bias) @ sitting.costume(pose)[0], atol=1e-10)
+
     def test_camera_holds_the_left_edge_when_the_long_stride_returns(self):
         def framing(feet):
             p = SimpleNamespace(**dict(fittings.VALUES, feet=feet))

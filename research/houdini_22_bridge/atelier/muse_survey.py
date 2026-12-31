@@ -249,7 +249,7 @@ def read_stage(args):
 
     from pxr import Usd
 
-    from . import muse_balance, passante, take
+    from . import fittings, muse_balance, passante, take
 
     source = args.source
     record = source / ("shoot.json" if (source / "shoot.json").is_file() else "manifest.json")
@@ -275,6 +275,7 @@ def read_stage(args):
         fit = muse_balance.published(data)
         fit.update({k: v for k, v in args.adjustments.items() if k in fit})
         marks = {k: v for k, v in args.adjustments.items() if k not in fit}
+        marks = fittings.for_view(args.view, marks)
         stage = fitting(source / "Rebel-Muse.usda", fit, marks, not args.stage)
         info.update(fit=fit, marks=marks, detail="Stage" if args.stage else "Hero")
     else:

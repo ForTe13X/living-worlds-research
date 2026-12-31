@@ -21,6 +21,7 @@ VALUES = {
     "hands": 1.0,
     "contrast": 1.0,
     "tilt": 1.0,
+    "bearing": 0.0,
     "turn": 70.5,
     "gap": 0.585,
     "key": 1.12,
@@ -41,6 +42,7 @@ DIALS = [
             ("hands", "Fingers and wrists", 0.0, 1.0),
             ("contrast", "Cloth contrast", 0.0, 1.0),
             ("tilt", "Head turn", 0.0, 1.0),
+            ("bearing", "Portrait bearing", 0.0, 1.0),
             ("turn", "Walking angle", 45.0, 89.0),
             ("gap", "Distance between marks", 0.48, 0.85),
             ("offset", "Slide both marks (mm)", -32.0, 32.0),
@@ -130,6 +132,39 @@ def palms(world, parents, names, side_view, amount):
         direct("finger1-1", axis_angle(np.cross(v, aim), thumb))
 
 
+CERVICAL = (("neck01", 0.10), ("neck02", 0.145), ("neck03", 0.235), ("head", 0.52))
+
+
+def for_view(view, adjustments):
+    """A portrait uses the bearing of the sitting, the wide shot the stride."""
+    return {"bearing": float(view in ("front", "turn"))} | (adjustments or {})
+
+
+def head_bearing(world, bind, names, parents, side_view, amount):
+    """Fit the angle between sternum and eye line, keeping the walk below the neck."""
+    from types import SimpleNamespace
+
+    from . import sitting
+    from .muse_motion import axis_angle
+
+    mark = SimpleNamespace(**sitting.alignment(side_view))
+    framing = sitting.head(mark)[0]
+    # The standing collar slopes away on a different bias to the bust.
+    bias = (2.0, 7.0, -3.6) if side_view else (0.0, -4.0, 1.0)
+    shirt = rotation(*bias) @ sitting.costume(mark)[0]
+    # The close lens follows the eyes. In its frame the spine should read
+    # as the pinned shirt. Solve one rotation in character space, then
+    # distribute its arc over the four neck joints without stretching.
+    skin = np.linalg.inv(bind) @ world
+    chest = skin[names.index("spine01"), :3, :3]
+    head = skin[names.index("head"), :3, :3]
+    delta = chest.T @ shirt.T @ framing @ head
+    axis = np.array([delta[2, 1] - delta[1, 2], delta[0, 2] - delta[2, 0], delta[1, 0] - delta[0, 1]])
+    angle = np.degrees(np.arctan2(np.linalg.norm(axis), np.trace(delta) - 1.0))
+    for name, share in CERVICAL:
+        turn(world, parents, names.index(name), axis_angle(axis, angle * amount * share))
+
+
 def arrange(world, bind, names, parents, soles, side_view, p):
     from . import mannequin
     from .muse_motion import solve_leg
@@ -141,8 +176,11 @@ def arrange(world, bind, names, parents, soles, side_view, p):
         direct(name, rotation(*(np.asarray(angles) * p.arms)))
     palms(world, parents, names, side_view, p.hands * p.arms)
     look = np.array([2.0, 4.2, -2.6] if side_view else [1.0, 1.0, 1.0])
-    for name, part in (("neck01", 0.10), ("neck02", 0.145), ("neck03", 0.235), ("head", 0.52)):
+    for name, part in CERVICAL:
         direct(name, rotation(*(look * p.tilt * part)))
+    bearing = p.tilt * p.bearing
+    if bearing:
+        head_bearing(world, bind, names, parents, side_view, bearing)
     if not p.feet:
         return
     # Settle the hips before placing the boots. The long leg needs just
@@ -559,7 +597,12 @@ def graph(folder, width, samples, hero=True, cpu=False, adjustments=None, view="
     panel.setInput(0, node)
     panel.setParms(adjustments or {})
     node = live.layer(
-        panel, "Poses", "marks", "hero feet arms hands tilt turn gap offset", "Direction", "fittings"
+        panel,
+        "Poses",
+        "marks",
+        "hero feet arms hands tilt bearing turn gap offset",
+        "Direction",
+        "fittings",
     )
     node = live.layer(
         node, "Proportions", "studio", " ".join(muse_balance.DEFAULTS), "Direction", "muse_balance"

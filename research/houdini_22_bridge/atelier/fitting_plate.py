@@ -175,7 +175,7 @@ def publish(folder, args, husk, lock):
         shutil.copyfile(args.painting, folder / "Study.png")
         if take.digest(folder / "Study.png") != expected:
             raise ValueError("Figure study changed during publication")
-    fit = muse_balance.published(actor) | args.adjustments
+    fit = muse_balance.published(actor) | fittings.for_view(args.view, args.adjustments)
     live.package_sources(
         folder,
         [
