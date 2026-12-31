@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import numpy as np
 
 from . import face, sitting
-from .forms import fade, gradient_normals, mix, sat, spot, v3
+from .forms import fade, gradient_normals, mix, noise, sat, spot, tint, v3
 
 
 def pose(detail, smile=0.0, blink=0.0, raise_brow=0.0, hat=False):
@@ -25,7 +25,11 @@ def pose(detail, smile=0.0, blink=0.0, raise_brow=0.0, hat=False):
         detail=detail,
         smile=smile,
         blink=blink,
-        arch=-0.60312 + smile * 0.35461 + raise_brow * 1.93,
+        # As the cheeks rise the lower lids lean into the smile. Narrow
+        # the aperture on the arcs themselves so the lashes follow the blink.
+        lid=v["lid"] - 0.39 - 0.73 * smile,
+        arch=-0.60312 - 0.14 * smile + raise_brow * 1.93,
+        mouthspan=v["mouthspan"] + 0.64 + 0.46 * smile,
         crook=-0.14851 + 0.20561 * smile,
     )
     return SimpleNamespace(**v)
@@ -100,11 +104,11 @@ def contour(xyz, smile):
     cheek = 0.63 * spot((y + 42.2) / 18.6) + 1.83 * spot((y + 58.0) / 13.0)
     chin = 2.21 * spot((y + 96.0) / 9.8)
     dx = side * ((cheek - jaw) * wing - chin * fade(9.0, 34.0, a))
-    dx -= lower * (1.94 - 0.88 * smile) * fade(-106.0, -50.0, z) * sat(wing + fade(-75.0, -96.0, y))
-    # Lift the turn at the ramus, soften the step below the earlobe and
+    dx += lower * (0.11 + 1.27 * smile) * fade(-106.0, -50.0, z) * sat(wing + fade(-75.0, -96.0, y))
+    # Lower the angle at rest, soften the step below the earlobe and
     # round the leading plane of the chin through the grin.
-    dy = 1.18 * wing * spot((y + 82.0) / 14.5) - 0.72 * spot((y + 100.0) / 12.0, x / 18.0)
-    dy += smile * 3.63 * spot((x + 45.0) / 12.1, (y + 85.7) / 12.5)
+    dy = -2.76 * wing * spot((y + 78.0) / 18.1) - 0.72 * spot((y + 100.0) / 12.0, x / 18.0)
+    dy += smile * 4.41 * spot((x + 45.0) / 12.1, (y + 85.7) / 12.5)
     dz = front * (
         (1.9 - 0.25 * smile) * spot((a - 39.0) / 17.0, (y + 46.0) / 27.0) * fade(20.0, 40.0, a)
         + 1.12 * spot((a - 28.0) / 14.0, (y + 80.0) / 15.0) * fade(-71.0, -84.0, y)
@@ -132,9 +136,13 @@ def contour(xyz, smile):
     # edge away from the canines. The upper lip still breaks into two peaks.
     curve = y - 0.007 * x * x
     lowerlip = spot((curve + 70.7) / 6.12) * fade(25.8, 12.0, a) * fade(3.1, 9.0, z)
-    dy += smile * 1.05 * lowerlip
+    dy += smile * 0.84 * lowerlip
     dz += smile * 0.31 * lowerlip
-    dx -= smile * 1.05 * side * fade(21.0, 32.0, a) * fade(44.0, 32.0, a) * spot((y + 57.0) / 11.0) * front
+    # The lead corner lifts first. Soften the transition into the cheek.
+    side_lift = fade(6.0, 28.0, a) * fade(49.0, 33.0, a)
+    arc = spot((y + 58.0) / 11.7) * front
+    dy += smile * (1.15 * side * side_lift + 0.25) * arc
+    dx -= smile * 0.22 * arc
     # Keep a little flesh over the smile fold.
     dz += (
         front
@@ -162,13 +170,13 @@ def retint(name, p, c, proxy):
         # The enamel sits in a damp shadow. Balance the variations
         # across crowns and keep the darker changes in the molars.
         zone = fade(-8.5, 4.0, z)
-        c = mix(c, np.array([0.708, 0.508, 0.355]), (0.68 if proxy else 0.36) * zone)
+        c = mix(c, np.array([0.655, 0.441, 0.288]), (0.73 if proxy else 0.53) * zone)
         if "Lower" in name:
             c *= np.array([0.52, 0.43, 0.42]) if proxy else 0.81
     elif name.endswith("Ear"):
         # The portrait has a rim light painted onto the ear. In the round
         # this patch comes out from behind the hair with every little turn.
-        c = mix(c, np.array([0.359, 0.135, 0.064]), 0.73 * fade(-22.0, -41.0, y))
+        c = mix(c, np.array([0.374, 0.146, 0.080]), 0.81 * fade(-22.0, -41.0, y))
     elif name == "Mask":
         arch = spot((a - 31.0) / 22.0, (y - 17.0) / 6.4)
         arc = spot((a - 21.0) / 9.0, (y + 71.0) / 8.6)
@@ -177,6 +185,13 @@ def retint(name, p, c, proxy):
         cheek = spot((a - 32.0) / 18.9, (y + 27.0) / 14.0)
         c = mix(c, np.array([0.60, 0.212, 0.114]), 0.14 * cheek)
         c *= 1.0 - 0.227 * arch[:, None]
+        # The close roots stay on the skin as the two wigs move in the
+        # breeze. Grade into them around the part and the receding temples.
+        line = 73.6 - 21.0 * fade(10.0, 55.0, a) - 14.0 * fade(-10.0, -48.0, z)
+        grain = noise(x * 1.02 - y * 0.36, y * 0.28, 365)
+        short = fade(-5.7, 2.6, y - line + 1.46 * grain)
+        base = mix(tint("23130e"), tint("5b331f"), sat(0.35 + 0.52 * grain))
+        c = mix(c, base, short)
     return c
 
 

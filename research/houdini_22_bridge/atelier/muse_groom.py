@@ -13,20 +13,20 @@ from functools import lru_cache
 import numpy as np
 
 from . import millinery, waves
-from .forms import TAU, fade, mix, noise, profile, sat, spot, tint, unit, v3
+from .forms import TAU, fade, mix, noise, profile, rotation, sat, spot, tint, unit, v3
 
-BLOCK = np.array([-3.1, 48.1, -74.0])
-TILT = millinery._HAT_ROTATION
-SIZE = np.array([1.042, 1.064, 1.049])
+# Joint fit of the 80 measured crown, ribbon, keeper and flange stations.
+# Apply the same block to the shell and the clearance field for the hair.
+BLOCK = np.array([-11.5972, 43.4744, -70.1222])
+TILT = rotation(1.2407, 9.6854, 1.5599)
+SIZE = np.array([1.0083, 1.00351, 1.01207])
 SKULL = np.array([0.0, 12.0, -76.0])
 RADII = np.array([76.0, 111.0, 100.0])
 
 
 def block(points):
     """Reblock a tilted hat. Leave a generous hollow over the rear parietal arc."""
-    q = (points - millinery._HAT_CENTER) @ TILT
-    x, y, _z = np.moveaxis(q, -1, 0)
-    y += 4.75 * fade(24.0, 60.0, y) + 6.3 * fade(9.0, 40.0, y) * fade(1.0, 66.0, x)
+    q = (points - millinery._HAT_CENTER) @ millinery._HAT_ROTATION
     q = q * SIZE @ TILT.T + BLOCK
     ray = (q - SKULL) / RADII
     rho = np.linalg.norm(ray, axis=-1)
@@ -81,6 +81,50 @@ def under(points):
     return q * SIZE @ TILT.T + BLOCK
 
 
+def fullness(points, held):
+    """Turn the weight of the side waves around the ears and fan out the loose ends."""
+    x, y, z = np.moveaxis(points, -1, 0)
+    a = abs(x)
+    right = np.tanh(x / 18.0)
+    rim = fade(66.0, 114.0, a)
+    below = fade(13.0, -77.0, y)
+    # Meet the temple under the top wave then ease around the lobe.
+    shell = spot((a - 77.0) / 21.0, (y + 43.0) / 19.0) * fade(-90.0, -47.0, z)
+    side = fade(-35.0, 34.0, x)
+    if held:
+        # The asymmetric spill comes back from the turned side of the brim.
+        drift = (1.0 - side) * fade(-22.0, -84.0, y) * fade(43.0, 110.0, a)
+        dx = -23.8 * drift + 1.7 * side * fade(12.0, -80.0, y)
+        dx += right * (14.6 - 7.9 * side) * shell
+        dx += right * 5.5 * fade(43.0, 69.0, a) * spot((y - 30.0) / 32.0) * fade(-63.0, -19.0, z)
+        dx += right * 4.4 * fade(17.0, 41.0, a) * spot((y - 32.0) / 26.0) * fade(-48.0, -7.0, z)
+        dy = -5.1 * drift - 2.4 * side * below
+        dz = -12.3 * shell - 5.5 * drift
+        # The held roots first rise over the sloping forehead. Guide the
+        # side waves beneath the curled rim before compressing the crown.
+        right_roll = fade(54.0, 96.0, x) * spot((y + 1.0) / 26.0) * fade(-81.0, -20.0, z)
+        temple = fade(-54.0, -103.0, x) * fade(-43.0, 0.0, y) * fade(-107.0, -49.0, z)
+        tips = fade(69.0, 119.0, x) * spot((y + 108.0) / 20.0)
+        root = fade(39.0, 62.0, y + fade(18.0, 57.0, a) * 4.0) * fade(-51.0, -11.0, z) * fade(71.0, 53.0, a)
+        dx += -14.6 * right_roll + 14.6 * temple - 10.3 * tips
+        dy -= 6.3 * temple + 2.4 * right_roll
+        dz += 14.4 * root - 13.2 * right_roll - 1.7 * temple
+    else:
+        dx = right * rim * (7.2 + 1.4 * below - 3.2 * spot((y + 36.0) / 19.0)) - 1.28 * rim
+        dx += right * (7.1 + 7.1 * side) * shell
+        temple = fade(7.0, 32.0, a) * fade(-59.0, -16.0, z) * spot((y - 43.0) / 19.0)
+        dx += 8.0 * right * temple
+        dx += right * 3.1 * spot((a - 45.0) / 29.0, (y - 86.0) / 28.0)
+        dy = -1.3 * below - 2.3 * (1.0 - side) * rim + 2.6 * spot((y - 90.0) / 31.0) * fade(22.0, 67.0, a)
+        dz = -13.6 * shell + 1.2 * temple
+    return v3(x + dx, y + dy, z + dz)
+
+
+def arrange(points, held):
+    q = fullness(points, held)
+    return under(q) if held else q
+
+
 def sweep(points, held):
     x, y, z = np.moveaxis(points, -1, 0)
     a = abs(x)
@@ -93,8 +137,7 @@ def sweep(points, held):
     # Fold the deep masses towards the nape and sweep the forehead
     # tendrils back around the temples. Do not change the centre part.
     z = z + 29.0 * behind - front * (7.5 + 17.8 * cheek)
-    q = v3(x, y, z)
-    return under(q) if held else q
+    return arrange(v3(x, y, z), held)
 
 
 def indices(length, ratio, wrap=False):
@@ -177,6 +220,11 @@ def undercoat(draw):
             (2.0, -108.0),
             (np.pi, -115.0),
         ],
+    )
+    # Break the cut edge of the inner shell at the part. The crown rolls
+    # down earlier on the far temple, with a short widow's peak off centre.
+    hem += fade(1.1, 0.23, abs(a)) * (
+        3.0 * np.sin(12.1 * a) + 1.04 * np.cos(32.1 * a) - 2.9 * spot((a - 0.074) / 0.16)
     )
     y = 119.0 + (hem - 119.0) * t**1.57
     w, d = radii(y)
@@ -581,7 +629,7 @@ class CrownComb(Comb):
 def style(draw, p, detail):
     front = CrownComb(draw, lambda q: sweep(q, p.fedora), detail)
     waves.comb(front, p, lambda q: q)
-    back = CrownComb(draw, under if p.fedora else lambda q: q, detail)
+    back = CrownComb(draw, lambda q: arrange(q, p.fedora), detail)
     undercoat(back)
     curls(back)
     secondary(back, p.fedora)

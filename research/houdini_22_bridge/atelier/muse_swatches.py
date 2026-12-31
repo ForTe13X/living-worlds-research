@@ -120,7 +120,8 @@ def complexion(rgb, high):
     cream *= light[..., None]
     cream *= 1.0 - cheek[..., None] * np.array([-0.027, 0.078, 0.037])
     cream += water[..., None] * np.array([0.022, 0.013, 0.011])
-    return mix(rgb, cream, edge)
+    # Keep the dark root pigment where the top locks leave the forehead.
+    return mix(rgb, cream, edge * fade(66.0, 40.0, y))
 
 
 def soft_normals(prim, n):
@@ -192,9 +193,12 @@ def chart(prim, high):
     if not high:
         return
     name = prim.GetName()
-    hair = prim.GetParent().GetName() == "Hair"
+    group = prim.GetParent().GetName()
+    hair = group == "Hair"
+    hat = group == "Fedora" and name in ("Crown", "Band", "Brim", "Underside")
     if (
         not hair
+        and not hat
         and name != "Mask"
         and not name.startswith(
             (
@@ -220,7 +224,7 @@ def chart(prim, high):
     # Add the first meridian at both ends of a closed chart. The last
     # face must never interpolate from u=1 across the entire atlas.
     pigment = np.asarray(high.GetAttribute("primvars:displayColor").Get())
-    if hair and pigment.shape != (h * w, 3):
+    if (hair or hat) and pigment.shape != (h * w, 3):
         # A flat tint has no brushwork to transfer. Keep vertex colour.
         return
     pigment = pigment.reshape(h, w, 3)

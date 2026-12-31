@@ -182,7 +182,7 @@ export async function openStage(view,{insert=false}={}){
     if(m.name.startsWith('Linen'))m.color.setRGB(.88,.814,.71);
     if(m.name.startsWith('Tweed'))m.color.setRGB(1.18,1.16,1.095);
     if(m.name==='Oxblood'){m.color.setRGB(.65,.67,.68);m.roughness=.46;}
-    if(m.name==='Felt')m.roughness=.78;
+    if(m.name.startsWith('Felt'))m.roughness=.80;
     if(insert){
       if(m.name==='Linen')m.color.setRGB(.49,.41,.39);
       if(m.name==='Skin')m.color.setRGB(1.0,1.06,1.19);

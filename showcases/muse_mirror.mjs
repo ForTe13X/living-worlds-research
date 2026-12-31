@@ -77,7 +77,7 @@ function paint(object,cache){
     m.roughness=.62;m.color.setRGB(.91,.92,.98);
   }else if(name.startsWith('Linen')){
     m.color.setRGB(...(visitor?[.49,.526,.532]:[.86,.78,.647]));
-  }else if(name==='Felt'||name==='Ribbon'){
+  }else if(/^(Felt|Ribbon)/.test(name)){
     m.roughness=.88;m.color.setRGB(.72,.79,1.);
   }else if(name==='LeafGold'){
     m.metalness=.38;m.color.setRGB(1.27,1.23,1.12);
