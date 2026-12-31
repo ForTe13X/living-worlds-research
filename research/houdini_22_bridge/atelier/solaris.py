@@ -8,7 +8,6 @@ import time
 from pathlib import Path
 
 from PIL import Image
-from pxr import Usd, UsdGeom
 
 
 def settings(
@@ -90,6 +89,8 @@ def exposure(stage, camera, frames):
     any writes, so this does not change the source timing or round differently
     as more frames are added. Transform ops are sampled by the camera rig.
     """
+    from pxr import UsdGeom
+
     cam = UsdGeom.Camera.Get(stage, camera)
     a = cam.GetShutterOpenAttr().Get()
     b = cam.GetShutterCloseAttr().Get()
@@ -113,6 +114,8 @@ def local_outputs(layer, folder: Path):
     Solaris may author a default or one opinion at every shutter sample.
     Resolve relative to the take before moving it. Reject external targets.
     """
+    from pxr import Usd
+
     folder = Path(folder).resolve()
     stage = Usd.Stage.Open(layer)
     products = [
@@ -141,6 +144,8 @@ def local_outputs(layer, folder: Path):
 
 def save_stage(krs, outpath: Path, *, shutter_frames=(), end_frame=None):
     """Flatten once after the final LOP cook, including authored time samples."""
+    from pxr import Usd, UsdGeom
+
     stage = krs.stage()
     if not stage or krs.errors():
         raise RuntimeError(krs.errors())
@@ -161,6 +166,49 @@ def save_stage(krs, outpath: Path, *, shutter_frames=(), end_frame=None):
         raise RuntimeError("Missing render camera")
     if not any(prim.GetTypeName() == "RenderSettings" for prim in check.Traverse()):
         raise RuntimeError("Missing Karma render settings")
+
+
+# A disabled XPU device stays disabled for the life of this husk. It can
+# spend the rest of a long batch on the CPU and even return exit code zero.
+_DEVICE = re.compile(
+    rb"\bcudaError\w+|KarmaXPU: device .*critical error|denoise plugin:.*faile?d", re.IGNORECASE
+)
+_FAULT = re.compile(
+    rb"\bcritical error\b|[1-9]\d* total errors?\b|\bfatal error\b|"
+    rb"unsupported AOV settings for: (?:medium|occupied|weave|tuft|lay|weft|edges)",
+    re.IGNORECASE,
+)
+
+
+def _run_husk(cmd, logfile):
+    """Stop only this child on device loss. Always reap it before a retry."""
+    faults = []
+    retry = False
+    with (
+        logfile.open("wb", buffering=0) as log,
+        subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as worker,
+    ):
+        try:
+            for row in worker.stdout:
+                log.write(row)
+                retry = bool(_DEVICE.search(row))
+                if retry or _FAULT.search(row):
+                    faults.append(row.decode("utf8", "replace").rstrip())
+                if retry:
+                    worker.kill()
+                    break
+        except BaseException:
+            worker.kill()
+            raise
+    return worker.returncode, faults, retry
+
+
+def _stamp(path):
+    try:
+        stat = path.stat()
+    except FileNotFoundError:
+        return None
+    return stat.st_mtime_ns, stat.st_size, stat.st_ino
 
 
 def render(
@@ -208,27 +256,24 @@ def render(
         cmd += ["--frame-list", *map(str, frames)]
     logfile = Path(log) if log is not None else Path(usd).with_suffix(".husk.log")
     start = time.monotonic()
+    targets = [Path(str(out).replace("$F4", str(f).zfill(4))) for f in frames]
     for attempt in range(2):
-        with logfile.open("w", encoding="utf8") as stream:
-            result = subprocess.run(cmd, check=False, stdout=stream, stderr=subprocess.STDOUT)
-        # husk can save a CPU fallback after a fatal OptiX error and still
-        # return success. Reject that frame and preserve the failing device log.
-        report = logfile.read_text(encoding="utf8", errors="replace")
-        faults = re.findall(
-            r"(?im)^.*(?:\bcritical error\b|\bcudaError\w+|[1-9]\d* total errors?\b|"
-            r"unsupported AOV settings for: (?:medium|occupied|weave|tuft|lay|weft|edges)|denoise plugin:.*fai(?:le|l)d|\bfatal error\b).*$",
-            report,
-        )
-        if not attempt and any("cudaError" in line or "denoise plugin:" in line for line in faults):
+        previous = {path: _stamp(path) for path in targets}
+        code, faults, retry = _run_husk(cmd, logfile)
+        if not attempt and retry:
             diagnostic = logfile.with_suffix(f".{time.time_ns()}.failed")
             logfile.rename(diagnostic)
             print(f"Rejected a failed GPU render. Retrying once. See {diagnostic}", flush=True)
             continue
-        if result.returncode or faults:
-            raise RuntimeError(f"{logfile}\n" + ("\n".join(faults) if faults else report[-2000:]))
+        if code or faults:
+            message = "\n".join(faults) or logfile.read_text(encoding="utf8", errors="replace")[-2000:]
+            raise RuntimeError(f"{logfile}\n{message}")
         break
-    for f in frames:
-        actual = Path(str(out).replace("$F4", str(f).zfill(4)))
+    for actual in targets:
+        # The previous attempt may already have written a complete but
+        # rejected plate. Never let that file satisfy a successful retry.
+        if _stamp(actual) == previous[actual]:
+            raise RuntimeError(f"husk did not write a fresh frame to {actual}")
         if actual.suffix.lower() == ".exr":
             from . import plates
 

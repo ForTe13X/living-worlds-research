@@ -32,6 +32,43 @@ worker.wait()
 
 
 class ShortProof(unittest.TestCase):
+    def test_device_loss_reaps_husk_before_retry_and_rejects_stale_frames(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+        from unittest.mock import patch
+
+        from atelier import solaris
+        from PIL import Image
+
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            frame = folder / "take.0001.png"
+            Image.new("RGB", (4, 3)).save(frame)
+            msg = "KarmaXPU: device Type:Optix has registered a critical error cudaErrorLaunchFailure"
+            popen = subprocess.Popen
+            attempts = []
+
+            def child(cmd, **options):
+                # A wedged device can keep writing after a valid frame.
+                if not attempts:
+                    code = f"import time;print({msg!r},flush=True);time.sleep(8)"
+                else:
+                    self.assertIsNotNone(attempts[0].returncode)
+                    self.assertNotEqual(attempts[0].returncode, 0)
+                    code = "print('finished without overwriting the failed frame')"
+                attempts.append(popen([sys.executable, "-c", code], **options))
+                return attempts[-1]
+
+            with (
+                patch.object(subprocess, "Popen", side_effect=child),
+                redirect_stdout(StringIO()),
+                self.assertRaisesRegex(RuntimeError, "fresh frame"),
+            ):
+                solaris.render("husk", folder / "room.usd", "/Cam", folder / "take.$F4.png", 4, 3, 1)
+            self.assertEqual(len(attempts), 2)
+            self.assertEqual(attempts[1].returncode, 0)
+            self.assertIn(msg, next(folder.glob("*.failed")).read_text())
+
     def test_one_wait_for_a_pair_and_separate_turns_for_long_jobs(self):
         from unittest.mock import patch
 
