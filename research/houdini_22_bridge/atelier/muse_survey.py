@@ -149,23 +149,76 @@ def reference(archive):
     return planes.argmax(axis=0).astype(np.uint8)
 
 
-def overlap(target, actual):
-    """Intersection and union are counted on the original survey grid, without crops."""
-    if target.shape != actual.shape:
+def coverage(a, b):
+    """Count missed and excess pixels independently, retaining occlusions."""
+    if a.shape != b.shape:
         raise ValueError("Unequal survey grids")
-
-    def measure(a, b):
-        area = int(np.count_nonzero(a | b))
-        common = int(np.count_nonzero(a & b))
-        return {
-            "iou": round(common / area, 6) if area else None,
-            "miss": int((a & ~b).sum()),
-            "excess": int((b & ~a).sum()),
-        }
-
-    return {"silhouette": measure(target > 0, actual > 0)} | {
-        name: measure(target == i, actual == i) for i, name in enumerate(REGIONS) if i
+    area = int(np.count_nonzero(a | b))
+    common = int(np.count_nonzero(a & b))
+    return {
+        "iou": round(common / area, 6) if area else None,
+        "miss": int((a & ~b).sum()),
+        "excess": int((b & ~a).sum()),
     }
+
+
+def overlap(target, actual):
+    """Intersection and union on the original survey grid, without crops."""
+    return {"silhouette": coverage(target > 0, actual > 0)} | {
+        name: coverage(target == i, actual == i) for i, name in enumerate(REGIONS) if i
+    }
+
+
+def portrait(fields, labels, masks=None):
+    """Keep the portrait survey's overlapping regions independent.
+
+    A painted lash, an iris or a glint can share a semantic mask in the
+    study. The geometry survey always records the surface nearest the lens.
+    """
+    paths = [path.rsplit("/", 1)[-1] for path in fields["paths"]]
+    hits = fields["object_id"]
+
+    def visible(*parts):
+        return np.isin(paths, parts)[hits]
+
+    upper = visible(*(name for name in paths if name.startswith(("RTooth", "LTooth"))))
+    lower = visible(*(name for name in paths if name.startswith(("RLowerTooth", "LLowerTooth"))))
+    cavity = visible("Mouth", "Tongue", "LeftBuccal", "RightBuccal", "UpperGingiva", "LowerGingiva")
+    eye_left = visible("LeftEye")
+    eye_right = visible("RightEye")
+    planes = {
+        "hair": labels == 2,
+        "hat": labels == 3,
+        "eyes": eye_left | eye_right,
+        "mouth_interior": cavity | upper | lower,
+    }
+    readout = {
+        "visible_px": {
+            key: int(a.sum())
+            for key, a in dict(
+                planes,
+                left_eye=eye_left,
+                right_eye=eye_right,
+                left_ear=visible("LeftEar"),
+                right_ear=visible("RightEar"),
+                upper_teeth=upper,
+                lower_teeth=lower,
+            ).items()
+        }
+    }
+    if masks is not None:
+        result = {}
+        for key, region in planes.items():
+            if key not in masks:
+                raise ValueError(f"Missing portrait mask {key}")
+            target = masks[key]
+            if target.shape != region.shape or not np.isin(target, (0, 1)).all():
+                raise ValueError(
+                    f"Expected a binary {sitting.WIDTH} by {sitting.HEIGHT} portrait mask for {key}"
+                )
+            result[key] = coverage(target.astype(bool), region)
+        readout["comparison"] = result
+    return readout
 
 
 def fitting(component, fit, marks, hero):
@@ -235,7 +288,13 @@ def publish(folder, args):
     stage, info, source = read_stage(args)
     film = info["source"] == "passante"
     target = None
+    view = args.view
+    if view is None and info["source"] == "fittings":
+        view = next((k for k, path in fittings.CAMERAS.items() if path == source.get("camera")), "full")
+    close = view in ("front", "turn")
     if film:
+        if view is not None:
+            raise ValueError("A moving shot uses its own camera")
         if args.masks:
             raise ValueError("Use the two-pose masks only in the studio camera")
         camera, actors = passante.CAMERA, [passante.ACTOR]
@@ -244,18 +303,39 @@ def publish(folder, args):
     else:
         if args.frame is not None:
             raise ValueError("Only a moving shot takes --frame")
-        camera, actors = fittings.CAMERA, [fittings.STILL, fittings.STRIDE]
-        size, time = fitting_plate.GRID, 1.0
+        camera, time = fittings.CAMERAS[view or "full"], 1.0
+        if not stage.GetPrimAtPath(camera):
+            raise ValueError(
+                "This fitting predates the close lenses. Measure its published avatar instead."
+            )
+        if close:
+            size = sitting.WIDTH, sitting.HEIGHT
+            actors = [fittings.STILL if view == "front" else fittings.STRIDE]
+        else:
+            actors, size = [fittings.STILL, fittings.STRIDE], fitting_plate.GRID
         if args.masks:
+            info["masks_sha256"] = take.digest(args.masks)
+        if args.masks and not close:
             with np.load(args.masks, allow_pickle=False) as fields:
                 target = reference(fields)
             size = target.shape[::-1]
             if size[0] * 3 != size[1] * 2:
                 raise ValueError("Full-figure masks must have a 2:3 aspect ratio")
-            info["masks_sha256"] = take.digest(args.masks)
-        take.write(folder / "Registration.json", fitting_plate.registration(stage))
+        if not close:
+            take.write(folder / "Registration.json", fitting_plate.registration(stage))
     atlas, labels, owners = capture(stage, camera, actors, time, size)
     fields = atlas.arrays()
+    if close:
+        if args.masks:
+            with np.load(args.masks, allow_pickle=False) as fields_ref:
+                info.update(portrait(fields, labels, fields_ref))
+        else:
+            info.update(portrait(fields, labels))
+        if view == "turn":
+            from . import felt_survey
+
+            rows, info["felt"] = felt_survey.report(fields)
+            take.write(folder / "Fedora.json", rows)
     if target is not None:
         info["comparison"] = overlap(target, labels)
         fields["target_id"] = target

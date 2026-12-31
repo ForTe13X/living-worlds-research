@@ -19,6 +19,36 @@ from atelier.forms import rotation
 
 
 class Fittings(unittest.TestCase):
+    def test_visible_teeth_and_hat_use_the_first_hit_only(self):
+        from atelier import muse_survey as survey
+
+        fields = {
+            "paths": [
+                "Paper",
+                "Face/Mouth",
+                "Face/RTooth1",
+                "Face/LLowerTooth0",
+                "Fedora/Band",
+                "Face/RightEye",
+            ],
+            "object_id": np.array([[0, 1, 2], [3, 4, 5]]),
+        }
+        regions = np.array([[0, 1, 1], [1, 3, 1]])
+        masks = {
+            "hair": regions == 2,
+            "eyes": fields["object_id"] == 5,
+            "hat": regions == 3,
+            "mouth_interior": np.array([[0, 1, 1], [0, 0, 0]]),
+        }
+        data = survey.portrait(fields, regions, masks)
+        for part in ("right_eye", "upper_teeth", "lower_teeth"):
+            self.assertEqual(data["visible_px"][part], 1)
+        self.assertEqual(data["comparison"]["mouth_interior"]["excess"], 1)
+        self.assertEqual(data["comparison"]["hat"]["iou"], 1)
+        self.assertIsNone(data["comparison"]["hair"]["iou"])
+        with self.assertRaisesRegex(ValueError, "binary"):
+            survey.portrait(fields, regions, dict(masks, hat=np.array([[2]])))
+
     def test_the_same_garment_ids_drive_actor_and_anchor_comparisons(self):
         from atelier import muse_survey as survey
 

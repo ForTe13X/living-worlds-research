@@ -544,6 +544,12 @@ class Millinery(unittest.TestCase):
         self.assertEqual(len(rows), len(occluded))
         self.assertLess(stats["visible"], q["visible"])
         self.assertTrue(all(r["offset_px"] is None for r in occluded if r["profile"] == "Keeper"))
+        # Hair can cover the far roll while leaving the near rim visible.
+        data["object_id"][320, 384:] = 0
+        data["object_id"][320, 25] = list(data["paths"]).index("TurnedEdge")
+        occluded, _ = felt_survey.report(data)
+        far = next(row for row in occluded if row["profile"] == "Far roll" and row["station"] == 320)
+        self.assertIsNone(far["first_hit_edge"])
 
 
 class Eyes(unittest.TestCase):

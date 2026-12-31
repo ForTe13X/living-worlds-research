@@ -67,6 +67,10 @@ def report(data):
         lines = mask if axis == "x" else mask.T
         for address, traced in zip(stations, reference, strict=True):
             visible = np.flatnonzero(lines[address])
+            if label == "Far roll":
+                # The two opposing rims can cross a single scan line.
+                # If hair hides the far one, the near one cannot replace it.
+                visible = visible[visible >= mask.shape[1] // 2]
             observed = int(visible[-1 if last else 0]) if len(visible) else None
             rows.append(
                 {

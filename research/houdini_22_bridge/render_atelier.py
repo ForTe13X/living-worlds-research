@@ -45,8 +45,11 @@ def arguments(argv=None):
     measure = studies.add_parser("measure", help="Trace the dressed Muse in her camera without a render")
     measure.add_argument("--source", type=Path, required=True, help="Avatar, fitting or La passante take")
     measure.add_argument(
-        "--masks", type=Path, help="Full-figure anchor masks (.npz) for the two-pose studio"
+        "--view",
+        choices=["full", "front", "turn"],
+        help="Studio framing, defaulting to the selected fitting camera",
     )
+    measure.add_argument("--masks", type=Path, help="Full-figure or selected portrait survey masks (.npz)")
     measure.add_argument("--stage", action="store_true", help="Use stage detail on an avatar")
     measure.add_argument("--frame", type=float, help="Time in La passante (1 to 144)")
     for studio in (avatar, fittings, measure):
