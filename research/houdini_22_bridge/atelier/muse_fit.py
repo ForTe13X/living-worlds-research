@@ -11,7 +11,7 @@ from __future__ import annotations
 import numpy as np
 
 from . import mannequin
-from .forms import fade, mix, spot, unit, v3
+from .forms import fade, mix, profile, spot, unit, v3
 
 CUT = "Parts/Cut.usdc"
 
@@ -92,29 +92,76 @@ def map_normals(p, n, transform):
     )
 
 
-def neckline(p, pigment):
-    """Seat the bust's neck over the standing rig, in portrait millimetres.
+def _nape(p):
+    """Rebuild the exposed rings between the shirt and the cranial base.
 
-    The top of the thorax sits further back here. Roll the anterior
-    plane into the collar, leaving the attachment beneath the ear and
-    the space behind the tongue intact. The same cut serves both turns.
+    Work in the shoulder pattern before fitting. Each rail describes
+    a different landmark. Keep the rear insertion high on the occiput
+    while the underside of the chin turns back behind the oral cavity.
     """
+    v = p[..., 1]
+    angle = np.linspace(-np.pi, np.pi, p.shape[1], endpoint=False)[None, :]
+    c, s = np.cos(angle), np.sin(angle)
+    width = profile(
+        v, [(-182, 65.1), (-163, 56.5), (-139, 49.1), (-118, 45.6), (-98, 44.8), (-78, 45.1), (-57, 38.0)]
+    )
+    nape = profile(
+        v, [(-182, -138.0), (-160, -132.5), (-126, -126.0), (-104, -123.6), (-81, -125.0), (-57, -115.0)]
+    )
+    hyoid = profile(
+        v,
+        [
+            (-182, -45.1),
+            (-160, -47.9),
+            (-139, -45.0),
+            (-119, -42.8),
+            (-108, -38.5),
+            (-96, -28.5),
+            (-90, -28.4),
+            (-83, -42.85),
+            (-74, -59.8),
+            (-57, -61.6),
+        ],
+    )
+    # The ramus overhangs the upper neck. Turn the front surface back
+    # into the jaw on the centreline, leaving room for the far cheek.
+    x = width * s
+    y = v + fade(-105, -57, v) * (13.7 - 13.7 * c + 6.8 * s**2)
+    z = 0.5 * ((1.0 - c) * nape + (1.0 + c) * hyoid)
+    z -= 3.55 * spot(angle / 0.383, (v + 82.1) / 7.12)
+    z -= 5.18 * s**2 * spot((v + 96.0) / 17.1)
+    # Carry the paired cords round the sides from the clavicle to the
+    # mastoid. Preserve the softer hollow in front of each insertion.
+    u = abs(angle)
+    band = u - 0.39 - 1.16 * fade(-187.0, -69.0, v)
+    relief = (
+        2.58 * spot(band / 0.216) - 1.33 * spot((band + 0.31) / 0.212) + 1.00 * spot((band - 0.35) / 0.17)
+    ) * spot((v + 130.0) / 52.1)
+    z += 2.93 * spot(u / 0.245, (v + 137.7) / 11.7)
+    z -= 1.63 * spot(u / 0.143, (v + 178.4) / 10.2)
+    z -= 1.41 * spot((np.pi - u) / 0.198, (v + 114.5) / 41.8)
+    return v3(x + s * relief, y, z + c * relief)
+
+
+def neckline(p, pigment):
+    """Fit the clothed base and roll into the moving neck above the stand."""
     x, y, z = np.moveaxis(p, -1, 0)
-    root = fade(-268, -194, y) * fade(-69, -123, y)
+    root = fade(-268, -194, y)
     setback = 17.4 + 8.72 * fade(-116, -183, y) + 1.3 * fade(-77, -25, z)
-    side = fade(-192, -136, y) * fade(-65, -102, y)
     spread = (4.88 - 1.45 * fade(-115, -157, y)) * (0.42 + 0.58 * fade(-44, -79, z))
-    neck = v3(
-        x + np.tanh(x / 33.0) * spread * side,
+    base = v3(
+        x + np.tanh(x / 33.0) * spread * fade(-192, -136, y),
         y,
         z - setback * root * (0.53 + 0.47 * fade(-124, -82, z)),
     )
+    neck = mix(base, _nape(p), fade(-181, -148, y))
+    x, y, z = np.moveaxis(neck, -1, 0)
     # Two long oblique heads fan out from the pit to the mastoids.
     # Leave the shadow of the moving jaw to the light.
     band = abs(x) - 22.0 - 0.39 * (y + 149.0)
     front = fade(-77.0, -36.0, z)
     pull = spot((y + 147.0) / 41.0)
-    crest = 0.137 * spot(band / 5.7) - 0.093 * spot((band - 8.5) / 6.2)
+    crest = 0.071 * spot(band / 7.4) - 0.048 * spot((band - 9.5) / 8.2)
     pit = spot((x - 2.5) / 5.4, (y + 185.0) / 12.1)
     glaze = pull * (crest + 0.154 * fade(28.0, 44.0, abs(x))) - 0.126 * pit
     # Let the broad light wrap around the throat. The central ridge

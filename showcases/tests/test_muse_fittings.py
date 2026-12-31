@@ -194,11 +194,20 @@ class Fittings(unittest.TestCase):
         p, base = tailoring.throat()
         neck, colour = muse_fit.neckline(p, base)
         self.assertTrue(np.all(np.isfinite(colour)) and np.min(colour) > 0.0)
-        # A continuous cross section and the same upper attachment for
-        # both turns. Avoid pinning the exact number of rings in the cut.
-        np.testing.assert_allclose(neck[-1], p[-1])
+        # Bury the nape in the occiput, leaving the front behind the
+        # mouth. A level final ring left a free edge behind the head.
+        back = neck[-1, :, 2].argmin()
+        front = neck[-1, :, 2].argmax()
+        self.assertGreater(neck[-1, back, 1], -38)
+        self.assertLess(neck[-1, front, 2], -57)
         fitted = muse_fit.cut(mannequin.ORIGIN + 0.001 * neck.reshape(-1, 3)).reshape(neck.shape)
         self.assertGreater(np.min(np.diff(fitted[..., 1], axis=0)), 0.0)
+        # A broad continuous throat between the clavicles and the
+        # jaw. Avoid an outward ledge when the head is turned.
+        throat = fitted[(p[:, 0, 1] > -138) & (p[:, 0, 1] < -91)]
+        radius = 0.5 * np.ptp(throat[..., 0], axis=1)
+        self.assertGreater(radius.min(), 0.041)
+        self.assertLess(np.ptp(radius), 0.005)
         chest = np.abs(p[:, 0, 1] + 151.0).argmin()
         self.assertLess(fitted[chest, :, 2].max(), 0.064)
         self.assertGreater(fitted[chest, :, 2].min(), -0.054)
