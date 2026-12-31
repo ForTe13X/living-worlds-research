@@ -270,7 +270,10 @@ def undercoat(draw):
     hem += fade(1.1, 0.23, abs(a)) * (
         3.0 * np.sin(12.1 * a) + 1.04 * np.cos(32.1 * a) - 2.9 * spot((a - 0.074) / 0.16)
     )
-    hem += (11.8 + 3.8 * np.sin(12.4 * a)) * fade(1.88, 2.77, abs(a))
+    # The lining must turn under before a lock becomes a point.
+    # The seam at +/- pi shares its height and tangent.
+    back = fade(1.81, 2.69, abs(a))
+    hem += (23.1 + 3.7 * np.sin(9.0 * a) + 1.9 * np.cos(15.0 * a)) * back
     hem -= 18.3 * spot((abs(a) - 1.11) / 0.297)
     y = 119.0 + (hem - 119.0) * t**1.57
     w, d = radii(y)
@@ -400,10 +403,27 @@ def curls(draw):
         drift = -0.654 * rad[1:] + (0.24 * np.cos(phase)) * across[1:]
         travel = v3(0.0, drop * advance, 0.0) + drift * (np.sin(angle) * drop)[..., None]
         center[1:] += np.cumsum(travel, axis=0)
+        # Break the equidistant curtain at the nape. Three groups of
+        # locks turn through each other, with a rising gap to one side.
+        # Share this path between the core, the crest and the fine lines.
+        nape = fade(1.82, 2.50, min(azimuth, TAU - azimuth))
+        arc = fade(0.62, 1.0, t)
+        turn = nape * (0.54 + 0.46 * np.cos(11.14 * azimuth + 0.65))
+        dip = 7.2 * nape + 11.2 * turn - (2.1 + 9.7 * accent) * nape
+        shift = 9.8 * np.sin(azimuth * 7.6 + 0.79) * nape
+        loosen = fade(0.49, 0.87, t) * fade(1.03, 0.86, t)
+        push = (9.1 * nape + 6.7 * turn) * arc + 4.8 * turn * loosen
+        swing = shift * arc + 7.51 * nape * loosen * np.sin(12.3 * v - 2.1 * azimuth + 1.2)
+        center += across * swing[..., None] + rad * push[..., None]
+        center[..., 1] -= dip * arc
+        hook = nape * fade(0.864, 1.028, t)
+        center[..., 1] += hook * (4.8 + 2.3 * turn)
+        center[..., 0] -= hook * (8.8 - 4.4 * np.sin(phase))
         down = unit(np.gradient(center, axis=0))
         outer = unit(np.cross(down, across))
         wide = unit(np.cross(outer, down))
         taper = (1.0 - 0.989 * fade(pick(0.69, 0.89), 1.0, t)) * (0.11 + 0.89 * fade(0.04, 0.48, t))
+        taper *= 1.0 - 0.41 * nape * fade(0.852, 0.988, t)
         tone = pick(0.0, 0.27) + (0.168 if accent else 0.0)
         twist = pick(-3.4, 3.7) * t + 0.184 * np.sin(7.7 * t + phase)
 
@@ -441,6 +461,22 @@ def curls(draw):
         line = strands(angle, h)
         line += across * (tip * pick(-8.5, 9.0, (1, n)))[..., None]
         line += rad * (tip * pick(-2.6, 9.8, (1, n)))[..., None]
+        # Fines peel away while the core is still rolling in. Give the
+        # ends a short backstroke and alternate the heavier parting.
+        if nape:
+            rng = np.random.default_rng(704019 + i)
+
+            def spray():
+                return rng.random((1, n))
+
+            spread = (0.1 + 0.9 * spray() ** 1.3) * nape
+            lift = 1.05 + 8.64 * spray()
+            drape = fade(0.58 + 0.17 * spray(), 0.95, t) * spread
+            hook = np.sin((t - 0.73) * 9.91 + spray() * 1.3)
+            tail = drape * (4.1 + 7.6 * spray())
+            line += rad * (drape * lift * (0.533 + 0.55 * hook))[..., None]
+            line += across * (drape * ((spray() - 0.5) * 18.2 + 5.2 * hook))[..., None]
+            line[..., 1] -= tail * (0.3 + 0.7 * hook)
         thickness = pick(0.09, 0.31, (1, n)) * fade(1.01, 0.88, t) * fade(-0.09, 0.16, t)
         dye = pigment(angle) * pick(0.71, 2.14, (1, n, 1))
         strokes.append(line.transpose(1, 0, 2))
@@ -963,41 +999,31 @@ def ease_turns(points):
 
 
 def clear_collar(points, held):
-    """Roll the ends around the neck volume before the wind lifts them."""
-    q = points.copy()
-    # Move in short steps, so the last row can turn past the collar
-    # without folding the neighbouring ring back over its roots.
-    for _ in range(3):
-        x, y, z = np.moveaxis(q, -1, 0)
-        base = fade(-42.0, -89.0, y)
-        low = base * fade(-65.0, -89.0, z) * fade(-186.0, -104.0, z)
-        split = fade(-8.0, 20.0, x)
-        spread = 31.0 * split - 15.0 if held else 35.0 * split - 20.0
-        dx = low * fade(91.0, 43.0, abs(x)) * spread
-        dz = -low * fade(82.0, 37.0, abs(x)) * (15.0 if held else 23.0)
-        if held:
-            # The short lock tucked beneath the brim used to cross
-            # the front of the throat and dent the line under the jaw.
-            curl = fade(-84.0, -122.0, y) * fade(-16.0, -50.0, z) * fade(-111.0, -71.0, z)
-            curl *= fade(-16.0, 10.0, x) * fade(84.0, 34.0, x)
-            side = spot((y + 104.0) / 17.6) * fade(-97.0, -66.0, z)
-            dx += 14.0 * curl - 10.86 * side * fade(-21.0, -48.0, x) * fade(-95.0, -62.0, x)
-            dz -= 2.68 * curl
-        q[..., 0] += dx / 3.0
-        q[..., 2] += dz / 3.0
-    # Carry the two rear points up into the bob instead of letting
-    # them fall past the shorter, rolled ends. The transition reaches
-    # the neighbouring strands before it closes on the inside.
-    x, y, z = np.moveaxis(q, -1, 0)
-    end = fade(-86.0, -159.0, y) * fade(-65.0, -96.0, z) * fade(-162.0, -118.0, z)
-    end *= fade(41.0, 66.0, abs(x))
-    q[..., 1] += 12.5 * end
-    q[..., 2] -= 3.7 * end
-    if held:
-        hook = fade(-61.0, -132.0, y) * fade(-84.0, -128.0, x) * fade(-54.0, -85.0, z)
-        q[..., 1] += 7.9 * hook
-        q[..., 0] += 3.31 * hook
-    return q
+    """Turn the whole groom over the neck and the rising stand, in mm.
+
+    Measure around the nape in head space. The collar rises further on
+    the left when she turns to the brim. Widen first, then lift along
+    the new radius. A soft turn keeps the inner and outer strands in
+    order, even where the ends are tucked deep under the adjacent wave.
+    """
+    x, y, z = np.moveaxis(points, -1, 0)
+    dz = z + 74.0
+    radius = np.sqrt(x * x + dz * dz + 7.5**2)
+
+    def positive(v, width):
+        # Round both shoulders of max(v, 0) with a continuous slope.
+        return np.where(v > width, v, np.maximum(0.0, v + width) ** 2 / (4.0 * width))
+
+    neck = fade(-11.0, -50.0, y)
+    left = 0.5 - 0.5 * x / radius
+    depth = positive(-y - 81.0, 21.0)
+    reach = 79.8 + (0.582 + 0.266 * left) * depth
+    ease = positive(reach - radius, 12.0) * 0.542 * neck
+    gain = 1.0 + ease / radius
+    inner = fade(123.0, 74.0, radius + ease)
+    shoulder = fade(1.0, -88.0, x * gain) * fade(142.0, 99.0, radius + ease)
+    lift = depth * (0.119 + 0.236 * inner + 0.106 * shoulder * (1.0 - inner))
+    return v3(x * gain, y + lift, dz * gain - 74.0)
 
 
 def chestnut(name, colors, t, held):
@@ -1098,6 +1124,8 @@ class CrownComb(Comb):
                 mean[..., 2] -= 22.0 * ear
             if name in ("TempleTurnR", "TempleTurnL", "FoldR", "SidesL", "WingL", "WingR"):
                 points = mean + (points - mean) * (1.0 - 0.94 * fade(0.67, 0.996, t))
+            if name in ("NapeL", "NapeR", "FoldL", "BobL", "BobR"):
+                points = mean + (points - mean) * (1.0 - 0.92 * fade(0.73, 1.0, t))
             if name == "TempleTurnR":
                 # Return the short hook below the cheek as one soft S.
                 for _ in range(9):
@@ -1150,14 +1178,46 @@ def pinning(p):
     Carry the same guide through the core, wisps, dry accents and crest.
     A surface-only edit leaves the strands hanging over the moving jaw.
     """
-    if not p.fedora:
-        return p
     from copy import copy
 
     from . import combing
 
     dressed = copy(p)
-    table = dict(getattr(p, "groom_fit", None) or combing.load(True))
+    table = dict(getattr(p, "groom_fit", None) or combing.load(p.fedora))
+    dressed.groom_fit = table
+    if not p.fedora:
+        # The broad lining lock used to show between the two swept
+        # waves. Draw its middle in, roll the tail out past the earlobe.
+        turn = table["NapeL"].copy()
+        arc = (np.arange(len(turn)) - 1.0) / (len(turn) - 3.0)
+        turn += spot((arc - 0.522) / 0.161)[:, None] * [9.3, 0.0, 7.07]
+        turn[-6:] += (
+            (-0.4, 0.0, 0.0),
+            (-1.6, 0.9, 0.0),
+            (-4.9, 2.3, 0.0),
+            (-9.8, 5.7, -0.7),
+            (-16.3, 14.8, -1.6),
+            (-22.2, 26.4, -2.7),
+        )
+        table["NapeL"] = turn
+        for name, sign in (("NapeR", 1), ("FoldL", 0.53)):
+            tip = table[name].copy()
+            tip[-5:, 0] += np.array([0.4, 2.3, 5.8, 13.9, 23.5]) * sign
+            tip[-5:, 1] += [0.0, 1.6, 4.7, 11.9, 24.0]
+            table[name] = tip
+        return dressed
+    # Lift the return under the pinned wave with the point of the
+    # collar. Carry its flyaways round the same turn as the core.
+    heel = table["HeelR"].copy()
+    heel[-6:] += (
+        (1.1, 0.2, 0.0),
+        (4.2, 1.0, 0.0),
+        (9.7, 3.4, -0.4),
+        (14.1, 6.7, -1.1),
+        (16.2, 9.1, -2.2),
+        (17.7, 11.0, -3.4),
+    )
+    table["HeelR"] = heel
     turn = table["TempleTurnR"].copy()
     turn[-7:] += (
         (0.0, -0.25, 0.0),
@@ -1169,7 +1229,6 @@ def pinning(p):
         (22.6, -4.0, -14.1),
     )
     table["TempleTurnR"] = turn
-    dressed.groom_fit = table
     return dressed
 
 
