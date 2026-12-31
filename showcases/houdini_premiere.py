@@ -2,6 +2,7 @@
 """Build the offline companion to the completed Houdini studies.
 
     python -B showcases/houdini_premiere.py <review-dir>
+    python -B showcases/houdini_premiere.py <character-dir> --character
 
 La dame de cœur leads the programme when the cut and all its sources are present.
 Select an individual take to inspect the original framing. Use --without-poste
@@ -24,10 +25,10 @@ from PIL import Image
 
 if __package__:
     from .muse_viewer import walk_file
-    from .showcase_media import FPS, file_digest, inspect_master
+    from .showcase_media import FPS, encode_plates, file_digest, inspect_master, write_report
 else:
     from muse_viewer import walk_file
-    from showcase_media import FPS, file_digest, inspect_master
+    from showcase_media import FPS, encode_plates, file_digest, inspect_master, write_report
 
 PAGE = "Houdini-Premiere.html"
 
@@ -110,6 +111,12 @@ NOTES = {
             (120, "Under the brim"),
             (144, "A smile"),
         ],
+    },
+    "turns": {
+        "title": "In the round",
+        "synopsis": "The brim slips past her cheek. Follow the line of her jaw, then the loose ends of the bob at the nape.",
+        "tech": "Houdini  ·  Two held poses  ·  Silent",
+        "cues": [(1, "The gaze"), (37, "Profile"), (73, "The nape"), (109, "Opposite profile")],
     },
     "basalt": {
         "title": "Basalt Steps",
@@ -369,26 +376,99 @@ class Programme:
                 return alternate
         return original
 
-    def cast(self, archive: Path, data: dict, actor: dict | None) -> Path:
-        cast = self.asset(archive, data, "Cast/Source.json")
+    def cast(self, archive: Path, data: dict, actor: dict | None, *, prefix="Cast/") -> Path:
+        cast = self.asset(archive, data, prefix + "Source.json")
         source = json.loads(cast.read_text(encoding="utf8"))
-        if source["component_sha256"] != data["files"]["Cast/Rebel-Muse.usda"]:
+        if source["component_sha256"] != data["files"][prefix + "Rebel-Muse.usda"]:
             raise ValueError("Cast receipt differs from the USD component")
         if actor:
             original = actor["data"]
             if source["receipt_sha256"] != actor["receipt"] or source["clip"] != original["clip"]:
                 raise ValueError("Character release differs from the cast")
             parts = {name for name in original["files"] if name.startswith("Parts/")}
-            used = {name.removeprefix("Cast/") for name in data["files"] if name.startswith("Cast/Parts/")}
+            used = {
+                name.removeprefix(prefix) for name in data["files"] if name.startswith(prefix + "Parts/")
+            }
             if parts != used or "Parts/Promenade.usdc" not in parts:
                 raise ValueError("Character layers differ from the cast")
             for name in sorted(parts | {original["component"]}):
-                item = "Cast/" + name
+                item = prefix + name
                 if data["files"][item] != original["files"][name]:
                     raise ValueError(f"Character and cast differ at {name}")
                 self.asset(archive, data, item)
                 self.asset(actor["folder"], original, name)
         return cast
+
+    def in_the_round(self, actor: dict) -> dict | None:
+        """Pair completed rotations of the same fitted character by source frame number."""
+        folders = (self.root / "Revolution", self.root / "Coiffure")
+        if not all((folder / "manifest.json").is_file() for folder in folders):
+            return None
+        rolls, receipts = [], {}
+        files = [*actor["files"]]
+        for folder, view, style, pose in zip(
+            folders, ("figure", "hair"), ("Fedora", "Loose"), (61.5, 118.0), strict=True
+        ):
+            record = folder / "manifest.json"
+            data = manifest(record)
+            if (
+                (data.get("view"), data.get("styling"), data.get("pose")) != (view, style, pose)
+                or data.get("camera") != "/Cameras/Fitting"
+                or data.get("detail") != "Hero"
+                or data.get("fit") != actor["data"]["fit"]
+                or data.get("scene") != "Stage.hiplc"
+            ):
+                raise ValueError(f"Unexpected model, held pose or lens at {record}")
+            self.cast(folder, data, actor, prefix="")
+            roll = self.film(folder, "turntable", "Turntable", (4, 5))
+            rolls.append(roll)
+            receipts[view] = file_digest(record)
+            files.extend(
+                [
+                    [view.title() + " · MP4", roll["movie"]],
+                    [view.title() + " · Scene", self.url(folder / data["scene"])],
+                    [view.title() + " · USD", self.url(self.asset(folder, data, "Theatre.usdc"))],
+                    [view.title() + " · Manifest", self.url(record)],
+                ]
+            )
+            self.asset(folder, data, "Foley.wav")
+        left, right = rolls
+        if left["size"] != right["size"]:
+            raise ValueError("The two turntables need matching resolutions")
+        width, height = left["size"]
+        size, count = (width * 2, height), len(left["frames"])
+        # Assemble in a sibling folder. A failed encode must leave an existing
+        # publication usable. Only the movie is new, both PNG rolls stay in place.
+        output = self.root / "In-the-Round"
+        name = "In-the-Round.mp4"
+        if not output.exists():
+            with tempfile.TemporaryDirectory(dir=self.root) as tmp:
+                stage = Path(tmp) / output.name
+                stage.mkdir()
+                encode_plates(
+                    folders[0], stage / name, size, count, partner=folders[1], ffprobe=self.ffprobe
+                )
+                write_report(
+                    stage / "manifest.json",
+                    {"sources": receipts, "files": {name: file_digest(stage / name)}},
+                )
+                stage.rename(output)
+        receipt = output / "manifest.json"
+        joint = manifest(receipt)
+        if joint.get("sources") != receipts:
+            raise ValueError("In the round belongs to different source takes")
+        movie = self.asset(output, joint, name)
+        inspect_master(movie, size, 0.0, self.ffprobe, frame_count=count)
+        files.append(["Paired film manifest", self.url(receipt)])
+        return {
+            "movie": self.url(movie),
+            "size": size,
+            "fps": FPS,
+            "frames": left["frames"],
+            "mate": right["frames"],
+            "files": files,
+            "avatar": actor["viewer"],
+        }
 
     def fittings(self, folder: Path, actor: dict | None, entry: dict) -> None:
         """Attach the full-figure plate only to the character and study that were fitted."""
@@ -688,6 +768,7 @@ def build(
     *,
     poste: Path | None = None,
     without_poste=False,
+    character=False,
     passante: Path | None = None,
     signet: Path | None = None,
     miroir: Path | None = None,
@@ -731,9 +812,14 @@ def build(
     if not without_poste and (dame is not None or (take_folder(root / edit) / "manifest.json").is_file()):
         sources = {"poste": first, "signet": insert, "passante": walk, "miroir": reflection}
         entries = {"dame": programme.edit(edit, sources, entries), **entries}
-    entries["basalt"] = programme.film(basalt, "courtyard", "Basalt-Steps", (16, 9))
-    entries["crosswind"] = programme.film(crosswind, "crosswind", "Crosswind", (12, 5))
-    entries["muse"] = programme.portrait(portrait)
+    if character:
+        if not alternate or any(entry.get("avatar") != alternate["viewer"] for entry in entries.values()):
+            raise ValueError("The character programme needs the same Studio model in every shot")
+        entries["muse"] = {"figureOnly": True, "files": []}
+    else:
+        entries["basalt"] = programme.film(basalt, "courtyard", "Basalt-Steps", (16, 9))
+        entries["crosswind"] = programme.film(crosswind, "crosswind", "Crosswind", (12, 5))
+        entries["muse"] = programme.portrait(portrait)
     if actor:
         entries["muse"]["avatar"] = actor["viewer"]
         entries["muse"]["files"].extend(actor["files"])
@@ -743,10 +829,21 @@ def build(
     new_print = studio_print or Path("Fittings-Study")
     if studio_print is not None or (root / new_print / "manifest.json").is_file():
         programme.comparison(new_print, actor, alternate, entries["muse"])
+    if character:
+        muse = entries.pop("muse")
+        if "refit" not in muse:
+            raise ValueError("The character programme needs both full-length fitting prints")
+        muse.update(size=muse["figure"]["size"], anchor=muse["figure"]["anchor"])
+        rotations = programme.in_the_round(alternate)
+        if rotations:
+            entries["turns"] = rotations
+        entries["muse"] = muse
     lag = entries.get("miroir", {}).get("direction", {}).get("lag", 23)
     answer = "One hand stays" if lag >= 14 else "Withdrawal"
     for key, work in entries.items():
         work.update(NOTES[key])
+        if work.get("figureOnly"):
+            work["title"] = "Fittings"
         if key == "miroir" and lag != 23:
             work["synopsis"] = "A woman meets her double in the bookshop mirror."
             work["cues"] = [(f, answer if f == 76 else text) for f, text in work["cues"]]
@@ -770,7 +867,7 @@ def build(
     # Keep even unusual filenames inert inside the JSON data block.
     payload = json.dumps(entries, ensure_ascii=True, separators=(",", ":"), allow_nan=False)
     page = template.replace("__PROGRAMME__", payload.replace("<", r"\u003c"))
-    destination = root / PAGE
+    destination = root / ("Rebel-Muse.html" if character else PAGE)
     with tempfile.TemporaryDirectory(dir=root) as scratch:
         tmp = Path(scratch) / PAGE
         tmp.write_text(page, encoding="utf8", newline="\n")
@@ -781,6 +878,11 @@ def build(
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path, help="Review folder containing the take and portrait packages")
+    parser.add_argument(
+        "--character",
+        action="store_true",
+        help="Build Rebel-Muse.html with the Studio cast, fittings, completed films and paired rotations",
+    )
     feature = parser.add_mutually_exclusive_group()
     feature.add_argument(
         "--poste", type=Path, help="Require a specific Poste restante directory under root"

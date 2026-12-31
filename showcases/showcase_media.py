@@ -226,6 +226,33 @@ def encode_master(cmd: list[str], path: Path, size: tuple[int, int], min_mbps: f
         return stats
 
 
+def encode_plates(folder: Path, path: Path, size: tuple[int, int], count: int,
+                  *, partner: Path | None = None, ffprobe: str | Path = "ffprobe") -> dict:
+    """Encode display-referred stills, optionally matching two rolls before chroma subsampling."""
+    cmd = ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error"]
+    sources = (folder,) if partner is None else (folder, partner)
+    for source in sources:
+        sequence = str(source / "frames").replace("%", "%%")
+        cmd += ["-framerate", str(FPS), "-start_number", "1", "-i", str(Path(sequence) / "shot.%04d.png")]
+    cmd += ["-i", str(folder / "Foley.wav")]
+    grade = "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p"
+    if partner is None:
+        cmd += ["-map", "0:v:0", "-map", "1:a:0", "-vf", grade]
+    else:
+        cmd += [
+            "-filter_complex_threads", "4", "-filter_complex",
+            "[0:v:0][1:v:0]hstack=inputs=2:shortest=1," + grade + "[v]",
+            "-map", "[v]", "-map", "2:a:0", "-threads:v", "8",
+        ]
+    cmd += [
+        "-t", str(count / FPS),
+        "-c:v", "libx264", "-crf", "14", "-preset", "slow", "-tune", "grain",
+        "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv",
+        "-c:a", "aac", "-b:a", "256k", "-ar", "48000", "-movflags", "+faststart",
+    ]
+    return encode_master(cmd, path, size, 0.0, ffprobe, frame_count=count)
+
+
 def webp_durations(count: int) -> list[int]:
     """Round cumulative timestamps, keeping the 15 fps clock within 0.5 ms."""
     ticks = [round(i * 1000 / 15) for i in range(count + 1)]

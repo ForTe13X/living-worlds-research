@@ -14,6 +14,20 @@ python -B $atelier --out-dir "E:/Takes/Coiffure" turntable --avatar "E:/Takes/St
 
 **Figure** holds the stride at 61½ under the fedora. **Hair** frames the loose bob at 118. Each folder has an editable `Stage.hiplc` and a flattened `Theatre.usdc` with the entire orbit. Karma writes the numbered frames directly. `--resume` checks the character, studio and finished frames before reusing them. The completed `Turntable.mp4` plays at 24 fps with a silent track. Set `--width` to a multiple of eight for a 4∶5 print.
 
+### Review the fitted character and her films
+
+Run this from the repository with FFmpeg and ffprobe on PATH. The example uses the two viewer exports `Muse` and `Studio`, the original full-length print in `Fittings`, and the studio print in `Room`. Both prints must use the same painting.
+
+```powershell
+python -B showcases/houdini_premiere.py "E:/Takes" --character --avatar Muse --studio-avatar Studio --fittings Fittings --studio-print Room
+```
+
+Open `E:/Takes/Rebel-Muse.html` locally. Drag across the prints in **Fittings** and switch to **Original and revised fits** to compare the cut. The fitting room opens the 3D character on the right. The default folder names are `Rebel-Muse-Avatar`, `Rebel-Muse-Studio`, `Fittings` and `Fittings-Study`.
+
+Run the same command again when both rotations above have finished at equal resolution. **In the round** joins the two original PNG sequences at 24 fps, so the views stay together on a single playback clock. Pause or use the arrow keys to see both original prints. **Source files** opens either print, both scenes and the rigged models. The six-second file in `In-the-Round` is reused while its sources match. Move that folder aside before replacing either turn.
+
+As the takes arrive, the same page adds `Poste-Restante`, `Le-Signet`, `La-Passante`, `Le-Miroir` and their edit `La-Dame-de-Coeur`. Each shot must use the same Studio release. Keep all folders together when moving the page.
+
 ## Direct the shot
 
 - Use **Director** under `/stage` to switch the walk, wardrobe and detail. The studio camera and lamps live downstream of **OUT_CHARACTER**. Render from **Karma_XPU** or take the clean character into another scene.

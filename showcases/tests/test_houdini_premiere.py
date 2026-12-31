@@ -702,6 +702,90 @@ class PremiereTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Promenade"):
             load()
 
+        fitting()
+        package.rename(self.root / "Earlier walk")
+        # The character-only programme can open the two fittings before a film is ready.
+        page = premiere.build(
+            self.root, character=True, avatar=avatar, studio_avatar=refit, studio_print=second
+        )
+        self.assertEqual(page.name, "Rebel-Muse.html")
+        html = page.read_text(encoding="utf8")
+        payload = json.loads(html.split('id="programme">', 1)[1].split("</script>", 1)[0])
+        self.assertEqual(list(payload), ["muse"])
+        self.assertTrue(payload["muse"]["figureOnly"])
+        self.assertEqual(payload["muse"]["refit"]["avatar"], alternate["viewer"])
+
+    def test_rotation_join_matches_the_held_cast_and_reuses_the_original_prints(self):
+        move = "Parts/Promenade.usdc"
+        component = "Rebel-Muse.usda"
+        assets = {component: b"fitted", move: b"motion", "Parts/Cut.usdc": b"cut"}
+        clip = {"name": "Promenade"}
+        source = self.root / "Studio"
+        digest = record(source, assets, component=component, clip=clip, fit={"rise": 3.5})
+        actor = {
+            "receipt": digest,
+            "data": premiere.manifest(source / "manifest.json"),
+            "folder": source,
+            "files": [],
+            "viewer": "Studio/view.html",
+        }
+        origin = {
+            "receipt_sha256": digest,
+            "component_sha256": premiere.file_digest(source / component),
+            "clip": clip,
+        }
+        common = {
+            **assets,
+            "Source.json": json.dumps(origin).encode(),
+            "Stage.hiplc": b"scene",
+            "Foley.wav": b"silence",
+            "Theatre.usdc": b"studio",
+            "Turntable.mp4": b"film",
+            **{f"frames/shot.{n:04d}.png": png((16, 20), n) for n in range(1, 145)},
+        }
+
+        def roll(folder, view, styling, pose):
+            record(
+                self.root / folder,
+                common,
+                study="turntable",
+                stem="Turntable",
+                count=144,
+                width=16,
+                height=20,
+                movie={"mp4_path": "Turntable.mp4"},
+                scene="Stage.hiplc",
+                camera="/Cameras/Fitting",
+                detail="Hero",
+                fit=actor["data"]["fit"],
+                view=view,
+                styling=styling,
+                pose=pose,
+            )
+
+        join = self.programme.in_the_round
+        roll("Revolution", "figure", "Fedora", 61.5)
+        self.assertIsNone(join(actor))
+        roll("Coiffure", "hair", "Loose", 61.5)
+        with self.assertRaisesRegex(ValueError, "held pose"):
+            join(actor)
+        roll("Coiffure", "hair", "Loose", 118.0)
+        with patch.object(premiere, "encode_plates") as encoder:
+            encoder.side_effect = lambda _, path, *args, **opts: path.write_bytes(b"both")
+            joined = join(actor)
+            self.assertEqual(joined["size"], (32, 20))
+            self.assertEqual(joined["frames"][-1], "Revolution/frames/shot.0144.png")
+            self.assertEqual(joined["mate"][-1], "Coiffure/frames/shot.0144.png")
+            self.assertEqual(join(actor), joined)
+            encoder.assert_called_once()
+            self.assertEqual(encoder.call_args.kwargs["partner"], self.root / "Coiffure")
+            (self.root / joined["movie"]).write_bytes(b"wrong film")
+            with self.assertRaisesRegex(ValueError, "changed file"):
+                join(actor)
+            (self.root / "Coiffure" / move).write_bytes(b"other pose")
+            with self.assertRaisesRegex(ValueError, "Promenade"):
+                join(actor)
+
     def test_unsafe_scene_links_are_rejected_even_with_a_valid_digest(self):
         folder = self.root / "Houdini"
         folder.mkdir()

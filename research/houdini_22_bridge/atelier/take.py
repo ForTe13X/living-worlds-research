@@ -108,56 +108,11 @@ def requirements():
 
 
 def movie(folder, stem, width, height, count):
-    """Render output already has a display curve. Keep it through Rec.709 RGB → YUV encoding."""
-    cmd = [
-        "ffmpeg",
-        "-nostdin",
-        "-hide_banner",
-        "-loglevel",
-        "error",
-        "-framerate",
-        "24",
-        "-start_number",
-        "1",
-        "-i",
-        str(folder / "frames/shot.%04d.png"),
-        "-i",
-        str(folder / "Foley.wav"),
-        "-map",
-        "0:v:0",
-        "-map",
-        "1:a:0",
-        "-vf",
-        "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p",
-        "-c:v",
-        "libx264",
-        "-crf",
-        "14",
-        "-preset",
-        "slow",
-        "-tune",
-        "grain",
-        "-colorspace",
-        "bt709",
-        "-color_primaries",
-        "bt709",
-        "-color_trc",
-        "bt709",
-        "-color_range",
-        "tv",
-        "-c:a",
-        "aac",
-        "-b:a",
-        "256k",
-        "-ar",
-        "48000",
-        "-movflags",
-        "+faststart",
-    ]
-    from showcases.showcase_media import encode_master
+    from showcases.showcase_media import encode_plates
 
-    stats = encode_master(cmd, folder / (stem + ".mp4"), (width, height), 0.0, "ffprobe", frame_count=count)
-    stats["mp4_path"] = stem + ".mp4"
+    path = folder / (stem + ".mp4")
+    stats = encode_plates(folder, path, (width, height), count)
+    stats["mp4_path"] = path.name
     return stats
 
 
