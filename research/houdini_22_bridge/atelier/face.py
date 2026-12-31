@@ -2208,10 +2208,10 @@ def recesses(draw, e, quality=1.0):
         draw.grid("Mouth", points, "Mucosa", colors, wrap=True, flip=True)
 
 
-def face(draw, e, quality=1.0, *, pressure=0.0, pinned=False, features=True, micro=1.0):
+def face(draw, e, quality=1.0, *, pressure=0.0, pinned=False, features=True, micro=1.0, makeup_only=False):
     mask_mesh(draw, e, quality, micro=micro)
     ears(draw, pinned=pinned)
-    glazes(draw, e)
+    glazes(draw, e, makeup_only=makeup_only)
     if pressure:
         from . import freckles
 
@@ -2834,7 +2834,7 @@ def tip_reflection(t, smile):
     return path[:, 0], path[:, 1], strokes[:, 6:7]
 
 
-def glazes(draw, e):
+def glazes(draw, e, *, makeup_only=False):
     """Short accents of a smaller brush, all attached to surface features."""
     t = np.linspace(0.0, 1.0, FOLD_STATIONS)[None, :]
     rng = np.random.default_rng(3351)
@@ -2845,6 +2845,18 @@ def glazes(draw, e):
         paths.append(v3(x, y, np.zeros_like(x)))
         sizes.append(np.broadcast_to(np.maximum(0.001, w * np.sin(np.pi * t) ** 0.58), x.shape))
         inks.append(np.broadcast_to(tint(pigment), (len(x), 1, 3)))
+
+    # Makeup follows the eyelid or lip in both the panel and the moving
+    # sculpt. The still portrait also draws creases and flecks of light.
+    # In motion these come from the tissue, skin dye and moving lights.
+    def skin(x, y, w, pigment):
+        if not makeup_only:
+            mark(x, y, w, pigment)
+
+    def finish():
+        q = np.concatenate(paths)
+        q[..., 2] = anatomy(q[..., 0], q[..., 1], e)[0] + GLAZE_LIFT
+        draw.lines("Glazes", q, np.concatenate(sizes), "Silk", np.concatenate(inks))
 
     for side in (-1.0, 1.0):
         x, hi, crease = fold_xy(t, side, e)
@@ -2867,89 +2879,89 @@ def glazes(draw, e):
         if e.studio:
             edge += 0.224 * fade(0.034, 0.49, t)
         mark(x, hi + edge, load, "26150e" if e.studio else "331d12")
-        mark(x, lo - 0.76, 0.206, "542a19")
+        skin(x, lo - 0.76, 0.206, "542a19")
         x = side * (24.8 + 8.73 * t)
         lo = eyelid(x, e)[0]
-        mark(x, lo - 1.058 - 0.11 * np.cos(4.41 * t), 0.391, "c68873")
+        skin(x, lo - 1.058 - 0.11 * np.cos(4.41 * t), 0.391, "c68873")
         x = side * (32.94 + 7.46 * t)
         lo = eyelid(x, e)[0]
-        mark(x, lo - 0.598 - 0.183 * t, 0.281, "9e5742")
+        skin(x, lo - 0.598 - 0.183 * t, 0.281, "9e5742")
         x = side * (25.73 + 1.213 * t)
         lo = eyelid(x, e)[0]
-        mark(x, lo - 1.046 - 0.311 * t, 0.591, "eab386")
+        skin(x, lo - 1.046 - 0.311 * t, 0.591, "eab386")
         x = side * (28.27 + 3.32 * t + 2.18 * e.smile)
         lo = eyelid(x, e)[0]
-        mark(x, lo - 1.064, 0.418, "e3aa84")
+        skin(x, lo - 1.064, 0.418, "e3aa84")
         if e.studio:
             # High broken return on the meniscus tracks the far iris.
             shift = e.smile * (3.66 if side < 0 else -3.92)
             start = 29.66 + shift
             xx = side * (start + 2.27 * t)
-            mark(xx, eyelid(xx, e)[0] - 0.398 + 0.058 * np.sin(8.31 * t), 0.136 + 0.089 * e.smile, "f0c088")
+            skin(xx, eyelid(xx, e)[0] - 0.398 + 0.058 * np.sin(8.31 * t), 0.136 + 0.089 * e.smile, "f0c088")
             xx = side * (start - 1.497 + 0.923 * t)
-            mark(xx, eyelid(xx, e)[0] - 0.456, 0.104 + 0.12 * e.smile, "fbca94")
+            skin(xx, eyelid(xx, e)[0] - 0.456, 0.104 + 0.12 * e.smile, "fbca94")
         x = side * (23.52 + 21.0 * t)
         lo = eyelid(x, e)[0]
-        mark(x, lo - 3.77 + 1.22 * t, 0.188, "945033")
+        skin(x, lo - 3.77 + 1.22 * t, 0.188, "945033")
         x = side * (19.0 + 21.5 * t)
         y = -7.13 - 6.51 * 4.0 * t * (1.0 - t) + 1.61 * e.smile
-        mark(x, y, 0.19 + 0.054 * e.smile, "a35132")
+        skin(x, y, 0.19 + 0.054 * e.smile, "a35132")
         x = side * (30.76 + 18.91 * t)
         y = -12.69 + 4.13 * t**1.52 + 1.98 * e.smile
-        mark(x, y, 0.06 + 0.144 * e.smile, "995533")
-        mark(x, y - 0.58, 0.08 + 0.16 * e.smile, "d59064")
+        skin(x, y, 0.06 + 0.144 * e.smile, "995533")
+        skin(x, y - 0.58, 0.08 + 0.16 * e.smile, "d59064")
         # Broken arc along the contracting lower lid. It stays tucked under
         # the duct, then fans out underneath the outer corner.
         x = side * (15.9 + 29.45 * t)
         y = lid_roll(x, e)
-        mark(x, y, 0.305 + 0.096 * e.smile, "6f351e")
-        mark(x, y + 0.951, 0.113 + 0.088 * e.smile, "c37a48")
-        mark(x, y - 1.67, 0.177 + 0.085 * e.smile, "d59365")
+        skin(x, y, 0.305 + 0.096 * e.smile, "6f351e")
+        skin(x, y + 0.951, 0.113 + 0.088 * e.smile, "c37a48")
+        skin(x, y - 1.67, 0.177 + 0.085 * e.smile, "d59365")
         x = side * (37.31 + 14.27 * t)
         y = -10.73 + 4.17 * t + 2.04 * e.smile
-        mark(x, y, 0.15 + 0.38 * e.smile, "8b4b2f")
-        mark(x, y - 0.83, 0.16 + 0.34 * e.smile, "d49a71")
+        skin(x, y, 0.15 + 0.38 * e.smile, "8b4b2f")
+        skin(x, y - 0.83, 0.16 + 0.34 * e.smile, "d49a71")
         # A short occlusion at the duct and the reflection beside it.
         x = side * (14.26 + 7.79 * t)
         lo = eyelid(x, e)[0]
-        mark(x, lo - 0.27, 0.409, "6c3221")
-        mark(x, lo - 1.21, 0.202, "d18c69")
+        skin(x, lo - 0.27, 0.409, "6c3221")
+        skin(x, lo - 1.21, 0.202, "d18c69")
         # A short contact shadow tucked into the rolled alar wing.
         angle = 0.55 - 2.04 * t
         q = 6.14 + 0.46 * e.smile
         y = q * np.sin(angle) / (0.924 + 0.07 * e.smile)
         x = 0.16 + side * (q * np.cos(angle) + 9.49 + e.alar + 1.53 * e.smile + 0.04 * y)
-        mark(x, y - 37.94 + 2.41 * e.smile, 0.434, "824125")
+        skin(x, y - 37.94 + 2.41 * e.smile, 0.434, "824125")
         angle = -0.819 - 1.224 * t
         dx = q * np.cos(angle)
         dy = q * np.sin(angle) / (0.924 + 0.07 * e.smile)
         x = 0.16 + side * (dx + 9.49 + e.alar + 1.53 * e.smile + 0.04 * dy)
-        mark(x, dy - 37.93 + 2.41 * e.smile, 0.313, "8a4726")
-        mark(x, dy - 37.18 + 2.41 * e.smile, 0.353, "ad602f")
+        skin(x, dy - 37.93 + 2.41 * e.smile, 0.313, "8a4726")
+        skin(x, dy - 37.18 + 2.41 * e.smile, 0.353, "ad602f")
         # Fine expression folds, strongest where the smiling cheek
         # compresses against the corner of the lip and lower lid.
         y = -49.7 - 16.67 * t + 1.61 * e.smile
         x = side * (smile_crease(y, e, side * 35.0) - 0.43 + 0.69 * t)
-        mark(x, y, 0.023 + 0.19 * e.smile, "93472b")
-        mark(x + side * 1.13, y, 0.03 + 0.16 * e.smile, "cc7c50")
+        skin(x, y, 0.023 + 0.19 * e.smile, "93472b")
+        skin(x + side * 1.13, y, 0.03 + 0.16 * e.smile, "cc7c50")
         y = -37.01 - 23.37 * t
         x = side * smile_crease(y, e, side * 35.0)
         pressure = 0.041 + 0.39 * (side > 0)
-        mark(x, y, 0.024 + pressure * e.smile * spot((t - 0.57) / 0.422), "74331a")
-        mark(x + side * 1.19, y, 0.014 + 0.111 * e.smile, "8c4924")
+        skin(x, y, 0.024 + pressure * e.smile * spot((t - 0.57) / 0.422), "74331a")
+        skin(x + side * 1.19, y, 0.014 + 0.111 * e.smile, "8c4924")
         y = -43.71 - 27.3 * t
         x = side * smile_crease(y, e, side * 35.0)
-        mark(x - 2.246 * side, y, 0.063 + 0.151 * e.smile * (side < 0), "c68a57")
+        skin(x - 2.246 * side, y, 0.063 + 0.151 * e.smile * (side < 0), "c68a57")
         # A short arc interrupted at the modiolus. Blend the later
         # strokes into the reflected light below the near dimple.
         y = -48.16 - 17.82 * t
         x = side * (smile_crease(y, e, side * 36.0) - 0.36 * np.cos(5.21 * t))
-        mark(x + 0.316 * side, y, 0.087 + 0.169 * e.smile, "8f4c29")
+        skin(x + 0.316 * side, y, 0.087 + 0.169 * e.smile, "8f4c29")
         if side < 0:
             y = -48.21 - 20.21 * t
             x = dimple(0.0, y, e)[0]
-            mark(x, y, 0.039 + 0.219 * e.smile, "854226")
-            mark(x + 1.59, y, 0.056 + 0.222 * e.smile, "d2905f")
+            skin(x, y, 0.039 + 0.219 * e.smile, "854226")
+            skin(x + 1.59, y, 0.056 + 0.222 * e.smile, "d2905f")
         # Architectural accents on the vermilion break up the broad
         # specular lobe, with more light towards the centre.
         n = 15
@@ -3045,6 +3057,9 @@ def glazes(draw, e):
         )
     x = -0.35 + 1.04 * (t - 0.448) ** 2
     mark(x, mouth(x, e)[1] + 2.497 * t, 1.171 * (1.0 - 0.875 * e.smile), "55231a")
+    if makeup_only:
+        return finish()
+
     for i, (x0, y0, w, h, col) in enumerate(
         [
             (0.18, -31.67, 3.51, 1.41, "f8cda9"),
@@ -3134,6 +3149,4 @@ def glazes(draw, e):
         depth = 0.527 + 0.657 * dot()
         mark(xx, yy, size * depth, "9f4e2d" if i == 2 else "b46546")
         mark(xx[: n // 4] + 0.14, yy[: n // 4] - 0.39, size[: n // 4] * 0.19, "e6a871")
-    q = np.concatenate(paths)
-    q[..., 2] = anatomy(q[..., 0], q[..., 1], e)[0] + GLAZE_LIFT
-    draw.lines("Glazes", q, np.concatenate(sizes), "Silk", np.concatenate(inks))
+    finish()

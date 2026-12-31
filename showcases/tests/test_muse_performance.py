@@ -175,20 +175,27 @@ class Promenade(unittest.TestCase):
             for eye, key, i in routed:
                 self.assertEqual(labels[i], (eye if labels != shared else "") + key)
 
-    def test_freckle_and_lip_strokes_keep_two_edges_when_the_brush_lifts(self):
-        from atelier import face, muse_features
-        from atelier.forms import v3
+    def test_moving_makeup_stays_on_lids_and_lips_without_folding(self):
+        from unittest.mock import Mock
 
-        t = np.linspace(0, 1, 28)
-        dab = v3(-31.1 + 0.18 * t, -25.4 + 0.14 * np.sin(2.8 * t), 0.0)
-        lip = v3(-0.35 + 1.04 * (t - 0.448) ** 2, -63.75 + 2.49 * t, 16.7)
-        marks = np.stack([dab, lip])
-        pressure = np.array([[0.8], [1.17]]) * (np.sin(np.pi * t) ** 0.58)
-        for factor in (1.0, 0.125):
-            edge, normals, faces = muse_features.brush_edges(marks, pressure * factor, face.Expression())
+        from atelier import face, muse_features, sitting
+
+        layout = None
+        for smile, blink in ((0.0, 0.0), (1.0, 1.0)):
+            draw = Mock()
+            expression = sitting.expression(muse_features.pose(1.0, smile, blink))
+            face.glazes(draw, expression, makeup_only=True)
+            _, marks, pressure, _, _ = draw.lines.call_args.args
+            y = marks[..., 1]
+            eyes, lips = y.min(axis=1) > -14, y.max(axis=1) < -43
+            self.assertTrue(eyes.any() and lips.any() and (eyes | lips).all())
+            if layout is not None:
+                np.testing.assert_array_equal(eyes, layout)
+            layout = eyes
+            edge, normals, faces = muse_features.brush_edges(marks, pressure, expression)
             width = np.linalg.norm(edge[:, :, 1] - edge[:, :, 0], axis=-1)
-            np.testing.assert_allclose(width[:, 1:-1], pressure[:, 1:-1] * factor, atol=1e-10)
-            expected = np.minimum(0.024, 0.16 * pressure[:, [1, -2]] * factor)
+            np.testing.assert_allclose(width[:, 1:-1], pressure[:, 1:-1], atol=1e-10)
+            expected = np.maximum(pressure[:, [0, -1]], np.minimum(0.024, 0.16 * pressure[:, [1, -2]]))
             np.testing.assert_allclose(width[:, [0, -1]], expected, atol=1e-10)
             np.testing.assert_allclose(np.linalg.norm(normals, axis=-1), 1.0)
             # A fine tip can turn over after rounding to float USD coordinates.

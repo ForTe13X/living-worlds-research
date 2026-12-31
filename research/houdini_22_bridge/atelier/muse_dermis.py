@@ -109,10 +109,7 @@ def stamp(stage, *, preview):
 
 def glazes(stage):
     """Keep cloth nap off the eyelids, tear lines and brush marks."""
-    import numpy as np
-
-    from .forms import fade, mix, sat, spot
-    from .stage import _vec, bind, surface
+    from .stage import bind, surface
 
     face = stage.GetPrimAtPath("/World/Face")
     pigment = surface(stage, "DryBrush", roughness=0.56, specular=0.147)
@@ -120,21 +117,8 @@ def glazes(stage):
     for side in ("Left", "Right"):
         bind(face.GetChild(side + "Lid"), pigment)
         bind(face.GetChild(side + "Waterline"), wet)
-    accents = face.GetChild("Glazes")
-    if not accents:
-        return
-    bind(accents, pigment)
-    attr = accents.GetAttribute("primvars:displayColor")
-    strokes = np.asarray(attr.Get())
-    x, y, _ = np.asarray(accents.GetAttribute("points").Get()).T * 1000.0
-    # Small pale dabs on the cheek and chin were painted for the still
-    # key light. Leave their edges, but let the real window move over
-    # them as the cheek rises. Keep the lip furrows and lash roots.
-    cheek = spot((abs(x) - 31.0) / 18.0, (y + 24.0) / 11.0)
-    chin = spot(x / 20.0, (y + 89.0) / 8.4)
-    mids = mix(np.array([0.526, 0.251, 0.142]), np.array([0.518, 0.207, 0.126]), cheek)
-    amount = sat(0.89 * cheek + 0.84 * chin) * fade(0.36, 0.77, strokes[:, 0])
-    attr.Set(_vec(mix(strokes, mids, amount)))
+    if face.GetChild("Glazes"):
+        bind(face.GetChild("Glazes"), pigment)
 
 
 def finish(stage):

@@ -554,7 +554,7 @@ def retint(name, p, c, proxy, smile=0.0, *, look=0.0):
         front = fade(-55.0, -13.0, z)
         socket = spot((a - 30.0) / 17.8, (y - 1.3) / 9.2)
         fold = spot((y - face.lid_roll(x, pose(1, smile))) / 0.84, (a - 34.2) / 13.0)
-        shadow = 0.269 * arch + 0.27 * socket + (0.26 + 0.23 * smile) * fold
+        shadow = 0.269 * arch + 0.27 * socket + (0.187 + 0.144 * smile) * fold
         shadow += (0.131 + 0.146 * smile) * cheek
         c *= np.exp(-front * shadow)[:, None]
         # Keep the cheek transparent over the pink ground, with a
@@ -859,7 +859,7 @@ def sculpt(p, base):
     face.eyes(*portrait._features(stage, p), max(0.68, p.detail), cap=aperture, rims=False)
     # Only the larger variations belong on a vertex. Both resolutions
     # sample the same fine skin in rest space when a ray hits the face.
-    portrait.sculpt(stage, p, micro=0.325)
+    portrait.sculpt(stage, p, micro=0.325, makeup_only=True)
     portrait.marks(stage, p)
     portrait.brows(stage, p)
     portrait.lashes(stage, p)
