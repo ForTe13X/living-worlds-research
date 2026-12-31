@@ -21,7 +21,10 @@ one full-length character. Open **Players** to see the Loose and Fedora
 variants. **Performance** drives the same 104 joints on each, including
 the shoulder turn, four neck joints and both planted feet. Each pupil
 follows the moving card independently. Scrub at 112 and adjust the paper
-flutter to see the gaze respond. `Cast/Source.json` identifies the exact
+flutter to see the gaze respond. **Dioptre** tracks in from the tie knot
+to the eyes, holds through the trick and eases back after the laugh.
+**Brushwork** follows the projected hair and facial strokes on each
+side of the wipe. `Cast/Source.json` identifies the exact
 character release. The performance and the paper flight are editable
 in the packaged `source/atelier` scripts.
 

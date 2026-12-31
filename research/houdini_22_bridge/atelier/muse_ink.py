@@ -68,7 +68,7 @@ def offset(prim, name, points):
     return delta
 
 
-def complexion(prim, matrices, weights, channels):
+def complexion(prim, matrices, weights, channels, first=1):
     """Follow the eyelids, lips and rising cheek from this camera, including in glass."""
     from pxr import UsdGeom, Vt
 
@@ -111,7 +111,7 @@ def complexion(prim, matrices, weights, channels):
         if i == 0:
             aov.Set(sample)
         if len(keys) > 1:
-            aov.Set(sample, i + 1)
+            aov.Set(sample, first + i)
 
 
 def track(prim, poses):
@@ -138,7 +138,7 @@ def track(prim, poses):
         aov.Set(Vt.Vec3fArray.FromNumpy(np.ascontiguousarray(moment, dtype="f4")), time)
 
 
-def follow(actor, camera, count=1):
+def follow(actor, camera, count=1, *, first=1):
     """Evaluate at sparse knots on the shot layer. Keep the shared cast untouched."""
     from pxr import Usd, UsdSkel
 
@@ -150,16 +150,16 @@ def follow(actor, camera, count=1):
     anim = query.GetAnimQuery()
     channels = list(anim.GetBlendShapeOrder())
     mats, weights = [], []
-    for t in range(1, count + 1):
+    for t in range(first, first + count):
         joint = query.ComputeSkinningTransforms(t)[head]
         world = joint * rig.ComputeLocalToWorldTransform(t)
         mats.append(np.asarray(world * camera.ComputeLocalToWorldTransform(t).GetInverse()))
         weights.append(np.asarray(anim.ComputeBlendShapeWeights(t)))
     mats, weights = np.asarray(mats), np.stack(weights)
-    complexion(actor.GetChild("Face").GetChild("Mask"), mats, weights, channels)
+    complexion(actor.GetChild("Face").GetChild("Mask"), mats, weights, channels, first)
     wind = weights[:, channels.index("Breeze")]
     keys = stations(mats, wind)
-    poses = [(i + 1 if count > 1 else Usd.TimeCode.Default(), mats[i], wind[i]) for i in keys]
+    poses = [(first + i if count > 1 else Usd.TimeCode.Default(), mats[i], wind[i]) for i in keys]
     for prim in actor.GetChild("Hair").GetChildren():
         track(prim, poses)
 

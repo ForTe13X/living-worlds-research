@@ -23,11 +23,29 @@ def photograph(t, p):
     return eye, aim, lens, focus, fstop
 
 
-def camera_rig(stage, p):
+def tailoring(t, p):
+    """Start on the knot and collar, approach the glance, open the frame as she turns away."""
+    eye, aim, lens, focus, stop = photograph(t, p)
+    if t < mise.CUT - 0.5:
+        return eye, aim, lens, focus, stop
+    # Dolly on either side of the travelling card. Keep the move at
+    # zero throughout the focus pull and the wipe over the lens.
+    pull = p.truck * (0.345 * fade(110.0, 46.0, t) + 0.375 * fade(166.0, 216.0, t))
+    eye = eye + [0.0, -0.04 * pull, pull]
+    aim = aim + [0.0, -0.079 * pull, 0.0]
+    stop *= (focus / (focus + pull)) ** 1.55
+    return eye, aim, lens, focus + pull, stop
+
+
+def character_camera(stage, p):
+    camera_rig(stage, p, take=tailoring)
+
+
+def camera_rig(stage, p, *, take=photograph):
     from .stage import camera
 
     for t in shutter_times(1, 216, p.shutter):
-        eye, aim, lens, focus, fstop = photograph(t, p)
+        eye, aim, lens, focus, fstop = take(t, p)
         c = camera(stage, "Garden", eye, aim, lens, 36.0, mise.ASPECT, focus, fstop, t)
     c.CreateShutterOpenAttr(-p.shutter / 720.0)
     c.CreateShutterCloseAttr(p.shutter / 720.0)

@@ -509,6 +509,25 @@ class Promenade(unittest.TestCase):
                 np.testing.assert_allclose(np.linalg.det(axes), 1.0)
                 self.assertGreater(np.cross(points[2], points[4])[0], 0.0)
 
+    def test_cheek_return_preserves_the_hue_and_the_lip_corner(self):
+        points = np.array(
+            [
+                [40.0, -49.0, 1.2],  # dark and intermediate pigment along the same fold
+                [40.0, -49.0, 1.2],
+                [40.0, -49.0, 1.2],
+                [32.0, -55.0, 3.0],  # lip corner
+                [40.0, -49.0, -68.0],  # back of head
+                [-40.0, -49.0, 1.2],
+            ]
+        )
+        base = np.tile([0.51, 0.23, 0.11], (len(points), 1))
+        paint = base * np.array([0.15, 0.48, 1.22, 0.13, 0.2, 0.3])[:, None]
+        adjusted = muse_performance.fold_colour(points, base, paint, 1.0)
+        np.testing.assert_array_equal(adjusted[2:], paint[2:])
+        ratio = adjusted[:2] / base[:2]
+        self.assertTrue(0.45 < ratio[0, 0] < ratio[1, 0] < 0.8)
+        np.testing.assert_allclose(ratio[:, 0], ratio[:, 2])
+
     def test_smile_and_closure_share_a_single_pose(self):
         for smile in np.linspace(0.0, 1.0, 7):
             for blink in np.linspace(0.0, 1.0, 5):

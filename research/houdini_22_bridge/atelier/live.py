@@ -14,7 +14,7 @@ def package_sources(folder, modules):
     """Keep each HIP usable after the output directory is moved."""
     destination = folder / "source" / "atelier"
     destination.mkdir(parents=True, exist_ok=True)
-    for module in ("__init__", "forms", "stage", *modules):
+    for module in dict.fromkeys(("__init__", "forms", "stage", *modules)):
         name = module + ".py"
         shutil.copy2(Path(__file__).with_name(name), destination / name)
     if "mise" in modules:

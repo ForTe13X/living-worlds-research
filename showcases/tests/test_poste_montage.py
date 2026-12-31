@@ -13,7 +13,7 @@ from showcases import houdini_master
 from showcases.tests import review
 
 # isort: split
-from atelier import garden_cast, mise, montage, muse_performance, take
+from atelier import garden_cast, matinee, mise, montage, muse_performance, take
 
 
 def programme():
@@ -36,6 +36,19 @@ def programme():
 
 
 class GardenPlayers(unittest.TestCase):
+    def test_dolly_leaves_the_bench_focus_pull_and_wipe_intact(self):
+        p = mise.direction()
+        for t in (1, 48.17, 110, 122.25, 132.84, 133.17, 145, 166):
+            for a, b in zip(matinee.tailoring(t, p), matinee.photograph(t, p), strict=True):
+                np.testing.assert_allclose(a, b, atol=1e-12)
+        for t in (49, 216):
+            start, _, mm, distance, fstop = matinee.photograph(t, p)
+            end, _, lens, focus, stop = matinee.tailoring(t, p)
+            self.assertGreater(end[2] - start[2], 0.32)
+            self.assertAlmostEqual(focus - distance, end[2] - start[2])
+            self.assertEqual(lens, mm)
+            self.assertLess(stop, fstop)
+
     def test_card_convergence_and_release_are_shared_by_skin_and_pupils(self):
         p = mise.direction()
         names = muse_performance.CHANNELS + muse_performance.GLANCE

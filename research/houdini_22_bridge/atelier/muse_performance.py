@@ -35,6 +35,55 @@ def tint_weights(values):
     return min(1.0, float(full + closed + half + mid)), float(full + closed)
 
 
+def fold_colour(points, rest, paint, smile):
+    """Return some diffuse colour under the raised far cheek.
+
+    In the painted study a short shadow is already part of the smile.
+    Under moving lights the relief and the brim cast this shadow again.
+    Compress that darkening in log light, in the moving head chart (mm).
+    The pigment ratios, freckles and the warm edge of the fold survive.
+    """
+    from .forms import fade
+
+    x, y, z = points.T
+    corner = 23.0 + 9.0 * smile
+    zone = (x > corner) & (x < 53.0) & (y > -60.0) & (y < -33.0) & (z > -14.0)
+    x, y, z = points[zone].T
+    pad = fade(corner, corner + 6.0, x) * fade(53.0, 44.0, x) * fade(-14.0, 0.0, z)
+    pad *= fade(-33.0, -43.0, y) * fade(-60.0, -54.0, y)
+    luma = np.array([0.2126, 0.7152, 0.0722])
+    source = rest[zone] @ luma
+    shade = paint[zone] @ luma
+    stops = np.log2(np.maximum(0.82 * source, 1.0e-6) / np.maximum(shade, 1.0e-6))
+    lift = np.clip(stops, 0.0, 2.7) * (0.41 + 0.31 * smile) * pad
+    result = paint.copy()
+    result[zone] *= np.exp2(lift)[:, None]
+    return result
+
+
+def relight_smile(mask, eye=None, scale=1.0):
+    """Apply to the finished skin once, including releases made before this correction."""
+    from pxr import UsdSkel, Vt
+
+    if mask.GetCustomDataByKey("muse:smileDiffuse"):
+        return
+    points = np.asarray(mask.GetAttribute("points").Get(), dtype=float)
+    if eye is not None:
+        points -= eye
+    base = np.asarray(mask.GetAttribute("primvars:displayColor").Get())
+    for name in TINTS:
+        prop = mask.GetAttribute("primvars:" + name + "Paint")
+        shape = UsdSkel.BlendShape(mask.GetChild(name))
+        if not shape or not prop:
+            continue
+        ids = shape.GetPointIndicesAttr().Get()
+        raised = points.copy()
+        raised[slice(None) if ids is None else np.asarray(ids)] += np.asarray(shape.GetOffsetsAttr().Get())
+        ink = fold_colour(raised * (1000.0 / scale), base, np.asarray(prop.Get()), POSES[name][0])
+        prop.Set(Vt.Vec3fArray.FromNumpy(ink))
+    mask.SetCustomDataByKey("muse:smileDiffuse", True)
+
+
 def pupil_channels(channels):
     """Resolve a shared target or independently aimed eyes."""
     for eye in EYE_KEYS:

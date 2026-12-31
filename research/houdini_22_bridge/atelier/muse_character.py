@@ -366,6 +366,7 @@ def body(bind, draw, detail, cache=None):
     # pores must never require another solve of the mouth or eyelids.
     muse_dermis.finish(src)
     muse_dermis.stamp(src, preview=detail < 0.6)
+    muse_performance.relight_smile(src.GetPrimAtPath("/World/Face/Mask"))
     for prim in src.GetPrimAtPath("/World/Face").GetChildren():
         move_to_head(prim, bind)
     dress(src, draw)

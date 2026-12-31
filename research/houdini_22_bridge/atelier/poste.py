@@ -139,29 +139,37 @@ def block_scene(stage, assets, shutter, adjustments, *, component=False):
             "nod breath gust shutter flutter" if component else "nod breath gust shutter",
         ),
         ("Dappled_light", "matinee", "lighting", "sun fill skylight"),
-        ("Dioptre", "matinee", "camera_rig", "truck shutter iris flutter"),
+        (
+            "Dioptre",
+            "matinee",
+            "character_camera" if component else "camera_rig",
+            "truck shutter iris flutter",
+        ),
     ]:
         node = live.layer(node, name, method, dials, control="Direction", module=source)
+    if component:
+        node = live.layer(node, "Brushwork", "brushwork", module="garden_cast")
     return node
 
 
 def graph(folder, width, samples, shutter, *, adjustments=None, component=False):
     from . import live, solaris
 
-    live.package_portrait(folder, "troupe", "mise", "matinee", "parterre", "setpieces", "cartomancy")
+    cast = ()
     if component:
-        live.package_sources(
-            folder,
-            [
-                "garden_cast",
-                "fittings",
-                "mannequin",
-                "muse_fit",
-                "muse_motion",
-                "muse_performance",
-                "muse_balance",
-            ],
+        from . import muse_ink
+
+        cast = (
+            "garden_cast",
+            "fittings",
+            "mannequin",
+            "muse_fit",
+            "muse_motion",
+            "muse_performance",
+            "muse_balance",
+            *muse_ink.SOURCES,
         )
+    live.package_portrait(folder, "troupe", "mise", "matinee", "parterre", "setpieces", "cartomancy", *cast)
     stage = live.begin(folder / "Stage.hiplc", len(mise.FRAMES))
     node = block_scene(stage, "$HIP", shutter, adjustments, component=component)
     render = solaris.settings(

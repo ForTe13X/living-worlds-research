@@ -126,6 +126,18 @@ def cast(folder, source):
     stage.GetRootLayer().Save()
 
 
+def brushwork(stage):
+    """Use only each role's exposed frames to project the filaments and moving skin."""
+    from pxr import UsdGeom
+
+    from . import muse_ink
+
+    cam = UsdGeom.Camera.Get(stage, mise.CAMERA)
+    cuts = (mise.CUT, mise.WIPE, len(mise.FRAMES) + 1)
+    for role, first, end in zip(ROLES, cuts[:-1], cuts[1:], strict=True):
+        muse_ink.follow(stage.GetPrimAtPath("/World/" + role), cam, end - first, first=first)
+
+
 def action(stage, p):
     """Animate the whole skeleton, expression, wardrobe and independent pupils."""
     from pxr import Usd, UsdGeom, UsdSkel, Vt
@@ -151,6 +163,7 @@ def action(stage, p):
         fittings.arrange(standing, bind, names, parents, fittings.shoe_points(actor, cache), False, fitting)
         actor_eye = np.asarray(actor.GetCustomDataByKey("garden:eye"))
         scale = actor.GetCustomDataByKey("garden:scale")
+        muse_performance.relight_smile(actor.GetChild("Face").GetChild("Mask"), actor_eye, scale)
         player = Player(names, parents, bind, standing, hat, actor_eye, scale)
         muse_performance.separate_eyes(stage, path)
         anim = UsdSkel.Animation.Define(stage, path + "/Garden")
