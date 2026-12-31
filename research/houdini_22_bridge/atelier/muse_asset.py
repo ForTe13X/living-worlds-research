@@ -318,6 +318,13 @@ def publish(
                     component, folder / (style + ".glb"), style, level=level, skin_size=skin_size
                 )
             )
+        if level != "Stage" or skin_size != 2048:
+            # A rehearsal needs the portable walking character, even when
+            # the standalone exchange files carry the full sculpt and maps.
+            stage = folder / "Stage"
+            stage.mkdir()
+            for style in LOOKS:
+                muse_gltf.export(component, stage / (style + ".glb"), style)
     viewer = None
     if modules is not None:
         from showcases import muse_viewer

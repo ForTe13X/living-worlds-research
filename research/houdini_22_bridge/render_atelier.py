@@ -150,6 +150,12 @@ def arguments(argv=None):
         type=Path,
         help="Include an interactive rehearsal for a Muse shot using Three and esbuild",
     )
+    for command in (continuity, deliver):
+        command.add_argument(
+            "--avatar",
+            type=Path,
+            help="Use this release's portable GLB for an unmodified Promenade rehearsal",
+        )
     reprint = studies.add_parser(
         "reprint", help="Use a finished film's verified Karma plates in a fresh Copernicus print"
     )
@@ -761,7 +767,9 @@ def shoot(args):
 
         # A sibling output keeps even a live, unfinished shoot read-only.
         preview = unique_folder(folder.with_name(folder.name + "-Layout"))
-        details = continuity.publish(preview, folder, args.modules, layout=args.study)
+        details = continuity.publish(
+            preview, folder, args.modules, layout=args.study, avatar=getattr(args, "avatar", None)
+        )
         record(preview, details)
         print(f"Open {preview / details['page']}", flush=True)
         print(f'Expose with --out-dir "{folder}" {args.study} --resume', flush=True)
@@ -895,7 +903,11 @@ def main():
         def rehearsal(folder, archive):
             from atelier import continuity
 
-            record(folder, continuity.publish(folder, archive, args.modules), announce=False)
+            record(
+                folder,
+                continuity.publish(folder, archive, args.modules, avatar=args.avatar),
+                announce=False,
+            )
 
         delivery.release(args.take, args.out_dir, rehearsal if args.modules else None)
         print(f"Film package ready at {args.out_dir}", flush=True)
@@ -903,7 +915,7 @@ def main():
         from atelier import continuity
 
         folder = unique_folder(args.out_dir)
-        record(folder, continuity.publish(folder, args.take, args.modules))
+        record(folder, continuity.publish(folder, args.take, args.modules, avatar=args.avatar))
     elif args.study == "dame":
         from atelier import montage
 

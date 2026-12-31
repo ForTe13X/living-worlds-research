@@ -23,8 +23,10 @@ from urllib.parse import quote
 from PIL import Image
 
 if __package__:
+    from .muse_viewer import walk_file
     from .showcase_media import FPS, file_digest, inspect_master
 else:
+    from muse_viewer import walk_file
     from showcase_media import FPS, file_digest, inspect_master
 
 PAGE = "Houdini-Premiere.html"
@@ -325,6 +327,10 @@ class Programme:
             ("Loose hair · GLB", "Loose.glb"),
         ):
             files.append([label, self.url(self.asset(folder, data, name))])
+        for style in ("Fedora", "Loose"):
+            stage = walk_file(data["files"], style)
+            if stage.startswith("Stage/"):
+                files.append([style + " · Stage GLB", self.url(self.asset(folder, data, stage))])
         viewer = self.url(self.asset(folder, data, data["viewer"]))
         return {
             "viewer": viewer,
@@ -516,6 +522,9 @@ class Programme:
         insert = data.get("clip") == "Bookmark"
         mirror = data.get("clip") == "Touch"
         style = "Loose / Fedora" if garden else data.get("styling")
+        direction = data.get("direction") or {}
+        walk = not (garden or insert or mirror)
+        directed = walk and (direction.get("gather") or (style == "Fedora" and direction.get("salute")))
         points = 11 if garden else 20 if insert or mirror else 104
         receipt = rehearsal / "manifest.json"
         record = manifest(receipt)
@@ -528,11 +537,11 @@ class Programme:
             or record.get("styling") != style
             or record.get("points" if garden or mirror else "joints") != points
             or (
-                not garden
-                and not insert
-                and not mirror
+                walk
+                and not directed
                 and actor
-                and record.get("glb_sha256") != actor["data"]["files"][style + ".glb"]
+                and record.get("glb_sha256")
+                != actor["data"]["files"][walk_file(actor["data"]["files"], style)]
             )
         ):
             raise ValueError("Rehearsal differs from the film or character")
@@ -547,7 +556,16 @@ class Programme:
             or len(shot["frames"]) != record["count"]
         ):
             raise ValueError("Rehearsal camera or frame range differs from the film")
-        if garden:
+        if directed:
+            # The sleeve and the hand are shot-local correctives. The
+            # default walk has no corresponding animation or mesh.
+            name = "Le-Salut.glb"
+            if record.get("glb_sha256") != record["files"].get(name) or any(
+                len(f["marks"]) != 3 * points for f in shot["frames"]
+            ):
+                raise ValueError("Rehearsal differs from the directed walk")
+            files.append(["Directed walk · GLB", self.url(self.asset(rehearsal, record, name))])
+        elif garden:
             titles = {"Billet": "Garden and card", "Reader": "Reader", "Conjuror": "Conjuror"}
             digests = record.get("glb_sha256")
             if (

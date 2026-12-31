@@ -20,6 +20,8 @@ For the second reading, add `--direct salute=1 gather=1` to a new take. The righ
 
 The shot binds `/World/Cast/Visitor/Salute` over the referenced performance. It carries the original local translations and the new joint rotations. The sleeve and its seam bend together. Turning both controls off restores the source walk. Use `--layout` for a camera rehearsal with the same animation, then resume the take for lighting. Inspect frames 110, 119, 124 and 135 to see the lift, contact, nod and release.
 
+The directed rehearsal includes `Le-Salut.glb` with the jacket correction and the filmed gesture. For the original walk, use `--avatar <published character directory>` with `continuity` or `deliver --modules <node_modules>` to reuse the exact walking model from that edition. The cast receipt must match. This also works with earlier editions that published the Stage models at the top level.
+
 ## Reshooting
 
 The portable HIP contains its procedural shot sources. For a new sealed take use `research/houdini_22_bridge/render_atelier.py` from the repository and pass `passante --avatar <published character directory>`. Use `--stage --width 888 --samples 32 --frames 1,23,61,108,144` for a short blocking proof. Add `--foley <directory>` for stereo 48 kHz 16-bit PCM `Parc.wav`. Supply the same output directory with `passante --resume` to finish the sealed take. Make a fresh take to change the cast or exposure.

@@ -66,6 +66,12 @@ def write_model(output, key, source):
     return signature.hexdigest()
 
 
+def walk_file(files, style):
+    """Older editions use Stage for the principal GLBs too."""
+    name = style + ".glb"
+    return "Stage/" + name if "Stage/" + name in files else name
+
+
 def embed(page, output, models):
     """Finish the HTML in a sibling temporary file before making it visible."""
     head, tail = page.split("@@MODELS@@")

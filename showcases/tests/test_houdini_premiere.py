@@ -446,6 +446,63 @@ class PremiereTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "frame 133"):
             show()
 
+    def test_stage_walk_and_directed_brim_rehearsal_use_their_own_models(self):
+        from atelier import continuity
+
+        avatar = self.root / "Muse"
+        package = self.root / "Salute"
+        take = package / "Houdini"
+        stage = "Stage/Fedora.glb"
+        source = record(avatar, {"Fedora.glb": b"hero", stage: b"stage"})
+        style = "Fedora"
+        portable = avatar / stage
+        film = record(take, {"Cast/Source.json": json.dumps({"receipt_sha256": source}).encode()})
+        self.assertEqual(
+            continuity.walking_model(take, avatar, style), (portable, premiere.file_digest(portable))
+        )
+        changed = self.root / "Older"
+        record(changed, {"Fedora.glb": b"other"})
+        with self.assertRaisesRegex(ValueError, "filmed cast"):
+            continuity.walking_model(take, changed, style)
+        actor = {"data": premiere.manifest(avatar / "manifest.json")}
+        data = {"clip": "Promenade", "styling": style, "movie": {"mp4_path": "Film.mp4"}}
+        view = {"size": (888, 480), "files": [], "frames": [None]}
+        camera = {
+            "take": "../Houdini/",
+            "movie": "Film.mp4",
+            "styling": style,
+            "size": view["size"],
+            "names": list(range(104)),
+            "frames": [{"marks": [0] * 312}],
+        }
+        rehearsal = package / "Rehearsal"
+        items = {"Camera.json": json.dumps(camera).encode(), "On-Set.html": b"3D"}
+
+        def check(model):
+            record(
+                rehearsal,
+                items,
+                study="continuity",
+                take="Houdini",
+                source_manifest_sha256=film,
+                page="On-Set.html",
+                count=1,
+                styling=style,
+                joints=104,
+                glb_sha256=hashlib.sha256(model).hexdigest(),
+            )
+            self.programme.rehearsal(package, view, data, actor)
+
+        check(b"stage")
+        with self.assertRaisesRegex(ValueError, "Rehearsal"):
+            check(b"hero")
+        data["direction"] = {"salute": True}
+        items["Le-Salut.glb"] = b"gesture"
+        check(b"gesture")
+        self.assertIn(["Directed walk · GLB", "Salute/Rehearsal/Le-Salut.glb"], view["files"])
+        with self.assertRaisesRegex(ValueError, "directed walk"):
+            check(b"stage")
+
     def test_film_rehearsal_and_fitting_room_share_the_same_cast(self):
         # Only the seam between packages needs a fixture. Frame decoding is
         # already covered by the film tests.

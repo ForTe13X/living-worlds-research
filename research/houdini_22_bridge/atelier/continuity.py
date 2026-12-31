@@ -186,7 +186,23 @@ def greeting(stage, component, path, style):
     scene.write(path)
 
 
-def publish(folder, source, modules, *, layout=None):
+def walking_model(source, avatar, style):
+    """Use the issued Stage walk without re-exporting it with a newer writer."""
+    from showcases import muse_viewer
+
+    avatar = avatar.resolve()
+    receipt = avatar / "manifest.json"
+    cast = json.loads((source / "Cast/Source.json").read_bytes())
+    if take.digest(receipt) != cast["receipt_sha256"]:
+        raise ValueError("Rehearsal avatar differs from the filmed cast")
+    info = json.loads(receipt.read_bytes())
+    name = muse_viewer.walk_file(info["files"], style)
+    if not take.local_entry(avatar, avatar, name) or name not in info["files"]:
+        raise ValueError("Missing the published walking character")
+    return avatar / name, info["files"][name]
+
+
+def publish(folder, source, modules, *, layout=None, avatar=None):
     """Keep every cast member and the measured camera beside the finished film."""
     from . import muse_gltf
 
@@ -240,12 +256,18 @@ def publish(folder, source, modules, *, layout=None):
         shot.update(take="../" + quote(source.name, safe="") + "/", movie=info["movie"]["mp4_path"])
     take.write(folder / "Camera.json", shot)
     with TemporaryDirectory(dir=folder) as tmp:
+        expected = None
         if not models:
-            model = Path(tmp) / "Performer.glb"
-            muse_gltf.export(source / info["component"], model, info["styling"])
+            if avatar is None:
+                model = Path(tmp) / "Performer.glb"
+                muse_gltf.export(source / info["component"], model, info["styling"])
+            else:
+                model, expected = walking_model(source, avatar, info["styling"])
             models = {"model": model}
         audio = source / "Foley.wav" if layout else None
         digests = write_page(folder, study, shot, models, modules, audio=audio)
+        if expected is not None and digests["model"] != expected:
+            raise ValueError("Changed portable walking character")
     if digest != take.digest(receipt):
         raise ValueError("Source changed during rehearsal export")
     return {
