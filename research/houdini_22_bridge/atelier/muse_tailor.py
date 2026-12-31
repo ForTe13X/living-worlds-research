@@ -369,7 +369,7 @@ def _pattern(cut, side, tweed):
         # pigment in world XY would stretch each fleck over the shoulder turn.
         along = np.r_[0, np.cumsum(np.linalg.norm(np.diff(p[:, m // 2], axis=0), axis=1))][:, None]
         color = tailoring.tweed(191 * side * u, 1000 * along - 19 * u)
-        color = mix(tint("453024"), color, 0.59)
+        color = mix(tint("473328"), color, 0.43)
         color *= (0.9 + 0.12 * noise(86 * x, 69 * y) - 0.37 * spot(dart / 0.0027))[..., None]
     else:
         flutes = abs(x) - 0.029 - 0.061 * (y - 1.335)
@@ -385,7 +385,7 @@ def _pattern(cut, side, tweed):
         r += 0.0022 * fade(0.014, 0.009, abs(x)) * fade(0.044, 0.107, z)
         r -= 0.003 * fade(1.091, 1.063, y)
         p = p + r[..., None] * normal
-        color = tailoring.linen(x * 1000, (y + 0.07 * z) * 1000)
+        color = _lawn(x * 1000, (y + 0.07 * z) * 1000)
     # Mirror the centre back and register front and rear side seams exactly,
     # including their displacements at the junction with each armhole.
     p[n + (12 if tweed else 11) * shoulder_rows // 16 :, 0, 0] = 0.0
@@ -428,6 +428,12 @@ def _arm_frame(side, d):
     return dorsal, side * np.cross(d, dorsal)
 
 
+def _lawn(x, y):
+    # One bolt across the cuff, sleeve, blouse and folded collar.
+    # Keep broad highlights ivory. The surface supplies the fine slubs.
+    return mix(tint("edd1ab"), tailoring.linen(x, y), 0.42)
+
+
 def _cuff(cut, suffix, side, wrist, direction, angle):
     dorsal, radial = _arm_frame(side, direction)
     bone = "." + suffix
@@ -465,7 +471,7 @@ def _cuff(cut, suffix, side, wrist, direction, angle):
         -0.0028,
     ][:, None]
     p, _ = band(s, angle, out)
-    shade = tailoring.linen(39 * angle, 1000 * s) * (1.0 + out * 147)[..., None]
+    shade = _lawn(39 * angle, 1000 * s) * (1.0 + out * 147)[..., None]
     cut.patch("Cuff" + suffix, p, "Linen", shade, weights, wrap=True, flip=side > 0)
     for k, h in enumerate((-0.056, -0.001)):
         line, normal = band(h, np.linspace(0, TAU, cut.around + 1), 0.00024)
@@ -478,7 +484,7 @@ def _cuff(cut, suffix, side, wrist, direction, angle):
         "CuffLap" + suffix,
         flap,
         "Linen",
-        tailoring.linen(39 * a, 1000 * s),
+        _lawn(39 * a, 1000 * s),
         weights,
         flip=side > 0,
     )
@@ -561,7 +567,7 @@ def _sleeve(cut, bind, side, armhole):
     p = np.concatenate((cap, tube), axis=0)
     s = np.vstack([t * start, s])
     weights = _sleeve_weights(armhole, side, s, a, length, pivot, s / start)
-    cloth = tailoring.linen(np.sin(a) * 61.0 + np.cos(a) * 29.0 + 7 * side, 1000 * s)
+    cloth = _lawn(np.sin(a) * 61.0 + np.cos(a) * 29.0 + 7 * side, 1000 * s)
     cloth *= (1.013 - 0.23 * spot((a - 0.22) / 0.61, s / 0.16) + 0.063 * noise(7 * np.sin(a), 36 * s))[
         ..., None
     ]
@@ -662,7 +668,7 @@ def _collar(cut, neck):
         tip = u**1.27 * fade(0.06, 1.0, v)
         p[..., 0] += (side * 0.0077 + 0.0007) * tip
         p[..., 1] += 0.009 * tip
-        color = tailoring.linen(p[..., 0] * 1000, p[..., 1] * 1000)
+        color = _lawn(p[..., 0] * 1000, p[..., 1] * 1000)
         color *= (1.08 - 0.24 * fade(0.19, 0.0, u) - 0.12 * fade(0.29, 0, v))[..., None]
         n = _facing(cut, "CollarPoint" + suffix, p, color, "Linen", side > 0, 0.00133)
         path = np.vstack([p[-2, 1:-3], p[-3:0:-1, -2]])
@@ -690,7 +696,7 @@ def _collar(cut, neck):
         cut,
         "CollarRoll",
         p,
-        tailoring.linen(1000 * p[..., 0], 1000 * p[..., 1]),
+        _lawn(1000 * p[..., 0], 1000 * p[..., 1]),
         "Linen",
         True,
         0.0017,
@@ -707,7 +713,7 @@ def _collar(cut, neck):
         height = np.linspace(0, 1, cut.count(18, 6))[None, :]
         linen = mix(opening[:, None], end[:, None], height)
         linen[..., 2] -= 0.0026 * np.sin(height * np.pi) * fade(0, 0.14, start)[:, None]
-        cloth = tailoring.linen(linen[..., 0] * 1000, linen[..., 1] * 1000)
+        cloth = _lawn(linen[..., 0] * 1000, linen[..., 1] * 1000)
         _facing(cut, "CollarStand" + suffix, linen, cloth * 0.85, "Linen", side > 0, 0.0013)
         # Sew an inner yoke below the collar. The outer edge shares the
         # shirt stations. Its other edge tucks inside the base of the neck,
@@ -716,9 +722,7 @@ def _collar(cut, neck):
         width = 0.24 + 0.32 * fade(0.023, -0.050, opening[:, None, 2])
         band = opening[:, None] - (width * height)[..., None] * radial
         band[..., 1] -= 0.011 * height + 0.0028 * np.sin(height * np.pi)
-        ground = (
-            tailoring.linen(1000 * band[..., 0], 1000 * band[..., 2]) * (0.67 - 0.20 * height)[..., None]
-        )
+        ground = _lawn(1000 * band[..., 0], 1000 * band[..., 2]) * (0.67 - 0.20 * height)[..., None]
         cut.patch("Yoke" + suffix, band, "Linen", ground, flip=side > 0)
 
 

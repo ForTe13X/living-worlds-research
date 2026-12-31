@@ -166,6 +166,7 @@ def source_copy(folder):
         "muse_balance",
         "muse_character",
         "muse_control",
+        "muse_fabric",
         "muse_features",
         "muse_relief",
         "muse_dermis",

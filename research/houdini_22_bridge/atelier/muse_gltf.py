@@ -114,12 +114,25 @@ class Scene:
                     "metallicFactor": src.GetInput("base_metalness").Get(),
                 },
             }
-            if path.name == "Chestnut":
-                ext = "KHR_materials_specular"
+
+            def extension(key, data):
                 used = self.doc.setdefault("extensionsUsed", [])
-                if ext not in used:
-                    used.append(ext)
-                mat["extensions"] = {ext: {"specularFactor": 0.26}}
+                if key not in used:
+                    used.append(key)
+                mat.setdefault("extensions", {})[key] = data
+
+            nap = src.GetInput("fuzz_weight")
+            if nap and nap.Get():
+                colour = src.GetInput("fuzz_color").Get()
+                extension(
+                    "KHR_materials_sheen",
+                    {
+                        "sheenColorFactor": [float(t) * nap.Get() for t in colour],
+                        "sheenRoughnessFactor": src.GetInput("fuzz_roughness").Get(),
+                    },
+                )
+            if path.name == "Chestnut":
+                extension("KHR_materials_specular", {"specularFactor": 0.26})
                 mat["pbrMetallicRoughness"]["roughnessFactor"] = 0.705
             if texture is not None:
                 self.doc.setdefault("images", [])

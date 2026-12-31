@@ -260,6 +260,9 @@ def chart(prim, high, *, skin_size=2048):
             (
                 "Waistcoat",
                 "LawnSleeve",
+                "CuffLap",
+                "CuffL",
+                "CuffR",
                 "Blouse",
                 "SpottedSilk",
                 "FreeBlade",
@@ -304,6 +307,16 @@ def chart(prim, high, *, skin_size=2048):
         seams = (0, h)
     elif hair:
         pigment = lock_colour(pigment, sum((i + 1) * ord(c) for i, c in enumerate(name)))
+    elif len(seams) == 2 and high.HasAttribute("primvars:clothRest"):
+        from .muse_fabric import weave
+
+        yarn = high.GetRelationship("material:binding").GetTargets()[0].name
+        if yarn in ("Tweed", "Linen", "Felt"):
+            rest = np.asarray(high.GetAttribute("primvars:clothRest").Get())
+            seed = zlib.crc32(name.encode())
+            pigment = weave(pigment, rest, closed, yarn, seed)
+            h = len(pigment)
+            seams = (0, h)
     if closed:
         pigment = np.concatenate((pigment, pigment[:, :1]), axis=1)
     u = (0.5 + np.linspace(0, pigment.shape[1] - 1, cols + int(closed))) / pigment.shape[1]

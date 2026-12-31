@@ -280,6 +280,19 @@ class Promenade(unittest.TestCase):
                 self.assertTrue(np.all(widths > 0) and np.isfinite(ink).all())
                 self.assertTrue((widths[:, -1] < widths.max(axis=1)).all())
 
+    def test_exchange_weave_keeps_panel_size_and_wraps_the_sleeve(self):
+        from atelier.muse_fabric import weave
+
+        v, u = np.meshgrid(np.linspace(0, 54, 9), np.arange(8) * np.pi / 4, indexing="ij")
+        rest = np.stack([11 * np.cos(u), v, 11 * np.sin(u)], axis=-1).astype("f4")
+        pigment = np.stack([u * 0.0 + 0.45, 0.15 + v * 0.01, 0.5 + np.cos(u) * 0.25], axis=-1)
+        for yarn in ("Linen", "Tweed", "Felt"):
+            cloth = weave(pigment, rest, True, yarn, 27)
+            self.assertEqual(cloth.shape, (105, 131, 3))
+            np.testing.assert_array_equal(cloth, weave(pigment, rest, True, yarn, 27))
+            np.testing.assert_allclose(cloth[:, -1, 2] / cloth[:, -1, 0], 0.75 / 0.45, atol=0.011)
+            np.testing.assert_allclose(cloth.mean((0, 1)), pigment.mean((0, 1)), atol=0.008)
+
     def test_hair_threads_stay_attached_as_the_lock_moves(self):
         from atelier.muse_groom import parting
         from atelier.muse_swatches import lock_colour

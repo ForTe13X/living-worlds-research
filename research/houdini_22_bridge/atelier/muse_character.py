@@ -10,6 +10,7 @@ from pxr import Gf, Sdf, UsdGeom, Vt
 
 from . import (
     mannequin,
+    muse_fabric,
     muse_features,
     muse_fit,
     muse_groom,
@@ -66,6 +67,7 @@ def dress(stage, draw):
         ("Garnet", 0.239, 0.42, 0.19, 0.43),
     ):
         surface(stage, name, roughness=rough, specular=weight, metal=metal, coat=coat)
+    muse_fabric.dress(stage)
     UsdGeom.Xform.Define(stage, "/World/Wardrobe")
     out = Drawing(stage, "/World/Wardrobe")
     for k, g in draw.panels.items():
@@ -84,7 +86,9 @@ def dress(stage, draw):
                 # Match the neutral orientation on every untouched ring.
                 neutral = mannequin.smooth(g.points, g.faces)
                 usd.morph(mesh.GetPrim(), "Knee" + side, delta, normals - neutral)
-        if name == "Skin":
+        if name in muse_fabric.CLOTH:
+            muse_fabric.chart(mesh.GetPrim())
+        elif name == "Skin":
             # Both hands and the throat share the dermis of the head.
             # The noise is sampled before skinning, in millimetres.
             chart = Vt.Vec3fArray.FromNumpy(np.ascontiguousarray(g.points * 1000.0, dtype="f4"))
@@ -140,7 +144,9 @@ def blades(src, bind, detail, held, tucked):
     else:
         first = tucked
     for name, mesh in first.items():
-        prim = out.mesh(name, mesh.points, mesh.faces, "Silk", mesh.colors, mesh.normals).GetPrim()
+        blade = out.mesh(name, mesh.points, mesh.faces, "Silk", mesh.colors, mesh.normals)
+        prim = blade.GetPrim()
+        muse_fabric.chart(prim)
         if held:
             usd.skin(prim, bind["names"].index("spine01"))
             for channel, pose in (("TakeAir", half), ("InFlight", full)):
@@ -171,6 +177,11 @@ def hairstyles(bind, detail, hat, tucked):
         for child in src.GetPrimAtPath("/World/" + group).GetChildren():
             if group == "Hair":
                 usd.morph(child, "Breeze", breeze(child))
+            if (
+                group == "Fedora"
+                and child.GetRelationship("material:binding").GetTargets()[0].name == "Felt"
+            ):
+                muse_fabric.chart(child)
             move_to_head(child, bind)
         usd.copy(src, result, group)
     return result
