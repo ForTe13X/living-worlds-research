@@ -523,10 +523,6 @@ def retint(name, p, c, proxy, smile=0.0, *, look=0.0):
             glint = spot((u + 0.936) / 0.317, (v - 1.14) / 0.316)
             c *= (1.0 - 0.7 * spot((u + 0.53) / 0.19, (v - 1.14) / 0.61))[:, None]
             c += tint("fff3e2") * (0.775 * glint)[:, None]
-    elif name.endswith("Lid"):
-        c = c * 0.72
-    elif name.endswith("Waterline"):
-        c = c * 0.638
     elif name in ("UpperLashes", "LowerLashes", "Brows"):
         c = c * {"UpperLashes": 0.72, "LowerLashes": 0.81, "Brows": 0.82}[name]
     elif "Tooth" in name:
@@ -860,7 +856,7 @@ def sculpt(p, base):
     from . import pigment, portrait
 
     stage = paper(p)
-    face.eyes(*portrait._features(stage, p), max(0.68, p.detail), cap=aperture)
+    face.eyes(*portrait._features(stage, p), max(0.68, p.detail), cap=aperture, rims=False)
     # Only the larger variations belong on a vertex. Both resolutions
     # sample the same fine skin in rest space when a ray hits the face.
     portrait.sculpt(stage, p, micro=0.325)
@@ -877,16 +873,19 @@ def sculpt(p, base):
             return 1.0 - 0.893 * fringe
 
         pigment.layer(stage, SimpleNamespace(**dict.fromkeys(pigment.LABELS, 1.0)), modulation=modulation)
-    if base:
-        portrait.bristles(stage)
     return stage
 
 
 def features(detail, smile=0.0, blink=0.0, *, base=False, build=sculpt):
+    from . import muse_orbit, portrait
+
     p = pose(detail, smile, blink)
     stage = build(p, base)
     fit_caps(stage, blink, max(0.68, detail))
     if detail >= 0.6:
         glazes(stage, p)
     finish(stage, smile, detail, base)
+    muse_orbit.lining(stage.GetPrimAtPath("/World/Face"))
+    if base:
+        portrait.bristles(stage)
     return stage

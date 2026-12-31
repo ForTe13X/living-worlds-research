@@ -18,7 +18,7 @@ class Promenade(unittest.TestCase):
         from atelier import face, muse_features, sitting
 
         eye = sitting.expression(muse_features.pose(0.25))
-        _, opened, cuts = face.mask_rows(eye, 0.25)
+        theta, opened, cuts = face.mask_rows(eye, 0.25)
         _, closed, _ = face.mask_rows(replace(eye, blink=1.0), 0.25)
         low = cuts[-1]
         np.testing.assert_allclose(closed[low], closed[low + 1], atol=1e-6)
@@ -26,6 +26,25 @@ class Promenade(unittest.TestCase):
         stable = (opened >= 17.0) | (opened <= -17.0)
         np.testing.assert_allclose(closed[stable], opened[stable], atol=1e-6)
         self.assertGreaterEqual(np.diff(closed, axis=0).min(), -1e-6)
+
+        # All open meridians of the cut must run into the moist lining.
+        # Reuse the two fitted charts to check the blink and both corners.
+        from atelier import muse_orbit
+
+        for rows in (opened, closed):
+            edge = rows[low : low + 2]
+            x = face.width(edge, eye) * np.sin(theta)
+            grid = np.stack([x, edge, 0.0 * x], axis=-1)
+            for side in (-1, 1):
+                sill, lid = muse_orbit.socket(grid, 1, side)
+                np.testing.assert_array_equal(sill[0], lid[0])
+                np.testing.assert_array_equal(sill[:, [0, -1]], lid[:, [0, -1]])
+                self.assertTrue((lid[1:-1, 1:-1, 1] > sill[1:-1, 1:-1, 1]).all())
+                self.assertTrue((np.diff(sill[..., 0], axis=1) > 0).all())
+                self.assertTrue((np.diff(lid[..., 0], axis=1) > 0).all())
+                open_side = (side * x[0] > 0) & (np.diff(edge, axis=0)[0] > 1e-6)
+                self.assertTrue(np.isin(x[0, open_side], sill[-1, :, 0]).all())
+                self.assertTrue(np.isin(x[1, open_side], lid[-1, :, 0]).all())
 
     def test_brow_and_lash_roots_follow_the_supporting_triangle(self):
         from atelier import muse_orbit

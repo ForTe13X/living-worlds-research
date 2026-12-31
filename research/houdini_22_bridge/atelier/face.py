@@ -341,7 +341,8 @@ def mouth_radius(e):
 
 
 def nostril_axis(e):
-    return 7.6299 + 0.6227 * e.smile + e.alar
+    spread = 0.224 * (1.0 - e.smile) if e.studio else 0.0
+    return 7.6299 + spread + 0.6227 * e.smile + e.alar
 
 
 def iris_scale(side, e):
@@ -552,7 +553,7 @@ def eyelid(x, e):
     upper -= arch * 0.23 * e.smile * fade(0.66, 0.33, u)
     # Roll into the small medial pocket with a near vertical tangent.
     # A sharp angle here turns the lacrimal lake into an extended slit.
-    pocket = np.sqrt(u) * np.exp(-u / 0.123)
+    pocket = np.sqrt(u) * np.exp(-u / 0.123) * fade(1.0, 0.72, u)
     upper += (3.7 + 2.83 * e.smile * (x < 0)) * pocket
     lower -= (2.84 + 1.34 * e.smile * (x < 0)) * pocket
     upper += 0.46 * e.smile * (x < 0) * spot((u - 0.261) / 0.191) * arch
@@ -674,11 +675,14 @@ def mouth(x, e, pull=PULL):
 
 
 def nostril_center(e):
+    # The septum inclines slightly with the asymmetric pull of the grin.
+    if e.studio:
+        return 0.677 + 0.254 * e.smile
     return 0.4797 - 0.1426 * e.smile
 
 
 def nostril_radius(e):
-    return 4.053 + 0.5164 * e.smile
+    return (4.157 if e.studio else 4.053) + 0.5164 * e.smile
 
 
 def nostril(x, e):
@@ -726,10 +730,14 @@ def nostril(x, e):
         # The lower rim seen over the smile is more convex than at
         # rest. The sill rolls away from the septum, then tucks up
         # at the outer corner where it meets the base of the wing.
-        floor -= j * near * arc**0.63 * (0.296 + 0.213 * spot((t + 0.22) / 0.396))
-        high -= j * near * arc**0.61 * (0.184 * spot((t + 0.451) / 0.48) - 0.119 * spot((t - 0.32) / 0.37))
-        floor -= (1.0 - j) * 0.338 * spot((t + 0.084) / 0.57) * arc**0.67
-        high += (1.0 - j) * arc**0.65 * (0.137 + 0.066 * spot((t - 0.32) / 0.69))
+        brim = arc**0.46 - arc**0.88
+        floor -= j * near * arc**0.56 * (0.492 + 0.476 * spot((t + 0.16) / 0.62))
+        high -= j * near * arc**0.61 * (0.123 * spot((t + 0.451) / 0.48) - 0.17 * spot((t - 0.32) / 0.37))
+        high += 0.62 * j * near * brim
+        high -= 0.23 * j * (1.0 - near) * arc
+        floor -= (1.0 - j) * 0.494 * spot((t + 0.139) / 0.682) * arc**0.49
+        high += (1.0 - j) * (0.032 * arc**0.65 + (0.53 + 0.51 * near) * brim)
+        dy -= 0.163 * (1.0 - j) + 0.165 * j * near
     return floor + dy + (-0.36 + 0.505 * j + 0.12 * j * side) * arc**0.56, high + dy - (
         0.046 - 0.036 * j
     ) * arc**0.55
@@ -2174,16 +2182,17 @@ def recesses(draw, e, quality=1.0):
             # inlet. A recessed oval remains dark under the septum.
             sail = spot((t + 0.141) / 0.569, (v - 0.676) / 0.412)
             roll = spot((t - 0.24) / 0.839, (v - 0.176) / 0.217)
+            pocket = spot((t - 0.04) / 0.739, (v - 0.412) / 0.267)
             pigment *= np.exp(
                 (0.351 - 0.315 * e.smile * (side < 0)) * roll
                 - (0.341 - 0.298 * e.smile) * sail
+                - (0.232 + 0.292 * e.smile) * (side < 0) * pocket
                 + 0.481 * spot((t - 0.945) / 0.149, (v - 0.413) / 0.452)
                 - 0.67 * e.smile * (side > 0) * spot((t + 0.381) / 0.445, v / 0.829)
             )[..., None]
             # The reflective inner sill catches ochre from the lower
             # lip. Let the vault remain dark in the upper half.
-            inner = spot((t - 0.13) / 0.762, (v - 0.412) / 0.243)
-            pigment = mix(pigment, tint("a75932"), inner * (0.049 - 0.023 * e.smile))
+            pigment = mix(pigment, tint("a75932"), pocket * (0.038 - 0.023 * e.smile))
         draw.grid(label + "Naris", v3(x, y, z), "Vestibule", pigment)
         pad = buccal_pad(e, side)
         draw.grid(

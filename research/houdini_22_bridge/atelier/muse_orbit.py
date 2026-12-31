@@ -119,6 +119,70 @@ def tissue(q, n, smile=0.0, lift=0.0):
     return change, normals - n
 
 
+def socket(grid, line, side):
+    """A rounded lining joining both cut edges behind the optical cap."""
+    # A fixed interval of the circumferential meridians spans the
+    # entire slit at every expression, including complete closure.
+    cols = grid.shape[1]
+    i, j = int(cols * 0.031), int(np.ceil(cols * 0.135))
+    indices = cols // 2 + side * np.arange(i, j + 1)
+    indices = indices[::side]
+    lower, upper = grid[line - 1 : line + 1, indices]
+    x = (abs(upper[:, 0]) + abs(lower[:, 0])) * 0.5
+    mid = (lower + upper) * 0.5
+    gate = fade(0.0, 1.87, upper[:, 1] - lower[:, 1])
+    inner = fade(22.7, 14.4, x)
+    outer = fade(39.2, 46.5, x)
+    lake = fade(19.9, 16.25, x)
+    # Roll over the vertical ends of the glass. A full-depth wall at
+    # the nasal corner would leave the straight edge of the cap visible.
+    limit = 7.45 - 5.27 * lake - 5.12 * outer
+    mid[:, 2] = np.minimum(lower[:, 2], upper[:, 2]) - limit
+    mid[:, 0] += side * (lake - 0.53 * outer) * 0.89
+    t = np.linspace(1.0, 0.0, 11)[:, None]
+    roll = np.sin(t * np.pi) ** 1.24
+    # Release the rounded wet margins as the lids meet. Leave a little
+    # space for the folds behind them so they never share a whole face.
+    turn = roll * (0.187 * gate - 0.039 * (1.0 - gate))
+    # Close both end walls as well as the back. From the side a ray
+    # through the caruncle can reach the last meridian under the skin.
+    turn[:, [0, -1]] = 0.0
+    front = roll * gate
+    blend = t[..., None] ** (3.31 - 1.56 * lake[None, :, None])
+    for high, rim in enumerate((lower, upper)):
+        p = rim[None] + (mid - rim)[None] * blend
+        p[..., 2] = rim[:, 2] + t * (mid[:, 2] - rim[:, 2])
+        p[..., 1] += (1 - 2 * high) * turn
+        p[..., 0] += side * (inner - 0.36 * outer) * front * 0.514
+        p[0] = mid
+        yield p
+
+
+def lining(face):
+    """Cut the tear ducts and waterline directly on the finished head."""
+    from .forms import mix, tint
+    from .stage import Drawing
+
+    grid, line = mask(face)
+    draw = Drawing(face.GetStage(), str(face.GetPath()), 0.001)
+    for side, label in ((-1, "Left"), (1, "Right")):
+        lower, upper = socket(grid, line, side)
+        for high, points in enumerate((lower, upper)):
+            x = abs(points[..., 0])
+            border = tint("402418" if high else "975436")
+            color = mix(border, tint("421f14"), 0.86 * fade(33.19, 44.63, x))
+            color *= 0.72 if high else 0.638
+            # This small crescent belongs to the lid, so it stays still
+            # when the iris and reflected window slide across the cap.
+            depth = np.linspace(1.0, 0.0, len(points))[:, None]
+            blush = fade(22.08, 17.62, x)
+            wet = spot((x - 17.54) / 0.74, (depth - 0.43) / 0.249)
+            rose = mix(tint("733620"), tint("a05034"), 0.61 * depth + 0.32 * wet)
+            color = mix(color, rose, blush)
+            color += tint("ffddba") * (0.192 * wet)[..., None]
+            draw.grid(label + ("Lid" if high else "Waterline"), points, "Silk", color, flip=not high)
+
+
 def mask(face):
     from .muse_swatches import layout
 
