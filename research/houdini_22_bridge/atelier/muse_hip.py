@@ -215,3 +215,119 @@ def turntable(folder, source, view, width, samples):
             "fit": actor["fit"],
         },
     )
+
+
+def repertoire(folder):
+    """One native variant switch. Keep the studio downstream from the usable character."""
+    from .muse_repertoire import ROLES
+
+    path = folder / "Repertoire.hiplc"
+    live.package_sources(folder, LIVE_MODULES)
+    net = live.begin(path, 144)
+    rows = {r.name: (r.last - r.first + 1, r.cue - r.first + 1) for group in ROLES.values() for r in group}
+    ref = net.createNode("reference", "Repertoire")
+    ref.setParms({"filepath1": "$HIP/Repertoire.usda", "primpath1": "/World/Muse"})
+    pick = net.createNode("setvariant", "Performance")
+    pick.setInput(0, ref)
+    pick.setParms({"primpattern1": "/World/Muse", "variantset1": "performance", "variantname1": "Salute"})
+    pick.setColor(hou.Color((0.83, 0.49, 0.21)))
+    params = pick.parmTemplateGroup()
+    cue = hou.ButtonParmTemplate("cue", "Cue performance and set playback range")
+    cue.setScriptCallbackLanguage(hou.scriptLanguage.Python)
+    cue.setScriptCallback(
+        f"end,frame={rows!r}[kwargs['node'].evalParm('variantname1')]; "
+        "hou.playbar.setPlaybackRange(1,end); hou.setFrame(frame)"
+    )
+    params.append(cue)
+    pick.setParmTemplateGroup(params)
+    pick.setComment("Choose a variant name and cue its performance.")
+    pick.setGenericFlag(hou.nodeFlag.DisplayComment, True)
+    out = net.createNode("null", "OUT_CHARACTER")
+    out.setInput(0, pick)
+    out.setColor(hou.Color((0.23, 0.39, 0.46)))
+    fields = [row for row in PARAMETERS[-1][1] if row[0] in ("orbit", "size", "lift", "clay")]
+    framing = live.controls(
+        net, "Camera", {"orbit": 0.0, "size": 1.0, "lift": 0.0, "clay": False}, [("Framing", fields)]
+    )
+    group = framing.parmTemplateGroup()
+    group.insertBefore(
+        (0,),
+        hou.MenuParmTemplate(
+            "view",
+            "View",
+            ("cue", "body", "face", "hand"),
+            ("As directed", "Full figure", "Portrait", "Ring hand"),
+        ),
+    )
+    framing.setParmTemplateGroup(group)
+    studio = net.createNode("pythonscript", "Fitting_room")
+    studio.setInput(0, out)
+    studio.parm("python").set(
+        live.local_imports()
+        + """
+panel=node.parent().node('Camera')
+role=node.parent().node('Performance').evalParm('variantname1')
+angle={'Salute':-32,'Reader':-5,'Conjuror':4,'Bookmark':-133,'Visitor':-56,'Answer':-66}[role]
+view=panel.parm('view').evalAsString()
+hand = view=='hand' or role=='Bookmark'
+params=SimpleNamespace(frame=hou.frame(), turntable=False, close=view!='body', fingers=hand,
+    clay=panel.evalParm('clay'),orbit=angle+panel.evalParm('orbit'),
+    lift=(.60 if role=='Bookmark' else .035)+panel.evalParm('lift'),
+    size=panel.evalParm('size'))
+import_module(package+'.muse_control').studio(node.editableStage(),params)
+"""
+    )
+    render = solaris.settings(studio, "/Cameras/Fitting", "$HIP/Preview/take.$F4.exr", 1152, 1440, 96)
+    render.setParms({"enablemblur": 0})
+    net.layoutChildren()
+    framing.setPosition(studio.position() + hou.Vector2(-4.0, 0.0))
+    hou.setFrame(rows["Salute"][1])
+    if not render.stage() or render.errors() or not out.stage().GetPrimAtPath("/World/Muse/Salute"):
+        raise RuntimeError([str((n.name(), n.errors(), n.warnings())) for n in net.children()])
+    render.setDisplayFlag(True)
+    pick.setCurrent(True, clear_all_selected=True)
+    hou.hipFile.save(path.as_posix(), save_to_recent_files=False)
+    return path
+
+
+def cast_prints(folder, husk, *, optix_only=False):
+    """One exposure per performance using the delivered scene's actual cue button."""
+    from pathlib import Path
+    from tempfile import TemporaryDirectory
+
+    from .muse_repertoire import ROLES
+
+    pick = hou.node("/stage/Performance")
+    k = hou.node("/stage/Karma_XPU")
+    width, height, samples = 1536, 1920, 176
+    with TemporaryDirectory(dir=folder.parent) as work:
+        for group in ROLES.values():
+            for role in group:
+                pick.parm("variantname1").set(role.name)
+                pick.parm("cue").pressButton()
+                source = Path(work) / (role.name + ".usdc")
+                png = folder / "Prints" / (role.name + ".png")
+                frame = int(hou.frame())
+                print(f"Exposing {role.name} at {frame}", flush=True)
+                k.setParms(
+                    {
+                        "picture": source.with_suffix(".png").as_posix(),
+                        "resolutionx": width,
+                        "resolutiony": height,
+                        "samplesperpixel": samples,
+                    }
+                )
+                solaris.save_stage(k, source)
+                solaris.render(
+                    husk,
+                    source,
+                    "/Cameras/Fitting",
+                    png,
+                    width,
+                    height,
+                    samples,
+                    frames=(frame,),
+                    threads=14,
+                    optix_only=optix_only,
+                )
+    return {"width": width, "height": height, "samples": samples}

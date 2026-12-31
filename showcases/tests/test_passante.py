@@ -221,6 +221,27 @@ class Passage(unittest.TestCase):
                 with self.assertRaises(SystemExit):
                     render_atelier.arguments(["--out-dir", str(getattr(cmd, key) / "Viewer"), *cli])
 
+    def test_repertoire_needs_the_same_cast_and_exposure_stage_even_while_printing(self):
+        from atelier import muse_repertoire
+
+        with tempfile.TemporaryDirectory() as tmp:
+            role = Path(tmp)
+            (role / "Cast").mkdir()
+            take.write(role / "Cast/Source.json", {"receipt_sha256": "studio", "component_sha256": "mesh"})
+            theatre = role / "Theatre.usdc"
+            theatre.write_bytes(b"shot")
+            files = take.sealed(role) | {"Cast/Rebel-Muse.usda": "mesh"}
+            take.write(
+                role / "shoot.json", {"study": "passante", "detail": "Hero", "count": 144, "inputs": files}
+            )
+            verify = muse_repertoire.inputs
+            self.assertEqual(verify(role, "passante", "studio"), files["Theatre.usdc"])
+            with self.assertRaisesRegex(ValueError, "Different character"):
+                verify(role, "passante", "other")
+            theatre.write_bytes(b"changed")
+            with self.assertRaisesRegex(ValueError, "sealed Hero"):
+                verify(role, "passante", "studio")
+
     def test_avatar_and_sealed_take_are_distinct_entry_points(self):
         with tempfile.TemporaryDirectory() as d, redirect_stderr(io.StringIO()):
             folder = Path(d)

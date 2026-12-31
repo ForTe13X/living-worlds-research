@@ -54,7 +54,19 @@ def arguments(argv=None):
     avatar.add_argument(
         "--painting", type=Path, help="Optional 1024 by 1536 standing and stride study for the viewer"
     )
-    sculpture = studies.add_parser("sculpture", help="Inspect one or both turns with the full Hero model")
+    repertoire = studies.add_parser("repertoire", help="Collect six reusable Hero performances on one rig")
+    repertoire.add_argument("--avatar", required=True, type=Path, help="Same release as all four shots")
+    repertoire.add_argument(
+        "--prints", action="store_true", help="Render six 1536 × 1920 character studies"
+    )
+    repertoire.add_argument(
+        "--optix-only", action="store_true", help="Use only OptiX when printing the studies"
+    )
+    for key in ("poste", "signet", "passante", "miroir"):
+        repertoire.add_argument(
+            f"--{key}", required=True, type=Path, help="Houdini shoot folder or its release"
+        )
+    sculpture = studies.add_parser("sculpture", help="Inspect both turns with the full Hero model")
     sculpture.add_argument(
         "--avatar", required=True, type=Path, help="Fitted character used for both turns"
     )
@@ -281,14 +293,19 @@ def arguments(argv=None):
         args.modules = args.modules.resolve()
         if not all((args.modules / k / "package.json").is_file() for k in ("three", "esbuild")):
             root.error("The viewer requires three and esbuild in --modules")
-    if args.study == "sculpture":
-        for key in ("avatar", "figure", "hair"):
+    if args.study in ("sculpture", "repertoire"):
+        scenes = (
+            ("figure", "hair") if args.study == "sculpture" else ("poste", "signet", "passante", "miroir")
+        )
+        for key in ("avatar", *scenes):
             path = getattr(args, key).resolve()
+            if key in scenes and (path / "Houdini" / "shoot.json").is_file():
+                path /= "Houdini"
             receipt = "manifest.json" if key == "avatar" else "shoot.json"
             if args.out_dir.is_relative_to(path) or not (path / receipt).is_file():
                 root.error(f"Use a separate output and supply the published {key} at --{key}")
             setattr(args, key, path)
-        if args.painting:
+        if getattr(args, "painting", None):
             args.painting = args.painting.resolve()
             if not args.painting.is_file():
                 root.error("Supply the original figure painting")
@@ -885,7 +902,7 @@ def main():
         if args.study == "proof":
             folder = unique_folder(args.out_dir)
             env["ATELIER_PROOF_FOLDER"] = str(folder)
-        if args.study in ("avatar", "continuity", "dame", "deliver", "measure") or getattr(
+        if args.study in ("avatar", "continuity", "dame", "deliver", "measure", "repertoire") or getattr(
             args, "modules", None
         ):
             env.update(HOUDINI_MAXTHREADS="10", OPENBLAS_NUM_THREADS="2")
@@ -923,6 +940,18 @@ def main():
         if "ATELIER_PROOF_FOLDER" not in os.environ:
             raise RuntimeError("Use the ordinary Python launcher for CPU proofs")
         develop(args.source, Path(os.environ["ATELIER_PROOF_FOLDER"]), args.frames)
+    elif args.study == "repertoire":
+        from atelier import muse_hip, muse_repertoire
+
+        folder = unique_folder(args.out_dir)
+        details = muse_repertoire.publish(folder, args)
+        details["scene"] = muse_hip.repertoire(folder).name
+        if args.prints:
+            with acquire_rtx4090_lock(owner_tag="Repertoire"):
+                details["prints"] = muse_hip.cast_prints(
+                    folder, houdini_bin(args.hfs, "husk"), optix_only=args.optix_only
+                )
+        record(folder, details)
     elif args.study == "sculpture":
         from atelier import muse_inspection
 

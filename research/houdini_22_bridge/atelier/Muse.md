@@ -44,6 +44,29 @@ python -B $atelier --out-dir "E:/Takes/Sculpture" sculpture --avatar "E:/Takes/S
 
 Run the character programme command again to link the sculpture from the two turntables and the revised fitting. It checks both stage digests before linking a photographed angle.
 
+### Reuse the filmed gestures
+
+```powershell
+python -B $atelier --out-dir "E:/Takes/Repertoire" repertoire --avatar "E:/Takes/Studio" --poste "E:/Takes/Poste-Restante" --signet "E:/Takes/Le-Signet" --passante "E:/Takes/La-Passante" --miroir "E:/Takes/Le-Miroir" --prints
+```
+
+Use the four Hero takes made with the same Studio release. Their sealed Houdini stages are enough to start while the film prints. Omit `--prints` to skip the six Karma stills.
+
+Open `Repertoire.hiplc`. Choose **Variant Name** on **/stage/Performance**, then press **Cue performance and set playback range**. **Camera** controls the view. Take **OUT_CHARACTER** into a set to leave the studio lights, sweep and camera behind.
+
+You can also reference `Repertoire.usda` directly. Select the `performance` variant on the character. Each performance starts at frame 1 at 24 fps and holds at its end. The separate layers in `Acting` keep the original shot clock. Keep `Cast` with them when moving the folder.
+
+| Variant | Shot | Source frames | Cue in the collection |
+| --- | --- | --- | --- |
+| Reader | Poste restante | 49–132 | 7 |
+| Conjuror | Poste restante | 133–216 | 47 |
+| Bookmark | Le signet | 1–72 | 35 |
+| Salute | La passante | 1–144 | 120 |
+| Visitor | Le miroir | 1–120 | 71 |
+| Answer | Le miroir | 1–120 | 94 |
+
+Both garden performances stand on the floor in metres. **Answer** faces out of the glass without the set's reflection transform. **Bookmark** is the isolated right sleeve, signet hand and card. The same 104 joints drive all six actions, including the insert. Eye aim, expression, cloth corrections and the original shutter samples travel with the acting.
+
 ## Direct the shot
 
 - Use **Director** under `/stage` to switch the walk, wardrobe and detail. The studio camera and lamps live downstream of **OUT_CHARACTER**. Render from **Karma_XPU** or take the clean character into another scene.

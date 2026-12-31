@@ -7,7 +7,7 @@ from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
-from pxr import Usd, UsdSkel, Vt
+from pxr import Usd, UsdGeom, UsdSkel, Vt
 
 from . import muse_performance
 from .muse_binding import matrices
@@ -161,13 +161,16 @@ def studio(stage, p):
     rig = UsdSkel.Skeleton.Get(stage, MUSE + "/Rig")
     query = cache.GetSkelQuery(rig)
     names = list(rig.GetJointNamesAttr().Get())
-    pose = np.asarray(query.ComputeJointSkelTransforms(float(p.frame)))
+    pose = np.asarray(query.ComputeJointWorldTransforms(UsdGeom.XformCache(float(p.frame))))
     focus = pose[0, 3, :3].copy()
     focus[1] = 0.918
     if p.close:
         focus = pose[names.index("head"), 3, :3] + [0.0, 0.016, 0.0]
     axes = rotation(p.orbit)
     distance = (1.48 if p.close else 6.14) / p.size
+    if getattr(p, "fingers", False):
+        focus = pose[names.index("finger2-2.R"), 3, :3]
+        distance = 0.94 / p.size
     eye = focus + axes @ [0.0, p.lift, distance]
     lens = camera(
         stage,
