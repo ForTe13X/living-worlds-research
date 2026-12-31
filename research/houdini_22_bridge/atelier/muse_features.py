@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+from functools import lru_cache
 from types import SimpleNamespace
 
 import numpy as np
@@ -96,6 +97,13 @@ def swivel(points, quality, yaw, pitch):
     return (q * 0.001).reshape(-1, 3), gradient_normals(q).reshape(-1, 3)
 
 
+def cheek_blend(x, y, z):
+    # Allow a longer run across the temple. Pin the socket at the rim.
+    orbit = fade(60.0, 48.5, abs(x)) * fade(-52.0, -18.0, z)
+    edge = fade(-139.0, -83.0, z)
+    return edge * ((1.0 - orbit) * fade(18.0, -27.0, y) + orbit * fade(-8.1, -18.0, y))
+
+
 def support(xyz, smile):
     """Redistribute cheek and chin volume on the tapered lower face (mm)."""
     x, y, z = xyz.T
@@ -114,10 +122,14 @@ def support(xyz, smile):
     dx += side * corner * (0.59 + 0.71 * smile) * angle
     dy -= corner * angle * (2.34 + 0.4 * smile)
     dy -= smile * 6.2 * spot((x + 44.5) / 12.2, (y + 81.4) / 15.8)
-    # Centre the chin pad over the bite and lift the far edge.
+    # The jaw chart already follows the moving lower incisors. Give
+    # the pad less lateral travel than the turning edge. Keep the
+    # lowest point over the bite as the cheek lifts on one side.
     deep = fade(-76.0, -110.0, y)
-    dy += deep * smile * (1.96 * side + 0.24 - 1.82 * spot((x - 1.3) / 8.7))
-    dx += smile * deep * (2.18 - 0.80 * side)
+    pad = fade(32.0, 12.0, a)
+    roll = 0.866 * np.tanh((x - 3.9) / 9.3) * pad
+    dy += deep * smile * (1.96 * side + 0.34 + roll - 1.67 * spot((x - 1.3) / 8.7))
+    dx += smile * deep * (2.18 - 1.1 * pad - 0.80 * side)
     dx -= smile * 2.45 * spot((x - 56.0) / 13.6, (y + 52.0) / 14.7)
     # Settle the relaxed cheek and masseter.
     dx += (
@@ -141,7 +153,7 @@ def support(xyz, smile):
     # Soften the near angle and the return beneath the ear.
     dy -= corner * 1.05 * spot((y + 72.0) / 14.0) * fade(30.0, -20.0, x)
     dx += smile * 1.4 * deep * fade(3.0, 23.0, x)
-    return xyz + v3(dx, dy, dz) * fade(-8.1, -18.0, y)[:, None]
+    return xyz + v3(dx, dy, dz) * cheek_blend(x, y, z)[:, None]
 
 
 def carriage(xyz, smile):
@@ -163,7 +175,7 @@ def carriage(xyz, smile):
     dy -= smile * (
         1.05 * spot((x - 17.5) / 10.2, (y + 111.0) / 7.3) - 0.49 * spot(x / 8.0, (y + 111.0) / 7.8)
     )
-    return xyz + v3(dx, dy, np.zeros_like(dx)) * fade(-8.5, -20.0, y)[:, None]
+    return xyz + v3(dx, dy, np.zeros_like(dx)) * cheek_blend(x, y, z)[:, None]
 
 
 def lips(xyz, smile):
@@ -278,9 +290,88 @@ def contour(xyz, smile):
             - 0.54 * spot((a - 33.0) / 10.0, (y + 47.0) / 12.0)
         )
     )
-    strength = fade(-8.3, -18.0, y)
+    strength = cheek_blend(x, y, z)
     lower_face = support(xyz + v3(dx, dy, dz) * strength[:, None], smile)
     return carriage(lips(lower_face, smile), smile)
+
+
+def tissue(q, smile):
+    """Support the cheek from the side and keep one continuous pad over the chin."""
+    x, y, z = q.T
+    a = abs(x)
+    side = np.tanh(x / 9)
+    # Carry the trough up to the inner corner. Support the outer lid along
+    # the zygoma and spread the peak of the smile over the whole pad.
+    wake = fade(9.0, 25.0, a) * fade(66.0, 48.0, a) * fade(-50.0, -12.0, z)
+    crest = spot((a - 27.3) / 20.4, (y + 31.3 - 0.21 * (a - 31.0)) / 18.4)
+    outer = spot((a - 44.0) / 13.9, (y + 23.0) / 14.7)
+    temple = spot((a - 51.0) / 15.9, (y + 19.1) / 19.6)
+    cheek = (1.64 - 4.83 * smile) * crest + (1.45 - 0.65 * smile) * outer
+    lower = spot((a - 45.6) / 13.3, (y + 63.0) / 23.0)
+    rise = fade(-8.1, -19.8, y)
+    dz = wake * rise * (cheek + (1.62 + 0.94 * smile) * lower)
+    # Fold the zygomatic plane down into the tail of the brow.
+    dz += (2.41 + 1.91 * smile) * temple * fade(41.0, 51.0, a) * fade(-51.0, -25.0, z)
+    # Tighten the underside and break the paired depression into a round pad.
+    pad = spot((a - 17.3) / 13.2, (y + 94.7) / 15.6) * fade(-32.0, -3.0, z)
+    dz += 1.52 * pad - (1.67 - 0.45 * smile) * spot(x / 12.0, (y + 86.7) / 6.9) * fade(-10.0, 5.0, z)
+    dx = side * (0.42 - smile * 0.71) * lower * fade(-13.0, -47.0, z)
+    dx += side * 0.39 * spot((y + 91.64) / 13.0) * fade(-43.0, -19.0, z) * fade(14.0, 37.0, a)
+    dy = (0.03 - 0.044 * smile) * fade(-67.0, -98.0, y)
+    # The hinge follows the underside of the arch on both sides.
+    dx += smile * 1.78 * spot((x + 61.45) / 13.2, (y + 43.0) / 14.22) * fade(3.0, -35.0, z)
+    behind = fade(-35.0, -52.0, x) * fade(-31.0, -64.0, z)
+    dx += smile * behind * (2.23 * spot((y + 51.8) / 13.4) - 1.75 * spot((y + 77.0) / 10.4))
+    dx -= smile * 0.42 * spot((x - 59.2) / 15.0, (y + 41.4) / 16.9)
+    dy -= smile * 0.91 * spot((x - 23.6) / 10.7, (y + 104.8) / 9.7)
+    dy += smile * 0.27 * spot((x + 24.3) / 13.4, (y + 104.1) / 11.6)
+    # Return the anterior pad into the narrowing arch.
+    pad = spot((x - 27.0) / 10.0, (y + 103.0) / 11.0) * fade(-42.0, -10.0, z)
+    dx += 0.91 * smile * pad
+    dz += 1.29 * smile * fade(-70.0, -99.0, y) * spot((a - 22.0) / 13.0) * fade(-38.0, -9.0, z)
+    # Soften the return of the lateral dome and support the philtrum centrally.
+    wing = fade(7.0, 18.0, z)
+    dz -= 1.9 * wing * spot((x - 0.71) / 11.9, (y + 33.4) / 11.57)
+    dz += 0.493 * wing * spot((a - 16.0) / 5.4, (y + 37.6) / 7.1)
+    # The midface lifts as a single continuous pad.
+    crease = face.smile_crease(y, sitting.expression(pose(1, smile)), x)
+    pad = spot((a - crease - 0.56) / 4.41, (y + 50.0) / 13.6) * fade(-15.0, 4.0, z)
+    dz += (0.37 + 1.26 * smile) * pad
+    return q + v3(dx, dy, dz)
+
+
+def freedom(q, smile):
+    x, y, z = q.T
+    a = abs(x)
+    front = fade(-53.0, -19.0, z)
+    iris = fade(8.0, 16.0, a) * fade(52.0, 44.0, a) * fade(12.1, 6.7, y) * fade(-10.8, -5.8, y)
+    tip = fade(23.0, 13.0, a) * fade(-49.0, -41.0, y) * fade(-18.0, -32.0, y)
+    bridge = fade(14.0, 5.4, a) * fade(-33.0, -28.0, y) * fade(16.0, 0.0, y)
+    mouth = (
+        fade(35.0 + 5 * smile, 15.0 + 6 * smile, a)
+        * fade(-82.0, -71.0 - 5 * smile, y)
+        * fade(-38.0, -52.0, y)
+    )
+    facial = 1.0 - (1.0 - iris) * (1.0 - 0.873 * tip) * (1.0 - 0.57 * bridge) * (1.0 - 0.912 * mouth)
+    return (1.0 - facial * front) * fade(35.0, 15.0, y)
+
+
+@lru_cache(maxsize=3)
+def sculpt_field(smile):
+    """Solve once per smile. The open and shut lids have the same support."""
+    from . import muse_relief
+    from .forms import quad_grid
+
+    # A quadrature grid in head space, independent of both delivery levels.
+    e = sitting.expression(pose(1, smile))
+    skin, _, cuts = face.mask_chart(e, 0.36)
+    pts = face.jaw_offset(skin.reshape(-1, 3), e)
+    rows, columns = skin.shape[:2]
+    cells = quad_grid((rows, columns), True).reshape(rows - 1, columns, 4)
+    cells = np.delete(cells, cuts, axis=0).reshape(-1, 4)
+    return muse_relief.solve(
+        pts, cells, lambda q: tissue(contour(q, smile), smile), lambda q: freedom(q, smile)
+    )
 
 
 def brush_edges(points, widths, expression):
@@ -311,7 +402,14 @@ def brush_edges(points, widths, expression):
     rail = unit(tangent)
     across = unit(across - rail * (across * rail).sum(axis=-1, keepdims=True))
     across[short] = unit(across[short].mean(axis=1))[:, None]
-    sides = across * np.maximum(widths[..., None], 0.001) * 0.5
+    # The world-space float32 export has only a few representable
+    # positions across a one-micron tip. Bound the last width ratio so
+    # rounding at head height cannot turn a freckle's last quad inside out.
+    footprint = np.maximum(widths, 0.001)
+    ends = footprint[:, [0, -1]]
+    floor = np.minimum(0.024, 0.16 * footprint[:, [1, -2]])
+    footprint[:, [0, -1]] = np.maximum(ends, floor)
+    sides = across * footprint[..., None] * 0.5
     edge = np.stack([points - sides, points + sides], axis=2)
     normal = unit(np.cross(rail, across))
     ix = np.arange(widths.size * 2).reshape(*widths.shape, 2)[:, :-1, 0]
@@ -639,7 +737,6 @@ def finish(stage, smile, detail, base):
     """
     from pxr import UsdGeom, Vt
 
-    from . import muse_fit
     from .stage import _vec
 
     proxy = detail < 0.6
@@ -649,8 +746,7 @@ def finish(stage, smile, detail, base):
     if proxy and group.GetChild("Glazes"):
         stage.RemovePrim(group.GetChild("Glazes").GetPath())
 
-    def map_skin(points):
-        return 0.001 * contour(points * 1000.0, smile)
+    field = sculpt_field(smile)
 
     for prim in group.GetChildren():
         key = prim.GetName()
@@ -697,15 +793,14 @@ def finish(stage, smile, detail, base):
             "RightNaris",
         ):
             continue
-        use = local[:, 1] < -0.008
-        changed = local.copy()
-        changed[use] = map_skin(local[use])
-        points.Set(_vec(changed))
         if prim.IsA(UsdGeom.Mesh):
             attr = prim.GetAttribute("normals")
-            n = np.array(attr.Get(), float)
-            n[use] = muse_fit.map_normals(local[use], n[use], map_skin)
-            attr.Set(_vec(n))
+            changed, normal = field.warp(local * 1000.0, np.array(attr.Get(), float))
+            attr.Set(_vec(normal))
+        else:
+            changed = field.warp(local * 1000.0)
+        changed *= 0.001
+        points.Set(_vec(changed))
         bounds = prim.GetAttribute("extent")
         old = np.asarray(bounds.Get())
         if old.shape == (2, 3):

@@ -5,7 +5,7 @@ import unittest
 
 import numpy as np
 
-import showcases.tests  # noqa: F401 - shared import root
+from showcases.tests import review
 
 # isort: split
 from atelier import muse_motion, muse_performance, muse_tailor
@@ -28,14 +28,59 @@ class Promenade(unittest.TestCase):
         cap = face.cornea(x, y) - muse_features.guard(x, y)
         self.assertGreater((lid - cap).min(), 0.4)
 
+    @review
+    def test_grinning_cheek_returns_under_ear_without_crossing_the_inner_wall(self):
+        from atelier import face, muse_features, sitting
+
+        smile = 1.0
+        field = muse_features.sculpt_field(smile)
+        expr = sitting.expression(muse_features.pose(1, smile))
+        local, _, _ = face.mask_chart(expr, 0.24)
+        jaw = face.jaw_offset(local.reshape(-1, 3), expr)
+        pole = field.warp(jaw[jaw[:, 1] < -95])
+        # The chin should stay over the lower incisors throughout the grin.
+        self.assertLess(abs(pole[pole[:, 1].argmin(), 0]), 6.0)
+        # In particular check the unobserved region of the volume next
+        # to the ear. A surface-only falloff can invert that whole strip.
+        p = np.mgrid[-65:66:5, -106:-19:5, -93:18:7].reshape(3, -1).T.astype(float)
+        grad = np.stack(
+            [(field.warp(p + d) - field.warp(p - d)) / 0.02 for d in np.eye(3) * 0.01], axis=1
+        )
+        self.assertGreater(np.linalg.det(grad).min(), 0.3)
+
+    def test_cubic_cage_carries_the_paint_and_its_normal_together(self):
+        from atelier import muse_fit
+        from atelier.forms import unit
+        from atelier.muse_relief import Cage
+
+        # Bend and twist a patch. Include exact lattice planes and a mark
+        # beyond the active volume. Normals use the full cofactor, even
+        # when the local map changes both area and orientation.
+        rng = np.random.default_rng(431)
+        offset = np.zeros((14, 12, 13, 3))
+        offset[3:-3, 3:-3, 3:-3] = rng.normal(size=(8, 6, 7, 3)) * 0.41
+        field = Cage(np.array([-16.0, -10.0, -13.0]), 2.5, offset)
+        points = np.vstack([rng.uniform(-8.0, 8.0, (97, 3)), [-6, 0, -3], [0, 51, 0]])
+        n = unit(rng.normal(size=points.shape))
+        moved, normal = field.warp(points, n)
+        np.testing.assert_allclose(moved, field.warp(points), atol=1e-11)
+        np.testing.assert_array_equal(moved[-1], points[-1])
+        self.assertGreater(abs(moved - points).max(), 0.1)
+        np.testing.assert_allclose(normal, muse_fit.map_normals(points, n, field.warp), atol=2e-9)
+
     def test_face_field_preserves_eye_line_and_soft_tissue_through_the_grin(self):
         from atelier.muse_features import contour
 
         xyz = np.mgrid[-68:69:4, -108:5:4, -80:20:6].reshape(3, -1).T.astype(float)
-        eyes = xyz[:, 1] >= -8.0
+        # Only the two sockets carry a rigid rim. Across the temple the
+        # cheek has to blend over a longer arc to avoid a horizontal dent.
+        eyes = (xyz[:, 1] >= -8.0) & (abs(xyz[:, 0]) <= 48.0) & (xyz[:, 2] >= -18.0)
+        temple = np.column_stack((np.full(20, -61.0), -np.arange(20), np.full(20, -82.0)))
         for smile in (0.0, 0.5, 1.0):
             face = contour(xyz, smile)
             np.testing.assert_array_equal(xyz[eyes], face[eyes])
+            x = contour(temple, smile)[:, 0]
+            self.assertLess(abs(np.diff(x, n=2)).max(), 0.045)
             # Compress the angle of the jaw without folding the surface
             # or the wall on the other side of the new smile.
             ends = contour(np.array([[-52, -79, -30], [52, -79, -30]]), smile)
@@ -64,11 +109,16 @@ class Promenade(unittest.TestCase):
         for factor in (1.0, 0.125):
             edge, normals, faces = muse_features.brush_edges(marks, pressure * factor, face.Expression())
             width = np.linalg.norm(edge[:, :, 1] - edge[:, :, 0], axis=-1)
-            np.testing.assert_allclose(width, np.maximum(pressure * factor, 0.001), atol=1e-10)
+            np.testing.assert_allclose(width[:, 1:-1], pressure[:, 1:-1] * factor, atol=1e-10)
+            expected = np.minimum(0.024, 0.16 * pressure[:, [1, -2]] * factor)
+            np.testing.assert_allclose(width[:, [0, -1]], expected, atol=1e-10)
             np.testing.assert_allclose(np.linalg.norm(normals, axis=-1), 1.0)
-            a, b, c, d = edge.reshape(-1, 3)[faces].transpose(1, 0, 2)
-            self.assertGreater(np.cross(b - a, c - a)[:, 2].min(), 0)
-            self.assertGreater(np.cross(c - a, d - a)[:, 2].min(), 0)
+            # A fine tip can turn over after rounding to float USD coordinates.
+            world = (edge * 0.001085 + [0.0, 1.6585, 0.097]).astype(np.float32)
+            for points in edge, world:
+                a, b, c, d = points.reshape(-1, 3)[faces].transpose(1, 0, 2)
+                self.assertGreater(np.cross(b - a, c - a)[:, 2].min(), 0)
+                self.assertGreater(np.cross(c - a, d - a)[:, 2].min(), 0)
 
     def test_moving_brush_follows_the_camera_through_a_reflection_and_a_gust(self):
         from atelier.muse_ink import project, stations

@@ -275,8 +275,9 @@ def identity(detail, cache=None):
         return _cached(cache / "Sculpt", row, lambda: muse_features.sculpt(p, neutral))
 
     key = source.copy()
-    key.update((base / "muse_features.py").read_bytes())
-    for func in (identity, shapes, usd.morph, muse_fit.map_normals):
+    for module in ("muse_features.py", "muse_relief.py"):
+        key.update((base / module).read_bytes())
+    for func in (identity, shapes, usd.morph):
         key.update(inspect.getsource(func).encode())
     key.update(
         repr(
