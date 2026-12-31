@@ -73,7 +73,7 @@ def prepare_player(actor):
     world = np.array(query.ComputeJointSkelTransforms(1.0))
     from types import SimpleNamespace
 
-    p = SimpleNamespace(arms=1.0, feet=True, hands=1.0, tilt=0.0)
+    p = SimpleNamespace(**(fittings.VALUES | {"tilt": 0.0}))
     fittings.arrange(world, bind, names, parents, fittings.shoe_points(actor, cache), False, p)
     world[:, 3, :3] -= world[0, 3, :3] * [1.0, 0.0, 1.0]
     hand = next(q for q in Usd.PrimRange(actor) if q.GetName() == "RightHand")
@@ -344,6 +344,7 @@ def lens(t, p, eyes):
 
 
 def photograph(stage, p):
+    from . import muse_ink
     from .stage import camera
 
     times = tuple(cues.shutter_times(1, glass.FRAMES, p.shutter))
@@ -356,3 +357,5 @@ def photograph(stage, p):
         cam = camera(stage, "Glass", eye, aim, lens=f, aspect=1.85, focus=distance, fstop=iris, frame=t)
     cam.CreateShutterOpenAttr(-p.shutter / 720.0)
     cam.CreateShutterCloseAttr(p.shutter / 720.0)
+    for path in PLAYERS:
+        muse_ink.follow(stage.GetPrimAtPath(path), cam, glass.FRAMES)

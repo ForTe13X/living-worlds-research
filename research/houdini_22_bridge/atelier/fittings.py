@@ -616,6 +616,7 @@ def graph(folder, width, samples, hero=True, cpu=False, adjustments=None, view="
         "Direction",
         "fittings",
     )
+    node = live.layer(node, "Hair_strokes", view, module="muse_ink")
     if view == "full":
         node = live.layer(node, "Roll", "sweep", "", "Direction", "fittings")
     lamps = {"full": "light_room", "front": "front_lights", "turn": "turn_lights"}

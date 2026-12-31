@@ -210,6 +210,7 @@ def lens(t, rail, p):
 
 
 def photograph(stage, p):
+    from . import muse_ink
     from .stage import camera
 
     rail = block(marks(stage))
@@ -218,6 +219,7 @@ def photograph(stage, p):
         cam = camera(stage, "Passage", eye, aim, mm, 36.0, ASPECT, focus, stop, t)
     cam.CreateShutterOpenAttr(-p.shutter / 720.0)
     cam.CreateShutterCloseAttr(p.shutter / 720.0)
+    muse_ink.follow(stage.GetPrimAtPath(ACTOR), cam, FRAMES)
 
 
 def light_passage(stage, p):
@@ -261,6 +263,8 @@ class Shot(NamedTuple):
 
 def staging(study):
     """One asset package, one or more independent references per shot."""
+    from . import muse_ink
+
     if study == "miroir":
         from . import reflet
 
@@ -271,6 +275,7 @@ def staging(study):
             "Touch",
             (
                 "reflet",
+                *muse_ink.SOURCES,
                 "looking_glass",
                 "elbow",
                 "muse_performance",
@@ -306,6 +311,7 @@ def staging(study):
         "Promenade",
         (
             "salute",
+            *muse_ink.SOURCES,
             "elbow",
             "looking_glass",
             "muse_performance",

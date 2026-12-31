@@ -43,6 +43,28 @@ class Promenade(unittest.TestCase):
             jacobian = np.stack([(contour(xyz + d, smile) - face) / 0.01 for d in np.eye(3) * 0.01], axis=1)
             self.assertGreater(np.linalg.det(jacobian).min(), 0.30)
 
+    def test_moving_brush_follows_the_camera_through_a_reflection_and_a_gust(self):
+        from atelier.muse_ink import project, stations
+
+        # In world space these two curves share the same diagonal.
+        # Their optical slopes differ with depth, then reverse in glass.
+        a = np.array([[-1, -1, -5], [0, 0, -4], [1, 1, -3]], dtype=float)
+        bundle = np.concatenate([a, a + [1, 0, 0]])
+        forward = np.eye(4)
+        glass = np.diag([-1.0, 1.0, 1.0, 1.0])
+        plain = project(bundle, forward, (2, 3), 1)
+        back = project(bundle, glass, (2, 3), 1)
+        np.testing.assert_allclose(plain[:3], np.tile([0.5, 0, 1], (3, 1)))
+        np.testing.assert_allclose(back[:, 1], 1.0 - plain[:, 1])
+        np.testing.assert_allclose(back[:, 0], plain[:, 0])
+        self.assertGreater(plain[-1, 0], plain[0, 0])
+
+        fixed = np.repeat(forward[None], 9, axis=0)
+        fixed[:, 3, 2] = -5.0
+        wind = 1.0 - abs(np.linspace(-1, 1, 9))
+        self.assertEqual(stations(fixed, wind), [0, 4, 8])
+        self.assertEqual(stations(fixed, wind * 0.0), [0, 8])
+
     def test_dressed_ring_eases_a_reversing_track_without_releasing_the_ends(self):
         from atelier.muse_groom import ease_turns
 

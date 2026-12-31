@@ -176,10 +176,12 @@ def publish(folder, args, husk, lock):
         if take.digest(folder / "Study.png") != expected:
             raise ValueError("Figure study changed during publication")
     fit = muse_balance.published(actor) | fittings.for_view(args.view, args.adjustments)
+    from . import muse_ink
+
     live.package_sources(
         folder,
         [
-            "sitting",
+            *muse_ink.SOURCES,
             "portrait_lamps",
             "fittings",
             "fitting_plate",
