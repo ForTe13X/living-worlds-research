@@ -65,6 +65,23 @@ def check_cast(path, receipt, files):
         raise ValueError(f"Different character in {path}")
 
 
+def company(source, target):
+    """List the six acting layers and the parts of their single fitted character."""
+    data = json.loads((source / "manifest.json").read_bytes())
+    files = data["files"]
+    needed = {"Acting/" + role.name + ".usdc" for roles in ROLES.values() for role in roles}
+    needed.add("Cast/Source.json")
+    needed.update("Cast/" + name for name in passante.cast_files(files, "Cast/"))
+    if (
+        data["study"] != "repertoire"
+        or not needed.issubset(files)
+        or not all(take.local_entry(source, target, name) for name in needed)
+    ):
+        raise ValueError("Expected a complete performance library")
+    check_cast(source, data["avatar_sha256"], files)
+    return data, {name: files[name] for name in sorted(needed)}
+
+
 def _stage(path, start, end):
     from pxr import Usd, UsdGeom, UsdSkel
 

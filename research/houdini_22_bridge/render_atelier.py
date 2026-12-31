@@ -66,6 +66,11 @@ def arguments(argv=None):
         repertoire.add_argument(
             f"--{key}", required=True, type=Path, help="Houdini shoot folder or its release"
         )
+    ensemble = studies.add_parser("ensemble", help="Add the filmed gestures to the walking Hero GLBs")
+    ensemble.add_argument(
+        "--avatar", required=True, type=Path, help="Original walking avatar with both GLBs"
+    )
+    ensemble.add_argument("--repertoire", required=True, type=Path, help="Six roles on that character")
     sculpture = studies.add_parser("sculpture", help="Inspect both turns with the full Hero model")
     sculpture.add_argument(
         "--avatar", required=True, type=Path, help="Fitted character used for both turns"
@@ -299,15 +304,17 @@ def arguments(argv=None):
         args.modules = args.modules.resolve()
         if not all((args.modules / k / "package.json").is_file() for k in ("three", "esbuild")):
             root.error("The viewer requires three and esbuild in --modules")
-    if args.study in ("sculpture", "repertoire"):
-        scenes = (
-            ("figure", "hair") if args.study == "sculpture" else ("poste", "signet", "passante", "miroir")
-        )
+    if args.study in ("sculpture", "repertoire", "ensemble"):
+        scenes = {
+            "sculpture": ("figure", "hair"),
+            "repertoire": ("poste", "signet", "passante", "miroir"),
+            "ensemble": ("repertoire",),
+        }[args.study]
         for key in ("avatar", *scenes):
             path = getattr(args, key).resolve()
             if key in scenes and (path / "Houdini" / "shoot.json").is_file():
                 path /= "Houdini"
-            receipt = "manifest.json" if key == "avatar" else "shoot.json"
+            receipt = "manifest.json" if key in ("avatar", "repertoire") else "shoot.json"
             if args.out_dir.is_relative_to(path) or not (path / receipt).is_file():
                 root.error(f"Use a separate output and supply the published {key} at --{key}")
             setattr(args, key, path)
@@ -934,9 +941,15 @@ def main():
         if args.study == "proof":
             folder = unique_folder(args.out_dir)
             env["ATELIER_PROOF_FOLDER"] = str(folder)
-        if args.study in ("avatar", "continuity", "dame", "deliver", "measure", "repertoire") or getattr(
-            args, "modules", None
-        ):
+        if args.study in (
+            "avatar",
+            "continuity",
+            "dame",
+            "deliver",
+            "measure",
+            "repertoire",
+            "ensemble",
+        ) or getattr(args, "modules", None):
             env.update(HOUDINI_MAXTHREADS="10", OPENBLAS_NUM_THREADS="2")
         if args.study in ("workshop", "proof") or (args.study == "fittings" and args.cpu):
             env.update(
@@ -984,6 +997,11 @@ def main():
                     folder, houdini_bin(args.hfs, "husk"), optix_only=args.optix_only
                 )
         record(folder, details)
+    elif args.study == "ensemble":
+        from atelier import muse_ensemble
+
+        folder = unique_folder(args.out_dir)
+        record(folder, muse_ensemble.publish(folder, args))
     elif args.study == "sculpture":
         from atelier import muse_inspection
 

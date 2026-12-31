@@ -410,6 +410,28 @@ class Promenade(unittest.TestCase):
         image = np.concatenate([s[0] for s in skin.strips(field, seams, 128)])
         self.assertFalse((np.count_nonzero(image, axis=-1) > 1).any())
 
+    def test_ensemble_reuses_the_skin_without_leaking_another_plays_gaze_colour_or_sleeve(self):
+        from atelier import muse_ensemble, muse_repertoire
+
+        weights = muse_ensemble.weights
+        (salute,) = muse_repertoire.ROLES["passante"]
+        visitor, _ = muse_repertoire.ROLES["miroir"]
+        reader, _ = muse_repertoire.ROLES["poste"]
+        pigment = ["Smile", "BlinkHalf", "GardenSmile", "GardenBlinkHalf", "LiftBrow"]
+        motion = ["Smile", "LiftBrow", "BlinkHalf"]
+        self.assertEqual(weights(pigment, reader, "Mask", motion), (None, None, 0, 2, 1))
+        self.assertEqual(weights(pigment, visitor, "Mask", motion), (0, 2, None, None, 1))
+        eyes = ["LookUp", "RightEyeLookUp", "LeftEyeLookUp"]
+        self.assertEqual(weights(["LookUp"], reader, "LeftEye", eyes), (2,))
+        self.assertEqual(weights(["LookUp"], visitor, "RightEye", eyes), (1,))
+        self.assertEqual(weights(["LookUp"], salute, "RightEye", eyes[:1]), (0,))
+        folds = ["SaluteFold01", "SleeveTurn08"]
+        self.assertEqual(weights(folds, visitor, "FellR", folds[1:]), (None, 0))
+        self.assertEqual(weights(folds, salute, "FellR", folds[:1]), (0, None))
+        self.assertEqual(weights(folds, reader, "FellR", motion), (None, None))
+        with self.assertRaises(ValueError):
+            weights(["Missing"], reader, "Mask", motion)
+
     def test_portable_eye_preserves_the_tear_film_on_shared_and_independent_aims(self):
         from types import SimpleNamespace
 

@@ -88,22 +88,22 @@ def group(scene, stage, path, *, parent=None, morph=None):
     return index
 
 
-def export(stage, path):
+def export(stage, path, *, actor=passante.ACTOR, prop=CARD, furniture=(TABLES, CAFE), offset=None):
     from pxr import UsdGeom, UsdSkel, Vt
 
     scene = muse_gltf.Scene(pose_at_open=True)
     scene.doc["scenes"][0]["name"] = "Le signet"
     clip = scene.doc["animations"][0]
     clip["name"] = "Bookmark"
-    times = muse_gltf.rig(scene, stage, actor=passante.ACTOR, player="Bookmark", frames=grip.FRAMES)
+    times = muse_gltf.rig(scene, stage, actor=actor, player="Bookmark", frames=grip.FRAMES, offset=offset)
     clip["extras"] = {"fps": 24, "firstFrame": 1, "centreOffset": 1.0 - times[0]}
-    for prim in stage.GetPrimAtPath(passante.ACTOR + "/Wardrobe").GetChildren():
+    for prim in stage.GetPrimAtPath(actor + "/Wardrobe").GetChildren():
         if prim.IsA(UsdGeom.Mesh):
             muse_gltf.surface(scene, prim)
-    for props in (TABLES, CAFE):
+    for props in furniture:
         group(scene, stage, props)
-    card = group(scene, stage, CARD)
-    stock = UsdGeom.Xform.Get(stage, CARD)
+    card = group(scene, stage, prop)
+    stock = UsdGeom.Xform.Get(stage, prop)
     values = Vt.Matrix4dArray([stock.ComputeLocalToWorldTransform(t) for t in times])
     tr, ro, scale = UsdSkel.DecomposeTransforms(values)
     if np.max(abs(np.asarray(scale) - 1.0)) > 0.0005:

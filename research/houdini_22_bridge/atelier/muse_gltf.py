@@ -77,7 +77,7 @@ class Scene:
         return self.add("accessors", value)
 
     def channel(self, node, path, times, values, *, reuse=None):
-        anim = self.doc["animations"][0]
+        anim = self.doc["animations"][-1]
         if self.pose_at_open and path in ("translation", "rotation"):
             self.doc["nodes"][node][path] = values[0].tolist()
         if reuse is None:
@@ -178,11 +178,11 @@ class Scene:
             f.write(self.blob)
 
 
-def rig(scene, stage, *, actor="/Muse", player="Player", frames=None, namespace="", mirror_z=False):
+def rig(
+    scene, stage, *, actor="/Muse", player="Player", frames=None, namespace="", mirror_z=False, offset=None
+):
     from pxr import UsdSkel
 
-    # Weight samplers are shared only inside one performance.
-    scene.weights.clear()
     skeleton = UsdSkel.Skeleton.Get(stage, actor + "/Rig")
     labels = list(skeleton.GetJointNamesAttr().Get())
     order = list(skeleton.GetJointsAttr().Get())
@@ -226,6 +226,13 @@ def rig(scene, stage, *, actor="/Muse", player="Player", frames=None, namespace=
         },
     )
     source = UsdSkel.Animation.Get(stage, actor + "/" + player)
+    return performance(scene, source, order, bones, np.asarray(t), frames, mirror_z=mirror_z, offset=offset)
+
+
+def performance(scene, source, order, bones, rest, frames, *, mirror_z=False, offset=None):
+    """Sample another action on an existing skin, including shutter and root travel."""
+    scene.weights.clear()
+    stage = source.GetPrim().GetStage()
     if list(source.GetJointsAttr().Get()) != order:
         raise ValueError("Clip and skeleton use different joint orders")
     tr, ro = source.GetTranslationsAttr(), source.GetRotationsAttr()
@@ -243,6 +250,8 @@ def rig(scene, stage, *, actor="/Muse", player="Player", frames=None, namespace=
         return np.concatenate((a, a[-1:]))
 
     positions = sampled(tr)
+    if offset is not None:
+        positions[:, 0] += offset
     rotations = unit(sampled(ro))
     if mirror_z:
         positions[..., 2] *= -1
@@ -250,7 +259,7 @@ def rig(scene, stage, *, actor="/Muse", player="Player", frames=None, namespace=
     signs = (rotations[1:] * rotations[:-1]).sum(axis=2) < 0.0
     rotations[1:] *= np.cumprod(np.where(signs, -1.0, 1.0), axis=0)[..., None]
     for i, k in enumerate(bones):
-        if np.max(abs(positions[:, i] - t[i])) > 2.0e-6:
+        if np.max(abs(positions[:, i] - rest[i])) > 2.0e-6:
             scene.channel(k, "translation", scene.time, positions[:, i])
         scene.channel(k, "rotation", scene.time, rotations[:, i])
     scene.channels = list(source.GetBlendShapesAttr().Get() or [])
@@ -339,7 +348,7 @@ def chart(prim, positions):
     return positions[indices], normals[indices], faces, indices
 
 
-def tint_morphs(scene, prim, index, base, textured):
+def tints(prim, index, base, textured):
     """Keep moving cheek and cornea paint on ordinary glTF colour targets."""
     from .muse_performance import GAZE, TINTS
 
@@ -348,9 +357,6 @@ def tint_morphs(scene, prim, index, base, textured):
     if not eye and (name != "Mask" or not all(prim.HasAttribute("primvars:" + k + "Paint") for k in TINTS)):
         return None
     keys = GAZE if eye else TINTS
-
-    def color(a):
-        return scene.accessor(a, target=34962)
 
     if eye:
         colors = muse_swatches.eye_layers(prim)[:, index]
@@ -364,13 +370,28 @@ def tint_morphs(scene, prim, index, base, textured):
         if textured:
             # A little reflected light bounds the ratio at the mouth corners.
             paint = [neutral * (value + 0.043) / (base + 0.043) for value in paint]
+    return neutral, {
+        key: np.clip(pigment, 0, 1) - neutral for key, pigment in zip(keys, paint, strict=True)
+    }
+
+
+def tint_morphs(scene, prim, index, base, textured):
+    source = tints(prim, index, base, textured)
+    if source is None:
+        return None
+    neutral, changes = source
+
+    def color(a):
+        return scene.accessor(a, target=34962)
+
     zero = color(np.zeros_like(neutral))
     deltas = {}
-    for key, pigment in zip(keys, paint, strict=True):
-        change = color(np.clip(pigment, 0, 1) - neutral)
+    for key, pigment in changes.items():
+        change = color(pigment)
         # The mirror has a separate channel for each eye. Both closed
         # smiles inherit the colour of the corresponding open smile.
-        alias = name + key if eye else "Blink" + ("Half" if key == "HalfSmile" else "Smile")
+        name = prim.GetName()
+        alias = name + key if name != "Mask" else "Blink" + ("Half" if key == "HalfSmile" else "Smile")
         deltas[key] = deltas[alias] = change
     return color(neutral), zero, deltas
 
