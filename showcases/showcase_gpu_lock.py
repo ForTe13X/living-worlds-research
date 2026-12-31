@@ -219,6 +219,21 @@ def _reserve(path, owner_tag, stale_seconds, poll_seconds, timeout):
             time.sleep(min(poll_seconds, remaining, stale_seconds / 4))
 
 
+def _drop_marker(marker: Path) -> None:
+    # On Windows an observer checking the PID can briefly have the file
+    # open without FILE_SHARE_DELETE. Retry only our unique marker. If it
+    # vanished, the caller must leave any replacement directory alone.
+    for delay in (0.01, 0.02, 0.04, 0.08, 0.16, 0.32):
+        try:
+            marker.unlink()
+            return
+        except OSError as exc:
+            if getattr(exc, "winerror", None) != 32:  # ERROR_SHARING_VIOLATION
+                raise
+            time.sleep(delay)
+    marker.unlink()
+
+
 @contextmanager
 def acquire_rtx4090_lock(
     lock_path: Path | str | None = None,
@@ -256,7 +271,7 @@ def acquire_rtx4090_lock(
         if worker.ident is not None:
             worker.join()
         try:
-            marker.unlink()
+            _drop_marker(marker)
             path.rmdir()
         except FileNotFoundError:
             pass

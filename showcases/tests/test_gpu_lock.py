@@ -75,6 +75,25 @@ class RenderLockTests(unittest.TestCase):
         with acquire_rtx4090_lock(self.lock, timeout=0):
             self.assertTrue(older.is_file())
 
+    def test_a_pid_reader_cannot_block_the_next_render_batch(self):
+        unlink = Path.unlink
+        tries = []
+
+        def busy(path, *args, **kwargs):
+            if path.parent == self.lock:
+                tries.append(path)
+                if len(tries) < 3:
+                    error = PermissionError("An observer is reading the PID")
+                    error.winerror = 32
+                    raise error
+            return unlink(path, *args, **kwargs)
+
+        with patch.object(Path, "unlink", busy), acquire_rtx4090_lock(self.lock, timeout=0):
+            (marker,) = self.lock.iterdir()
+        self.assertEqual(tries, [marker] * 3)
+        with acquire_rtx4090_lock(self.lock, timeout=0):
+            self.assertFalse(marker.exists())
+
     def test_an_old_job_cannot_release_its_replacement(self):
         with acquire_rtx4090_lock(self.lock):
             self.lock.rename(self.lock.with_name("previous"))
@@ -173,9 +192,9 @@ class RenderLockTests(unittest.TestCase):
 
                 # timeout parameter forwards cleanly to acquire_rtx4090_lock.
                 busy_lock = self.lock.parent / f"busy_{tag}.lock"
-                with acquire_rtx4090_lock(busy_lock):
-                    with (
-                        self.assertRaises(TimeoutError),
-                        mod.acquire_rtx4090_lock(busy_lock, timeout=0),
-                    ):
-                        self.fail("Wrapper failed to forward timeout")
+                with (
+                    acquire_rtx4090_lock(busy_lock),
+                    self.assertRaises(TimeoutError),
+                    mod.acquire_rtx4090_lock(busy_lock, timeout=0),
+                ):
+                    self.fail("Wrapper failed to forward timeout")
