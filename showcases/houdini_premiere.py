@@ -112,6 +112,20 @@ NOTES = {
             (144, "A smile"),
         ],
     },
+    "doublure": {
+        "title": "La doublure",
+        "synopsis": "Two women sit for the same photograph. A shutter clicks. Only one of them crosses the studio floor.",
+        "tech": "Houdini  ·  Six performances  ·  Stereo foley",
+        "poster": 36,
+        "shots": True,
+        "cues": [(1, "The sitting"), (73, "The print"), (121, "Across the floor"), (265, "The touch")],
+    },
+    "repertoire": {
+        "title": "Repertoire",
+        "synopsis": "Six performances on the same 104-joint rig. Choose a pair to inspect the expression, the ring hand and the timing of the reply.",
+        "tech": "Houdini  ·  Hero model  ·  Native USD animation",
+        "cues": [(1, "The two looks"), (2, "The ring hand"), (3, "The reply")],
+    },
     "turns": {
         "title": "In the round",
         "synopsis": "The brim slips past her cheek. Follow the line of her jaw, then the loose ends of the bob at the nape.",
@@ -398,6 +412,70 @@ class Programme:
                 self.asset(archive, data, item)
                 self.asset(actor["folder"], original, name)
         return cast
+
+    def repertoire(self, actor: dict, released: dict) -> dict:
+        """Match the acting to the dressed character and to every available film."""
+        folder = self.root / "Repertoire"
+        index = folder / "manifest.json"
+        record = manifest(index)
+        if (
+            record.get("study") != "repertoire"
+            or record.get("avatar_sha256") != actor["receipt"]
+            or record.get("scene") != "Repertoire.hiplc"
+            or record.get("component") != "Repertoire.usda"
+        ):
+            raise ValueError("Unexpected performance library or character release")
+        self.cast(folder, record, actor)
+        for study, directory in released.items():
+            shot = manifest(take_folder(self.root / directory) / "manifest.json")
+            if shot["files"]["Theatre.usdc"] != record["stages"].get(study):
+                raise ValueError(f"Different performance stage for {study}")
+        plays = [("Reader", "Conjuror"), ("Salute", "Bookmark"), ("Visitor", "Answer")]
+        scene = self.url(self.asset(folder, record, record["scene"]))
+        files = [
+            ["All performances · HIP", scene],
+            ["Character · USD", self.url(self.asset(folder, record, record["component"]))],
+        ]
+        pictures = {}
+        for pair in plays:
+            for role in pair:
+                cue = record["performances"][role]
+                if not cue["first"] <= cue["cue"] <= cue["last"]:
+                    raise ValueError(f"Missing performance cue for {role}")
+                layer = self.asset(folder, record, "Acting/" + role + ".usdc")
+                files.append([role + " · USD", self.url(layer)])
+                if "prints" in record:
+                    frame = self.asset(folder, record, "Prints/" + role + ".png")
+                    if image_size(frame) != (record["prints"]["width"], record["prints"]["height"]):
+                        raise ValueError(f"Unexpected studio print for {role}")
+                    pictures[role] = self.url(frame)
+        files.append(["Performance manifest", self.url(index)])
+        result = {"files": files, "scene": scene}
+        if pictures:
+            result.update(
+                size=(2 * record["prints"]["width"], record["prints"]["height"]),
+                spreads=plays,
+                frames=[pictures[left] for left, _ in plays],
+                mate=[pictures[right] for _, right in plays],
+            )
+        return result
+
+    def screen_test(self, actor: dict) -> dict:
+        folder = Path("La-Doublure")
+        source = take_folder(self.root / folder)
+        info = manifest(source / "manifest.json")
+        library = self.root / "Repertoire" / "manifest.json"
+        if info.get("avatar_sha256") != actor["receipt"] or info.get("repertoire_sha256") != file_digest(
+            library
+        ):
+            raise ValueError("The screen test needs its own performance library")
+        for name, digest in manifest(library)["files"].items():
+            if name.startswith(("Acting/", "Cast/")):
+                relative = "Company/" + name
+                if info["files"].get(relative) != digest:
+                    raise ValueError(f"Changed screen test asset {name}")
+                self.asset(source, info, relative)
+        return self.film(folder, "doublure", "La-Doublure", (9, 5), frame_count=360)
 
     def sculpture(self, actor: dict, printed: bool) -> dict:
         """Match a high-resolution browser rig to both original camera stages."""
@@ -868,6 +946,17 @@ def build(
         if "refit" not in muse:
             raise ValueError("The character programme needs both full-length fitting prints")
         muse.update(size=muse["figure"]["size"], anchor=muse["figure"]["anchor"])
+        if (root / "Repertoire" / "manifest.json").is_file():
+            sources = {"poste": first, "signet": insert, "passante": walk, "miroir": reflection}
+            roles = programme.repertoire(
+                alternate, {key: path for key, path in sources.items() if key in entries}
+            )
+            if (take_folder(root / "La-Doublure") / "manifest.json").is_file():
+                entries["doublure"] = programme.screen_test(alternate)
+            if roles.get("spreads"):
+                entries["repertoire"] = roles
+            else:
+                muse["files"].extend(roles["files"])
         rotations = programme.in_the_round(alternate)
         if rotations:
             entries["turns"] = rotations

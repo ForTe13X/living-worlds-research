@@ -667,7 +667,7 @@ dialog p { color: var(--stone); font-size: 15px; margin: 18px 0 24px; }
     <h1 id="title" aria-live="polite"></h1>
     <p id="synopsis"></p>
     <p id="format"></p>
-    <a id="openFigure" target="_blank" rel="noopener" hidden>Figure in 3D<svg aria-hidden="true"><use href="#external"/></svg></a>
+    <a id="openFigure" target="_blank" rel="noopener" hidden><span>Figure in 3D</span><svg aria-hidden="true"><use href="#external"/></svg></a>
     <a id="openModel" target="_blank" rel="noopener" hidden><span>Explore the model in 3D</span><svg aria-hidden="true"><use href="#external"/></svg></a>
     <a id="onSet" target="_blank" rel="noopener" hidden><span><span id="inspect">Inspect frame </span><span id="pose"></span> in 3D</span><svg aria-hidden="true"><use href="#external"/></svg></a>
     <div id="chapters">
@@ -753,7 +753,7 @@ for (const [i, key] of order.entries()) {
   nav.append(link);
 }
 for (const [key, work] of Object.entries(programme)) {
-  if (work.movie) positions[key] = work.poster || 1;
+  if (work.frames) positions[key] = work.poster || 1;
   if (work.poster > 1) posters.add(key);
 }
 let id, entry, running = false, revision = 0, callback;
@@ -777,11 +777,11 @@ function count(n) {
   positions[id] = Math.min(entry.frames.length, Math.max(1, n));
   const frame = positions[id];
   seek.value = frame;
-  const label = posters.has(id) ? "Poster, frame " : "Frame ";
+  const label = entry.spreads ? "Pair " : posters.has(id) ? "Poster, frame " : "Frame ";
   seek.setAttribute("aria-valuetext", label + frame + " of " + entry.frames.length);
   const progress = posters.has(id) ? 0 : (frame - 1) / (entry.frames.length - 1);
   seek.style.setProperty("--position", progress * 100 + "%");
-  byId("number").textContent = pad(frame);
+  byId("number").textContent = entry.spreads ? frame : pad(frame);
   if (!byId("onSet").hidden) {
     const segment = entry.stages?.find(s => frame >= s.first && frame <= s.last);
     const key = segment?.key || entry.stages?.[0]?.key || id;
@@ -791,6 +791,14 @@ function count(n) {
       : entry.stages ? "Inspect " + subject + " frame " : "Inspect frame ";
     byId("pose").textContent = local ? pad(local) : "";
     byId("onSet").href = programme[key].rehearsal + (local ? "#frame=" + local : "");
+  }
+  if (entry.spreads) {
+    const [left, right] = entry.spreads[frame - 1];
+    byId("openFigure").href = entry.frames[frame - 1];
+    byId("openModel").href = entry.mate[frame - 1];
+    byId("openFigure").querySelector("span").textContent = left + " · PNG";
+    byId("openModel").querySelector("span").textContent = right + " · PNG";
+    byId("screen").setAttribute("aria-label", left + " and " + right + ". Show next pair");
   }
   if (entry.mate && entry.sculpture) {
     byId("openFigure").href = entry.sculpture + "#figure=" + frame;
@@ -823,7 +831,7 @@ function stop() {
   movie.pause();
 }
 function hold(frame = positions[id], keepPoster = false) {
-  if (!entry.movie) return;
+  if (!entry.frames) return;
   if (!keepPoster) posters.delete(id);
   stop();
   report("");
@@ -842,13 +850,14 @@ function hold(frame = positions[id], keepPoster = false) {
   Promise.all([still.decode(), mate.decode()]).then(() => {
     if (token === revision) still.hidden = false;
   }).catch(() => {
-    if (token === revision) report("A paired print is unavailable. Keep both rotation folders together.");
+    if (token === revision) report("A paired print is unavailable. Keep the original prints together.");
   });
 }
 for (const link of ["onSet", "openFigure", "openModel"]) {
   byId(link).addEventListener("click", () => { if (running) hold(); });
 }
 function play() {
+  if (entry.spreads) return hold(positions[id] % entry.spreads.length + 1);
   if (!entry.movie) return;
   if (running) return hold();
   // A fresh poster opens the film at the beginning. Jogging from the poster
@@ -914,14 +923,14 @@ function sound(enabled) {
 byId("sound").onclick = () => sound(movie.muted);
 
 function cues(points) {
-  byId("cueTitle").textContent = entry.shots ? "Shot list" : "Key frames";
+  byId("cueTitle").textContent = entry.spreads ? "Studio prints" : entry.shots ? "Shot list" : "Key frames";
   byId("cues").replaceChildren();
   for (const [n, title] of points) {
     const button = document.createElement("button");
     const image = document.createElement("img");
     const number = document.createElement("small");
     button.dataset.frame = n;
-    button.setAttribute("aria-label", title + ", frame " + n);
+    button.setAttribute("aria-label", entry.spreads ? entry.spreads[n - 1].join(" and ") : title + ", frame " + n);
     image.alt = "";
     image.fetchPriority = "low";
     let thumb = image;
@@ -933,7 +942,7 @@ function cues(points) {
       thumb.append(image, detail);
     }
     image.src = entry.frames[n - 1];
-    number.textContent = pad(n);
+    number.textContent = entry.spreads ? String(n).padStart(2, "0") : pad(n);
     button.append(thumb, title, number);
     button.onclick = event => {
       hold(n);
@@ -1111,7 +1120,7 @@ function select() {
   id = next;
   entry = programme[id];
   report("");
-  const film = !!entry.movie;
+  const film = !!entry.movie, plates = !!entry.frames, album = !!entry.spreads;
   const [width, height] = entry.size;
   document.title = entry.title + " · Houdini Showcase · Living Worlds Research";
   document.body.classList.toggle("shots", !!entry.shots);
@@ -1123,25 +1132,34 @@ function select() {
   for (const label of ["title", "synopsis", "tech"]) byId(label).textContent = entry[label];
   const number = nav.querySelector("[aria-current] span").textContent;
   byId("kind").textContent = number + " / " + (entry.mate ? "Model study" : grouped ? (id === "dame" ? "Film" : "Shot") : film ? "Short film" : "Portrait diptych");
-  byId("format").textContent = width + " × " + height + (film
+  byId("format").textContent = (album ? width / 2 : width) + " × " + height + (film
     ? "  ·  " + Number((entry.frames.length / entry.fps).toFixed(2)) + " s  ·  " + entry.fps + " fps"
     : "  ·  per print");
   byId("onSet").hidden = !entry.rehearsal && !entry.stages?.length;
-  byId("openFigure").hidden = !entry.mate || !entry.sculpture;
+  byId("openFigure").hidden = !album && (!entry.mate || !entry.sculpture);
+  byId("openFigure").querySelector("span").textContent = "Figure in 3D";
   byId("openFigure").removeAttribute("href");
   byId("openModel").hidden = !entry.mate;
   byId("openModel").querySelector("span").textContent = entry.sculpture ? "Hair in 3D" : "Explore the model in 3D";
   if (entry.mate && entry.sculpture) byId("format").textContent += "  ·  3D " + entry.sculptureMB + " MB";
-  if (entry.mate) byId("openModel").href = entry.avatar;
+  if (entry.mate && entry.avatar) byId("openModel").href = entry.avatar;
   else byId("openModel").removeAttribute("href");
   byId("fitting").hidden = !entry.avatar;
   if (entry.avatar) byId("fitting").href = entry.avatar;
-  byId("open").href = film ? entry.movie : entry.anchor;
-  byId("open").querySelector("span").textContent = film ? "Open film" : "Open painting";
-  pair.hidden = proof.hidden = byId("studies").hidden = film;
-  byId("screen").hidden = byId("transport").hidden = byId("chapters").hidden = !film;
+  byId("open").href = album ? entry.scene : film ? entry.movie : entry.anchor;
+  byId("open").querySelector("span").textContent = album ? "Houdini scene" : film ? "Open film" : "Open painting";
+  pair.hidden = proof.hidden = byId("studies").hidden = plates;
+  byId("screen").hidden = byId("transport").hidden = byId("chapters").hidden = !plates;
+  byId("toggle").hidden = byId("loop").hidden = album;
+  byId("transport").setAttribute("aria-label", album ? "Compare performances" : "Film playback");
+  seek.setAttribute("aria-label", album ? "Current pair" : "Current frame");
+  for (const [key, verb] of [["back", "Previous"], ["step", "Next"]]) {
+    const label = verb + (album ? " pair" : " frame");
+    byId(key).title = label + (key === "step" ? " (Right arrow)" : " (Left arrow)");
+    byId(key).setAttribute("aria-label", label);
+  }
   document.querySelectorAll(".filmKeys").forEach(item => item.hidden = !film);
-  document.documentElement.style.setProperty("--aspect", (film ? 1 : 2) * width / height);
+  document.documentElement.style.setProperty("--aspect", (plates ? 1 : 2) * width / height);
   byId("screen").classList.toggle("double", !!entry.mate);
   byId("sound").hidden = byId("soundKey").hidden = !film || !!entry.mate;
   mate.hidden = !entry.mate;
@@ -1152,18 +1170,21 @@ function select() {
     if (entry.mate) movie.removeAttribute("poster");
     else movie.poster = entry.frames[positions[id] - 1];
     movie.src = entry.movie;
-    seek.max = byId("total").textContent = entry.frames.length;
-    cues(entry.cues);
-    hold(positions[id], true);
   } else {
     movie.removeAttribute("src");
     movie.removeAttribute("poster");
     movie.load();
+  }
+  if (plates) {
+    seek.max = byId("total").textContent = entry.frames.length;
+    cues(entry.cues);
+    hold(positions[id], true);
+  } else {
     sitting(pose);
   }
 }
 for (const image of viewer.querySelectorAll("img")) image.onerror = () => {
-  if ((image === still || image === mate) === !!entry.movie) report("Image unavailable. Keep the review folders together.");
+  if ((image === still || image === mate) === !!entry.frames) report("Image unavailable. Keep the review folders together.");
 };
 edition.addEventListener("change", () => {
   const next = edition.value;
@@ -1211,7 +1232,11 @@ byId("files").onclick = () => {
   const files = [...entry.files];
   if (entry.avatar) files.unshift(["Fitting room · 3D", entry.avatar]);
   if (!byId("onSet").hidden) files.unshift([byId("onSet").textContent.trim(), byId("onSet").getAttribute("href")]);
-  if (entry.movie) {
+  if (entry.spreads) {
+    const n = positions[id] - 1;
+    const [left, right] = entry.spreads[n];
+    files.unshift([left + " · PNG", entry.frames[n]], [right + " · PNG", entry.mate[n]]);
+  } else if (entry.movie) {
     const label = "Frame " + pad(positions[id]) + " · ";
     if (entry.mate) files.unshift([label + "Hair · PNG", entry.mate[positions[id] - 1]]);
     files.unshift([label + (entry.mate ? "Figure · PNG" : "PNG"), entry.frames[positions[id] - 1]]);
@@ -1244,7 +1269,7 @@ document.addEventListener("keydown", event => {
     return;
   }
   const direction = key === "arrowleft" ? -1 : key === "arrowright" ? 1 : 0;
-  if (!entry.movie) {
+  if (!entry.frames) {
     if (direction && pair.dataset.mode === "split" && !event.target.matches("input")) {
       event.preventDefault();
       comparison(sliders[0].valueAsNumber + direction);

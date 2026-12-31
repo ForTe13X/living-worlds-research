@@ -786,6 +786,39 @@ class PremiereTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Promenade"):
                 join(actor)
 
+    def test_performance_pairs_follow_the_actual_shot_and_share_the_studio_cast(self):
+        folder = self.root / "Repertoire"
+        actor = {"receipt": "Studio"}
+        plays = ("Reader", "Conjuror", "Salute", "Bookmark", "Visitor", "Answer")
+        files = {"Repertoire.usda": b"actor", "Repertoire.hiplc": b"scene"}
+        for role in plays:
+            files["Acting/" + role + ".usdc"] = role.encode()
+            files["Prints/" + role + ".png"] = png((16, 20))
+        take = self.root / "Film"
+        record(take, {"Theatre.usdc": b"camera"})
+        record(
+            folder,
+            files,
+            study="repertoire",
+            scene="Repertoire.hiplc",
+            component="Repertoire.usda",
+            avatar_sha256="Studio",
+            prints={"width": 16, "height": 20},
+            stages={"poste": premiere.file_digest(take / "Theatre.usdc")},
+            performances={role: {"first": 1, "cue": 1, "last": 2} for role in plays},
+        )
+        with patch.object(self.programme, "cast") as cast:
+            pages = self.programme.repertoire(actor, {"poste": take})
+            self.assertEqual(pages["size"], (32, 20))
+            self.assertEqual(pages["mate"][1], "Repertoire/Prints/Bookmark.png")
+            self.assertIs(cast.call_args.args[2], actor)
+            record(take, {"Theatre.usdc": b"recast"})
+            with self.assertRaisesRegex(ValueError, "performance stage"):
+                self.programme.repertoire(actor, {"poste": take})
+            (folder / "Acting/Answer.usdc").write_bytes(b"changed")
+            with self.assertRaisesRegex(ValueError, "changed file"):
+                self.programme.repertoire(actor, {})
+
     def test_sculpture_needs_the_same_held_poses_and_camera_stages(self):
         actor = {"receipt": "Studio"}
         stages = {}
