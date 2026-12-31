@@ -68,14 +68,15 @@ Park and jazz accept `--resume` to reuse frames whose dimensions, checksums and 
 
 ### Regression tests
 
-While editing, choose one area or omit the area to check all five. The fast path uses ordinary Python with NumPy and Pillow. It needs neither a renderer nor a DCC licence.
+While editing, list the areas you touched. Each runs once. Omit the list to check all six. The fast path uses ordinary Python with NumPy and Pillow. It needs neither a renderer nor a DCC licence.
 
 ```powershell
-python -B -m showcases.tests portrait
+python -B -m showcases.tests portrait avatar
+python -B -m showcases.tests portrait avatar -k brow -k gaze
 python -B -m showcases.tests
 ```
 
-The other areas are `films` (Basalt Steps and Crosswind), `motion` (park, stage and cinema), `delivery` (previews, editing masters and packaging) and `workers` (GPU leases and process cleanup).
+Use `-k` to match part of a test name. Repeat it to include more matches. The other areas are `films` (including the bookshop and garden sequences), `motion` (park, stage and cinema), `delivery` (previews, editing masters and packaging) and `workers` (GPU leases and process cleanup).
 
 After the quick run, use `python -B -m showcases.tests --review` on the same revision for the remaining geometry sweeps and file round trips. Use `--full` for both groups in a single process. Standard discovery below also runs both. Pick one complete route per revision.
 
