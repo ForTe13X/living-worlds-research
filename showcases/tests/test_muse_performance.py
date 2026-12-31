@@ -43,6 +43,18 @@ class Promenade(unittest.TestCase):
             jacobian = np.stack([(contour(xyz + d, smile) - face) / 0.01 for d in np.eye(3) * 0.01], axis=1)
             self.assertGreater(np.linalg.det(jacobian).min(), 0.30)
 
+    def test_dressed_ring_eases_a_reversing_track_without_releasing_the_ends(self):
+        from atelier.muse_groom import ease_turns
+
+        t, a = np.meshgrid(np.linspace(0, 1, 49), np.arange(12) * np.pi / 6, indexing="ij")
+        ring = np.stack([np.cos(a), 27.0 * t, np.sin(a)], axis=-1)
+        ring[22:25, 0, 1] -= [0.34, 1.28, 0.61]
+        before = ring.copy()
+        ease_turns(ring)
+        np.testing.assert_array_equal(ring[[0, -1]], before[[0, -1]])
+        np.testing.assert_array_equal(ring[:, 1:], before[:, 1:])
+        self.assertGreater(float(np.diff(ring[:, 0, 1]).min()), 0.0)
+
     def test_hair_threads_stay_attached_as_the_lock_moves(self):
         from atelier.muse_groom import parting
         from atelier.muse_swatches import lock_colour

@@ -196,6 +196,8 @@ class Comb:
         cols = indices(nv, ratio, wrap)
         take = np.ix_(rows, cols)
         points0 = self.drape(points[take], 0)
+        if self.hair and name != "Lining":
+            ease_turns(points0)
         c = colors if np.ndim(colors) == 1 else np.broadcast_to(colors, points.shape)[take]
         mesh = self.draw.grid(name, points0, material, c, wrap=wrap, flip=flip)
         if mesh is not None and self.hair:
@@ -483,7 +485,121 @@ FALLS = (
 )
 
 
+# Four successive locks from the part to the outer rim. The centreline
+# stations and breadths share the same head space as the loose waves.
+HELD_SWEEP = {
+    6: (
+        (-8.4, 69.8, -8.8, 1),
+        (-26.3, 48.2, 15.4, 6.5),
+        (-36.8, 30.7, 18.7, 6),
+        (-51.2, 19.9, 12.9, 5),
+        (-69.4, 14.5, 3.2, 6.3),
+        (-97.7, 16.8, -8.7, 6),
+        (-121.7, 15.2, -22.6, 3),
+        (-136.8, 11, -36.4, 1.4),
+        (-145.6, 3.4, -53.6, 0.1),
+    ),
+    7: (
+        (-15, 66.7, -11.8, 1),
+        (-35, 43.3, 1.9, 5),
+        (-48.5, 21.5, -1, 7.8),
+        (-63.8, 5.1, -3.1, 10.1),
+        (-90.3, -2.4, -4.3, 12.1),
+        (-108.5, -7, -8.4, 11),
+        (-119.6, -17.3, -16, 9.5),
+        (-118.2, -35.2, -26.5, 11.2),
+        (-109.9, -50.5, -31.3, 10.6),
+        (-101.6, -67.2, -28.3, 10.3),
+        (-95.9, -82.9, -25, 10.5),
+        (-88.9, -94, -23.3, 8.4),
+        (-82.3, -102.9, -21.3, 5.3),
+        (-90, -113.2, -27.8, 0.2),
+    ),
+    8: (
+        (-42.6, 61.8, -41.7, 2),
+        (-58.5, 31.5, -21.1, 6.8),
+        (-80, 8.8, -20, 10.2),
+        (-103.3, -7.2, -25, 10.5),
+        (-114.5, -21.9, -31.4, 10.2),
+        (-122.3, -36.4, -35.2, 11.2),
+        (-133.6, -51.9, -38.2, 9.9),
+        (-139.1, -67.1, -40.5, 8.6),
+        (-137.8, -83.7, -40, 9.4),
+        (-129.9, -99.3, -38.2, 8.7),
+        (-112.4, -103.9, -33.7, 4.1),
+        (-100, -96.1, -33.1, 0.2),
+    ),
+    9: (
+        (-50.5, 66.2, -39, 4),
+        (-67.1, 40.9, -42.8, 11),
+        (-93.4, 28.8, -44, 10),
+        (-109.2, 15.1, -48.4, 10),
+        (-119.7, -0.9, -51.8, 13),
+        (-127, -17.9, -58.8, 10.5),
+        (-130.6, -28.8, -71.9, 8.5),
+        (-129.4, -39.2, -85.6, 5.3),
+        (-121, -49.9, -96, 0.1),
+    ),
+}
+
+
+LOOSE_SWEEP = {
+    (7, -1): (
+        (-17.6, 67.2, -14.4, 1),
+        (-43.4, 44, -2.7, 6),
+        (-65.6, 22.7, -3.8, 9),
+        (-84, 7.1, -8.7, 9),
+        (-97.6, -7.4, -11.7, 10),
+        (-109.9, -23.2, -15.9, 9),
+        (-112.2, -40.4, -20.8, 7),
+        (-101.2, -53.4, -23.6, 6),
+        (-84.7, -60.8, -30.1, 4),
+        (-70.7, -59.1, -37.5, 0.2),
+    ),
+    (6, 1): (
+        (17.7, 83.1, -9.2, 1),
+        (31.5, 65.5, 3.3, 5),
+        (41.2, 51.1, 4, 7.6),
+        (55.4, 41.1, -2, 6),
+        (71.8, 32.7, -7.2, 6.4),
+        (83.2, 20.6, -10.2, 6),
+        (94, 4.1, -17.1, 3),
+        (98.9, -11.1, -27.3, 0.1),
+    ),
+    (7, 1): (
+        (27.9, 66.2, -13.9, 1),
+        (41.9, 43.2, -6.7, 5),
+        (58.4, 18.2, -12.8, 10),
+        (72.8, -0.4, -17.6, 11),
+        (83, -14.5, -17.2, 10),
+        (87.8, -30.3, -10.6, 8),
+        (86.5, -48.1, -9.1, 7),
+        (84.3, -67, -20.7, 7),
+        (77.7, -79, -29.7, 6),
+        (75.1, -92, -34.5, 4),
+        (85.1, -103.6, -38, 0.2),
+    ),
+    (8, 1): (
+        (59.5, 46, -42.9, 2),
+        (76.1, 23.6, -40.4, 6),
+        (91.9, 0.7, -35.5, 9),
+        (106.8, -19.3, -33, 9),
+        (108.4, -34.7, -30.7, 8),
+        (101.1, -48.1, -27.9, 8),
+        (102.4, -70, -31.6, 9),
+        (97.1, -90.2, -36.6, 10),
+        (89.6, -102.5, -42.3, 7),
+        (90.7, -113.3, -46.2, 4),
+        (99.7, -123.4, -53.1, 0.2),
+    ),
+}
+
+
 def waveside(i, side, hat):
+    if not hat and (i, side) in LOOSE_SWEEP:
+        return np.array(LOOSE_SWEEP[i, side], dtype=float)
+    if hat and side < 0 and i in HELD_SWEEP:
+        return np.array(HELD_SWEEP[i], dtype=float)
     # Short arcs grow out of the part under the felt where the long
     # waves turn away. Follow the forehead before rolling out over it.
     if i >= len(FALLS):
@@ -591,9 +707,15 @@ def secondary(draw, hat):
             )
             ink = mix(tint("1c0e0a"), tint("653923"), sat(hue - 0.073 * (i > 1)) ** 1.42)
             if i in (6, 7, 8):
-                a = spot((t - (0.46 if i == 7 else 0.60)) / 0.183)
-                lit = (0.28 + 0.41 * (side < 0)) * (0.21 + 0.44 * hue) * a
+                crest = spot((t - (0.46 if i == 7 else 0.60)) / 0.183)
+                lit = (0.28 + 0.21 * (side < 0)) * (0.21 + 0.44 * hue) * crest
                 ink = mix(ink, tint("985129") if side > 0 else tint("ad6534"), lit)
+            if side < 0 and i in (6, 7, 8, 9):
+                # The back waves catch the same strips of light as the fringe.
+                # Break their reflection across the ridges of each twist.
+                rays = waves.sunlight(arrange(pos, hat), hat)
+                ridge = sat(0.41 + 0.39 * np.sin(5.0 * a + phase) + 0.36 * noise(a * 26, t * 6, 491 + i))
+                ink += tint("f9ba6c") * (rays * (0.117 + 0.55 * ridge**2))[..., None]
             draw.grid("Sweep" + str(i) + ("L" if side < 0 else "R"), pos, "Chestnut", ink, wrap=True)
 
 
@@ -656,6 +778,38 @@ def parting(name, points, colors, count):
     return hairs.swapaxes(0, 1), thick.T, dye.swapaxes(0, 1)
 
 
+def ease_turns(points):
+    """Relax only folds where a filament stalls or doubles back inside its ring.
+
+    Follow the dressed axis. A turn near a point can have either sign in
+    screen space, so compare the advance in millimetres along the lock.
+    Keep the original root and the fine tip fixed.
+    """
+    step = max(1, round(len(points) * 0.031))
+
+    def span(w):
+        extended = np.pad(w, ((step, step), (0, 0)), mode="edge")
+        return np.lib.stride_tricks.sliding_window_view(extended, 2 * step + 1, axis=0)
+
+    for _ in range(11):
+        segment = np.diff(points, axis=0)
+        turns = unit(segment)
+        cosine = (turns[1:] * turns[:-1]).sum(-1)
+        guide = segment.mean(axis=1, keepdims=True)
+        advance = (segment * guide).sum(-1) / np.maximum((guide * guide).sum(-1), 1.0e-6)
+        if advance.min() >= 0.048 and cosine.min() >= 0.78:
+            break
+        stall = 0.234 - np.minimum(advance[:-1], advance[1:])
+        weight = sat(np.maximum((0.91 - cosine) * 3.9, stall * 2.6))
+        # Taper the correction past the apex on both sides. Moving only
+        # the shortest segment can fold its immediate neighbour instead.
+        pad = np.pad(weight, ((1, 1), (0, 0)))
+        roll = span(span(pad).max(axis=-1)).mean(axis=-1)
+        for n in (step, max(1, round(0.58 * step)), 1):
+            band = points[n:-n]
+            band += (points[2 * n :] + points[: -2 * n] - 2.0 * band) * (0.208 * roll[n:-n])[..., None]
+
+
 class CrownComb(Comb):
     """Soften kinks before sampling and keep individual flyaways on the moving guide."""
 
@@ -667,11 +821,11 @@ class CrownComb(Comb):
     def drape(self, points, axis):
         """Round each track after it has bent around the block, on both meshes."""
         q = np.swapaxes(self.transform(points), 0, axis)
-        if not self.held:
-            return np.swapaxes(q, 0, axis)
         top = fade(-75.0, 16.0, q[..., 1])
         lead = fade(-3.0, 28.0, q[..., 2]) * fade(26.0, 6.0, abs(q[..., 0]))
         gain = (0.53 + 0.47 * top) * (1.0 - 0.53 * lead)
+        if not self.held:
+            gain = 0.87 - 0.45 * lead
         # A fraction of a lock, independent of its tessellation. Keep the
         # ends fixed so the fine tips and the rooted ends still coincide.
         for h in (0.043, 0.029, 0.021, 0.019):
