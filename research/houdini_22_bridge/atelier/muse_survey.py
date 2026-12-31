@@ -183,7 +183,7 @@ def fitting(component, fit, marks, hero):
         actor = stage.DefinePrim(path)
         if not actor.GetReferences().AddReference(component.as_posix()):
             raise ValueError("Could not reference the Muse")
-    direction = SimpleNamespace(**(fittings.VALUES | marks | {"hero": hero}))
+    direction = SimpleNamespace(**(fittings.VALUES | fit | marks | {"hero": hero}))
     fittings.marks(stage, direction)
     muse_balance.studio(stage, SimpleNamespace(**fit))
     fittings.photograph(stage, direction)

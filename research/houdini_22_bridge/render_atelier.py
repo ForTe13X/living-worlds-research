@@ -58,7 +58,13 @@ def arguments(argv=None):
         )
     fittings.add_argument("--avatar", type=Path, required=True, help="Released Rebel Muse directory")
     fittings.add_argument("--painting", type=Path, help="Optional 1024 by 1536 study from that release")
-    fittings.add_argument("--width", type=int, default=1536, help="Width of the 2:3 print")
+    fittings.add_argument(
+        "--view",
+        choices=["full", "front", "turn"],
+        default="full",
+        help="Full figures or a head camera matched to the 3:4 portrait study",
+    )
+    fittings.add_argument("--width", type=int, default=1536, help="Width of the selected print")
     fittings.add_argument("--samples", type=int, default=176)
     fittings.add_argument("--threads", type=int, help="Maximum husk threads")
     fittings.add_argument("--stage", action="store_true", help="Use the lighter cast for blocking")
@@ -324,8 +330,12 @@ def arguments(argv=None):
         if args.avatar in args.out_dir.parents:
             root.error("Keep the new shot outside the released character")
     if args.study == "fittings":
-        if args.width < 2 or args.width % 2:
-            root.error("A 2:3 print needs an even positive width")
+        from atelier import fittings as studio_camera
+
+        try:
+            studio_camera.print_height(args.width, args.view)
+        except ValueError as error:
+            root.error(str(error))
         if not 512 <= args.brush_rows <= 4096:
             root.error("Brush grid must be between 512 and 4096")
         if args.painting is not None:

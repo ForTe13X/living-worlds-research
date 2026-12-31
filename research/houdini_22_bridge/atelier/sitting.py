@@ -10,8 +10,6 @@ from typing import NamedTuple
 
 import numpy as np
 
-from .dentition import BIND
-from .face import Expression
 from .forms import rotation, unit
 
 DENTAL_CONTROLS = [
@@ -46,6 +44,8 @@ def costume(p):
 
 
 def expression(p):
+    from .face import Expression
+
     # A missing control has the uncompensated geometry used by older prints.
     fields = Expression.__dataclass_fields__
     return Expression(
@@ -115,6 +115,8 @@ def backproject(uv, depth, lens):
 
 def initial(turn):
     """First optical alignment. Defaults for an independently editable sitting."""
+    from .dentition import BIND
+
     t = float(turn)
     return {
         "smile": t,
@@ -186,11 +188,13 @@ def initial(turn):
     }
 
 
+def alignment(turn):
+    """Solved controls shared by the sittings and the dressed head cameras."""
+    return {k: pair[int(bool(turn))] for k, pair in ADJUSTMENTS.items()}
+
+
 def presets(turn):
-    p = initial(turn)
-    for k, pair in ADJUSTMENTS.items():
-        p[k] = pair[int(bool(turn))]
-    return p
+    return initial(turn) | alignment(turn)
 
 
 ADJUSTMENTS = {

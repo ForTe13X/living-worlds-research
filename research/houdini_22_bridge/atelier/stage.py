@@ -75,7 +75,18 @@ def skylight(stage, rgb, intensity):
 
 
 def camera(
-    stage, name, position, target, lens=65.0, aperture=36.0, aspect=16 / 9, focus=3.0, fstop=0.0, frame=None
+    stage,
+    name,
+    position,
+    target,
+    lens=65.0,
+    aperture=36.0,
+    aspect=16 / 9,
+    focus=3.0,
+    fstop=0.0,
+    frame=None,
+    *,
+    up=(0, 1, 0),
 ):
     """USD focal length and aperture use tenths of a scene unit. All stages use metres."""
     path = "/Cameras/" + name
@@ -87,7 +98,7 @@ def camera(
     c.GetFocalLengthAttr().Set(lens * 0.01, t)
     c.GetFocusDistanceAttr().Set(float(focus), t)
     c.GetFStopAttr().Set(float(fstop), t)
-    xf = Gf.Matrix4d().SetLookAt(Gf.Vec3d(*position), Gf.Vec3d(*target), Gf.Vec3d(0, 1, 0))
+    xf = Gf.Matrix4d().SetLookAt(Gf.Vec3d(*position), Gf.Vec3d(*target), Gf.Vec3d(*up))
     ops = c.GetOrderedXformOps()
     (ops[0] if ops else c.AddTransformOp()).Set(xf.GetInverse(), t)
     return c

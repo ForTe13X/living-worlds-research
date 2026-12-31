@@ -179,6 +179,7 @@ def publish(folder, args, husk, lock):
     live.package_sources(
         folder,
         [
+            "sitting",
             "fittings",
             "fitting_plate",
             "mannequin",
@@ -189,8 +190,11 @@ def publish(folder, args, husk, lock):
         ],
     )
     shutil.copyfile(Path(__file__).with_name("Fittings.md"), folder / "Notes.md")
-    width, height = args.width, args.width * 3 // 2
-    node = fittings.graph(folder, width, args.samples, not args.stage, cpu=args.cpu, adjustments=fit)
+    camera = fittings.CAMERAS[args.view]
+    width, height = args.width, fittings.print_height(args.width, args.view)
+    node = fittings.graph(
+        folder, width, args.samples, not args.stage, cpu=args.cpu, adjustments=fit, view=args.view
+    )
     solaris.save_stage(node, folder / "Room.usdc")
     data = registration(node.stage())
     take.write(folder / "Registration.json", data)
@@ -200,7 +204,7 @@ def publish(folder, args, husk, lock):
         solaris.render(
             husk,
             folder / "Room.usdc",
-            fittings.CAMERA,
+            camera,
             folder / "Exposure.exr",
             width,
             height,
@@ -222,7 +226,7 @@ def publish(folder, args, husk, lock):
         "study": "fittings",
         "width": width,
         "height": height,
-        "camera": fittings.CAMERA,
+        "camera": camera,
         "scene": "Fittings.hiplc",
         "detail": "Stage" if args.stage else "Hero",
         "engine": "cpu" if args.cpu else "xpu",

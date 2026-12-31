@@ -136,6 +136,28 @@ class Fittings(unittest.TestCase):
             np.testing.assert_allclose(np.linalg.norm(normals, axis=1), 1.0)
             np.testing.assert_allclose(np.einsum("rnk,nk->rn", derivatives[:2], normals), 0, atol=2e-5)
 
+    def test_dressed_portraits_keep_the_survey_lens_when_the_head_moves(self):
+        from atelier import sitting
+        from atelier.forms import unit
+
+        marks = np.array([[-32, 0, 0], [31, 0.5, 0], [0, -30, 23], [-23, -61, 6], [26, -57, 9]])
+        for turn, fit in enumerate((muse_balance.DEFAULTS, muse_balance.STUDY)):
+            p = SimpleNamespace(**sitting.presets(turn))
+            guide = sitting.Pinhole.portrait(p.lens)
+            want, _ = guide.project(sitting.place(marks, sitting.head(p)))
+            head = np.eye(4)
+            head[:3, :3] = rotation(-51, 15, 7)
+            head[3, :3] = [0.3, -0.03, 0.98]
+            pose = SimpleNamespace(**fit)
+            rest = muse_fit.EYE_LINE + 0.001 * muse_fit.HEAD_SCALE * marks
+            live = muse_balance.head(rest, pose) @ head[:3, :3] + head[3, :3]
+            eye, target, up, lens = fittings.close_lens(head, pose, turn)
+            forward = unit(target - eye)
+            axes = np.stack([unit(np.cross(forward, up)), -up, forward])
+            view = sitting.Pinhole.portrait(lens)._replace(origin=eye * 1000, axes=axes)
+            got, _ = view.project(live * 1000)
+            np.testing.assert_allclose(got, want, atol=1e-8, rtol=0.0)
+
     def test_camera_holds_the_left_edge_when_the_long_stride_returns(self):
         def framing(feet):
             p = SimpleNamespace(**dict(fittings.VALUES, feet=feet))
@@ -206,6 +228,13 @@ class Fittings(unittest.TestCase):
             (asset / "manifest.json").touch()
             base = ["--out-dir", str(Path(d) / "Sheet"), "fittings", "--avatar", str(asset)]
             args = render_atelier.arguments([*base, "--cpu", "--stage", "--width", "384"])
+            self.assertEqual(args.view, "full")
+            self.assertEqual(fittings.print_height(args.width, args.view), 576)
+            for view in ("front", "turn"):
+                close = render_atelier.arguments([*base, "--view", view, "--width", "387"])
+                self.assertEqual(fittings.print_height(close.width, close.view), 516)
+                with self.assertRaises(SystemExit):
+                    render_atelier.arguments([*base, "--view", view, "--width", "386"])
             self.assertTrue(args.cpu and args.stage)
             self.assertEqual(args.avatar, asset.resolve())
             for flag, value in (

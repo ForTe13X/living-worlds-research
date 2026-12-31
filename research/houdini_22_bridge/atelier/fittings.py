@@ -9,6 +9,7 @@ from . import muse_balance
 from .forms import noise, rotation, tint
 
 CAMERA = "/Cameras/Portrait"
+CAMERAS = {"full": CAMERA, "front": "/Cameras/StandingClose", "turn": "/Cameras/WalkingClose"}
 STILL = "/World/Cast/Standing"
 STRIDE = "/World/Cast/Walking"
 VALUES = {
@@ -395,11 +396,68 @@ def composition(p):
     return aim + distance * direction, aim, lens, distance
 
 
+def close_lens(head, p, turn):
+    """Carry a calibrated sitting into the moving skull, keeping the pose.
+
+    Input is the row-vector skinning matrix followed by the rig transform.
+    Points in sitting space are mm. The dressing room is in metres.
+    """
+    from types import SimpleNamespace
+
+    from . import muse_fit, sitting
+
+    pose = SimpleNamespace(**sitting.alignment(turn))
+    rotation, shift = sitting.head(pose)
+
+    def world(mark):
+        local = (mark - shift) @ rotation
+        worn = muse_balance.head(muse_fit.EYE_LINE + local * (0.001 * muse_fit.HEAD_SCALE), p)
+        return worn @ head[:3, :3] + head[3, :3]
+
+    eye, aim = world(sitting.ORIGIN), world(sitting.AIM)
+    # The surveyed image has +Y down. USD LookAt needs +Y up.
+    up = -sitting.VIEW[1] @ rotation @ head[:3, :3]
+    return eye, aim, up, pose.lens
+
+
 def photograph(stage, p):
+    from pxr import Usd, UsdSkel
+
+    from . import sitting
     from .stage import camera
 
     eye, aim, lens, distance = composition(p)
     camera(stage, "Portrait", eye, aim, lens, 24.0, 2 / 3, distance, 0.0)
+    for subject, view in ((STILL, "front"), (STRIDE, "turn")):
+        actor = stage.GetPrimAtPath(subject)
+        rig = UsdSkel.Skeleton(actor.GetChild("Rig"))
+        cache = UsdSkel.Cache()
+        cache.Populate(UsdSkel.Root(actor), Usd.PrimDefaultPredicate)
+        index = list(rig.GetJointNamesAttr().Get()).index("head")
+        joint = cache.GetSkelQuery(rig).ComputeSkinningTransforms(1.0)[index]
+        head = np.asarray(joint) @ np.asarray(rig.ComputeLocalToWorldTransform(1.0))
+        eye, aim, up, lens = close_lens(head, p, subject == STRIDE)
+        camera(
+            stage,
+            CAMERAS[view].split("/")[-1],
+            eye,
+            aim,
+            lens,
+            sitting.SENSOR,
+            sitting.WIDTH / sitting.HEIGHT,
+            np.linalg.norm(eye - aim),
+            up=up,
+        )
+
+
+def print_height(width, view):
+    if view == "full":
+        if width < 2 or width % 2:
+            raise ValueError("A 2:3 print needs an even positive width")
+        return width * 3 // 2
+    if view not in CAMERAS or width < 3 or width % 3:
+        raise ValueError("A 3:4 close-up needs a positive width divisible by three")
+    return width * 4 // 3
 
 
 def tools(panel):
@@ -446,7 +504,7 @@ else:
     panel.setParmTemplateGroup(group)
 
 
-def graph(folder, width, samples, hero=True, cpu=False, adjustments=None):
+def graph(folder, width, samples, hero=True, cpu=False, adjustments=None, view="full"):
     from . import live, solaris
 
     net = live.begin(folder / "Fittings.hiplc")
@@ -471,11 +529,11 @@ def graph(folder, width, samples, hero=True, cpu=False, adjustments=None):
         ("Cloth", "wardrobe", "contrast"),
         ("Roll", "sweep", ""),
         ("Window", "light_room", "key edge fill"),
-        ("Portrait", "photograph", "pitch distance height width feet"),
+        ("Portrait", "photograph", "pitch distance height width feet headsize rise"),
     ]:
         node = live.layer(node, name, action, keys, "Direction", "fittings")
     node = solaris.settings(
-        node, CAMERA, "$HIP/Exposure.exr", width, width * 3 // 2, samples, bristles=True
+        node, CAMERAS[view], "$HIP/Exposure.exr", width, print_height(width, view), samples, bristles=True
     )
     if cpu:
         node.setName("Karma_CPU")
