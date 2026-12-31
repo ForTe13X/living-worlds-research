@@ -283,6 +283,7 @@ def publish(
     cache,
     *,
     binary=True,
+    hero_glb=False,
     skin_size=2048,
     modules=None,
     painting=None,
@@ -309,9 +310,12 @@ def publish(
     hip = muse_hip.graph(folder, draft=not binary)
     exports = []
     if binary:
+        level = "Hero" if hero_glb else "Stage"
         for style in LOOKS:
             exports.append(
-                muse_gltf.export(component, folder / (style + ".glb"), style, skin_size=skin_size)
+                muse_gltf.export(
+                    component, folder / (style + ".glb"), style, level=level, skin_size=skin_size
+                )
             )
     viewer = None
     if modules is not None:

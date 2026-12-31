@@ -32,7 +32,13 @@ def arguments(argv=None):
     actor = avatar.add_mutually_exclusive_group(required=True)
     actor.add_argument("--rig", type=Path, help="Solved anny_loco_v5_skeleton.npz or its parent")
     actor.add_argument("--refit", type=Path, help="Rebuild a character from an existing Muse component")
-    avatar.add_argument("--no-glb", action="store_true", help="Skip the two standalone glTF exports")
+    exchange = avatar.add_mutually_exclusive_group()
+    exchange.add_argument("--no-glb", action="store_true", help="Skip the two standalone glTF exports")
+    exchange.add_argument(
+        "--hero-glb",
+        action="store_true",
+        help="Export both standalone glTFs with the Hero geometry. The fitting room keeps Stage.",
+    )
     avatar.add_argument(
         "--skin-size",
         type=int,
@@ -858,6 +864,7 @@ def main():
             args.rig,
             cache,
             binary=not args.no_glb,
+            hero_glb=args.hero_glb,
             skin_size=args.skin_size,
             modules=args.modules,
             painting=args.painting,
