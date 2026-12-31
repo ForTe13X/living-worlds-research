@@ -93,6 +93,30 @@ class Promenade(unittest.TestCase):
             jac = np.stack([(set_waves(q + d, held) - surface) / 0.01 for d in 0.01 * np.eye(3)], axis=2)
             self.assertGreater(float(np.linalg.det(jac).min()), 0.30)
 
+    def test_fine_hair_keeps_the_same_roots_and_centres_at_both_densities(self):
+        from atelier import muse_tendrils as hair
+
+        class Collector:
+            def lines(self, name, q, width, material, ink):
+                self.bundle = q, width, ink
+
+        fine, light = Collector(), Collector()
+        for hat, guides in ((False, hair.OPEN), (True, hair.PINNED)):
+            hair.dress(fine, hat, 1.0)
+            hair.dress(light, hat, 0.41)
+            a = b = 0
+            for _, breadth, guide in guides:
+                count = round(17 * breadth)
+                for high, low in zip(fine.bundle, light.bundle, strict=True):
+                    part = high[a : a + count : 2, ::2]
+                    np.testing.assert_array_equal(part, low[b : b + len(part)])
+                np.testing.assert_allclose(fine.bundle[0][a, 0], guide[0])
+                a += count
+                b += len(part)
+            for _, widths, ink in (fine.bundle, light.bundle):
+                self.assertTrue(np.all(widths > 0) and np.isfinite(ink).all())
+                self.assertTrue((widths[:, -1] < widths.max(axis=1)).all())
+
     def test_hair_threads_stay_attached_as_the_lock_moves(self):
         from atelier.muse_groom import parting
         from atelier.muse_swatches import lock_colour

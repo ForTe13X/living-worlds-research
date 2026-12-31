@@ -170,6 +170,7 @@ def source_copy(folder):
         "muse_fit",
         "muse_gltf",
         "muse_groom",
+        "muse_tendrils",
         "muse_hands",
         "muse_hip",
         "muse_motion",

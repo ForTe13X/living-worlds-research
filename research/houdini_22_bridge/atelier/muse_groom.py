@@ -864,6 +864,12 @@ class CrownComb(Comb):
     def drape(self, points, axis):
         """Round each track after it has bent around the block, on both meshes."""
         q = np.swapaxes(set_waves(self.transform(points), self.held), 0, axis)
+        # Make room over the eye for the ends which come off the
+        # widest turn. Even the finest detached arc must clear a lash.
+        x, y, z = np.moveaxis(q, -1, 0)
+        sweep = spot((abs(x) - 42.8) / 13.2, (y - 2.25) / 14.7) * fade(-24.0, 0.0, z)
+        q[..., 0] += np.sign(x) * 4.47 * sweep
+        q[..., 1] += 4.77 * sweep
         top = fade(-75.0, 16.0, q[..., 1])
         lead = fade(-3.0, 28.0, q[..., 2]) * fade(26.0, 6.0, abs(q[..., 0]))
         gain = (0.53 + 0.47 * top) * (1.0 - 0.53 * lead)
@@ -896,6 +902,19 @@ class CrownComb(Comb):
                 # Return the short hook below the cheek as one soft S.
                 for _ in range(9):
                     points[5:-5] += 0.2 * (points[:-10] + points[10:] - 2.0 * points[5:-5])
+            if self.held:
+                # Let the outer loops stand clear of their undercoat.
+                # Preserve the buried roots. The loose strands and the
+                # envelope have to part company as one lock.
+                if name == "Sweep8R":
+                    turn = spot((t - 0.50) / 0.133)
+                    points = mean + (points - mean) * (1.0 - 0.365 * turn)
+                    points[..., 0] -= 4.6 * turn[..., 0]
+                elif name == "Sweep8L":
+                    turn = spot((t - 0.68) / 0.162)
+                    points = mean + (points - mean) * (1.0 - 0.46 * turn)
+                    points[..., 0] -= 4.27 * turn[..., 0]
+                    points[..., 1] += 3.71 * turn[..., 0]
             if name.startswith("Fall"):
                 points = mean + (points - mean) * (1.0 - 0.94 * fade(0.74, 0.978, t))
             colors = colors * 0.94 + tint("391e10") * 0.035
@@ -969,6 +988,8 @@ def pinning(p):
 
 
 def style(draw, p, detail):
+    from . import muse_tendrils
+
     front = CrownComb(draw, lambda q: sweep(q, p.fedora), detail, p.fedora)
     waves.comb(front, pinning(p), lambda q: q)
     back = CrownComb(draw, lambda q: arrange(q, p.fedora), detail, p.fedora)
@@ -977,6 +998,7 @@ def style(draw, p, detail):
     secondary(back, p.fedora)
     front.feather("Fringe")
     back.feather("Underlock")
+    muse_tendrils.dress(draw, p.fedora, detail)
 
 
 def felt(draw, detail):
