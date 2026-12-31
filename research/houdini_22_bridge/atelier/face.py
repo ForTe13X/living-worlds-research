@@ -1703,6 +1703,21 @@ def accents(x, y, state, e):
     return mask * sat(0.412 * lip + 0.413 * seam + 0.479 * eyes + 0.408 * nose)
 
 
+def band_normals(grid, cuts):
+    """Use a one-sided derivative on each rim of a moving facial opening."""
+    normal = gradient_normals(grid, True)
+    for k in cuts:
+        # Spanning the opposing lip or eyelid makes the normal point
+        # through the gap, erasing the roll when the mouth or iris opens.
+        # Leave the coincident continuation on the cheek alone.
+        opened = abs(grid[k, :, 1] - grid[k + 1, :, 1]) > 1.0e-4
+        for edge, inside in [(k, k - 1), (k + 1, k + 2)]:
+            dv = (grid[inside] - grid[edge]) * (inside - edge)
+            du = np.roll(grid[edge], -1, axis=0) - np.roll(grid[edge], 1, axis=0)
+            normal[edge, opened] = unit(np.cross(du, dv))[opened]
+    return normal
+
+
 def mask_mesh(draw, e, quality, *, micro=1.0):
     if getattr(draw, "geometry_only", False):
         grid, _, _ = mask_chart(e, quality, vertices=getattr(draw, "mask_vertices", None))
@@ -1711,15 +1726,7 @@ def mask_mesh(draw, e, quality, *, micro=1.0):
     grid, state, cuts = mask_chart(e, quality)
     x, y = grid[..., 0], grid[..., 1]
     c = paint(x, y, state, e)
-    normals = gradient_normals(grid, True)
-    # The two rims of the nostril are open boundaries. A derivative
-    # across the hole creates a second line of light below each inlet.
-    k = cuts[1]
-    opening = abs(y[k] - y[k + 1]) > 1.0e-4
-    for edge, inside in [(k, k - 1), (k + 1, k + 2)]:
-        dv = (grid[inside] - grid[edge]) * (inside - edge)
-        du = np.roll(grid[edge], -1, axis=0) - np.roll(grid[edge], 1, axis=0)
-        normals[edge, opening] = unit(np.cross(du, dv))[opening]
+    normals = band_normals(grid, cuts)
     c, normals, spec, coat = skin_variation(x, y, state, c, normals, micro=micro)
     falloff = 1.0 - 0.94 * spot((abs(x) - nostril_axis(e)) / 4.63, (y + 41.01 - 1.4 * e.smile) / 2.38)
     spec *= falloff

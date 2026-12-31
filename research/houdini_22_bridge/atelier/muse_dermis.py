@@ -4,6 +4,32 @@
 from __future__ import annotations
 
 
+def stamp(stage):
+    """Absorb the short pigment strokes into the Stage face before export."""
+    import numpy as np
+    from pxr import Sdf
+
+    from . import freckles, muse_skin
+    from .muse_performance import TINTS
+    from .stage import _vec
+
+    face = stage.GetPrimAtPath("/World/Face")
+    if not face.GetChild("Freckles"):
+        return
+    mask = face.GetChild("Mask")
+    sites = freckles.sites().astype(np.float32)
+    mask.CreateAttribute("muse:freckles", Sdf.ValueTypeNames.Float3Array).Set(_vec(sites))
+    chart = np.asarray(mask.GetAttribute("primvars:restChart").Get())
+    # Widen and soften the exposure on the coarse preview vertices. The
+    # texture sampler below takes its own reading at the original size.
+    stain = muse_skin.mark(chart, sites.tobytes(), radius=1.94)
+    tone = np.exp(-stain[:, None] * np.array([0.29, 0.41, 0.486]))
+    for label in ("displayColor", *(key + "Paint" for key in TINTS)):
+        attr = mask.GetAttribute("primvars:" + label)
+        attr.Set(_vec(np.asarray(attr.Get()) * tone))
+    stage.RemovePrim(face.GetChild("Freckles").GetPath())
+
+
 def finish(stage):
     """Sample the original material coordinates in mm through every expression.
 

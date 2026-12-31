@@ -291,7 +291,9 @@ def chart(prim, high, *, skin_size=2048):
         if closed and len(cuts) == 5 and high.HasAttribute("primvars:moisture"):
             from . import muse_skin
 
-            return muse_skin.uv(cols, cuts), muse_skin.maps(high, pigment, seams, skin_size)
+            marks = prim.GetAttribute("muse:freckles")
+            sites = np.asarray(marks.Get(), dtype=np.float32).tobytes() if marks else b""
+            return muse_skin.uv(cols, cuts), muse_skin.maps(high, pigment, seams, skin_size, sites)
     elif eye:
         pigment = eye_layers(high).max(axis=0).reshape(h, w, 3)
     elif hair:

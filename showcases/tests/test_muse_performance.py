@@ -12,6 +12,25 @@ from atelier import muse_motion, muse_performance, muse_tailor
 
 
 class Promenade(unittest.TestCase):
+    def test_lip_and_lid_normals_do_not_bridge_the_opening(self):
+        from atelier import face
+        from atelier.forms import unit
+
+        # A cut in each of three inclined planes. The gap is unrelated
+        # to the local tangent and must not change either bank's normal.
+        cuts = (3, 7, 11)
+        y, x = np.mgrid[:16, -4:5].astype(float)
+        z = 0.13 * y**2 + 0.22 * x
+        for k in cuts:
+            y[k + 1 :] += np.clip(4 - abs(x[k]), 0, 4)
+        grid = np.stack((x, y, z), axis=-1)
+        n = face.band_normals(grid, cuts)
+        for k in cuts:
+            for i, other in ((k, k - 1), (k + 1, k + 2)):
+                along = unit(grid[other, 1:-1] - grid[i, 1:-1])
+                np.testing.assert_allclose(np.sum(n[i, 1:-1] * along, axis=1), 0, atol=1e-7)
+                np.testing.assert_allclose(np.linalg.norm(n[i, 1:-1], axis=1), 1.0)
+
     def test_hidden_cornea_stays_below_both_upper_folds(self):
         from atelier import face, muse_features
 
