@@ -306,7 +306,7 @@ def publish(
     if fit != muse_balance.DEFAULTS and not (folder / muse_fit.CUT).exists():
         alter(folder, fit)
     check = inspect_component(component)
-    hip = muse_hip.graph(folder)
+    hip = muse_hip.graph(folder, draft=not binary)
     exports = []
     if binary:
         for style in LOOKS:

@@ -32,6 +32,9 @@ PARAMETERS = [
         "Fitting camera",
         [
             ("close", "Portrait", 0, 1),
+            ("turntable", "Orbit a held pose", 0, 1),
+            ("poseframe", "Held frame", 1.0, 144.0),
+            ("clay", "Clay study", 0, 1),
             ("orbit", "Orbit (degrees)", -180.0, 180.0),
             ("size", "Magnification", 0.5, 1.67),
             ("lift", "Camera rise (m)", -0.72, 0.72),
@@ -50,6 +53,9 @@ DEFAULTS = {
     "brow": 0.16,
     "breeze": 0.24,
     "close": False,
+    "turntable": False,
+    "poseframe": 61.5,
+    "clay": False,
     "orbit": -72.0,
     "size": 1.0,
     "lift": 0.026,
@@ -65,8 +71,9 @@ def rig_graph():
     animated.parm("python").set(
         init
         + """
-walk=hou.node('/stage/Director').evalParm('walk')
-import_module(package+'.muse_control').skeleton(node,hou.frame(),walk)
+panel=hou.node('/stage/Director')
+controls=import_module(package+'.muse_control')
+controls.skeleton(node,controls.frame_of_pose(panel,hou.frame()),panel.evalParm('walk'))
 """
     )
     clean = net.createNode("kinefx::rigdoctor", "Joint_frames")
@@ -130,11 +137,11 @@ import_module(package+'.muse_control').from_sop(node,node.parent().node('Directo
         live.local_imports()
         + """
 panel=node.parent().node('Director')
-p=SimpleNamespace(**{k:panel.evalParm(k) for k in ('close','orbit','lift','size')},frame=hou.frame())
+p=SimpleNamespace(**{k:panel.evalParm(k) for k in ('close','orbit','lift','size','turntable','clay')},frame=hou.frame())
 import_module(package+'.muse_control').studio(node.editableStage(),p)
 """
     )
-    k = solaris.settings(camera, "/Cameras/Fitting", "$HIP/Preview/fit.$F4.exr", 1250, 1000, 72)
+    k = solaris.settings(camera, "/Cameras/Fitting", "$HIP/Preview/fit.$F4.exr", 1152, 1440, 96)
     k.setParms({"enablemblur": 0})
     net.layoutChildren()
     choices.setPosition(asset.position() + hou.Vector2(-5.0, 0.0))

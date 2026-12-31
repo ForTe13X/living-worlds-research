@@ -87,7 +87,7 @@ def from_sop(node, panel, driver, frame):
         values = muse_performance.expression(*fields)
     else:
         values = (
-            muse_performance.performance(frame)
+            muse_performance.performance(frame_of_pose(panel, frame))
             if panel.evalParm("walk")
             else np.zeros(len(muse_performance.CONTROLS), dtype="f")
         )
@@ -112,6 +112,26 @@ def from_sop(node, panel, driver, frame):
     UsdSkel.BindingAPI.Apply(rig.GetPrim()).CreateAnimationSourceRel().SetTargets([anim.GetPath()])
 
 
+def frame_of_pose(panel, frame):
+    """Hold the same body, expression, cloth and breeze throughout one orbit."""
+    return float(panel.evalParm("poseframe")) if panel.evalParm("turntable") else float(frame)
+
+
+def _sweep(stage, origin, axes):
+    """A single paper roll from under the feet up past the field of view."""
+    from .forms import tint, v3
+    from .stage import Drawing, surface
+
+    turn = np.linspace(0.0, np.pi / 2, 41)
+    y = np.r_[0.0, 1.15 * (1.0 - np.cos(turn)), 8.0][:, None]
+    z = np.r_[8.0, -2.04 - 1.15 * np.sin(turn), -3.19][:, None]
+    profile = v3(np.array([[-7.5, 7.5]]), y - 0.0003, z)
+    colour = "87817c"
+    surface(stage, "Paper", colour, roughness=0.92, specular=0.12)
+    draw = Drawing(stage, "/Studio", matrix=axes, offset=origin * [1, 0, 1])
+    draw.grid("Sweep", profile, "Paper", tint(colour))
+
+
 def studio(stage, p):
     """A freestanding fitting light rig that follows the performer."""
     from .forms import rotation
@@ -128,24 +148,39 @@ def studio(stage, p):
     focus[1] = 0.918
     if p.close:
         focus = pose[names.index("head"), 3, :3] + [0.0, 0.016, 0.0]
-    direction = rotation(p.orbit, 0.0, 0.0) @ np.array([0.0, 0.0, 1.0])
-    distance = (1.48 if p.close else 6.39) / p.size
+    # Keep the illumination in the same relationship to the lens.
+    # The camera makes one complete turn, without a duplicate last frame.
+    yaw = p.orbit + ((p.frame - 1.0) * 360.0 / 144.0 if p.turntable else 0.0)
+    axes = rotation(yaw)
+    distance = (1.48 if p.close else 6.14) / p.size
+    eye = focus + axes @ [0.0, p.lift, distance]
     camera(
         stage,
         "Fitting",
-        focus + distance * direction + [0.0, p.lift, 0.0],
+        eye,
         focus,
         84.0,
-        36.0,
-        1.25,
-        distance,
+        23.04,
+        0.8,
+        np.linalg.norm(eye - focus),
         0.0,
     )
-    skylight(stage, (0.978, 0.917, 0.89), 0.265)
+    _sweep(stage, focus, axes)
+    if p.clay:
+        from pxr import UsdShade
+
+        from .stage import surface
+
+        material = surface(stage, "Clay", "bfae9b", roughness=0.71, specular=0.28)
+        UsdShade.MaterialBindingAPI.Apply(root.GetPrim()).Bind(
+            material, bindingStrength=UsdShade.Tokens.strongerThanDescendants
+        )
+
+    skylight(stage, (0.89, 0.93, 1.0), 0.185)
     for name, origin, width, intensity, tint in [
-        ("Window", (-1.4, 1.9, 2.34), 0.91, 12.2, (1.0, 0.949, 0.92)),
-        ("Bounce", (1.55, 1.37, 1.8), 0.81, 5.6, (0.915, 0.932, 1.0)),
-        ("Edge", (-1.41, 1.24, -1.03), 0.67, 18.7, (1.0, 0.65, 0.31)),
-        ("Footlight", (0.55, -0.85, 1.2), 0.63, 0.39, (1.0, 0.813, 0.61)),
+        ("Window", (-1.69, 1.62, 2.04), 1.04, 10.1, (1.0, 0.933, 0.856)),
+        ("Bounce", (1.75, 0.64, 1.58), 1.12, 2.03, (0.806, 0.885, 1.0)),
+        ("Edge", (1.31, 1.61, -1.25), 0.68, 16.8, (1.0, 0.763, 0.504)),
+        ("Footlight", (-0.54, -0.61, 1.89), 0.84, 0.68, (1.0, 0.891, 0.772)),
     ]:
-        light(stage, name, focus + np.array(origin), focus, width, intensity, tint)
+        light(stage, name, focus + axes @ origin, focus, width, intensity, tint)
