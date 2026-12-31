@@ -53,6 +53,21 @@ class GardenPlayers(unittest.TestCase):
             else:
                 np.testing.assert_array_equal(left, right)
 
+    def test_portable_mask_keeps_the_measured_vertices_and_open_incision_edges(self):
+        from atelier import garden_view
+
+        cuts = np.array([0, 154, 271, 430, 663])
+        layout = cuts[-1], 800, True, cuts
+        step = garden_view.step_sizes("Mask", "Face")
+        landmarks = garden_view.lattice(layout, step, False)[0]
+        kept, faces, y, x = garden_view.lattice(layout, step, False, refine=True)
+        np.testing.assert_array_equal(kept[np.searchsorted(kept, landmarks)], landmarks)
+        self.assertLess(len(kept) + len(y), 65535)
+        bands = np.searchsorted(cuts, y, side="right")
+        self.assertFalse(np.ptp(bands[faces // len(x)], axis=1).any())
+        for cut in cuts[1:-1]:
+            self.assertTrue(set(range(cut - 14, cut + 14)).issubset(y))
+
     def test_silk_follows_gust_without_changing_smile_or_aim(self):
         p = mise.direction()
         moving, gaze = garden_cast.expression(179, True, p)

@@ -48,7 +48,19 @@ def verified_cast(source, *, layout=None):
             or data.get("wipe") != mise.WIPE
         ):
             raise ValueError("Missing garden camera or performance cuts")
-        needed.update({"Cast.json", "Reader.usdc", "Conjuror.usdc"})
+        needed.add("Cast.json")
+        if data.get("component"):
+            from . import poste
+
+            if (
+                data["component"] != "Cast/Rebel-Muse.usda"
+                or data.get("styling") != ["Loose", "Fedora"]
+                or data.get("clip") != "Garden"
+            ):
+                raise ValueError("Expected the garden change from Loose to Fedora")
+            needed.update(poste.company(files))
+        else:
+            needed.update({"Reader.usdc", "Conjuror.usdc"})
     else:
         shot = passante.staging(key)
         styles = (["Fedora", "Loose"],) if key == "miroir" else ("Loose", "Fedora")
@@ -66,7 +78,7 @@ def verified_cast(source, *, layout=None):
         needed.update(f"frames/shot.{frame:04d}.png" for frame in range(1, count + 1))
     if not needed.issubset(files) or not take.match(source, {k: files[k] for k in sorted(needed)}):
         raise ValueError("Missing or changed camera, cast or film inputs")
-    if key == "poste":
+    if key == "poste" and not data.get("component"):
         return data
     origin = json.loads((source / "Cast/Source.json").read_text(encoding="utf8"))
     if origin["component_sha256"] != files[data["component"]] or origin["clip"] != {
@@ -221,7 +233,8 @@ def publish(folder, source, modules, *, layout=None, avatar=None):
     if garden:
         from . import garden_camera
 
-        shot, models = garden_camera.package(stage, folder, size)
+        component = source / info["component"] if info.get("component") else None
+        shot, models = garden_camera.package(stage, folder, size, component=component)
         cues = garden_camera.CUES
     elif mirror:
         from . import duet

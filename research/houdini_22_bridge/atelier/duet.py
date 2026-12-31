@@ -89,6 +89,22 @@ def proxy_actor(stage, component, actor, style):
     return blocking, proxy, skel
 
 
+def mount(scene, skel, role, *, mirrored=False):
+    """Carry the filmed placement on the armature, leaving skinned meshes at the root."""
+    skeleton = scene.doc["skins"][-1]["skeleton"]
+    placement = np.asarray(skel.ComputeLocalToWorldTransform(1))
+    if np.linalg.det(placement) * (-1 if mirrored else 1) <= 0:
+        raise ValueError("Unexpected actor orientation")
+    if mirrored:
+        # Row-vector convention. Geometry and local joint transforms
+        # already include the change of basis, leaving a proper mount.
+        placement = placement.copy()
+        placement[2] *= -1
+    node = scene.add("nodes", {"name": role, "matrix": placement.ravel().tolist(), "children": [skeleton]})
+    roots = scene.doc["scenes"][0]["nodes"]
+    roots[roots.index(skeleton)] = node
+
+
 def export(stage, component, path):
     """Keep both poses on their original shutter samples, including the lead-in."""
     from pxr import Usd, UsdGeom
@@ -117,20 +133,7 @@ def export(stage, component, path):
         if times is not None and stamps != times:
             raise ValueError("Both sides must share the shutter clock")
         times = stamps
-        skeleton = scene.doc["skins"][-1]["skeleton"]
-        placement = np.asarray(skel.ComputeLocalToWorldTransform(1))
-        if np.linalg.det(placement) * (-1 if i else 1) <= 0:
-            raise ValueError("Unexpected mirror orientation")
-        if i:
-            # Row-vector convention. Geometry and local joint transforms
-            # already include the change of basis, leaving a proper mount.
-            placement = placement.copy()
-            placement[2] *= -1
-        mount = scene.add(
-            "nodes", {"name": role, "matrix": placement.ravel().tolist(), "children": [skeleton]}
-        )
-        roots = scene.doc["scenes"][0]["nodes"]
-        roots[roots.index(skeleton)] = mount
+        mount(scene, skel, role, mirrored=bool(i))
         for prim in Usd.PrimRange(proxy):
             if not (prim.IsA(UsdGeom.Mesh) or prim.IsA(UsdGeom.BasisCurves)):
                 continue
@@ -195,22 +198,42 @@ def trajectory(prim, skin, animation, index, matrices, curves):
     return np.einsum("ti,tij->tj", np.column_stack([path, np.ones(len(path))]), xf)
 
 
-def tracks(stage, actor, role, ticks):
-    from pxr import Usd, UsdGeom, UsdSkel
+class RigSamples:
+    """Evaluate the rig once for every tracked joint and surface point."""
 
-    root = UsdSkel.Root.Get(stage, actor)
-    cache = UsdSkel.Cache()
-    cache.Populate(root, Usd.PrimDefaultPredicate)
-    rig = UsdSkel.Skeleton.Get(stage, actor + "/Rig")
-    pose = cache.GetSkelQuery(rig)
-    model = np.asarray(rig.ComputeLocalToWorldTransform(1.0))
-    joints = np.array([pose.ComputeJointSkelTransforms(t) for t in ticks])
-    xf = np.linalg.inv(np.asarray(rig.GetBindTransformsAttr().Get())) @ joints
-    anim = pose.GetAnimQuery()
-    names = list(rig.GetJointNamesAttr().Get())
-    order = list(anim.GetBlendShapeOrder())
-    curves = np.asarray([anim.ComputeBlendShapeWeights(t) for t in ticks])
-    meshes = {p.GetName(): p for p in Usd.PrimRange(root.GetPrim()) if p.IsA(UsdGeom.Mesh)}
+    def __init__(self, stage, actor, ticks):
+        from pxr import Usd, UsdSkel
+
+        root = UsdSkel.Root.Get(stage, actor)
+        cache = UsdSkel.Cache()
+        cache.Populate(root, Usd.PrimDefaultPredicate)
+        rig = UsdSkel.Skeleton.Get(stage, actor + "/Rig")
+        pose = cache.GetSkelQuery(rig)
+        model = np.asarray(rig.ComputeLocalToWorldTransform(1.0))
+        joints = np.array([pose.ComputeJointSkelTransforms(t) for t in ticks])
+        xf = np.linalg.inv(np.asarray(rig.GetBindTransformsAttr().Get())) @ joints
+        anim = pose.GetAnimQuery()
+        names = list(rig.GetJointNamesAttr().Get())
+        order = list(anim.GetBlendShapeOrder())
+        curves = np.asarray([anim.ComputeBlendShapeWeights(t) for t in ticks])
+        self.cache, self.pose, self.model = cache, pose, model
+        self.joints, self.names = joints, names
+        self.order, self.xf, self.curves = order, xf, curves
+
+    def surface(self, prim, index):
+        skin = self.cache.GetSkinningQuery(prim)
+        return trajectory(prim, skin, self.order, index, self.xf, self.curves) @ self.model
+
+    def joint(self, key):
+        return self.joints[:, self.names.index(key), 3] @ self.model
+
+
+def tracks(stage, actor, role, ticks):
+    from pxr import Usd, UsdGeom
+
+    samples = RigSamples(stage, actor, ticks)
+    root = stage.GetPrimAtPath(actor)
+    meshes = {p.GetName(): p for p in Usd.PrimRange(root) if p.IsA(UsdGeom.Mesh)}
     for label, key in (
         ("Index pad", "RightHand"),
         ("Left iris", "LeftEye"),
@@ -218,9 +241,8 @@ def tracks(stage, actor, role, ticks):
         ("Ring", "RightSignetGarnet"),
     ):
         prim = meshes[key]
-        skin = cache.GetSkinningQuery(prim)
-        index = landmark(prim, pose, skin, key)
-        path = trajectory(prim, skin, order, index, xf, curves) @ model
+        index = landmark(prim, samples.pose, samples.cache.GetSkinningQuery(prim), key)
+        path = samples.surface(prim, index)
         yield role + " · " + label, {"mesh": role + "_" + key, "index": index}, path
     for label, key in (
         ("Wrist", "wrist.R"),
@@ -230,7 +252,7 @@ def tracks(stage, actor, role, ticks):
         ("Left ankle", "foot.L"),
         ("Right ankle", "foot.R"),
     ):
-        path = joints[:, names.index(key), 3] @ model
+        path = samples.joint(key)
         yield role + " · " + label, {"joint": role + "_" + key}, path
 
 

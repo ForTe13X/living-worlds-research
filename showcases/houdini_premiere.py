@@ -252,8 +252,6 @@ class Programme:
             if item in data["files"]:
                 files.append([label, self.url(self.asset(archive, data, item))])
         entry = {"size": size, "movie": self.url(movie), "frames": frames, "fps": FPS, "files": files}
-        if study == "poste":
-            self.rehearsal(package, entry, data)
         return entry
 
     def edit(self, package: Path, sources: dict, entries: dict) -> dict:
@@ -488,9 +486,17 @@ class Programme:
         archive = take_folder(package)
         path = archive / "manifest.json"
         data = manifest(path)
-        mirror = clip == "Touch"
-        styles = (["Fedora", "Loose"],) if mirror else ("Fedora", "Loose")
-        camera = "/Cameras/Glass" if mirror else "/Cameras/Passage"
+        if clip == "Garden":
+            if not data.get("component"):
+                self.rehearsal(package, entry, data)
+                return
+            styles, camera = (["Loose", "Fedora"],), "/Cameras/Garden"
+            if (data.get("turn"), data.get("wipe")) != (49, 133):
+                raise ValueError(f"Unexpected garden cuts in {path}")
+        elif clip == "Touch":
+            styles, camera = (["Fedora", "Loose"],), "/Cameras/Glass"
+        else:
+            styles, camera = ("Fedora", "Loose"), "/Cameras/Passage"
         if (
             data.get("styling") not in styles
             or data.get("component") != "Cast/Rebel-Muse.usda"
@@ -501,6 +507,9 @@ class Programme:
         if data.get("direction"):
             entry["direction"] = data["direction"]
         actor = self.select_actor(archive, data, actor, alternate)
+        if clip == "Garden":
+            players = self.asset(archive, data, "Cast/Players.usda")
+            entry["files"].append(["Garden cast · USD", self.url(players)])
         cast = self.cast(archive, data, actor)
         files = entry["files"]
         files.append(["Cast manifest", self.url(cast)])
@@ -521,7 +530,7 @@ class Programme:
         garden = data.get("study") == "poste"
         insert = data.get("clip") == "Bookmark"
         mirror = data.get("clip") == "Touch"
-        style = "Loose / Fedora" if garden else data.get("styling")
+        style = "Loose / Fedora" if garden and not data.get("component") else data.get("styling")
         direction = data.get("direction") or {}
         walk = not (garden or insert or mirror)
         directed = walk and (direction.get("gather") or (style == "Fedora" and direction.get("salute")))
@@ -572,6 +581,10 @@ class Programme:
                 not isinstance(digests, dict)
                 or digests.keys() != titles.keys()
                 or set(shot.get("roles", {})) != titles.keys()
+                or any(
+                    bool(shot["roles"][role].get("skinned")) != bool(data.get("component"))
+                    for role in ("Reader", "Conjuror")
+                )
                 or data.get("camera") != "/Cameras/Garden"
                 or (data.get("turn"), data.get("wipe")) != (49, 133)
             ):
@@ -691,8 +704,6 @@ def build(
     programme = Programme(root, ffprobe)
     entries = {}
     first = poste or Path("Poste-Restante")
-    if not without_poste and (poste is not None or (take_folder(root / first) / "manifest.json").is_file()):
-        entries["poste"] = programme.film(first, "poste", "Poste-Restante", (5, 3), frame_count=216)
     cast = avatar or Path("Rebel-Muse-Avatar")
     actor = None
     if avatar is not None or (root / cast / "manifest.json").is_file():
@@ -701,6 +712,9 @@ def build(
     alternate = None
     if studio_avatar is not None or (root / adjusted / "manifest.json").is_file():
         alternate = programme.refit(adjusted, actor)
+    if not without_poste and (poste is not None or (take_folder(root / first) / "manifest.json").is_file()):
+        entries["poste"] = programme.film(first, "poste", "Poste-Restante", (5, 3), frame_count=216)
+        programme.performance(first, entries["poste"], actor, clip="Garden", alternate=alternate)
     insert = signet or Path("Le-Signet")
     if signet is not None or (take_folder(root / insert) / "manifest.json").is_file():
         entries["signet"] = programme.film(insert, "signet", "Le-Signet", (37, 20), frame_count=72)

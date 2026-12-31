@@ -10,14 +10,29 @@ The first 48 frames are on the bench. Look at 52, 72, 82 and 114
 for the first reaction. The red wipe covers the change at frame 133.
 The second saccade is at 149 and the grin arrives at 179.
 
-In /stage use Direction to adjust the breeze, glances of light, blooms,
-camera and shoulder accents. The Reader and Conjuror layers carry the
-actual facial animation. Their teeth, eyelids, surfaces and colour have
-separate native samples. Change the acting keys in mise.py and run the
-cast bake again to change the smile. Changes to the set, camera and
-lighting can reuse this cast. Re-expose in a fresh take after changing
-the stage. The Copernicus graph in /obj/Atelier/Paint works on the
-exposed plates. Its paper and pigments are generated inside Houdini.
+In `/stage`, use **Direction** to adjust the breeze, light, blooms, camera
+and shoulder accents. Check how the eyes settle on the card just before
+the wipe, then how quickly they look away when the brim appears.
+
+## Two ways to play the roles
+
+With `poste --avatar <release> --foley <recordings>`, both roles reference
+one full-length character. Open **Players** to see the Loose and Fedora
+variants. **Performance** drives the same 104 joints on each, including
+the shoulder turn, four neck joints and both planted feet. Each pupil
+follows the moving card independently. Scrub at 112 and adjust the paper
+flutter to see the gaze respond. `Cast/Source.json` identifies the exact
+character release. The performance and the paper flight are editable
+in the packaged `source/atelier` scripts.
+
+Older takes have separate **Reader** and **Conjuror** layers. Their teeth,
+eyelids, surfaces and colour carry baked samples. To change that smile,
+edit the keys in `mise.py` and bake the two layers again. Both kinds of
+take can reuse a verified cast with `--actors <take>`.
+
+Expose a fresh take after editing. The Copernicus graph in
+`/obj/Atelier/Paint` works on the exposed plates. Houdini generates
+the paper and pigments.
 
 The eyes follow the card in three dimensions, with a small delay between
 the flight and the glance. Keep an eye on the red star as the paper fills

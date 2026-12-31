@@ -41,7 +41,7 @@ function lighting(scene,seat){
 
 // A miniature camera marks the actual film plane. Only this guide, the
 // trajectory and the view cone are overlays. The mechanism is the USD take.
-function dolly(scene,frames){
+function dolly(scene,frames,fullFigure){
   const outside=new T.Group(),camera=new T.Group();
   outside.add(camera);
   scene.add(outside);
@@ -134,7 +134,7 @@ function dolly(scene,frames){
     if(!on)return;
     camera.matrix.copy(shot.matrixWorld);
     camera.matrixWorldNeedsUpdate=true;
-    plinth.visible=!bench;
+    plinth.visible=!bench&&!fullFigure;
     body.set(0,0,.13).applyMatrix4(camera.matrix);
     pylon.set(.903,body.y,body.z);
     lensBridge.position.copy(pylon);
@@ -160,7 +160,7 @@ function dolly(scene,frames){
 
 export async function openGarden(view,names,frames,roles){
   const scene=new T.Scene(),renderer=stageRenderer(view);
-  const lights=lighting(scene,frames[0].centre),place=dolly(scene,frames);
+  const lights=lighting(scene,frames[0].centre),place=dolly(scene,frames,roles.Reader?.skinned);
   const marks=names.map(()=>new T.Object3D());
   const rig=overlay(scene,marks.length);
   const clips=[];
@@ -173,7 +173,7 @@ export async function openGarden(view,names,frames,roles){
       if(!o.isMesh)return;
       // Static scenery can use its source bounds. Sheared props and
       // expression bases may leave their rest bounds.
-      if(o.morphTargetInfluences)o.frustumCulled=false;
+      if(o.isSkinnedMesh||o.morphTargetInfluences)o.frustumCulled=false;
       o.castShadow=o.receiveShadow=true;
       const m=o.material;
       if(m.map)m.map.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());

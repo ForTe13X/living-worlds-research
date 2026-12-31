@@ -190,7 +190,9 @@ def arguments(argv=None):
     origin = poste.add_mutually_exclusive_group()
     origin.add_argument("--foley", type=Path, help="Garden recording Parc.wav and optional effects")
     origin.add_argument("--resume", action="store_true", help="Continue the sealed take at --out-dir")
-    poste.add_argument("--actors", type=Path, help="Reuse verified character layers from another take")
+    garden = poste.add_mutually_exclusive_group()
+    garden.add_argument("--actors", type=Path, help="Reuse verified character layers from another take")
+    garden.add_argument("--avatar", type=Path, help="Play both garden roles on one fitted Muse")
     orbit = studies.add_parser("turntable", help="Orbit the fitted figure or the loose hair in 144 frames")
     original = orbit.add_mutually_exclusive_group(required=True)
     original.add_argument("--avatar", type=Path, help="A published Muse component")
@@ -356,7 +358,7 @@ def arguments(argv=None):
     if args.study == "poste" and not (args.resume or args.foley or args.reuse):
         root.error("Supply --foley or --reuse to start a shot, or --resume to finish one")
     if args.study == "fittings" or (
-        args.study in (*take.BOOKSHOP, "turntable") and args.avatar is not None
+        args.study in (*take.BOOKSHOP, "turntable", "poste") and args.avatar is not None
     ):
         args.avatar = args.avatar.resolve()
         if not (args.avatar / "manifest.json").is_file():
@@ -419,7 +421,7 @@ def arguments(argv=None):
                 root.error(str(e))
         if args.resume:
             if getattr(args, "stage", None) is not None or any(
-                getattr(args, k, None) is not None for k in ("garden", "foley", "actors", "view")
+                getattr(args, k, None) is not None for k in ("garden", "foley", "actors", "view", "avatar")
             ):
                 root.error("A resumed take keeps its original set, performers and foley")
             if any(v is not None for v in (args.samples, args.width, args.shutter)):
@@ -734,7 +736,7 @@ def shoot(args):
 
         previous = Original(args.reuse, folder, args.study, hou.applicationVersionString())
         args.direct = previous.direct(args.direct)
-        if args.study == "poste" and args.actors is None:
+        if args.study == "poste" and args.actors is None and args.avatar is None:
             args.actors = previous.actors()
         if args.study in take.BOOKSHOP and args.stage is None:
             args.stage = previous.shot["detail"] == "Stage"
@@ -772,6 +774,7 @@ def shoot(args):
             args.shutter,
             adjustments=args.direct,
             previous=previous,
+            avatar=args.avatar,
         )
     elif args.study == "crosswind":
         from atelier import crosswind

@@ -375,7 +375,7 @@ def tint_morphs(scene, prim, index, base, textured):
     return color(neutral), zero, deltas
 
 
-def surface(scene, prim, prefix="", *, namespace="", mirror_z=False):
+def surface(scene, prim, prefix="", *, namespace="", mirror_z=False, retained=None):
     from pxr import UsdGeom, UsdSkel
 
     original = np.asarray(prim.GetAttribute("points").Get(), dtype=float)
@@ -391,11 +391,21 @@ def surface(scene, prim, prefix="", *, namespace="", mirror_z=False):
         tex = muse_swatches.chart(prim, scene.hero.GetPrimAtPath(prim.GetPath()), skin_size=scene.skin_size)
         if tex is not None:
             grid, texture = tex
-            index, faces, uv = muse_swatches.seam(grid, index, faces)
-            if len(index) > len(p):
+            if retained is not None:
+                # Keep selected meridians from the source surface, including
+                # their original UVs on the full-resolution skin atlas.
+                index, faces, y, x = retained
+                grid = grid[y][:, np.r_[x, grid.shape[1] - 1]]
+                seam, faces, uv = muse_swatches.seam(grid, np.arange(len(index)), faces)
+                index = index[seam]
+            else:
+                index, faces, uv = muse_swatches.seam(grid, index, faces)
+            if retained is not None or len(index) > len(p):
                 p = original[index]
                 n = np.asarray(prim.GetAttribute("normals").Get())[index]
     complexion = prim.GetName() == "Mask" and texture is not None
+    if retained is not None and not complexion:
+        raise ValueError("Face sampling requires the original textured mask")
     if complexion:
         authored = np.asarray(prim.GetAttribute("normals").Get())
         neutral = muse_swatches.soft_normals(prim, authored)
@@ -442,8 +452,9 @@ def surface(scene, prim, prefix="", *, namespace="", mirror_z=False):
 
         def along(q, m):
             # Reuse the same tangent on both copies of the back seam.
-            count = len(original)
-            return muse_skin.tangent(q[:count], m[:count], columns)[index]
+            count = grid.shape[0] * columns
+            t = muse_skin.tangent(q[:count], m[:count], columns)
+            return np.concatenate((t, t[::columns]))
 
         tangents = along(p, n)
         sign = np.full(len(p), -1.0 if mirror_z else 1.0)

@@ -208,6 +208,13 @@ class Passage(unittest.TestCase):
             self.assertEqual(insert.frames, list(range(1, 73)))
             mirror = render_atelier.arguments(["--out-dir", d, "miroir", "--avatar", d])
             self.assertEqual(mirror.frames, list(range(1, 121)))
+            (folder / "Parc.wav").touch()
+            (folder / "Cast.json").touch()
+            garden = ["--out-dir", d, "poste", "--foley", d, "--avatar", d]
+            stage = render_atelier.arguments(garden)
+            self.assertEqual((stage.avatar, stage.actors), (folder.resolve(), None))
+            with self.assertRaises(SystemExit):
+                render_atelier.arguments([*garden, "--actors", d])
             take2 = render_atelier.arguments(cli + ["--avatar", d, "--direct", "fedora=0", "iris=1.1"])
             self.assertEqual(take2.direct, {"fedora": False, "iris": 1.1})
             for flags in (
@@ -346,6 +353,27 @@ class Passage(unittest.TestCase):
             mix.write_bytes(b"another track")
             with self.assertRaisesRegex(ValueError, "changed"):
                 continuity.verified_cast(source, layout="miroir")
+            mix.write_bytes(b"clock")
+            (source / "Cast/Players.usda").write_bytes(b"roles")
+            (source / "Cast.json").touch()
+            garden = preview | {
+                "study": "poste",
+                "camera": "/Cameras/Garden",
+                "count": 216,
+                "turn": 49,
+                "wipe": 133,
+                "clip": "Garden",
+                "styling": ["Loose", "Fedora"],
+                "width": 900,
+                "height": 540,
+                "inputs": take.sealed(source),
+            }
+            take.write(source / "shoot.json", garden)
+            self.assertEqual(continuity.verified_cast(source, layout="poste"), garden)
+            (source / "Cast/Players.usda").write_bytes(b"swapped")
+            with self.assertRaisesRegex(ValueError, "changed"):
+                continuity.verified_cast(source, layout="poste")
+            take.write(source / "shoot.json", preview)
             layout = render_atelier.arguments(
                 ["--out-dir", str(source), "miroir", "--resume", "--layout", d]
             )

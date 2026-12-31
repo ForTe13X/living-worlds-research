@@ -132,7 +132,9 @@ def working_take(net, shot, name, info):
     assets = "$HIP/" + shot["directory"]
     options = info.get("direction")
     if shot["study"] == "poste":
-        end = poste.block_scene(block, assets, info["shutter"], options)
+        end = poste.block_scene(
+            block, assets, info["shutter"], options, component=bool(info.get("component"))
+        )
     else:
         performance = passante.staging(shot["study"])
         end = passante.block_scene(

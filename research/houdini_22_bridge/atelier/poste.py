@@ -46,7 +46,14 @@ CONTROLS = [
 ]
 
 
-def casting(folder, reuse):
+def company(files):
+    """Files required to stage a performance on the full character."""
+    from .passante import cast_files
+
+    return {"Cast/Source.json", "Cast/Players.usda"} | {"Cast/" + key for key in cast_files(files, "Cast/")}
+
+
+def casting(folder, reuse, avatar=None):
     import hou
     from pxr import Usd
 
@@ -54,8 +61,21 @@ def casting(folder, reuse):
 
     count = len(mise.FRAMES)
     layers = {k + ".usdc" for k in troupe.ROLES}
-    if reuse is not None:
+    if avatar is not None:
+        from . import garden_cast
+
+        garden_cast.cast(folder, avatar)
+        note = {
+            "component": "Cast/Rebel-Muse.usda",
+            "frames": count,
+            "detail": "Hero",
+            "houdini": hou.applicationVersionString(),
+            "files": {"Cast/" + key: value for key, value in take.sealed(folder / "Cast").items()},
+        }
+    elif reuse is not None:
         note = json.loads((reuse / "Cast.json").read_text(encoding="utf8"))
+        if note.get("component") == "Cast/Rebel-Muse.usda":
+            layers = company(note["files"])
         if (
             set(note["files"]) != layers
             or note["houdini"] != hou.applicationVersionString()
@@ -73,6 +93,11 @@ def casting(folder, reuse):
             "houdini": hou.applicationVersionString(),
             "files": {name: take.digest(folder / name) for name in sorted(layers)},
         }
+    if note.get("component"):
+        if note["component"] != "Cast/Rebel-Muse.usda" or set(note["files"]) != company(note["files"]):
+            raise ValueError("Incomplete garden character")
+        take.write(folder / "Cast.json", note)
+        return note
     for name, keys in zip(troupe.ROLES, (mise.REST, mise.RETURN), strict=True):
         actor = Usd.Stage.Open((folder / (name + ".usdc")).as_posix())
         base = "/World/" + name + "/Face/"
@@ -89,17 +114,17 @@ def casting(folder, reuse):
     return note
 
 
-def block_scene(stage, assets, shutter, adjustments):
+def block_scene(stage, assets, shutter, adjustments, *, component=False):
     from . import live, troupe
 
     values = vars(mise.direction())
     values["shutter"] = float(shutter)
     node = None
-    for role in troupe.ROLES:
+    for role in ("Players",) if component else troupe.ROLES:
         actor = stage.createNode("sublayer", role)
         if node is not None:
             actor.setInput(0, node)
-        actor.parm("filepath1").set(assets + "/" + role + ".usdc")
+        actor.parm("filepath1").set(assets + ("/Cast/Players.usda" if component else "/" + role + ".usdc"))
         node = actor
     direction = live.direction(stage, values, CONTROLS, adjustments)
     direction.setInput(0, node)
@@ -107,7 +132,12 @@ def block_scene(stage, assets, shutter, adjustments):
     for name, source, method, dials in [
         ("Garden", "parterre", "garden", "season bloom"),
         ("Fortune", "cartomancy", "card", "flutter rouge"),
-        ("Performance", "troupe", "action", "nod breath gust shutter"),
+        (
+            "Performance",
+            "garden_cast" if component else "troupe",
+            "action",
+            "nod breath gust shutter flutter" if component else "nod breath gust shutter",
+        ),
         ("Dappled_light", "matinee", "lighting", "sun fill skylight"),
         ("Dioptre", "matinee", "camera_rig", "truck shutter iris flutter"),
     ]:
@@ -115,12 +145,25 @@ def block_scene(stage, assets, shutter, adjustments):
     return node
 
 
-def graph(folder, width, samples, shutter, *, adjustments=None):
+def graph(folder, width, samples, shutter, *, adjustments=None, component=False):
     from . import live, solaris
 
     live.package_portrait(folder, "troupe", "mise", "matinee", "parterre", "setpieces", "cartomancy")
+    if component:
+        live.package_sources(
+            folder,
+            [
+                "garden_cast",
+                "fittings",
+                "mannequin",
+                "muse_fit",
+                "muse_motion",
+                "muse_performance",
+                "muse_balance",
+            ],
+        )
     stage = live.begin(folder / "Stage.hiplc", len(mise.FRAMES))
-    node = block_scene(stage, "$HIP", shutter, adjustments)
+    node = block_scene(stage, "$HIP", shutter, adjustments, component=component)
     render = solaris.settings(
         node, mise.CAMERA, "$HIP/light/shot.$F4.exr", width, width * 3 // 5, samples, bristles=True
     )
@@ -129,13 +172,20 @@ def graph(folder, width, samples, shutter, *, adjustments=None):
     return render
 
 
-def prepare(folder, actors, sounds, width, samples, shutter, *, adjustments=None, previous=None):
+def prepare(
+    folder, actors, sounds, width, samples, shutter, *, adjustments=None, previous=None, avatar=None
+):
     from . import park_sound, solaris
 
-    note = casting(folder, actors)
+    note = casting(folder, actors, avatar)
+    cast = (
+        {"component": note["component"], "clip": "Garden", "styling": ["Loose", "Fedora"]}
+        if note.get("component")
+        else {}
+    )
     sound = previous.track() if sounds is None else park_sound.surround(sounds, folder)
     print("Building courtyard and directing performance", flush=True)
-    stage = graph(folder, width, samples, shutter, adjustments=adjustments)
+    stage = graph(folder, width, samples, shutter, adjustments=adjustments, component=bool(cast))
     solaris.save_stage(stage, folder / "Theatre.usdc")
     shutil.copyfile(Path(__file__).resolve().parents[3] / "LICENSE", folder / "LICENSE")
     shutil.copyfile(Path(__file__).with_name("Poste.md"), folder / "Notes.md")
@@ -143,6 +193,7 @@ def prepare(folder, actors, sounds, width, samples, shutter, *, adjustments=None
         folder,
         {
             "study": "poste",
+            **cast,
             "stem": take.FILMS["poste"][0],
             "count": len(mise.FRAMES),
             "width": width,

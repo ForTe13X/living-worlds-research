@@ -158,7 +158,12 @@ def verify_live(source, info):
     inputs = info.get("inputs", {})
     required = {"source/atelier/__init__.py"}
     if info["study"] == "poste":
-        required.update({"Reader.usdc", "Conjuror.usdc"})
+        if info.get("component"):
+            from .poste import company
+
+            required.update({"Cast.json", *company(inputs)})
+        else:
+            required.update({"Reader.usdc", "Conjuror.usdc"})
     else:
         from .passante import cast_files
 

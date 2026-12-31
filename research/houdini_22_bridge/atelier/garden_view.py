@@ -66,11 +66,14 @@ def step_sizes(name, part):
     return 3, 3
 
 
-def lattice(layout, steps, reverse):
+def lattice(layout, steps, reverse, *, refine=False):
     """Sample the regular mesh without stitching across the eyes and mouth."""
     _rows, cols, closed, cuts = layout
     dy, dx = steps
     x = np.arange(0, cols, dx)
+    if refine:
+        # Double the horizontal density across the mouth and eyes.
+        x = np.union1d(x, np.arange(3 * cols // 8, 5 * cols // 8, max(1, dx // 2)))
     if not closed and x[-1] != cols - 1:
         x = np.r_[x, cols - 1]
     bands = []
@@ -78,6 +81,13 @@ def lattice(layout, steps, reverse):
     start = 0
     for low, high in itertools.pairwise(cuts):
         y = np.r_[np.arange(low, high - 1, dy), high - 1]
+        if refine:
+            # Keep all rows adjoining a cut. In particular do not bridge
+            # the returned edge of a lip or the rim of a closed eyelid.
+            if low:
+                y = np.union1d(y, np.arange(low, min(high, low + 14)))
+            if high < _rows:
+                y = np.union1d(y, np.arange(max(low, high - 14), high))
         bands.append(y)
         faces.append(quad_grid((len(y), len(x)), closed) + start)
         start += len(y) * len(x)
