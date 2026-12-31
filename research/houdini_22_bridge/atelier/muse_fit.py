@@ -117,7 +117,12 @@ def neckline(p, pigment):
     crest = 0.137 * spot(band / 5.7) - 0.093 * spot((band - 8.5) / 6.2)
     pit = spot((x - 2.5) / 5.4, (y + 185.0) / 12.1)
     glaze = pull * (crest + 0.154 * fade(28.0, 44.0, abs(x))) - 0.126 * pit
-    glaze += 0.236 * fade(-161.0, -195.0, y)
+    # Let the broad light wrap around the throat. The central ridge
+    # faces the window, and the two lateral planes receive the bounce.
+    sides = fade(8.1, 31.8, abs(x)) * fade(-99.0, -48.0, z)
+    glaze += (0.433 * sides - 0.112) * spot((y + 145.0) / 41.0)
+    glaze += 0.146 * fade(-176.0, -203.0, y) + 0.212 * spot((y + 194.0) / 17.4)
+    glaze -= 0.199 * spot((x - 0.2) / 16.8, (y + 115.0) / 11.1)
     dye = pigment * np.array([0.982, 1.173, 1.062]) * np.exp(glaze * front)[..., None]
     return neck, dye
 

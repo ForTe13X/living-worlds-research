@@ -455,26 +455,25 @@ def sitting_lights(stage, p, view):
         else:
             values[name] *= p.fill / VALUES["fill"]
     portrait_lamps.portrait_lights(stage, SimpleNamespace(fedora=turn, **values))
-    if not turn:
-        # The long collar stands further in front than in the bust.
-        # Reflect some window light into the well without lifting the eyes.
-        from pxr import UsdLux
+    # The long collar stands further out than in the bust. Reflect a
+    # little light back under the chin without lifting the eyes.
+    from pxr import UsdLux
 
-        from .stage import light
+    from .stage import light
 
-        card = light(
-            stage,
-            "Collar",
-            (0.058, -0.139, 0.243),
-            (0.012, -0.157, -0.047),
-            0.049,
-            15.8 * p.fill / VALUES["fill"],
-            (1.0, 0.927, 0.846),
-        )
-        card.CreateSpecularAttr(0.142)
-        local = UsdLux.ShapingAPI.Apply(card.GetPrim())
-        local.CreateShapingConeAngleAttr(12.24)
-        local.CreateShapingConeSoftnessAttr(0.54)
+    if turn:
+        position, target = (0.016, -0.167, 0.18), (0.01, -0.113, -0.053)
+        radius, power, cone = 0.029, 8.41, 11.67
+    else:
+        position, target = (0.076, -0.161, 0.218), (0.005, -0.171, -0.047)
+        radius, power, cone = 0.057, 7.05, 15.6
+    card = light(
+        stage, "Collar", position, target, radius, power * p.fill / VALUES["fill"], (1.0, 0.927, 0.846)
+    )
+    card.CreateSpecularAttr(0.142)
+    local = UsdLux.ShapingAPI.Apply(card.GetPrim())
+    local.CreateShapingConeAngleAttr(cone)
+    local.CreateShapingConeSoftnessAttr(0.66)
 
 
 def front_lights(stage, p):

@@ -309,6 +309,20 @@ def curls(draw):
         relief += tip * pick(-6.0, 13.0) + fade(0.1, 0.42, t) * (6.1 if accent else -0.9)
         center = v3(w * np.sin(u), y, -77.0 + d * np.cos(u)) + rad * relief[..., None]
         center[..., 1] += tip * pick(-1.0, 15.0) + 3.0 * np.sin(u * 6.0 + 0.7) * sweep
+        # Turn the pointed underlayer into the rest of the wave. At
+        # grazing angles a straight terminal taper reads as a spike.
+        # Roll the last 35 to 45 mm through an arc. Integrate along
+        # the original fall so a long and short curl meet the same line.
+        drop = -np.diff(center[..., 1], axis=0)
+        length = -center[-1:, :, 1]
+        extent = fade(97.0, 134.0, length)
+        reach = 31.0 + 13.0 * extent
+        remaining = (center[:-1, :, 1] + center[1:, :, 1]) * 0.5 - center[-1:, :, 1]
+        angle = sat(1.0 - remaining / reach) ** 1.28 * (0.52 + 1.35 * extent)
+        advance = 1.0 - np.cos(angle)
+        drift = -0.654 * rad[1:] + (0.24 * np.cos(phase)) * across[1:]
+        travel = v3(0.0, drop * advance, 0.0) + drift * (np.sin(angle) * drop)[..., None]
+        center[1:] += np.cumsum(travel, axis=0)
         down = unit(np.gradient(center, axis=0))
         outer = unit(np.cross(down, across))
         wide = unit(np.cross(outer, down))
@@ -903,23 +917,34 @@ def chestnut(name, colors, t, held):
         colors *= 0.785 if name == "PartR" else 0.623
     if name == "Sweep7R" and not held:
         colors *= (1.0 - 0.443 * spot((t - 0.408) / 0.172))[..., None]
+    if name == "Sweep7L":
+        colors *= (1.0 - 0.49 * spot((t - (0.343 if held else 0.367)) / 0.10))[..., None]
+    elif name == "Sweep6L":
+        colors *= (1.0 - (0.38 if held else 0.25) * spot((t - 0.59) / 0.119))[..., None]
+    elif name in ("Sweep1R", "Curl01", "PartR") and not held:
+        colors *= (1.0 - 0.31 * spot((t - 0.37) / 0.29))[..., None]
     # Each stroke is a station along the lock, a falloff, and the amount
     # of paler pigment in the wave. The fine filaments take the same dye.
     if held:
         marks = {
-            "FoldL": ((0.417, 0.19, 0.37), (0.71, 0.138, 0.49)),
+            "FoldL": ((0.464, 0.173, 0.57), (0.69, 0.138, 1.28)),
+            "HeelR": ((0.75, 0.11, 0.159),),
+            "Sweep8L": ((0.649, 0.096, 0.37), (0.782, 0.076, 0.208)),
             "CurlL": ((0.465, 0.21, 0.073),),
-            "PearL": ((0.469, 0.085, 0.426), (0.774, 0.085, 0.191)),
-            "Sweep8R": ((0.787, 0.18, 0.153),),
-            "Sweep7R": ((0.64, 0.16, 0.084),),
+            "PearL": ((0.523, 0.087, 0.79), (0.711, 0.085, 0.364)),
+            "Sweep8R": ((0.756, 0.184, 0.291),),
+            "Sweep7R": ((0.57, 0.157, 0.141),),
         }
     else:
         marks = {
-            "PearL": ((0.447, 0.14, 0.117), (0.825, 0.157, 0.183)),
+            "PearL": ((0.484, 0.14, 0.269), (0.825, 0.157, 0.243)),
+            "Sweep7L": ((0.623, 0.107, 0.184), (0.772, 0.096, 0.168)),
+            "Sweep8L": ((0.712, 0.111, 0.152),),
+            "CrownR": ((0.19, 0.111, 0.075),),
             "CrownL": ((0.192, 0.146, 0.134),),
-            "SwellL": ((0.347, 0.092, 0.143), (0.739, 0.135, 0.105)),
-            "Sweep1L": ((0.322, 0.128, 0.142), (0.798, 0.121, 0.073)),
-            "Sweep9R": ((0.403, 0.199, 0.092),),
+            "SwellL": ((0.315, 0.128, 0.239), (0.739, 0.135, 0.195)),
+            "Sweep1L": ((0.322, 0.128, 0.174), (0.76, 0.126, 0.173)),
+            "Sweep9R": ((0.397, 0.186, 0.15),),
             "Sweep8R": ((0.442, 0.105, 0.071), (0.792, 0.137, 0.063)),
         }
     if name in marks:

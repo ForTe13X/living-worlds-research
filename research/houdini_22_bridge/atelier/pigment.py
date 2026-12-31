@@ -143,7 +143,7 @@ def design(q):
     return np.column_stack([tint_field(q, zone) for zone in PATCHES])
 
 
-def densities(q, smile, values):
+def densities(q, smile, values, *, modulation=None):
     """Logarithmic density in each channel, evaluated only near a patch."""
     field = np.zeros((len(q), 3), "f4")
     for (label, x, y, rx, ry), row in zip(PATCHES, palette(smile), strict=True):
@@ -153,7 +153,10 @@ def densities(q, smile, values):
     if values["modelling"]:
         from . import modelling
 
-        field += values["modelling"] * modelling.evaluate(q, smile)
+        fine = modelling.evaluate(q, smile)
+        if modulation is not None:
+            fine *= modulation(q)[:, None]
+        field += values["modelling"] * fine
     return field
 
 
@@ -163,7 +166,7 @@ def palette(smile):
     return np.array(REST) * (1.0 - smile) + np.array(SMILING) * smile
 
 
-def layer(stage, p):
+def layer(stage, p, *, modulation=None):
     """A Solaris override for the broad and fine pigment groups."""
     from pxr import Vt
 
@@ -173,7 +176,7 @@ def layer(stage, p):
     original = np.asarray(attr.Get())
     values = vars(p)
     if any(values[k] for k in LABELS):
-        density = densities(chart, mesh.GetCustomDataByKey("smile"), values)
+        density = densities(chart, mesh.GetCustomDataByKey("smile"), values, modulation=modulation)
         # Preserve highlights and keep regional edits bounded.
         attr.Set(Vt.Vec3fArray.FromNumpy(np.ascontiguousarray(ink(original, density))))
 

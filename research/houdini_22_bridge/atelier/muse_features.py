@@ -400,21 +400,21 @@ def retint(name, p, c, proxy, smile=0.0, *, look=0.0):
         # reflections stay at the tear lake as the corneal chart stretches.
         outward = side * look
         lake = spot((a - 22.61) / 4.74, (y + 0.88) / 3.91)
-        light = -0.137 * white - 0.083 * iris * (0.36 + 0.64 * abs(look))
+        light = -0.137 * white - 0.186 * iris * (0.18 + 0.82 * abs(look))
         if outward > 0:
-            light += 0.816 * white * lake
-            wet = 2.14 * spot((a - 17.67) / 0.418, (y + 2.59) / 0.327)
-            wet += 0.84 * spot((a - 19.03) / 0.365, (y + 2.43) / 0.294)
+            light += 0.994 * white * lake
+            wet = 1.96 * spot((a - 17.67) / 0.418, (y + 2.59) / 0.327)
+            wet += 0.53 * spot((a - 19.03) / 0.365, (y + 2.43) / 0.294)
         elif outward < 0:
             light += 0.114 * white * lake
-            wet = 0.815 * spot((a - 22.48) / 0.562, (y + 2.61) / 0.371)
+            wet = 0.316 * spot((a - 22.48) / 0.562, (y + 2.61) / 0.371)
             wet += 0.337 * spot((a - 18.35) / 0.422, (y + 2.35) / 0.335)
         elif side < 0.0:
             wet = 1.14 * spot((a - 18.73) / 0.424, (y + 2.72) / 0.368)
             wet += 0.499 * spot((a - 16.79) / 0.354, (y + 2.76) / 0.304)
         else:
             wet = 0.498 * spot((a - 19.18) / 0.415, (y + 2.56) / 0.352)
-            wet += 0.717 * spot((a - 17.13) / 0.372, (y + 3.05) / 0.373)
+            wet += 1.64 * spot((a - 17.13) / 0.372, (y + 3.05) / 0.373)
         c *= np.exp(light)[:, None]
         c += tint("ffddba") * (wet * (0.42 if proxy else 1.0))[:, None]
         # Two unequal reflections of the casement, separated by a dark
@@ -469,6 +469,11 @@ def retint(name, p, c, proxy, smile=0.0, *, look=0.0):
         stain += smile * (0.115 * spot((x - 5.0) / 29.1, (y + 87.0) / 12.3))
         stain += smile * 0.068 * spot(x / 22.5, (y + 66.4) / 7.46)
         crease_ink = smile_roll(x, y, z, smile)[1]
+        stain += 0.054 * far * cheek + 0.113 * smile * spot((x + 29.0) / 21.0, (y + 83.0) / 15.1)
+        # A soft, warm underpaint between the brows. Avoid a horizontal
+        # change of value when the skin slides into view under the part.
+        bare = spot((y - 43.3) / 22.7) * fade(47.0, 18.0, a) * fade(17.6, 32.0, y)
+        stain -= bare * (0.121 + 0.035 * np.tanh(x / 19.0))
         c *= np.exp(-front * stain + crease_ink)[:, None]
         rim = spot((a - 30.7) / 11.2, (y + 5.8 - 1.1 * smile) / 0.67) * front
         c += tint("f0b07d") * (0.048 * rim)[:, None]
@@ -730,7 +735,15 @@ def sculpt(p, base):
     portrait.brows(stage, p)
     portrait.lashes(stage, p)
     if base or (p.smile and not p.blink):
-        pigment.layer(stage, SimpleNamespace(**dict.fromkeys(pigment.LABELS, 1.0)))
+        # The still portrait compensates for its own stationary fringe.
+        # Let the moving hair cast its shadow. Preserve the pores, the
+        # individual brow hairs and the colour of the hairline itself.
+        def modulation(chart):
+            x, y, _ = chart.T
+            fringe = fade(19.4, 31.6, y) * fade(58.0, 32.0, abs(x))
+            return 1.0 - 0.893 * fringe
+
+        pigment.layer(stage, SimpleNamespace(**dict.fromkeys(pigment.LABELS, 1.0)), modulation=modulation)
     if base:
         portrait.bristles(stage)
     return stage
