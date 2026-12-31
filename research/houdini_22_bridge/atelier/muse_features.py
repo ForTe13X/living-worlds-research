@@ -144,6 +144,28 @@ def support(xyz, smile):
     return xyz + v3(dx, dy, dz) * fade(-8.1, -18.0, y)[:, None]
 
 
+def carriage(xyz, smile):
+    x, y, z = xyz.T
+    # Hold the zygoma against the front of the ear. From the turning
+    # camera the jaw follows the moving mouth, then returns under the lobe.
+    behind = fade(-30.0, -57.0, z)
+    near = fade(-33.0, -54.0, x)
+    join = spot((y + 48.0) / 17.8, (z + 69.0) / 39.0) * near
+    dx = smile * 8.37 * join + (1.0 - smile) * 2.27 * near * spot((y + 24.4) / 12.5) * behind
+    far = fade(35.0, 55.0, x)
+    dx += far * (
+        smile * (1.62 * spot((y + 35.0) / 13.1) - 0.97 * spot((y + 59.0) / 12.3))
+        + (1.0 - smile) * (0.92 * spot((y + 77.0) / 11.0) - 0.65 * spot((y + 57.0) / 9.7))
+    )
+    dx -= smile * 0.63 * spot((x - 37.0) / 6.8, (y + 99.2) / 8.1)
+    dx -= smile * 1.03 * near * spot((y + 77.2) / 10.0, (z + 57.0) / 30.0)
+    dy = -spot((x + 28.3) / 11.8, (y + 98.0) / 8.73) * (1.59 - 0.19 * smile)
+    dy -= smile * (
+        1.05 * spot((x - 17.5) / 10.2, (y + 111.0) / 7.3) - 0.49 * spot(x / 8.0, (y + 111.0) / 7.8)
+    )
+    return xyz + v3(dx, dy, np.zeros_like(dx)) * fade(-8.5, -20.0, y)[:, None]
+
+
 def lips(xyz, smile):
     """Follow the asymmetric bow of the painted smile in the finished face."""
     if not smile:
@@ -230,7 +252,7 @@ def contour(xyz, smile):
     )
     strength = fade(-8.3, -18.0, y)
     lower_face = support(xyz + v3(dx, dy, dz) * strength[:, None], smile)
-    return lips(lower_face, smile)
+    return carriage(lips(lower_face, smile), smile)
 
 
 def retint(name, p, c, proxy, smile=0.0):
@@ -247,9 +269,35 @@ def retint(name, p, c, proxy, smile=0.0):
         drop = fade(5.0, 1.2, y)
         pane = fade(0.084, 0.33, c[:, 1]) * fade(4.7, 3.0, radius)
         edge = spot((radius - 5.12) / 0.49)
-        c = c * (0.86 + 0.74 * pane - 0.22 * edge)[:, None]
+        c = c * (0.88 + (0.362 + side * 0.199) * pane - 0.20 * edge)[:, None]
         c += v3(0.018 * iris, 0.009 * iris, 0.002 * iris) * drop[:, None]
         c = mix(c, np.array([0.51, 0.361, 0.248]), (0.054 + 0.099 * drop) * white)
+        # Keep a clear pupil behind the paired window panes, with fine
+        # amber fibres breaking the inside of the limbus.
+        u, v = x - gx, y - gy
+        theta = np.arctan2(v, u)
+        spoke = noise(14.7 * theta + 0.083 * radius, 0.217 * radius, 731)
+        grain = noise(u * 1.64, v * 1.72, 419)
+        warm = iris * (0.22 * grain + 0.46 * spoke)
+        c = c * np.exp(warm - 0.14 * iris - 0.093 * white)[:, None]
+        c += tint("e0a15a") * (iris * fade(0.48, 0.9, spoke + 0.42 * grain) * drop * 0.057)[:, None]
+        # Small separated lights at the tear lake, over the pink recess.
+        wet = spot((a - 18.47) / 0.52, (y + 0.74) / 0.48) + 0.54 * spot(
+            (a - 19.37) / 0.31, (y + 0.83) / 0.32
+        )
+        c += tint("f2c49e") * (1.1 * wet)[:, None]
+        # Two unequal reflections of the casement, separated by a dark
+        # mullion. Place them on the cornea so they pass under the lids.
+        if side < 0.0:
+            glint = spot((u + 0.936) / 0.317, (v - 1.14) / 0.316)
+            c *= (1.0 - 0.7 * spot((u + 0.53) / 0.19, (v - 1.14) / 0.61))[:, None]
+            c += tint("fff3e2") * (0.775 * glint)[:, None]
+    elif name.endswith("Lid"):
+        c = c * 0.72
+    elif name.endswith("Waterline"):
+        c = c * 0.86
+    elif name in ("UpperLashes", "LowerLashes", "Brows"):
+        c = c * {"UpperLashes": 0.72, "LowerLashes": 0.81, "Brows": 0.82}[name]
     elif "Tooth" in name:
         # The enamel sits in a damp shadow. Balance the variations
         # across crowns and keep the darker changes in the molars.
@@ -279,6 +327,31 @@ def retint(name, p, c, proxy, smile=0.0):
         c *= 1.0 + (front * cheek)[:, None] * np.array([0.056, -0.037, -0.024])
         rim = spot((a - 30.7) / 11.2, (y + 5.8 - 1.1 * smile) / 0.67) * front
         c += tint("f0b07d") * (0.048 * rim)[:, None]
+        # A fine warm line rims the tear film. Return a little light to
+        # the crescent lifted by the smile, clear of the lower crease.
+        area = (front > 0.0) & (a > 13.0) & (a < 52.0) & (y > -14.0) & (y < 18.0)
+        px, py, ax = x[area], y[area], a[area]
+        bottom, upper = face.eyelid(px, sitting.expression(pose(1, smile)))
+        rim = fade(13.2, 18.1, ax) * fade(50.0, 42.0, ax) * front[area]
+        h = bottom - py
+        dome = py - upper
+        pool = spot((h - 2.8) / 2.36)
+        creaseline = spot((dome - 4.43) / 0.62) * spot((ax - 32.4) / 15.1)
+        crease = spot((h - 7.22) / 1.21, (ax - 33.0) / 11.6)
+        moon = spot((dome - 2.83) / 1.33, (ax - 31.0) / 12.3)
+        corner = fade(23.0, 16.0, ax)
+        gain = 0.181 * spot((h - 1.74) / 1.31, (ax - 30.0) / 14.0)
+        gain += smile * (pool * (0.31 - 0.080 * np.tanh(px / 8.0)) - 0.29 * crease)
+        gain += moon * (0.124 + 0.118 * smile) - 0.42 * creaseline
+        gain += (
+            smile
+            * spot((ax - 31.3) / 13.0)
+            * (0.16 * spot((dome - 1.0) / 1.52) + 0.216 * fade(0.0, 20.0, px) * spot((dome - 2.95) / 2.15))
+        )
+        gain -= 0.225 * spot(dome / 0.74) + 0.234 * spot(h / 0.45) + 0.122 * corner * spot(h / 1.3)
+        c[area] *= np.exp(gain * rim)[:, None]
+        wet = spot((h - 0.8) / 0.36) * spot((ax - 28.0) / 8.6) * (1.0 + 0.67 * noise(px * 1.23, py, 181))
+        c[area] += tint("fdbd96") * (0.114 * rim * wet)[:, None]
         # The close roots stay on the skin as the two wigs move in the
         # breeze. Grade into them around the part and the receding temples.
         line = 73.6 - 21.0 * fade(10.0, 55.0, a) - 14.0 * fade(-10.0, -48.0, z)
@@ -304,6 +377,9 @@ def expression_paint(stage, key, target):
     # the freckles, the root line and the brow on the resting chart.
     amount = fade(-61.0, -22.0, z) * fade(5.0, -10.0, y) * fade(-102.0, -76.0, y)
     amount *= 0.74 + 0.26 * fade(9.0, 32.0, abs(x))
+    # Carry the reflected cheek colour all the way to the lower lid.
+    fold = spot((abs(x) - 31.0) / 15.6, (y + 5.33) / 5.25) * fade(-36.0, -17.0, z)
+    amount += (1.0 - amount) * fold
     paint = mix(base, pigment, amount)
     prop = UsdGeom.PrimvarsAPI(skin).CreatePrimvar(key + "Paint", Sdf.ValueTypeNames.Color3fArray, "vertex")
     prop.Set(_vec(paint))
@@ -339,6 +415,11 @@ def shade(stage):
     hair = UsdShade.Shader.Get(stage, "/Looks/Chestnut/surface")
     hair.GetInput("specular_weight").Set(0.284)
     hair.GetInput("specular_roughness").Set(0.451)
+    # Keep a subdued reflected umber under the brim. The rear inside
+    # of the crown otherwise falls to black through the sweatband.
+    felt = UsdShade.Shader.Get(stage, "/Looks/Felt/surface")
+    felt.GetInput("emission_luminance").Set(0.0094)
+    felt.CreateInput("emission_color", T.Color3f).Set(Gf.Vec3f(1.0, 0.63, 0.49))
     # Let a damp highlight move across the enamel as the jaw opens.
     enamel = UsdShade.Shader.Get(stage, "/Looks/Enamel/surface")
     enamel.GetInput("specular_weight").Set(0.156)
@@ -347,6 +428,50 @@ def shade(stage):
     bsdf = UsdShade.Shader.Get(stage, folder + "surface")
     for name in ("base_color", "subsurface_color"):
         bsdf.GetInput(name).ConnectToSource(value)
+
+
+def lashes(prim, local, smile, proxy):
+    """Preserve the attachment as the tuft turns out from the blinking lid."""
+    from pxr import Vt
+
+    from .stage import _vec
+
+    name = prim.GetName()
+    widths = prim.GetAttribute("widths")
+    n = int(prim.GetAttribute("curveVertexCounts").Get()[0])
+    curves = local.reshape(-1, n, 3)
+    w = np.asarray(widths.Get()).reshape(-1, n)
+    span = np.linspace(0.0, 1.0, n)[None, :]
+    root = curves[:, :1]
+    offsets = curves - root
+    lift = offsets[:, -1:, 1] * 1000.0
+    long = fade(1.37, 3.32, np.linalg.norm(offsets[:, -1:], axis=2) * 1000.0)
+    # The curved accents can read individually. Keep the soft, short
+    # lashes at their roots narrower, especially at the outer corner.
+    if name == "UpperLashes":
+        height = (0.12 + 0.245 * smile) * fade(0.05, 1.69, lift)
+        curves[..., 1] += 0.001 * height * span**1.63
+        # Let the outer tips sweep apart. Close to the lid the short
+        # strokes still make one fine line, including at half closure.
+        lateral = np.abs(root[..., 0]) * 1000.0
+        outer = fade(36.9, 45.7, lateral)
+        fine = fade(0.576, 0.995, 1000.0 * w[:, :1])
+        arc = np.cos(lateral * 3.03) + 0.4 * np.sin(lateral * 5.2)
+        splay = long * outer * (0.42 + 0.87 * arc)
+        curves[..., 0] += np.sign(root[..., 0]) * 0.001 * splay * span**1.35
+        curves[..., 1] += (
+            0.001 * outer * long * ((0.23 + 0.59 * arc) * span**2 - 0.79 * span * (1.0 - span))
+        )
+        weight = (1.11 + 0.25 * long) * (1.0 + 0.47 * span**1.39)
+        weight *= 1.0 - 0.295 * outer - 0.225 * fine
+    else:
+        curves[..., 1] += 0.067 * offsets[..., 1] * span
+        weight = (1.21 + 0.49 * span) * (1.0 - 0.26 * fade(0.285, 0.461, w[:, :1] * 1000.0))
+    width = (w * weight * (0.79 if proxy else 1.0)).astype("f4").ravel()
+    prim.GetAttribute("points").Set(_vec(local))
+    widths.Set(Vt.FloatArray.FromNumpy(width))
+    pad = width.max()
+    prim.GetAttribute("extent").Set(_vec(np.stack([local.min(0) - pad, local.max(0) + pad])))
 
 
 def finish(stage, smile, detail, base):
@@ -387,10 +512,11 @@ def finish(stage, smile, detail, base):
                 response = np.array(attr.Get())
                 response[:, 1] = sat(1.66 * response[:, 1])
                 attr.Set(_vec(response))
-            if key in ("Brows", "UpperLashes", "LowerLashes"):
+            if key == "Brows":
                 width = prim.GetAttribute("widths")
-                lift = (1.4 if proxy else 1.26) if key == "Brows" else (1.07 if proxy else 1.55)
-                width.Set(Vt.FloatArray.FromNumpy(np.asarray(width.Get()) * lift))
+                width.Set(Vt.FloatArray.FromNumpy(np.asarray(width.Get()) * (1.4 if proxy else 1.26)))
+        if key in ("UpperLashes", "LowerLashes"):
+            lashes(prim, local, smile, proxy)
         if key not in (
             "Mask",
             "Glazes",
