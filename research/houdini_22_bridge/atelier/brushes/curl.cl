@@ -70,7 +70,13 @@ inline float2 direction_of(float3 moment) {
             highest=weight;
         }
     }
+    // The winning tip switches at a crossing. In motion, use more of
+    // the continuous weighted stroke to avoid isolated bright pinpoints.
+#ifdef FULL_FRAME
+    float3 mixpaint=.83f*pigments/(.38f+total)+.181f*highest*sharp;
+#else
     float3 mixpaint=pigments/(.38f+total)+.657f*highest*sharp;
+#endif
     c.xyz+=visibility*mixpaint;
     @dst.set((float4)(clamp(c.xyz,0.f,1.f),c.w));
 }

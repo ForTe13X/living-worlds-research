@@ -168,7 +168,7 @@ def make_painting(
         node = kernel(net, node, "Flat_brush", stroke, weave=weave, lay=bias)
     if "tuft" in file.outputNames():
         tuft = expand("Groom_window", "tuft")
-        node = kernel(net, node, "Sable", source("curl"), tuft=tuft)
+        node = kernel(net, node, "Sable", brush("curl"), tuft=tuft)
     if "lay" in file.outputNames() and medium is not None:
         lay = expand("Plane_window", "lay")
         node = kernel(net, node, "Filbert", source("filbert"), medium=medium, lay=lay)

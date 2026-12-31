@@ -96,6 +96,10 @@
     float accent=skin*material.y;
     float hat=fmax(material.y-skin,0.f);
     float fibre_scale=1.f-.734f*skin-.106f*accent-.636f*hat-.648f*material.z;
+#ifdef FULL_FRAME
+    // Let the geometry and the light carry the small details in motion.
+    fibre_scale*=.512f+.262f*rawcloth;
+#endif
     float3 raw = sample.xyz+fibre_scale*fibre*pigment*tooth_gain(sample)*(.997f-.268f*glaze+.379f*textile);
     // Fibres catch the tip of a fine brush. One scale of tooth stays
     // fixed on the sheet as the image resolution increases.
@@ -103,6 +107,9 @@
     float flake=grain(dabs*(float2)(1.081f,1.496f));
     float pore=grain(dabs.yx*(float2)(1.271f,.977f));
     float dry=.077f*flake+.083f*pore+.106f*(max(flake,pore)-.119f);
+#ifdef FULL_FRAME
+    dry*=.519f;
+#endif
     float contact=(.78f+.315f*smoothstep(.12f,.41f,sample.x));
     float fill=mix(.203f+.147f*smoothstep(.034f,.201f,length(wide)),.733f,textile);
     raw+=(1.f-.564f*skin-.172f*accent-.597f*rawcloth-.378f*material.z-.389f*hat)*dry*contact*(.245f*inverse+sample.w*fill)*(.286f+.714f*smoothstep(1.f,2.f,scale));
@@ -115,6 +122,9 @@
     float raise=smoothstep(.24f,.61f,rough+.44f*stipple);
     float point=grain(turn(p+.46f*grain(.19f*p),-.379f)*(float2)(.348f,.603f));
     float fresh=.047f*rough+.019f*stipple+.022f*(raise-.137f)+.029f*point;
+#ifdef FULL_FRAME
+    fresh*=.606f;
+#endif
     raw+=(.245f*skin+.553f*accent*(1.f-.79f*smoothstep(.589f,1.f,accent))+.448f*hat)*fresh*(float3)(1.f,.931f,.836f)*(.786f+.39f*smoothstep(1.f,3.f,scale));
     // A lighter film catches on the edge of a closed mouth, lids and
     // individual curls. Keep isolated specular glints from blooming.
@@ -166,6 +176,13 @@
     float3 localedge=high-.231f*wide;
     float weightAt=.252f*material.z+.243f*hat+ .159f*accent+.104f*skin*florid
              +.051f*fabric.x+.231f*fabric.y+.211f*fabric.z;
+#ifdef FULL_FRAME
+    // A high frequency mark on a moving curl is not necessarily a glint.
+    // Read the light under the brush with a wider aperture, so the ink
+    // in the shadow of the brim stays together as the head turns.
+    float glint=smoothstep(.128f,.526f,luminance_of(sample.xyz-.79f*wide));
+    weightAt*=1.f-.69f*material.z*(1.f-glint);
+#endif
     raw+=clamp(localedge,-.106f,.148f)*weightAt;
     float2 dab=turn(p+2.413f*grain(p*.116f),.679f);
     float score=grain(dab*(float2)(.214f,.655f)+.26f*grain(.452f*dab));
@@ -242,6 +259,9 @@
     // broader stroke. Keep the isolated points of sunlight sharp.
     float3 linework=high-.254f*wide;
     float load=smoothstep(.083f,.236f,length(high));
+#ifdef FULL_FRAME
+    load*=1.f-.85f*material.z*(1.f-glint);
+#endif
     raw-=material.z*(1.f-load)*(.079f*high+.024f*wide);
     raw+=material.z*load*.254f*clamp(linework,-.159f,.186f);
     raw-=hat*(.116f*high+.033f*wide)*(1.f-load);
@@ -291,6 +311,9 @@
     float finegrain=smoothstep(.179f,.461f,luminance_of(wide)+.314f*loose);
     raw+=fabric.z*(float3)(1.f,.848f,.704f)*(.071f*finegrain+.094f*smoothstep(.342f,.553f,loose));
     float glancing=.631f*material.z*(1.f-smoothstep(.343f,.594f,sample.y));
+#ifdef FULL_FRAME
+    glancing*=glint;
+#endif
     raw+=glancing*(.042f*clamp(high,-.146f,.224f)+
             (float3)(.118f,.087f,.052f)*smoothstep(.075f,.221f,luminance_of(high)));
     // Draw a soft return from the eyelid through the fine outer lashes.

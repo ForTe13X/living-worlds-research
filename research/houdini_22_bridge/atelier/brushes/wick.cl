@@ -84,6 +84,11 @@ inline float drag_pigment(float2 p, float phase)
     float blade=smoothstep(.281f,.49f,dragmark+.45f*lift);
     float rise=.162f*lift+.12f*(speckles-.091f)+.107f*(blade-.115f);
     float ivory=smoothstep(.54f,.83f,src.x)*smoothstep(.201f,.305f,src.y-src.z);
+#ifdef FULL_FRAME
+    // A dab on deep felt can exceed the light actually reaching the brim.
+    // Let the tooth open up along lit ridges and compress it in shadow.
+    embossed*=.294f+.404f*smoothstep(.087f,.534f,val)+.126f*mass;
+#endif
     after+=cap*src.w*(embossed*rise*gold+ivory*(float3)(.009f,-.024f,.029f));
     float3 material=@medium;
     float bare=1.f-fmax(fmax(material.x,material.y),material.z);
@@ -125,6 +130,11 @@ inline float drag_pigment(float2 p, float phase)
     float3 bounce=(float3)(.038f,.021f,.007f)*smoothstep(.102f,.191f,val);
     float3 textile=@weave;
     float3 yarn=mix(.739f*nub*(float3)(1.f,.756f,.47f),stroke*gold,variety);
+#ifdef FULL_FRAME
+    // Bare pixels also include the street, the window and the bokeh.
+    // Restrict the bright broken yarn to measured wardrobe coverage.
+    wool*=clamp(1.25f*textile.x+.43f*textile.y,0.f,1.f);
+#endif
     after+=wool*(.887f*velvet*yarn+bounce*(1.f-.731f*variety));
     after=mix(after,src.xyz,.879f*textile.z+.459f*textile.y+.483f*textile.x);
     @dst.set((float4)(clamp(after,0.f,1.f),src.w));
