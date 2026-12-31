@@ -8,6 +8,9 @@ Each opening has its own padded shore on both sides.
 
 from __future__ import annotations
 
+import os
+from collections import deque
+from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 from itertools import pairwise
 from typing import NamedTuple
@@ -194,7 +197,7 @@ def finish(sample, sites):
     return albedo, data, relief(p, height)
 
 
-def strips(field, cuts, size, *, rows=None, sites=b""):
+def strips(field, cuts, size, *, rows=None, sites=b"", workers=None):
     """Invert the chart at pixel centres, keeping filter taps within each band."""
     cols = field.shape[1]
     pixels = (np.arange(size) + 0.5) / size
@@ -204,19 +207,43 @@ def strips(field, cuts, size, *, rows=None, sites=b""):
     fraction = (u - col).astype(np.float32)[None, :, None]
     left = col % cols
     right = (left + 1) % cols
-    for (lo, hi, start, end), (a, b) in zip(bands(cuts), pairwise(BANDS), strict=True):
-        first, last = pixels.searchsorted([a, b])
-        for row in range(first, last, row_size):
-            edges = np.arange(row - 1, min(row + row_size, last) + 1)
-            v = np.interp((edges + 0.5) / size, [start, end], [lo, hi - 1])
-            bottom = v.astype(np.int32)
-            dv = (v - bottom).astype(np.float32)[:, None, None]
-            low = field[bottom]
-            high = field[np.minimum(bottom + 1, hi - 1)]
-            band = low + dv * (high - low)
-            p = band[:, left]
-            block = p + fraction * (band[:, right] - p)
-            yield tuple(layer[1:-1] for layer in finish(block, sites))
+
+    def spans():
+        for limits, (a, b) in zip(bands(cuts), pairwise(BANDS), strict=True):
+            first, last = pixels.searchsorted([a, b])
+            for row in range(first, last, row_size):
+                yield limits, row, min(row + row_size, last)
+
+    def sample(span):
+        (lo, hi, start, end), row, stop = span
+        edges = np.arange(row - 1, stop + 1)
+        v = np.interp((edges + 0.5) / size, [start, end], [lo, hi - 1])
+        bottom = v.astype(np.int32)
+        dv = (v - bottom).astype(np.float32)[:, None, None]
+        low = field[bottom]
+        high = field[np.minimum(bottom + 1, hi - 1)]
+        band = low + dv * (high - low)
+        p = band[:, left]
+        block = p + fraction * (band[:, right] - p)
+        return tuple(layer[1:-1] for layer in finish(block, sites))
+
+    if workers is None:
+        workers = min(4, os.cpu_count() or 1) if size >= 2048 else 1
+    if workers <= 1:
+        yield from map(sample, spans())
+        return
+    if sites:
+        sienna(sites, 1.0)
+    # Keep a bounded set of strips in flight, even with Python versions where
+    # Executor.map submits the whole image. Feed the PNG streams in row order.
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        pending = deque()
+        for span in spans():
+            pending.append(pool.submit(sample, span))
+            if len(pending) == workers:
+                yield pending.popleft().result()
+        for future in pending:
+            yield future.result()
 
 
 @lru_cache(maxsize=1)

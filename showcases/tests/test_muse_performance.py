@@ -397,11 +397,13 @@ class Promenade(unittest.TestCase):
         field[13:19, :, 4] = 0.26
         field[19:, :, 5] = 0.72
 
-        def bake(n):
-            return tuple(swatches.textures(skin.strips(field, seams, 128, rows=n), (True, False, False)))
+        def bake(n, *, workers=1):
+            strips = skin.strips(field, seams, 128, rows=n, workers=workers)
+            return tuple(swatches.textures(strips, (True, False, False)))
 
         paint, film, normals = bake(7)
         self.assertEqual((paint, film, normals), bake(128))
+        self.assertEqual((paint, film, normals), bake(5, workers=3))
         self.assertIn(b"sRGB", paint[:50])
         for layer in (film, normals):
             self.assertNotIn(b"sRGB", layer[:50])
