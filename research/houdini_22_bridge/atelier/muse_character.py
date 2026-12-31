@@ -33,7 +33,7 @@ def wardrobe(bind, detail):
     muse_hands.build(draw, bind, detail)
     # Full depth. A short neck exposes the far sleeve above the knot in
     # a high angle shot. The inner yoke closes this transition.
-    pts, colour = tailoring.throat()
+    pts, colour = muse_fit.neckline(*tailoring.throat())
     rows = muse_groom.indices(len(pts), detail)
     cols = muse_groom.indices(pts.shape[1], detail, True)
     take = np.ix_(rows, cols)
@@ -285,6 +285,7 @@ def identity(detail, cache=None):
                 muse_performance.AIM,
                 muse_performance.CHANNELS,
                 muse_performance.TINTS,
+                muse_performance.GAZE,
             )
         ).encode()
     )

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from . import mannequin, muse_trousers, tailoring
+from . import mannequin, muse_fit, muse_trousers, tailoring
 from .forms import (
     TAU,
     fade,
@@ -658,6 +658,10 @@ def _collar(cut, neck):
         p[..., 2] += (shoulder - p[..., 2]) * fade(0.48, 0, v)
         p[..., 0] += side * u * 0.011 * fade(0.45, 0, v)
         p[..., 1] -= 0.005 * u * fade(0.43, 0, v)
+        # Open the points without parting the stand or moving the fold.
+        tip = u**1.27 * fade(0.06, 1.0, v)
+        p[..., 0] += (side * 0.0077 + 0.0007) * tip
+        p[..., 1] += 0.009 * tip
         color = tailoring.linen(p[..., 0] * 1000, p[..., 1] * 1000)
         color *= (1.08 - 0.24 * fade(0.19, 0.0, u) - 0.12 * fade(0.29, 0, v))[..., None]
         n = _facing(cut, "CollarPoint" + suffix, p, color, "Linen", side > 0, 0.00133)
@@ -845,7 +849,7 @@ def flying_silk(bind, detail, lift):
         angle = np.deg2rad(angle + air * (blown - angle))
         drift = fade(0.0, 0.53, v) * (0.08 * np.sin(v * 7.3) + (0.13 if front else -0.068) * lift)
         path = unit(v3(drift, -np.cos(angle), np.sin(angle)))
-        origin = [0.0045, 1.406, 0.1395 if front else 0.1335]
+        origin = [0.0045, 1.406 + muse_fit.COLLAR_LIFT, 0.1395 if front else 0.1335]
         centre = origin + np.concatenate(
             (np.zeros((1, 1, 3)), np.cumsum(length * step[..., None] * path, axis=0))
         )

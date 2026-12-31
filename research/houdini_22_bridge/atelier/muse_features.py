@@ -188,6 +188,33 @@ def lips(xyz, smile):
     return xyz + v3(dx, dy, dz) * (edge * smile)[:, None]
 
 
+def smile_roll(x, y, z, smile):
+    """Return the relief and pigment in the short crease by the near canine."""
+    if not smile:
+        return 0.0, 0.0
+    # A narrow tuck follows the nose. A second shallow comma opens
+    # outside the lip corner and disappears into the lower cheek.
+    zone = (x < -9.0) & (x > -59.0) & (y < -25.0) & (y > -82.0) & (z > -37.0)
+    u, v, w = x[zone], y[zone], z[zone]
+    e = sitting.expression(pose(1, smile))
+    r = -u - face.smile_crease(v, e, u)
+    fold = spot((v + 50.7) / 12.9)
+    top = spot((v + 40.35) / 5.1)
+    heel = spot((v + 61.71) / 5.9)
+    strength = smile * fade(-35.0, -10.2, w) * fade(-28.0, -36.6, v)
+    narrow = spot((r - 0.17) / 1.15)
+    comma = spot((r - 3.84) / 1.72)
+    rise = spot((r - 2.32) / 2.41)
+    depth = np.zeros_like(x, dtype=float)
+    wash = np.zeros_like(x, dtype=float)
+    depth[zone] = strength * (fold * (0.282 * rise - 0.403 * narrow) - 0.27 * heel * comma)
+    shadow = 0.34 * top * spot((r - 0.56) / 2.68) + (0.12 * fold + 0.18 * top) * narrow
+    shadow += 0.251 * spot((v + 54.36) / 5.75, (r + 0.021) / 1.17)
+    shadow += 0.319 * heel * comma + 0.129 * spot((v + 62.74) / 7.18, (r - 5.0) / 5.1)
+    wash[zone] = strength * (0.132 * spot((r + 1.78) / 1.12) * fold - shadow)
+    return depth, wash
+
+
 def contour(xyz, smile):
     """Carry the lateral angle of the jaw into a longer, rounded chin."""
     x, y, z = xyz.T
@@ -230,6 +257,7 @@ def contour(xyz, smile):
             - 0.42 * spot((a - 32.0) / 18.0, (y + 26.0) / 14.5)
         )
     )
+    dz += smile_roll(x, y, z, smile)[0]
     # Gather the lower lip over the moving incisors, keeping the rounded
     # edge away from the canines. The upper lip still breaks into two peaks.
     curve = y - 0.007 * x * x
@@ -255,7 +283,93 @@ def contour(xyz, smile):
     return carriage(lips(lower_face, smile), smile)
 
 
-def retint(name, p, c, proxy, smile=0.0):
+def brush_edges(points, widths, expression):
+    """Both edges travel with the skin. UsdSkel cannot morph curve widths.
+
+    Start in the face chart before the jaw opens. Take a transverse
+    difference on the same surface that carries the stroke to follow
+    the slope of the lip, cheek and socket. Use a fixed pitch even
+    where the brush lifts almost completely off the skin.
+    """
+    from .forms import unit
+
+    # Set the short axis of each freckle once. Letting the brush turn
+    # inside a dab narrower than one bristle can fold its edges over.
+    chord = points[:, -1] - points[:, 0]
+    short = np.linalg.norm(chord, axis=1) < 1.4
+    points = points.copy()
+    fraction = np.linspace(0.0, 1.0, points.shape[1])[None, :, None]
+    points[short] = points[short, :1] + fraction * chord[short, None]
+    tangent = np.gradient(points, axis=1)
+    across = unit(v3(-tangent[..., 1], tangent[..., 0], 0.0))
+    pitch = 0.061
+    pair = points[..., None, :2] + across[..., None, :2] * np.array([[-pitch], [pitch]])
+    depth = face.anatomy(pair[..., 0], pair[..., 1], expression)[0]
+    across[..., 2] = np.clip((depth[..., 1] - depth[..., 0]) / (2 * pitch), -4.0, 4.0)
+    # Project away the along-stroke component. Keep a tiny open tip on
+    # the thinnest marks so a blink does not collapse the topology.
+    rail = unit(tangent)
+    across = unit(across - rail * (across * rail).sum(axis=-1, keepdims=True))
+    across[short] = unit(across[short].mean(axis=1))[:, None]
+    sides = across * np.maximum(widths[..., None], 0.001) * 0.5
+    edge = np.stack([points - sides, points + sides], axis=2)
+    normal = unit(np.cross(rail, across))
+    ix = np.arange(widths.size * 2).reshape(*widths.shape, 2)[:, :-1, 0]
+    quads = ix.reshape(-1, 1) + [0, 2, 3, 1]
+    return edge, np.broadcast_to(normal[:, :, None], edge.shape), quads
+
+
+def glazes(stage, p):
+    """Replace the hero's raised varnish tubes with skinned paint."""
+    from . import portrait
+
+    draw, expression = portrait._features(stage, p)
+    prim = stage.GetPrimAtPath("/World/Face/Glazes")
+    steps = int(prim.GetAttribute("curveVertexCounts").Get()[0])
+    points = np.asarray(prim.GetAttribute("points").Get(), dtype=float) * 1000.0
+    chart = face.unskin(points, expression).reshape(-1, steps, 3)
+    widths = np.asarray(prim.GetAttribute("widths").Get(), dtype=float).reshape(-1, steps) * 1000.0
+    colour = np.asarray(prim.GetAttribute("primvars:displayColor").Get()).reshape(-1, steps, 1, 3)
+    edge, normals, quads = brush_edges(chart, widths, expression)
+    stage.RemovePrim(prim.GetPath())
+    draw.mesh("Glazes", edge, quads, "Silk", colour, normals)
+
+
+def earlobe(prim, local, smile):
+    """Round the pole of each auricle below the notch of the antitragus."""
+    from . import muse_swatches
+    from .stage import _vec
+
+    rows, cols, wrap, _ = muse_swatches.layout(prim)
+    t = np.linspace(0.0, 1.0, rows)[:, None]
+    u = np.linspace(-np.pi, np.pi, cols, endpoint=False)[None, :]
+    # A shallow half ellipsoid underneath the helix. Keep the last
+    # latitude finite, as on the original ear, for the skinned normals.
+    v = (np.pi / 2 - 0.0001) * (t - 0.561) / 0.439
+    x = np.cos(v) * np.sin(u + 0.656)
+    z = np.cos(v) * np.cos(u + 0.656)
+    side = 1.0 if prim.GetName() == "RightEar" else -1.0
+    # The near lobe rides the pre-existing displacement of the jaw.
+    # Turn its lower rim out with the cheek, leaving the concha anchored.
+    if side < 0.0:
+        centre = [-60.83 - 4.38 * smile, -54.38 - 2.67 * smile, -59.03 + 1.93 * smile]
+        width = 12.0 + 1.68 * smile
+    else:
+        centre = [69.71, -54.3, -75.42]
+        width = 12.34
+    bulb = centre + v3(side * width * x, 16.32 * (1.0 - np.sin(v)), 10.63 * z - 0.71 * x)
+    # Smooth the back first. Leave a little relief under the front curl.
+    relief = 0.13 * fade(-0.71, 0.46, z)
+    blend = (1.0 - relief) * fade(0.487, 0.709, t) + relief * fade(0.746, 0.928, t)
+    chart = mix(local.reshape(rows, cols, 3), bulb * 0.001, blend)
+    points = chart.reshape(-1, 3)
+    prim.GetAttribute("points").Set(_vec(points))
+    prim.GetAttribute("normals").Set(_vec(-side * gradient_normals(chart, wrap)))
+    prim.GetAttribute("extent").Set(_vec(np.stack([points.min(0), points.max(0)])))
+    return points
+
+
+def retint(name, p, c, proxy, smile=0.0, *, look=0.0):
     x, y, z = p.T
     a = abs(x)
     if name in ("LeftEye", "RightEye"):
@@ -281,11 +395,28 @@ def retint(name, p, c, proxy, smile=0.0):
         warm = iris * (0.22 * grain + 0.46 * spoke)
         c = c * np.exp(warm - 0.14 * iris - 0.093 * white)[:, None]
         c += tint("e0a15a") * (iris * fade(0.48, 0.9, spoke + 0.42 * grain) * drop * 0.057)[:, None]
-        # Small separated lights at the tear lake, over the pink recess.
-        wet = spot((a - 18.47) / 0.52, (y + 0.74) / 0.48) + 0.54 * spot(
-            (a - 19.37) / 0.31, (y + 0.83) / 0.32
-        )
-        c += tint("f2c49e") * (1.1 * wet)[:, None]
+        # The caruncle lies beside the lower lid. As the iris moves out
+        # of the way, the nasal white receives more light. The two small
+        # reflections stay at the tear lake as the corneal chart stretches.
+        outward = side * look
+        lake = spot((a - 22.61) / 4.74, (y + 0.88) / 3.91)
+        light = -0.137 * white - 0.083 * iris * (0.36 + 0.64 * abs(look))
+        if outward > 0:
+            light += 0.816 * white * lake
+            wet = 2.14 * spot((a - 17.67) / 0.418, (y + 2.59) / 0.327)
+            wet += 0.84 * spot((a - 19.03) / 0.365, (y + 2.43) / 0.294)
+        elif outward < 0:
+            light += 0.114 * white * lake
+            wet = 0.815 * spot((a - 22.48) / 0.562, (y + 2.61) / 0.371)
+            wet += 0.337 * spot((a - 18.35) / 0.422, (y + 2.35) / 0.335)
+        elif side < 0.0:
+            wet = 1.14 * spot((a - 18.73) / 0.424, (y + 2.72) / 0.368)
+            wet += 0.499 * spot((a - 16.79) / 0.354, (y + 2.76) / 0.304)
+        else:
+            wet = 0.498 * spot((a - 19.18) / 0.415, (y + 2.56) / 0.352)
+            wet += 0.717 * spot((a - 17.13) / 0.372, (y + 3.05) / 0.373)
+        c *= np.exp(light)[:, None]
+        c += tint("ffddba") * (wet * (0.42 if proxy else 1.0))[:, None]
         # Two unequal reflections of the casement, separated by a dark
         # mullion. Place them on the cornea so they pass under the lids.
         if side < 0.0:
@@ -295,7 +426,7 @@ def retint(name, p, c, proxy, smile=0.0):
     elif name.endswith("Lid"):
         c = c * 0.72
     elif name.endswith("Waterline"):
-        c = c * 0.86
+        c = c * 0.704
     elif name in ("UpperLashes", "LowerLashes", "Brows"):
         c = c * {"UpperLashes": 0.72, "LowerLashes": 0.81, "Brows": 0.82}[name]
     elif "Tooth" in name:
@@ -304,11 +435,17 @@ def retint(name, p, c, proxy, smile=0.0):
         zone = fade(-8.5, 4.0, z)
         c = mix(c, np.array([0.655, 0.441, 0.288]), (0.52 if proxy else 0.19) * zone)
         if "Lower" in name:
-            c *= np.array([0.52, 0.43, 0.42]) if proxy else 0.81
+            c *= np.array([0.52, 0.43, 0.42]) if proxy else 0.662
+        elif not proxy:
+            c *= np.array([0.96, 0.941, 0.918])
     elif name.endswith("Ear"):
         # The portrait has a rim light painted onto the ear. In the round
         # this patch comes out from behind the hair with every little turn.
-        c = mix(c, np.array([0.374, 0.146, 0.080]), 0.81 * fade(-22.0, -41.0, y))
+        lobe = fade(-22.0, -41.0, y)
+        c = mix(c, np.array([0.288, 0.106, 0.047]), 0.855 * lobe)
+        arc = spot((a - 63.4) / 6.42, (y + 48.7) / 4.83)
+        crease = spot((a - 65.8) / 4.1, (y + 41.17) / 2.22)
+        c *= np.exp(0.202 * arc - 0.34 * crease - 0.207 * fade(-50.0, -54.5, y))[:, None]
     elif name == "Mask":
         arch = spot((a - 31.0) / 22.0, (y - 17.0) / 6.4)
         arc = spot((a - 21.0) / 9.0, (y + 71.0) / 8.6)
@@ -324,7 +461,15 @@ def retint(name, p, c, proxy, smile=0.0):
         shadow = 0.269 * arch + 0.27 * socket + (0.26 + 0.23 * smile) * fold
         shadow += (0.131 + 0.146 * smile) * cheek
         c *= np.exp(-front * shadow)[:, None]
-        c *= 1.0 + (front * cheek)[:, None] * np.array([0.056, -0.037, -0.024])
+        # Keep the cheek transparent over the pink ground, with a
+        # slightly cooler plane where the moving jaw meets the chin.
+        c *= 1.0 + (front * cheek)[:, None] * np.array([0.013, -0.027, -0.019])
+        far = fade(-18.0, 41.0, x)
+        stain = (0.032 + 0.067 * far) * spot((a - 39.0) / 22.0, (y + 31.1) / 19.0)
+        stain += smile * (0.115 * spot((x - 5.0) / 29.1, (y + 87.0) / 12.3))
+        stain += smile * 0.068 * spot(x / 22.5, (y + 66.4) / 7.46)
+        crease_ink = smile_roll(x, y, z, smile)[1]
+        c *= np.exp(-front * stain + crease_ink)[:, None]
         rim = spot((a - 30.7) / 11.2, (y + 5.8 - 1.1 * smile) / 0.67) * front
         c += tint("f0b07d") * (0.048 * rim)[:, None]
         # A fine warm line rims the tear film. Return a little light to
@@ -348,10 +493,13 @@ def retint(name, p, c, proxy, smile=0.0):
             * spot((ax - 31.3) / 13.0)
             * (0.16 * spot((dome - 1.0) / 1.52) + 0.216 * fade(0.0, 20.0, px) * spot((dome - 2.95) / 2.15))
         )
+        # Let the far upper lid catch the window as the cheek rises.
+        gain += 0.402 * smile * fade(17.4, 28.7, px) * spot((dome - 3.46) / 0.88, (ax - 31.4) / 14.0)
         gain -= 0.225 * spot(dome / 0.74) + 0.234 * spot(h / 0.45) + 0.122 * corner * spot(h / 1.3)
+        gain -= (0.063 + 0.141 * smile) * spot((h - 0.99) / 1.12)
         c[area] *= np.exp(gain * rim)[:, None]
         wet = spot((h - 0.8) / 0.36) * spot((ax - 28.0) / 8.6) * (1.0 + 0.67 * noise(px * 1.23, py, 181))
-        c[area] += tint("fdbd96") * (0.114 * rim * wet)[:, None]
+        c[area] += tint("fdbd96") * (0.078 * rim * wet)[:, None]
         # The close roots stay on the skin as the two wigs move in the
         # breeze. Grade into them around the part and the receding temples.
         line = 73.6 - 21.0 * fade(10.0, 55.0, a) - 14.0 * fade(-10.0, -48.0, z)
@@ -389,28 +537,35 @@ def shade(stage):
     """Cross-fade the two smiles in linear light before diffusion."""
     from pxr import Gf, Sdf, UsdShade
 
-    from .muse_performance import TINTS
+    from .muse_performance import GAZE, TINTS
 
-    folder = "/Looks/Skin/"
-    source = UsdShade.Shader.Get(stage, folder + "pigment")
     T = Sdf.ValueTypeNames
 
-    def read(name, kind, suffix, default):
-        node = UsdShade.Shader.Define(stage, folder + name)
-        node.CreateIdAttr("ND_geompropvalue_" + suffix)
-        node.CreateInput("geomprop", T.String).Set(name)
-        node.CreateInput("default", kind).Set(default)
-        return node.CreateOutput("out", kind)
+    def blend(material, keys, inputs):
+        folder = "/Looks/" + material + "/"
 
-    value = source.GetOutput("out")
-    for key in TINTS:
-        fg = read(key + "Paint", T.Color3f, "color3", Gf.Vec3f(0.0))
-        opacity = read(key + "Tint", T.Float, "float", 0.0)
-        layer = UsdShade.Shader.Define(stage, folder + key + "Layer")
-        layer.CreateIdAttr("ND_mix_color3")
-        for name, feed in (("bg", value), ("fg", fg), ("mix", opacity)):
-            layer.CreateInput(name, feed.GetTypeName()).ConnectToSource(feed)
-        value = layer.CreateOutput("out", T.Color3f)
+        def read(name, kind, suffix, default):
+            node = UsdShade.Shader.Define(stage, folder + name)
+            node.CreateIdAttr("ND_geompropvalue_" + suffix)
+            node.CreateInput("geomprop", T.String).Set(name)
+            node.CreateInput("default", kind).Set(default)
+            return node.CreateOutput("out", kind)
+
+        value = UsdShade.Shader.Get(stage, folder + "pigment").GetOutput("out")
+        for key in keys:
+            fg = read(key + "Paint", T.Color3f, "color3", Gf.Vec3f(0.0))
+            opacity = read(key + "Tint", T.Float, "float", 0.0)
+            layer = UsdShade.Shader.Define(stage, folder + key + "Layer")
+            layer.CreateIdAttr("ND_mix_color3")
+            for name, feed in (("bg", value), ("fg", fg), ("mix", opacity)):
+                layer.CreateInput(name, feed.GetTypeName()).ConnectToSource(feed)
+            value = layer.CreateOutput("out", T.Color3f)
+        bsdf = UsdShade.Shader.Get(stage, folder + "surface")
+        for name in inputs:
+            bsdf.GetInput(name).ConnectToSource(value)
+
+    blend("Skin", TINTS, ("base_color", "subsurface_color"))
+    blend("Cornea", GAZE, ("base_color",))
     # A broader lobe carries the rim across neighbouring strands.
     hair = UsdShade.Shader.Get(stage, "/Looks/Chestnut/surface")
     hair.GetInput("specular_weight").Set(0.284)
@@ -425,9 +580,6 @@ def shade(stage):
     enamel.GetInput("specular_weight").Set(0.156)
     enamel.GetInput("specular_roughness").Set(0.337)
     enamel.GetInput("coat_weight").Set(0.052)
-    bsdf = UsdShade.Shader.Get(stage, folder + "surface")
-    for name in ("base_color", "subsurface_color"):
-        bsdf.GetInput(name).ConnectToSource(value)
 
 
 def lashes(prim, local, smile, proxy):
@@ -466,7 +618,7 @@ def lashes(prim, local, smile, proxy):
         weight *= 1.0 - 0.295 * outer - 0.225 * fine
     else:
         curves[..., 1] += 0.067 * offsets[..., 1] * span
-        weight = (1.21 + 0.49 * span) * (1.0 - 0.26 * fade(0.285, 0.461, w[:, :1] * 1000.0))
+        weight = (1.09 + 0.32 * span) * (1.0 - 0.26 * fade(0.285, 0.461, w[:, :1] * 1000.0))
     width = (w * weight * (0.79 if proxy else 1.0)).astype("f4").ravel()
     prim.GetAttribute("points").Set(_vec(local))
     widths.Set(Vt.FloatArray.FromNumpy(width))
@@ -499,6 +651,8 @@ def finish(stage, smile, detail, base):
         key = prim.GetName()
         points = prim.GetAttribute("points")
         local = np.array(points.Get(), float)
+        if key.endswith("Ear"):
+            local = earlobe(prim, local, smile)
         if base or (smile and key == "Mask"):
             attr = prim.GetAttribute("primvars:displayColor")
             ink = np.asarray(attr.Get())
@@ -506,6 +660,16 @@ def finish(stage, smile, detail, base):
                 value = retint(key, local * 1000.0, ink, proxy, smile)
                 if value is not ink:
                     attr.Set(_vec(value))
+                if base and key in ("LeftEye", "RightEye"):
+                    from pxr import Sdf
+
+                    from .muse_performance import GAZE
+
+                    api = UsdGeom.PrimvarsAPI(prim)
+                    for gaze, look in zip(GAZE, (-1.0, 1.0), strict=True):
+                        alt = retint(key, local * 1000.0, ink, proxy, look=look)
+                        paint = api.CreatePrimvar(gaze + "Paint", Sdf.ValueTypeNames.Color3fArray, "vertex")
+                        paint.Set(_vec(alt))
             if base and key == "Mask":
                 # Carry the fine brush with the blinking lids and both lips.
                 attr = prim.GetAttribute("primvars:bristles")
@@ -576,5 +740,7 @@ def features(detail, smile=0.0, blink=0.0, *, base=False, build=sculpt):
     p = pose(detail, smile, blink)
     stage = build(p, base)
     fit_caps(stage, blink, max(0.68, detail))
+    if detail >= 0.6:
+        glazes(stage, p)
     finish(stage, smile, detail, base)
     return stage

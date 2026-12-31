@@ -11,7 +11,7 @@ from __future__ import annotations
 import numpy as np
 
 from . import mannequin
-from .forms import fade, mix, unit, v3
+from .forms import fade, mix, spot, unit, v3
 
 CUT = "Parts/Cut.usdc"
 
@@ -20,6 +20,7 @@ HEAD_SCALE = 1.085
 EYE_LINE = mannequin.ORIGIN - [0.0, 0.0125, 0.0]
 SHOULDER_IN = 0.035
 SHOULDER_DROP = 0.032
+COLLAR_LIFT = 0.0194
 
 
 def points(p):
@@ -91,6 +92,50 @@ def map_normals(p, n, transform):
     )
 
 
+def neckline(p, pigment):
+    """Seat the bust's neck over the standing rig, in portrait millimetres.
+
+    The top of the thorax sits further back here. Roll the anterior
+    plane into the collar, leaving the attachment beneath the ear and
+    the space behind the tongue intact. The same cut serves both turns.
+    """
+    x, y, z = np.moveaxis(p, -1, 0)
+    root = fade(-268, -194, y) * fade(-69, -123, y)
+    setback = 17.4 + 8.72 * fade(-116, -183, y) + 1.3 * fade(-77, -25, z)
+    side = fade(-192, -136, y) * fade(-65, -102, y)
+    spread = (4.88 - 1.45 * fade(-115, -157, y)) * (0.42 + 0.58 * fade(-44, -79, z))
+    neck = v3(
+        x + np.tanh(x / 33.0) * spread * side,
+        y,
+        z - setback * root * (0.53 + 0.47 * fade(-124, -82, z)),
+    )
+    # Two long oblique heads fan out from the pit to the mastoids.
+    # Leave the shadow of the moving jaw to the light.
+    band = abs(x) - 22.0 - 0.39 * (y + 149.0)
+    front = fade(-77.0, -36.0, z)
+    pull = spot((y + 147.0) / 41.0)
+    crest = 0.137 * spot(band / 5.7) - 0.093 * spot((band - 8.5) / 6.2)
+    pit = spot((x - 2.5) / 5.4, (y + 185.0) / 12.1)
+    glaze = pull * (crest + 0.154 * fade(28.0, 44.0, abs(x))) - 0.126 * pit
+    glaze += 0.236 * fade(-161.0, -195.0, y)
+    dye = pigment * np.array([0.982, 1.173, 1.062]) * np.exp(glaze * front)[..., None]
+    return neck, dye
+
+
+def cut(p):
+    """Raise the collar, yoke and knot together without lifting the arm bones."""
+    q = points(p)
+    x, y = q[:, 0], q[:, 1]
+    along = fade(1.226, 1.373, y) * fade(1.575, 1.461, y)
+    q[:, 1] += COLLAR_LIFT * along * fade(0.177, 0.071, abs(x))
+    # Ease the front of the stand over the loose tie without parting
+    # the return, stitching, or the facing from the outer collar.
+    dart = fade(1.421, 1.498, y) * fade(1.583, 1.529, y)
+    dart *= fade(0.149, 0.074, abs(x)) * fade(0.056, 0.094, q[:, 2])
+    q[:, 0] += (0.00463 + 0.00164 * np.tanh(x / 0.022)) * dart
+    return q
+
+
 def tailor(draw):
     """Transport authored normals with the cofactor of the same local map."""
     panels = [g for g in draw.panels.values() if g.points[:, 1].max() > 0.87]
@@ -105,8 +150,8 @@ def tailor(draw):
             size += len(panel.points)
         p = np.concatenate([g.points for g in group])
         n = np.concatenate([g.normals for g in group])
-        fitted = points(p)
-        normals = map_normals(p, n, points)
+        fitted = cut(p)
+        normals = map_normals(p, n, cut)
         start = 0
         for g in group:
             end = start + len(g.points)

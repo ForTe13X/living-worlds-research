@@ -25,6 +25,7 @@ CHANNELS = (*CONTROLS, "KneeL", "KneeR")
 # The two pigments are attached to the same vertices as their poses.
 # Combine open and closed versions so a blink does not wash the smile away.
 TINTS = ("HalfSmile", "Smile")
+GAZE = ("LookLeft", "LookRight")
 
 
 def tint_weights(values):
@@ -32,15 +33,47 @@ def tint_weights(values):
     return min(1.0, float(full + closed + half + mid)), float(full + closed)
 
 
+def pupil_channels(channels):
+    """Resolve the shared target or the separately aimed eyes in the mirror."""
+    for eye in ("LeftEye", "RightEye"):
+        for key in GAZE:
+            label = eye + key if eye + key in channels else key
+            yield eye, key, channels.index(label)
+
+
+def gaze_driver(stage, path, channels=CHANNELS):
+    """Travel with the same aim samples as the cap, including subframes."""
+    from pxr import Sdf, UsdGeom
+
+    sources = []
+    for eye, key, i in pupil_channels(channels):
+        prim = stage.OverridePrim(str(path) + "/Face/" + eye)
+        prop = UsdGeom.PrimvarsAPI(prim).CreatePrimvar(key + "Tint", Sdf.ValueTypeNames.Float, "constant")
+        sources.append((prop, i))
+
+    def sample(values, time=None):
+        for prop, i in sources:
+            value = float(values[i])
+            if time is None:
+                prop.Set(value)
+            else:
+                prop.Set(value, time)
+
+    return sample
+
+
 def tint_driver(stage, path):
-    """Author two numbers per sample, never another head's worth of colour."""
+    """Drive the cheek and eye pigments with six scalars per pose."""
     from pxr import Sdf, UsdGeom
 
     mask = stage.OverridePrim(str(path) + "/Face/Mask")
     props = UsdGeom.PrimvarsAPI(mask)
     controls = [props.CreatePrimvar(k + "Tint", Sdf.ValueTypeNames.Float, "constant") for k in TINTS]
 
+    aim = gaze_driver(stage, path)
+
     def sample(values, time=None):
+        aim(values, time)
         for prop, weight in zip(controls, tint_weights(values), strict=True):
             if time is None:
                 prop.Set(weight)

@@ -157,7 +157,9 @@ def sight(stage, p):
         order = clip.GetBlendShapesAttr()
         keys = list(order.Get())
         guide = [keys.index(name) for name in muse_performance.AIM]
-        order.Set(keys + list(glass.GLANCE))
+        eye_order = keys + list(glass.GLANCE)
+        order.Set(eye_order)
+        glint = muse_performance.gaze_driver(stage, PLAYERS[other], eye_order)
         partner = (np.r_[glass.EYES_LOCAL.mean(axis=0), 1.0] @ heads[1 - other])[:, :3]
         weights = clip.GetBlendShapeWeightsAttr()
         # The first authored sample in this layer hides all weaker samples.
@@ -166,7 +168,9 @@ def sight(stage, p):
             motion = glass.glances(
                 t, other, heads[other][i], partner[i], camera_path[i], base[i, guide], p.address
             )
-            weights.Set(Vt.FloatArray.FromNumpy(np.r_[base[i], motion].astype(np.float32)), t)
+            data = np.r_[base[i], motion].astype(np.float32)
+            weights.Set(Vt.FloatArray.FromNumpy(data), t)
+            glint(data, t)
 
 
 def arched_frame(frame):

@@ -724,6 +724,19 @@ def secondary(draw, hat):
                     ink *= (0.84 + 0.19 * fade(0.54, 0.71, t))[..., None]
                 else:
                     rays *= 1.42
+                # Carry a paler streak through the return over the ear.
+                # At the temple leave space for the narrow lit wisps.
+                if i == 6:
+                    shade = spot((t - 0.579) / 0.193)
+                    ink *= (1.0 - (0.404 if hat else 0.544) * shade)[..., None]
+                    rays *= 1.0 - 0.73 * shade
+                elif i == 7:
+                    rays *= 0.724 if hat else (0.64 + 1.01 * fade(0.34, 0.66, t))
+                    ink *= (1.0 - 0.31 * spot((t - 0.32) / 0.16))[..., None]
+                elif i == 8:
+                    rays *= 0.62 + 0.93 * spot((t - (0.72 if hat else 0.445)) / 0.15)
+                elif not hat:
+                    rays *= 1.0 + 0.654 * spot((t - 0.65) / 0.227)
                 ink += tint("f9ba6c") * (rays * (0.099 + 0.69 * ridge**2))[..., None]
             draw.grid("Sweep" + str(i) + ("L" if side < 0 else "R"), pos, "Chestnut", ink, wrap=True)
 
@@ -853,6 +866,71 @@ def ease_turns(points):
             band += (points[2 * n :] + points[: -2 * n] - 2.0 * band) * (0.208 * roll[n:-n])[..., None]
 
 
+def clear_collar(points, held):
+    """Roll the ends around the neck volume before the wind lifts them."""
+    q = points.copy()
+    # Move in short steps, so the last row can turn past the collar
+    # without folding the neighbouring ring back over its roots.
+    for _ in range(3):
+        x, y, z = np.moveaxis(q, -1, 0)
+        base = fade(-42.0, -89.0, y)
+        low = base * fade(-65.0, -89.0, z) * fade(-186.0, -104.0, z)
+        split = fade(-8.0, 20.0, x)
+        spread = 31.0 * split - 15.0 if held else 35.0 * split - 20.0
+        dx = low * fade(91.0, 43.0, abs(x)) * spread
+        dz = -low * fade(82.0, 37.0, abs(x)) * (15.0 if held else 23.0)
+        if held:
+            # The short lock tucked beneath the brim used to cross
+            # the front of the throat and dent the line under the jaw.
+            curl = fade(-84.0, -122.0, y) * fade(-16.0, -50.0, z) * fade(-111.0, -71.0, z)
+            curl *= fade(-16.0, 10.0, x) * fade(84.0, 34.0, x)
+            side = spot((y + 104.0) / 17.6) * fade(-97.0, -66.0, z)
+            dx += 14.0 * curl - 16.6 * side * fade(-21.0, -48.0, x) * fade(-95.0, -62.0, x)
+            dz -= 2.68 * curl
+        q[..., 0] += dx / 3.0
+        q[..., 2] += dz / 3.0
+    return q
+
+
+def chestnut(name, colors, t, held):
+    """Break up the warm ridges along the actual twist of the comb."""
+    colors = colors * 0.94 + tint("391e10") * 0.035
+    t = t[..., 0]
+    if not held:
+        brush = fade(0.017, 0.142, colors[..., 0])
+        colors *= (0.81 + 0.43 * brush)[..., None]
+    if name in ("PartR", "Curl00"):
+        colors *= 0.785 if name == "PartR" else 0.623
+    if name == "Sweep7R" and not held:
+        colors *= (1.0 - 0.443 * spot((t - 0.408) / 0.172))[..., None]
+    # Each stroke is a station along the lock, a falloff, and the amount
+    # of paler pigment in the wave. The fine filaments take the same dye.
+    if held:
+        marks = {
+            "FoldL": ((0.417, 0.19, 0.37), (0.71, 0.138, 0.49)),
+            "CurlL": ((0.465, 0.21, 0.073),),
+            "PearL": ((0.469, 0.085, 0.426), (0.774, 0.085, 0.191)),
+            "Sweep8R": ((0.787, 0.18, 0.153),),
+            "Sweep7R": ((0.64, 0.16, 0.084),),
+        }
+    else:
+        marks = {
+            "PearL": ((0.447, 0.14, 0.117), (0.825, 0.157, 0.183)),
+            "CrownL": ((0.192, 0.146, 0.134),),
+            "SwellL": ((0.347, 0.092, 0.143), (0.739, 0.135, 0.105)),
+            "Sweep1L": ((0.322, 0.128, 0.142), (0.798, 0.121, 0.073)),
+            "Sweep9R": ((0.403, 0.199, 0.092),),
+            "Sweep8R": ((0.442, 0.105, 0.071), (0.792, 0.137, 0.063)),
+        }
+    if name in marks:
+        angle = np.linspace(0, TAU, colors.shape[1], endpoint=False)[None, :]
+        ridge = sat(0.48 + 0.37 * np.cos(4.0 * angle + 5.0 * t) + 0.44 * noise(27.0 * angle, t * 5.0, 712))
+        drift = 0.03 * np.sin(3.0 * angle + 4.73 * t)
+        dye = sum(amount * spot((t + drift - start) / width) for start, width, amount in marks[name])
+        colors += tint("efac60") * (dye * (0.038 + 1.17 * ridge**1.63))[..., None]
+    return colors
+
+
 class CrownComb(Comb):
     """Soften kinks before sampling and keep individual flyaways on the moving guide."""
 
@@ -881,7 +959,7 @@ class CrownComb(Comb):
             n = max(1, round(len(q) * h))
             band = q[n:-n]
             band += (q[2 * n :] + q[: -2 * n] - 2.0 * band) * (0.27 * gain[n:-n, ..., None])
-        return np.swapaxes(q, 0, axis)
+        return clear_collar(np.swapaxes(q, 0, axis), self.held)
 
     def grid(self, name, points, material, colors, wrap=False, flip=False):
         if name != "Lining":
@@ -917,21 +995,7 @@ class CrownComb(Comb):
                     points[..., 1] += 3.71 * turn[..., 0]
             if name.startswith("Fall"):
                 points = mean + (points - mean) * (1.0 - 0.94 * fade(0.74, 0.978, t))
-            colors = colors * 0.94 + tint("391e10") * 0.035
-            if self.held and name in ("FoldL", "CurlL"):
-                braid = np.linspace(0.0, TAU, points.shape[1], endpoint=False)[None, :]
-                strand = sat(
-                    0.41
-                    + 0.37 * np.cos(4.0 * braid + 5.0 * t[..., 0])
-                    + 0.41 * noise(braid * 27.0, t[..., 0] * 5.0, 712)
-                )
-                flash = spot((t[..., 0] - 0.465) / 0.21) * (0.27 if name == "FoldL" else 0.073)
-                colors += tint("efac60") * (flash * (0.16 + 0.84 * strand))[..., None]
-            elif not self.held:
-                # In the open crown lift the bright fibres and keep room
-                # between them for the dark turns underneath.
-                brush = fade(0.017, 0.142, colors[..., 0])
-                colors *= (0.81 + 0.43 * brush)[..., None]
+            colors = chestnut(name, colors, t, self.held)
             count = (
                 27
                 if name.startswith("Curl")
@@ -998,7 +1062,7 @@ def style(draw, p, detail):
     secondary(back, p.fedora)
     front.feather("Fringe")
     back.feather("Underlock")
-    muse_tendrils.dress(draw, p.fedora, detail)
+    muse_tendrils.dress(draw, p.fedora, detail, clear_collar)
 
 
 def felt(draw, detail):

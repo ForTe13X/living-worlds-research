@@ -43,6 +43,33 @@ class Promenade(unittest.TestCase):
             jacobian = np.stack([(contour(xyz + d, smile) - face) / 0.01 for d in np.eye(3) * 0.01], axis=1)
             self.assertGreater(np.linalg.det(jacobian).min(), 0.30)
 
+    def test_gaze_pigment_follows_each_eye_when_the_mirror_splits_the_aim(self):
+        shared = list(muse_performance.CHANNELS)
+        extra = ["RightEyeLookRight", "LeftEyeLookRight", "RightEyeLookLeft", "LeftEyeLookLeft"]
+        for labels in (shared, shared + extra):
+            routed = list(muse_performance.pupil_channels(labels))
+            self.assertEqual(len(routed), 4)
+            for eye, key, i in routed:
+                self.assertEqual(labels[i], (eye if labels != shared else "") + key)
+
+    def test_freckle_and_lip_strokes_keep_two_edges_when_the_brush_lifts(self):
+        from atelier import face, muse_features
+        from atelier.forms import v3
+
+        t = np.linspace(0, 1, 28)
+        dab = v3(-31.1 + 0.18 * t, -25.4 + 0.14 * np.sin(2.8 * t), 0.0)
+        lip = v3(-0.35 + 1.04 * (t - 0.448) ** 2, -63.75 + 2.49 * t, 16.7)
+        marks = np.stack([dab, lip])
+        pressure = np.array([[0.8], [1.17]]) * (np.sin(np.pi * t) ** 0.58)
+        for factor in (1.0, 0.125):
+            edge, normals, faces = muse_features.brush_edges(marks, pressure * factor, face.Expression())
+            width = np.linalg.norm(edge[:, :, 1] - edge[:, :, 0], axis=-1)
+            np.testing.assert_allclose(width, np.maximum(pressure * factor, 0.001), atol=1e-10)
+            np.testing.assert_allclose(np.linalg.norm(normals, axis=-1), 1.0)
+            a, b, c, d = edge.reshape(-1, 3)[faces].transpose(1, 0, 2)
+            self.assertGreater(np.cross(b - a, c - a)[:, 2].min(), 0)
+            self.assertGreater(np.cross(c - a, d - a)[:, 2].min(), 0)
+
     def test_moving_brush_follows_the_camera_through_a_reflection_and_a_gust(self):
         from atelier.muse_ink import project, stations
 
@@ -82,16 +109,21 @@ class Promenade(unittest.TestCase):
         self.assertGreater(float(np.diff(ring[:, 0, 1]).min()), 0.0)
 
     def test_moving_the_comb_keeps_the_volume_between_the_locks(self):
-        from atelier.muse_groom import set_waves
+        from atelier.muse_groom import clear_collar, set_waves
 
         # The fitted displacement acts throughout the volume. One handle
         # must not invert a ring hidden just behind the visible outline.
         q = np.mgrid[-158:141:21, -134:127:21, -143:45:21].reshape(3, -1).T.astype(float)
         for held in (False, True):
-            surface = set_waves(q, held)
-            np.testing.assert_allclose(set_waves(q[::-1], held), surface[::-1], atol=1e-10)
-            jac = np.stack([(set_waves(q + d, held) - surface) / 0.01 for d in 0.01 * np.eye(3)], axis=2)
-            self.assertGreater(float(np.linalg.det(jac).min()), 0.30)
+            for deform in (set_waves, clear_collar):
+                surface = deform(q, held)
+                np.testing.assert_allclose(deform(q[::-1], held), surface[::-1], atol=1e-10)
+                jac = np.stack([(deform(q + d, held) - surface) / 0.01 for d in 0.01 * np.eye(3)], axis=2)
+                self.assertGreater(float(np.linalg.det(jac).min()), 0.30)
+        # At the near turn the end of the fedora lock came through
+        # the throat. Hold its inside edge clear of the visible skin.
+        tip = clear_collar(np.array([[14.2, -125.2, -52.8]]), True)
+        self.assertGreater(tip[0, 0], 28.0)
 
     def test_fine_hair_keeps_the_same_roots_and_centres_at_both_densities(self):
         from atelier import muse_tendrils as hair

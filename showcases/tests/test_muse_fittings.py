@@ -188,6 +188,21 @@ class Fittings(unittest.TestCase):
             got, _ = view.project(live * 1000)
             np.testing.assert_allclose(got, want, atol=1e-8, rtol=0.0)
 
+    def test_collar_rises_without_folding_the_neck_into_the_jaw(self):
+        from atelier import tailoring
+
+        p, base = tailoring.throat()
+        neck, colour = muse_fit.neckline(p, base)
+        self.assertTrue(np.all(np.isfinite(colour)) and np.min(colour) > 0.0)
+        # A continuous cross section and the same upper attachment for
+        # both turns. Avoid pinning the exact number of rings in the cut.
+        np.testing.assert_allclose(neck[-1], p[-1])
+        fitted = muse_fit.cut(mannequin.ORIGIN + 0.001 * neck.reshape(-1, 3)).reshape(neck.shape)
+        self.assertGreater(np.min(np.diff(fitted[..., 1], axis=0)), 0.0)
+        chest = np.abs(p[:, 0, 1] + 151.0).argmin()
+        self.assertLess(fitted[chest, :, 2].max(), 0.064)
+        self.assertGreater(fitted[chest, :, 2].min(), -0.054)
+
     def test_portrait_bearing_fits_the_shirt_from_the_eyes_without_turning_the_body(self):
         from atelier import sitting
 
@@ -197,7 +212,8 @@ class Fittings(unittest.TestCase):
         bind = np.tile(np.eye(4), (len(names), 1, 1))
         bind[:, 3, 1] = [1.3, 1.42, 1.46, 1.5, 1.55, 1.4]
         bind[4, :3, :3] = rotation(0, 16)
-        for view, bias in (("front", (0, -4, 1)), ("turn", (2, 7, -3.6))):
+        for view in ("front", "turn"):
+            bias = fittings.COLLAR_BIAS[view]
             world = bind.copy()
             fittings.turn(world, parents, 0, rotation(45, 11, 4))
             fittings.turn(world, parents, 1, rotation(-32, 3, -5))

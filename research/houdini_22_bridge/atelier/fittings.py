@@ -135,6 +135,10 @@ def palms(world, parents, names, side_view, amount):
 CERVICAL = (("neck01", 0.10), ("neck02", 0.145), ("neck03", 0.235), ("head", 0.52))
 
 
+# Yaw, pitch and roll fitted to the stand and knot from the eye line.
+COLLAR_BIAS = {"front": (-1.9, -3.65, 3.0), "turn": (2.95, 8.55, -4.95)}
+
+
 def for_view(view, adjustments):
     """A portrait uses the bearing of the sitting, the wide shot the stride."""
     return {"bearing": float(view in ("front", "turn"))} | (adjustments or {})
@@ -150,7 +154,7 @@ def head_bearing(world, bind, names, parents, side_view, amount):
     mark = SimpleNamespace(**sitting.alignment(side_view))
     framing = sitting.head(mark)[0]
     # The standing collar slopes away on a different bias to the bust.
-    bias = (2.0, 7.0, -3.6) if side_view else (0.0, -4.0, 1.0)
+    bias = COLLAR_BIAS["turn" if side_view else "front"]
     shirt = rotation(*bias) @ sitting.costume(mark)[0]
     # The close lens follows the eyes. In its frame the spine should read
     # as the pinned shirt. Solve one rotation in character space, then
@@ -451,6 +455,26 @@ def sitting_lights(stage, p, view):
         else:
             values[name] *= p.fill / VALUES["fill"]
     portrait_lamps.portrait_lights(stage, SimpleNamespace(fedora=turn, **values))
+    if not turn:
+        # The long collar stands further in front than in the bust.
+        # Reflect some window light into the well without lifting the eyes.
+        from pxr import UsdLux
+
+        from .stage import light
+
+        card = light(
+            stage,
+            "Collar",
+            (0.058, -0.139, 0.243),
+            (0.012, -0.157, -0.047),
+            0.049,
+            15.8 * p.fill / VALUES["fill"],
+            (1.0, 0.927, 0.846),
+        )
+        card.CreateSpecularAttr(0.142)
+        local = UsdLux.ShapingAPI.Apply(card.GetPrim())
+        local.CreateShapingConeAngleAttr(12.24)
+        local.CreateShapingConeSoftnessAttr(0.54)
 
 
 def front_lights(stage, p):

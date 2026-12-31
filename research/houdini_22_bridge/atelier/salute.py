@@ -268,6 +268,8 @@ def perform(stage, actor, lift, gather):
     point = player.touch_point(actor, cache) if lift else None
     channels = list(source.GetBlendShapesAttr().Get())
     aim = [channels.index(k) for k in muse_performance.AIM] if lift else []
+    if lift:
+        glint = muse_performance.gaze_driver(stage, actor.GetPath(), channels)
     animation = UsdSkel.Animation.Define(stage, actor.GetPath().AppendChild("Salute"))
     animation.CreateJointsAttr(joints)
     animation.CreateBlendShapesAttr([*channels, *(SHAPES if lift else ())])
@@ -297,6 +299,7 @@ def perform(stage, actor, lift, gather):
             extra = elbow.fold_weights(t, FOLDS) * strength
             data = np.r_[np.asarray(values), extra].astype("f")
             glance(t, data, aim)
+            glint(data, t)
             values = Vt.FloatArray.FromNumpy(data)
         translations.Set(source.GetTranslationsAttr().Get(t), t)
         rotations.Set(turns, t)
