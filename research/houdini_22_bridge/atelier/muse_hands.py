@@ -229,6 +229,8 @@ def _skin(hand):
     palm = fade(-0.22, 0.63, -n[:, 2])
     reach = fade(134.0, 88.0, y)
     phase = 0.08 * x + 0.047 * y + 0.21 * hand.sign
+    tendon_light = np.zeros(len(p))
+    webbing = np.zeros(len(p))
     vein = np.zeros(len(p))
     knuckle = np.zeros(len(p))
     furrow = np.zeros(len(p))
@@ -271,6 +273,9 @@ def _skin(hand):
         tendon = (x - path) / (2.05 + 1.2 * u)
         gate = back * fade(-46.0, 8.0, y) * fade(17.0, 2.0, y - finger[0, 1])
         relief += gate * (0.63 * spot(tendon) - 0.17 * spot(0.42 * tendon))
+        # Cooler tissue either side of the tendons. Keep their broad
+        # planes legible through the diffuse return from the window.
+        tendon_light += gate * (spot(tendon / 1.24) - 0.53 * spot((abs(tendon) - 2.05) / 1.31))
     for anchor, tilt, shift in ((-14.0, 0.09, 1.3), (11.0, -0.14, -1.7)):
         path = (
             anchor + tilt * y + 1.85 * np.sin(0.143 * y + shift) + 0.68 * np.sin(0.42 * y + 0.4 * hand.sign)
@@ -296,6 +301,10 @@ def _skin(hand):
         narrowing = 0.43 + 0.24 * (n[ids] @ side[1]) ** 2
         relief[ids] -= mass * shaft * narrowing
         flush[ids] += mass * fade(-5.0, 16.0, along[:, 2]) * (1.0 - 0.56 * back[ids])
+        # The dark return between proximal phalanges sits on the sides
+        # of the fingers. It follows their splay and leaves the tips free.
+        flank = np.minimum(1.0, np.abs(lateral[:, 0]) / (6.82 if i == 4 else 8.1))
+        webbing[ids] += mass * flank**2 * spot((along[:, 0] - 7.9) / 22.5)
         for k in range(3):
             s, a = along[:, k], lateral[:, k]
             zeta = n[ids] @ dorsal[k]
@@ -332,10 +341,12 @@ def _skin(hand):
     mottling = 0.011 * np.sin(x * 0.53 + z * 0.61) * np.sin(0.84 * y - 0.53 * z) + 0.012 * np.sin(
         phase * 2.7
     )
-    pigment = mix(tint("c38663"), tint("dda184"), 0.84 * palm)
-    colour = mix(pigment, tint("af5843"), sat(0.43 * knuckle + 0.24 * flush))
-    colour = mix(colour, tint("886f5e"), 0.17 * vein)
-    colour = mix(colour, tint("8a462b"), sat(0.36 * furrow))
+    pigment = mix(tint("a96f51"), tint("c58464"), 0.81 * palm)
+    colour = mix(pigment, tint("9f4930"), sat(0.612 * knuckle + 0.35 * flush))
+    colour = mix(colour, tint("735d4c"), 0.245 * vein)
+    colour = mix(colour, tint("683520"), sat(0.454 * furrow))
+    energy = 0.171 * tendon_light - 0.357 * webbing - 0.18 * furrow
+    colour *= np.exp(energy[:, None] * np.array([1.0, 1.078, 1.162]))
     for j, (a, b, r) in enumerate(
         (
             (-16.0, 16.0, 1.32),
@@ -351,7 +362,7 @@ def _skin(hand):
     ):
         mark = spot((x - a + 3.5 * np.sin(j + hand.sign)) / r, (y - b + 4.3 * hand.sign) / r)
         colour = mix(colour, tint("70402b"), (0.21 + 0.08 * np.sin(3 * j)) * mark * back * reach)
-    colour *= (1.0 + mottling)[:, None]
+    colour *= (1.0 + 1.74 * mottling)[:, None]
     return p + relief[:, None] * n, colour
 
 
@@ -436,7 +447,7 @@ class _Plate:
         offset = np.clip(target - z, -0.91, 0.91) * field
         p[self.ids] += offset[:, None] * self.frame[:, 2]
         rose = spot(delta / 1.21) * field
-        color[self.ids] = mix(color[self.ids], tint("b05a47"), 0.36 * rose)
+        color[self.ids] = mix(color[self.ids], tint("874832"), 0.47 * rose)
 
     def carve(self, hand, index):
         # A rounded perimeter avoids an open razor edge. The last return
@@ -470,9 +481,9 @@ class _Plate:
         shade = spot(u / 0.76, (v - 0.15) / 0.91)
         lunula = fade(0.99, 0.74, (u / 0.84) ** 2 + ((v + 1.06) / 0.41) ** 2)
         free = fade(0.748, 0.846, v + 0.206 * u * u + 0.025 * np.sin(6.4 * u + index))
-        color = mix(tint("c37460"), tint("df9e89"), 0.45 + 0.46 * shade)
+        color = mix(tint("a15441"), tint("ca8872"), 0.42 + 0.48 * shade)
         color = mix(color, tint("efc0aa"), (0.62 if index == 0 else 0.31) * lunula)
-        color = mix(color, tint("efd2b0"), 0.85 * free)
+        color = mix(color, tint("e1b993"), 0.694 * free)
         color *= (1.0 + 1.5 * ridges - 0.27 * fade(-0.21, -0.55, layer))[:, None]
         weights = {f"finger{index + 1}-3.{hand.side}": 1.0}
         hand.panel(f"Nail{index + 1}", points, _shell(len(r), n), "Nail", color, weights)

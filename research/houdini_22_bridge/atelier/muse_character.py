@@ -85,7 +85,15 @@ def dress(stage, draw):
                 neutral = mannequin.smooth(g.points, g.faces)
                 usd.morph(mesh.GetPrim(), "Knee" + side, delta, normals - neutral)
         if name == "Skin":
-            props.CreatePrimvar("bristles", usd.TYPE.Color3f, "constant").Set(Gf.Vec3f(1.0, 0.0, 0.0))
+            # Both hands and the throat share the dermis of the head.
+            # The noise is sampled before skinning, in millimetres.
+            chart = Vt.Vec3fArray.FromNumpy(np.ascontiguousarray(g.points * 1000.0, dtype="f4"))
+            props.CreatePrimvar("restChart", usd.TYPE.Float3Array, "vertex").Set(chart)
+            hand = k.endswith("Hand")
+            if hand:
+                props.CreatePrimvar("specularity", usd.TYPE.Float, "constant").Set(0.29)
+            response = Gf.Vec3f(1.0, 0.51 if hand else 0.0, 0.0)
+            props.CreatePrimvar("bristles", usd.TYPE.Color3f, "constant").Set(response)
     portrait.bristles(stage)
     for k, g in draw.panels.items():
         prim = stage.GetPrimAtPath("/World/Wardrobe/" + k)

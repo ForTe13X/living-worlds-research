@@ -99,8 +99,8 @@ def anchor(edge, pad, hand, bind, distal):
 def nail_clearance(nail, felt):
     """Lower the wrist just enough to clear the local underside of the brim.
 
-    The leading finger follows the welt. The next one cups the felt several
-    millimetres behind it. Cast the second nail upwards against the actual
+    The leading finger follows the welt. The next one turns underneath
+    as the hand approaches. Cast the second nail upwards against the actual
     triangles because both it and the flange change with the mesh density.
     """
     # Only the overlapping patch is needed. Project onto the horizontal plane.
@@ -140,10 +140,12 @@ class Salute(looking_glass.Arm):
             self.wrist,
             *(j for finger in self.fingers for j in finger),
         ]
+        # Let the index lead. Keep a slim crescent of the background
+        # visible between the two nails throughout the nod.
         self.hand = self.shape(
             looking_glass.palm_frame(71, 115, 18),
-            np.array([[11, 19, 8], [-4, 3, 1], [0, 7, 4], [9, 22, 18], [15, 33, 17]]),
-            [0, -7, 5, 12, 17],
+            np.array([[11, 19, 8], [-4, 3, 1], [7, 13, 6], [14, 24, 16], [18, 34, 17]]),
+            [0, -7, 6, 12, 17],
         )
 
     def touch_point(self, actor, cache):
@@ -216,6 +218,22 @@ class Salute(looking_glass.Arm):
         hand[:, :3, :3] = hand[:, :3, :3] @ head.T
         wrist = mark + head @ (point - self.bind[self.head, 3, :3])
         self.place(target, hand, wrist, head @ [-0.56, -1.0, 0.4])
+        # Relax the outer fingers in succession as the index settles.
+        # Only the free joints change. The leading pad, the elbow solve
+        # and the cloth anchors stay in the contact frame.
+        for i, angle in enumerate((2.12, 3.61, 4.67), 2):
+            first = self.fingers[i][0]
+            delay = (i - 2) * 0.72
+            u = t - delay
+            change = angle * (
+                fade(112.0, 118.0, u)
+                - fade(116.5, 123.0, u)
+                - 0.53 * fade(122.0, 126.5, u)
+                + 1.28 * fade(126.0, 132.0, u)
+            )
+            hinge = target[first, :3, :3].T @ self.bind[first, :3, :3]
+            axis = hinge @ (muse_hands.FLEX[i, 0] * [1.0, -1.0, -1.0])
+            fittings.turn(target, self.parents, first, axis_angle(axis, change))
         if CONTACT[0] <= t <= CONTACT[1]:
             return target
 
