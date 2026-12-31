@@ -31,8 +31,8 @@ ROLES = {
     ),
     "signet": (Role("Bookmark", passante.ACTOR, "Bookmark", "Fedora", 1, 72, 35),),
     "miroir": (
-        Role("Visitor", passante.ACTOR, "Touch", "Fedora", 1, 120, 71),
-        Role("Answer", "/World/Cast/Answer", "Touch", "Loose", 1, 120, 94),
+        Role("Visitor", passante.ACTOR, "Touch", "Fedora", 1, 120, 52),
+        Role("Answer", "/World/Cast/Answer", "Touch", "Loose", 1, 120, 85),
     ),
 }
 

@@ -52,7 +52,7 @@ python -B $atelier --out-dir "E:/Takes/Repertoire" repertoire --avatar "E:/Takes
 
 Use the four Hero takes made with the same Studio release. Their sealed Houdini stages are enough to start while the film prints. Omit `--prints` to skip the six Karma stills.
 
-Open `Repertoire.hiplc`. Choose **Variant Name** on **/stage/Performance**, then press **Cue performance and set playback range**. **Camera** controls the view. Take **OUT_CHARACTER** into a set to leave the studio lights, sweep and camera behind.
+Open `Repertoire.hiplc`. Choose **Variant Name** on **/stage/Performance**, then press **Cue performance and set playback range**. On **Camera**, **As directed** widens the portrait as the hand rises. **Portrait** keeps the head close throughout. Take **OUT_CHARACTER** into a set to leave the studio lights, sweep and camera behind.
 
 You can also reference `Repertoire.usda` directly. Select the `performance` variant on the character. Each performance starts at frame 1 at 24 fps and holds at its end. The separate layers in `Acting` keep the original shot clock. Keep `Cast` with them when moving the folder.
 
@@ -62,8 +62,8 @@ You can also reference `Repertoire.usda` directly. Select the `performance` vari
 | Conjuror | Poste restante | 133–216 | 47 |
 | Bookmark | Le signet | 1–72 | 35 |
 | Salute | La passante | 1–144 | 120 |
-| Visitor | Le miroir | 1–120 | 71 |
-| Answer | Le miroir | 1–120 | 94 |
+| Visitor | Le miroir | 1–120 | 52 |
+| Answer | Le miroir | 1–120 | 85 |
 
 Both garden performances stand on the floor in metres. **Answer** faces out of the glass without the set's reflection transform. **Bookmark** is the isolated right sleeve, signet hand and card. The same 104 joints drive all six actions, including the insert. Eye aim, expression, cloth corrections and the original shutter samples travel with the acting.
 

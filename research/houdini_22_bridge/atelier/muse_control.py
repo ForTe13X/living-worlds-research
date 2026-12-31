@@ -150,6 +150,28 @@ def _orbit(objects, focus):
         spin.Set(360.0, 145.0)
 
 
+def portrait_gate(focus, axes, pose, names):
+    """Contain the raised hand and the hat, accounting for the hand's nearer depth."""
+    from .forms import fade
+
+    wrist = pose[names.index("wrist.R"), 3, :3]
+    gesture = fade(-0.42, -0.215, wrist[1] - focus[1])
+    if not gesture:
+        return focus, 1.48
+    joints = [names.index(f"finger{i}-{j}.R") for i in range(1, 6) for j in (1, 3)]
+    hand = (pose[joints, 3, :3] - focus) @ axes
+    # At 84 mm the half angle fits .137 of camera depth. Reserve
+    # ten percent for the edge of the gate and 32 mm for finger pads.
+    slope = np.array([0.123, 0.154])
+    pad = 0.032 + hand[:, 2, None] * slope
+    size = np.array([0.173, 0.211])
+    low = np.minimum(-size, (hand[:, :2] - pad).min(axis=0))
+    high = np.maximum(size, (hand[:, :2] + pad).max(axis=0))
+    offset = axes[:, :2] @ ((high + low) * 0.5)
+    distance = np.max((high - low) * 0.5 / slope)
+    return focus + gesture * offset, 1.48 + gesture * max(0, distance - 1.48)
+
+
 def studio(stage, p):
     """A freestanding fitting light rig that follows the performer."""
     from .forms import rotation
@@ -168,6 +190,9 @@ def studio(stage, p):
         focus = pose[names.index("head"), 3, :3] + [0.0, 0.016, 0.0]
     axes = rotation(p.orbit)
     distance = (1.48 if p.close else 6.14) / p.size
+    if getattr(p, "compose", False):
+        focus, framed = portrait_gate(focus, axes, pose, names)
+        distance = framed / p.size
     if getattr(p, "fingers", False):
         focus = pose[names.index("finger2-2.R"), 3, :3]
         distance = 0.94 / p.size

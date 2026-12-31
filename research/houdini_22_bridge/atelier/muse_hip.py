@@ -267,10 +267,11 @@ def repertoire(folder):
         + """
 panel=node.parent().node('Camera')
 role=node.parent().node('Performance').evalParm('variantname1')
-angle={'Salute':-32,'Reader':-5,'Conjuror':4,'Bookmark':-133,'Visitor':-56,'Answer':-66}[role]
+angle={'Salute':-32,'Reader':-5,'Conjuror':4,'Bookmark':-133,'Visitor':-56,'Answer':10}[role]
 view=panel.parm('view').evalAsString()
 hand = view=='hand' or role=='Bookmark'
 params=SimpleNamespace(frame=hou.frame(), turntable=False, close=view!='body', fingers=hand,
+    compose=view=='cue' and not hand,
     clay=panel.evalParm('clay'),orbit=angle+panel.evalParm('orbit'),
     lift=(.60 if role=='Bookmark' else .035)+panel.evalParm('lift'),
     size=panel.evalParm('size'))
