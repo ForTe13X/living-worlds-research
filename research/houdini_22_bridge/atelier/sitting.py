@@ -113,6 +113,19 @@ def backproject(uv, depth, lens):
     return ORIGIN + np.asarray(depth)[..., None] * Pinhole.portrait(lens).direction(uv)
 
 
+def lamps(turn):
+    """Light levels on the two measured portraits."""
+    t = float(turn)
+    return {
+        "cheek": 0.45 + 5.06 * t,
+        "pearl": 81.0 + 104.0 * t,
+        "key": 3.39 + 2.24 * t,
+        "rim": 40.865 + 14.06769 * t,
+        "bounce": 6.23 + 6.64 * t,
+        "rake": 5.7835 + 9.43331 * t,
+    }
+
+
 def initial(turn):
     """First optical alignment. Defaults for an independently editable sitting."""
     from .dentition import BIND
@@ -156,12 +169,7 @@ def initial(turn):
         "linen": 0.86833,
         "lustre": 0.1978,
         "felt": 0.82681,
-        "cheek": 0.45 + 5.06 * t,
-        "pearl": 81.0 + 104.0 * t,
-        "key": 3.39 + 2.24 * t,
-        "rim": 40.865 + 14.06769 * t,
-        "bounce": 6.23 + 6.64 * t,
-        "rake": 5.7835 + 9.43331 * t,
+        **lamps(turn),
         "lid": 0.0,
         "crease": 0.0,
         "fan": 1.0,

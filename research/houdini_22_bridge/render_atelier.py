@@ -72,7 +72,7 @@ def arguments(argv=None):
     fittings.add_argument("--threads", type=int, help="Maximum husk threads")
     fittings.add_argument("--stage", action="store_true", help="Use the lighter cast for blocking")
     fittings.add_argument("--cpu", action="store_true", help="Use Karma CPU, CPU denoising and CPU OpenCL")
-    fittings.add_argument("--brush-rows", type=int, default=2048, help="Pitch of the adjustable brush grid")
+    fittings.add_argument("--brush-rows", type=int, help="Brush grid height (full 2048, close-up 1024)")
     portrait = studies.add_parser("portrait", help="Sculpt, groom and paint the two sittings")
     portrait.add_argument("--view", choices=["both", "front", "turn"], default="both")
     portrait.add_argument("--samples", type=int, default=128)
@@ -339,6 +339,8 @@ def arguments(argv=None):
             studio_camera.print_height(args.width, args.view)
         except ValueError as error:
             root.error(str(error))
+        if args.brush_rows is None:
+            args.brush_rows = 2048 if args.view == "full" else 1024
         if not 512 <= args.brush_rows <= 4096:
             root.error("Brush grid must be between 512 and 4096")
         if args.painting is not None:

@@ -154,6 +154,7 @@ def layer(prev, name, operation, keys="", control="Pose", module="portrait"):
 
 PORTRAIT_MODULES = (
     "portrait",
+    "portrait_lamps",
     "face",
     "dentition",
     "bite",

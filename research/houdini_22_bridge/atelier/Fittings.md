@@ -12,6 +12,8 @@ Use `fittings --avatar <directory> --view front --width 768` for the loose hair 
 
 `/Cameras/StandingClose` and `/Cameras/WalkingClose` carry the portrait lenses into the two fitted skulls. They compensate for head scale, eye height and the pose of the head joint. Inspect each with its own camera gate. A camera match makes shifts in the eyes, hairline and smile easier to see. The body, hair, expression and skin still come from the 3D character. `Registration.json` always measures the two full figures with `/Cameras/Portrait` on the 1024 × 1536 grid.
 
+The close views move the portrait lamps with the skull, keeping the catchlight and shadow angles consistent between the painting and the fitted character. The full view keeps the studio lighting. `--brush-rows` sets the stroke density independently of print resolution. The close views default to 1024 rows and the full figure to 2048. On the close prints the paper grain, graphite and edge finish stay at the painting's original scale.
+
 ## Fit the figure
 
 On `/stage/Direction`, open **Proportions**. **Measure in camera** projects the posed, dressed character onto the reference grid at the current settings. Read the standing head against the crown of the hair and read the walking head against the top of the hat. The chin is the lowest projected vertex of the face. At the default studio lens the study aims for 198 pixels from crown to chin in the standing pose.

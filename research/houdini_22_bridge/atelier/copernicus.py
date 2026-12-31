@@ -60,8 +60,8 @@ def kernel(net, node, name, code, medium=None, weave=None, tuft=None, lay=None, 
 def make_painting(
     beauty="$HIP/underpainting.exr", output="$HIP/Portrait.png", *, turn=False, film=False, brush_rows=None
 ):
-    if brush_rows is not None and (not film or not 512 <= brush_rows <= 4096):
-        raise ValueError("For a full frame, choose a brush grid between 512 and 4096 rows")
+    if brush_rows is not None and not 512 <= brush_rows <= 4096:
+        raise ValueError("Choose a brush grid between 512 and 4096 rows")
     container = hou.node("/obj").createNode("geo", "Atelier")
     net = container.createNode("copnet", "Paint")
     if brush_rows is not None:
@@ -142,7 +142,10 @@ def make_painting(
 
     # One sheet of paper, in reference pixels, across the two panels.
     def sheet(name):
-        return brush(name).replace("SHEET_OFFSET", "768.f" if turn else "0.f")
+        code = brush(name).replace("SHEET_OFFSET", "768.f" if turn else "0.f")
+        # Anchor the paper and the ragged bottom edge to the camera gate.
+        # The pigment brushes on top can change size independently.
+        return code if film else code.replace("BRUSH_ROWS", "1024.f")
 
     paper = sheet("paper")
     node = kernel(net, plate, "Paper", paper)

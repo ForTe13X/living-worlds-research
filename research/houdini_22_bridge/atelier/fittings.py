@@ -206,10 +206,12 @@ def pose(stage, actor, t, side_view, p):
     values = query.GetAnimQuery().ComputeBlendShapeWeights(t)
     if list(query.GetAnimQuery().GetBlendShapeOrder()) != list(muse_performance.CHANNELS):
         raise ValueError("Unexpected character expression set")
-    if side_view and p.tilt:
-        # Follow the turn over the shoulder with a glance just above the lens.
+    if p.tilt:
+        # In the standing pose the gaze meets the lens. Let it pass the
+        # camera on the turn, with both pupils following the same mark.
         values = np.array(values)
-        up = muse_performance.expression(0.0, 0.0, -20.5, 2.0)
+        gaze = (-21.0, 1.86) if side_view else (-0.69, 1.66)
+        up = muse_performance.expression(0.0, 0.0, *gaze)
         for channel in muse_performance.AIM:
             k = muse_performance.CHANNELS.index(channel)
             values[k] += p.tilt * (up[k] - values[k])
@@ -384,6 +386,42 @@ def light_room(stage, p):
         light(stage, name, position, aim, radius, strength, color)
 
 
+def sitting_lights(stage, p, view):
+    """Place the window, catchlight and bounce cards in the measured frame."""
+    from types import SimpleNamespace
+
+    from pxr import Gf, UsdGeom
+
+    from . import portrait_lamps, sitting
+
+    camera = UsdGeom.Camera.Get(stage, CAMERAS[view])
+    scale = camera.GetFocusDistanceAttr().Get() * 1000.0 / np.linalg.norm(sitting.ORIGIN - sitting.AIM)
+    registered = Gf.Matrix4d().SetLookAt(
+        Gf.Vec3d(*(sitting.ORIGIN * 0.001)), Gf.Vec3d(*(sitting.AIM * 0.001)), Gf.Vec3d(*-sitting.VIEW[1])
+    )
+    frame = registered * Gf.Matrix4d().SetScale(float(scale)) * camera.ComputeLocalToWorldTransform(1.0)
+    support = UsdGeom.Xform.Define(stage, "/Lights")
+    support.AddTransformOp().Set(frame)
+    turn = view == "turn"
+    values = sitting.lamps(turn)
+    for name in values:
+        if name == "key":
+            values[name] *= p.key / VALUES["key"]
+        elif name in ("rim", "rake"):
+            values[name] *= p.edge / VALUES["edge"]
+        else:
+            values[name] *= p.fill / VALUES["fill"]
+    portrait_lamps.portrait_lights(stage, SimpleNamespace(fedora=turn, **values))
+
+
+def front_lights(stage, p):
+    sitting_lights(stage, p, "front")
+
+
+def turn_lights(stage, p):
+    sitting_lights(stage, p, "turn")
+
+
 def composition(p):
     # Without the studio mark, the lead Oxford extends past the right
     # edge. Reserve the difference at the long side of the gate by moving
@@ -525,13 +563,19 @@ def graph(folder, width, samples, hero=True, cpu=False, adjustments=None, view="
     node = live.layer(
         node, "Proportions", "studio", " ".join(muse_balance.DEFAULTS), "Direction", "muse_balance"
     )
-    for name, action, keys in [
-        ("Cloth", "wardrobe", "contrast"),
-        ("Roll", "sweep", ""),
-        ("Window", "light_room", "key edge fill"),
-        ("Portrait", "photograph", "pitch distance height width feet headsize rise"),
-    ]:
-        node = live.layer(node, name, action, keys, "Direction", "fittings")
+    node = live.layer(node, "Cloth", "wardrobe", "contrast", "Direction", "fittings")
+    node = live.layer(
+        node,
+        "Portrait",
+        "photograph",
+        "pitch distance height width feet headsize rise",
+        "Direction",
+        "fittings",
+    )
+    if view == "full":
+        node = live.layer(node, "Roll", "sweep", "", "Direction", "fittings")
+    lamps = {"full": "light_room", "front": "front_lights", "turn": "turn_lights"}
+    node = live.layer(node, "Window", lamps[view], "key edge fill", "Direction", "fittings")
     node = solaris.settings(
         node, CAMERAS[view], "$HIP/Exposure.exr", width, print_height(width, view), samples, bristles=True
     )

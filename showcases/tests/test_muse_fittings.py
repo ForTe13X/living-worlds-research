@@ -259,10 +259,12 @@ class Fittings(unittest.TestCase):
             base = ["--out-dir", str(Path(d) / "Sheet"), "fittings", "--avatar", str(asset)]
             args = render_atelier.arguments([*base, "--cpu", "--stage", "--width", "384"])
             self.assertEqual(args.view, "full")
+            self.assertEqual(args.brush_rows, 2048)
             self.assertEqual(fittings.print_height(args.width, args.view), 576)
             for view in ("front", "turn"):
                 close = render_atelier.arguments([*base, "--view", view, "--width", "387"])
                 self.assertEqual(fittings.print_height(close.width, close.view), 516)
+                self.assertEqual(close.brush_rows, 1024)
                 with self.assertRaises(SystemExit):
                     render_atelier.arguments([*base, "--view", view, "--width", "386"])
             self.assertTrue(args.cpu and args.stage)

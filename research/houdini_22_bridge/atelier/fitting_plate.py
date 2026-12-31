@@ -180,6 +180,7 @@ def publish(folder, args, husk, lock):
         folder,
         [
             "sitting",
+            "portrait_lamps",
             "fittings",
             "fitting_plate",
             "mannequin",
@@ -215,7 +216,11 @@ def publish(folder, args, husk, lock):
         for layer in take.painted_fields()[1:]:
             plates.read(folder / "Exposure.exr", layer, width, height)
         dest = copernicus.make_painting(
-            "$HIP/Exposure.exr", "$HIP/Tailoring.png", film=True, brush_rows=args.brush_rows
+            "$HIP/Exposure.exr",
+            "$HIP/Tailoring.png",
+            film=args.view == "full",
+            turn=args.view == "turn",
+            brush_rows=args.brush_rows,
         )
         copernicus.paint(dest)
     hou.hipFile.save(save_to_recent_files=False)
