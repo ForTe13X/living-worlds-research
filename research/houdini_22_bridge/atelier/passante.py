@@ -35,25 +35,31 @@ TRACK = (
     (146.0, -27.0, 1.749, 1.787, 0.517, -0.074, 1.0),
 )
 TABLE = np.array([-2.22, 0.768, 0.318])
-VALUES = {
+COMMON_VALUES = {
     "hero": True,
-    "fedora": True,
-    "salute": False,
-    "gather": 0.0,
     "iris": 1.0,
+    "shutter": 135.0,
     "sun": 1.0,
     "bounce": 1.0,
     "shop": 1.0,
-    "lead": 1.0,
     "bloom": 1.0,
-    "shutter": 135.0,
+}
+VALUES = {
+    **COMMON_VALUES,
+    "fedora": True,
+    "salute": False,
+    "gather": 0.0,
+    "lead": 1.0,
     "prelude": 1.0,
 }
+SET_DIALS = [
+    ("Bookshop", [("bloom", "Geraniums", 0.0, 1.5), ("shop", "Window lamps", 0.0, 2.0)]),
+    ("Daylight", [("sun", "Afternoon", 0.1, 2.0), ("bounce", "Warm return", 0.1, 2.0)]),
+]
 DIALS = [
     ("Cast", [("hero", "Hero geometry", 0, 1), ("fedora", "Hat and loose tie", 0, 1)]),
     ("Gesture", [("salute", "Brush the brim", 0, 1), ("gather", "Gather the fingers", 0.0, 1.0)]),
-    ("Bookshop", [("bloom", "Geraniums", 0.0, 1.5), ("shop", "Window lamps", 0.0, 2.0)]),
-    ("Daylight", [("sun", "Afternoon", 0.1, 2.0), ("bounce", "Warm return", 0.1, 2.0)]),
+    *SET_DIALS,
     (
         "Camera",
         [

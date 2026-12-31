@@ -51,7 +51,7 @@ def lens(t, iris=1.0, follow=1.0):
 
 
 VALUES = {
-    **{k: v for k, v in passante.VALUES.items() if k not in ("fedora", "prelude", "lead")},
+    **passante.COMMON_VALUES,
     "follow": 1.0,
     "edge": 1.0,
     "rouge": 0.86,
@@ -60,7 +60,7 @@ VALUES = {
 DIALS = [
     ("Costume", [("hero", "Hero geometry", 0, 1), ("rouge", "Rose nail tint", 0.0, 1.0)]),
     ("Acting", [("delay", "Finger delay in frames", 0.0, 3.0)]),
-    *passante.DIALS[1:3],
+    *passante.SET_DIALS,
     (
         "Lens",
         [

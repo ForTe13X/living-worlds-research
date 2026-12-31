@@ -107,6 +107,15 @@ class Passage(unittest.TestCase):
             mark = glass_plane if 46 <= t <= 62.25 else eyes
             self.assertAlmostEqual(focus, (mark - camera) @ forward, places=9)
 
+    def test_each_bookshop_panel_exposes_exactly_the_controls_its_layers_read(self):
+        for name in ("signet", "passante", "miroir"):
+            with self.subTest(shot=name):
+                shot = passante.staging(name)
+                knobs = [key for _, rows in shot.dials for key, *_ in rows]
+                reads = {key for *_, fields in shot.layers for key in fields.split()}
+                self.assertCountEqual(knobs, shot.values.keys())
+                self.assertEqual(reads, shot.values.keys())
+
     def test_brim_contact_uses_the_underside_and_the_eye_cue_leaves_the_grin_intact(self):
         from atelier import muse_performance as play
         from atelier import salute
