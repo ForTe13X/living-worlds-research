@@ -93,7 +93,8 @@ def select(stage, p):
     if lift or gather:
         from . import salute
 
-        salute.perform(stage, actor, lift, gather)
+        reveal = 1.0 - getattr(p, "prelude", 1.0) if lift else 0.0
+        salute.perform(stage, actor, lift, gather, reveal=reveal)
 
 
 def cast_query(stage):
@@ -302,7 +303,7 @@ def staging(study):
     if study != "passante":
         raise ValueError(f"Unknown bookshop shot {study}")
     layers = [
-        ("Fit", "passante", "select", "hero fedora salute gather"),
+        ("Fit", "passante", "select", "hero fedora salute gather prelude"),
         *SET_AND_LIGHT,
         ("Follow", "passante", "photograph", "iris lead shutter prelude"),
     ]

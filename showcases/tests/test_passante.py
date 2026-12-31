@@ -128,6 +128,14 @@ class Passage(unittest.TestCase):
                 expected = play.expression(0.87, 0.33, yaw, pitch, 0.35)
             np.testing.assert_allclose(values, expected, atol=1.0e-7)
 
+        # The independent greeting leaves the insert untouched. Her
+        # eyes find the street before the turn of the shoulders.
+        for t, amount in ((1, 0.0), (1, 1.0), (6, 0.5), (16, 0.0)):
+            values = original.copy()
+            salute.glance(t, values, aim, reveal=amount if t < 16 else 1.0)
+            look = play.expression(0.87, 0.33, *salute.curve(t, salute.ACROSS), 0.35)
+            np.testing.assert_allclose(values, original + amount * (look - original), atol=1.0e-7)
+
     def test_greeting_staggers_joint_rotations_on_the_short_arc(self):
         from atelier import salute
         from atelier.forms import rotation
