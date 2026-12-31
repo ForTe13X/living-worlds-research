@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-"""Keep the painter's axial hair pass in the camera of each performance."""
+"""Keep the painter's skin and hair strokes in the camera of each performance."""
 
 from __future__ import annotations
 
@@ -7,11 +7,11 @@ import numpy as np
 
 from . import fibre, muse_fit, muse_swatches
 
-SOURCES = ("muse_ink", "fibre", "sitting", "muse_swatches")
+SOURCES = ("muse_ink", "fibre", "filbert", "sitting", "muse_swatches")
 
 
-def stations(matrices, wind, tolerance=0.059):
-    """Subdivide only where a pan, turn or gust bends the projected tracks.
+def stations(matrices, motion, tolerance=0.059):
+    """Subdivide only where a pan, turn, expression or gust bends the tracks.
 
     Measure the differential of the perspective projection at the eyes.
     A rack of focus or pure zoom does not change a stroke's direction.
@@ -21,8 +21,9 @@ def stations(matrices, wind, tolerance=0.059):
     eye = np.r_[muse_fit.EYE_LINE, 1.0] @ matrices
     slope = eye[:, None, :2] / eye[:, None, 2:3]
     axes = matrices[:, :3, :2] - matrices[:, :3, 2:3] * slope
-    # The wind shape turns the longest curls by about a tenth of a radian.
-    signature = np.c_[axes.reshape(len(axes), 6), 0.113 * wind]
+    # Keep the gust and the facial pose on the same scale as the camera axes.
+    # A full gust turns the longest curls by about a tenth of a radian.
+    signature = np.c_[axes.reshape(len(axes), 6), 0.113 * motion]
     keys = [0, len(axes) - 1]
     work = [tuple(keys)]
     while work:
@@ -40,12 +41,73 @@ def stations(matrices, wind, tolerance=0.059):
     return sorted(keys)
 
 
-def project(points, matrix, layout, axis):
+def image_plane(points, matrix):
     """USD row vectors, camera looking down -Z, pigment measured with +Y down."""
     camera = points @ matrix[:3, :3] + matrix[3, :3]
     uv = camera[:, :2] / camera[:, 2:3]
     uv[:, 0] *= -1.0
+    return uv
+
+
+def project(points, matrix, layout, axis):
+    uv = image_plane(points, matrix)
     return fibre.encode(uv.reshape(*layout, 2), axis).reshape(-1, 3)
+
+
+def offset(prim, name, points):
+    """Expand a sparse UsdSkel target once per shot, in the actor's bind space."""
+    shape = prim.GetChild(name)
+    if not shape:
+        return None
+    offsets = np.asarray(shape.GetAttribute("offsets").Get())
+    ids = shape.GetAttribute("pointIndices").Get()
+    if not ids:
+        return offsets
+    delta = np.zeros_like(points)
+    delta[np.asarray(ids)] = offsets
+    return delta
+
+
+def complexion(prim, matrices, weights):
+    """Follow the eyelids, lips and rising cheek from this camera, including in glass."""
+    from pxr import UsdGeom, Vt
+
+    from . import filbert, muse_performance
+
+    points = np.asarray(prim.GetAttribute("points").Get())
+    rest = np.asarray(prim.GetAttribute("primvars:restChart").Get())
+    _, cols, _, seams = muse_swatches.layout(prim)
+    # A seam marks the first row of the next strip. The row immediately
+    # before it takes a backward difference, never a chord across the mouth.
+    cuts = seams[1:-1] - 1
+    shapes = [offset(prim, name, points) for name in muse_performance.POSES]
+    smiles = weights @ np.asarray([smile for smile, _ in muse_performance.POSES.values()])
+    field = filbert.read()
+    # Preserve the change of basis at the half smile, even when the
+    # scalar smile is linear, and key the short fold of each blink.
+    keys = stations(matrices, weights, tolerance=0.032)
+    aov = UsdGeom.PrimvarsAPI(prim).GetPrimvar("skinAxis")
+    active = None
+    for i in keys:
+        posed = points.astype(float)
+        for w, delta in zip(weights[i], shapes, strict=True):
+            if w and delta is not None:
+                posed += w * delta
+        uv = image_plane(posed, matrices[i])
+        values = filbert.evaluate(rest, uv, cols, cuts, smiles[i], field)
+        if active is None:
+            # All poses share one unpainted value behind the ears. Store
+            # directions only for the region carrying actual brushwork.
+            active = values[:, 2] > 0
+            indices = np.where(active, np.cumsum(active, dtype=np.int32), 0)
+            aov.SetIndices(Vt.IntArray.FromNumpy(indices))
+        packed = np.zeros((np.count_nonzero(active) + 1, 3), dtype="f4")
+        packed[1:] = values[active]
+        sample = Vt.Vec3fArray.FromNumpy(packed)
+        if i == 0:
+            aov.Set(sample)
+        if len(keys) > 1:
+            aov.Set(sample, i + 1)
 
 
 def track(prim, poses):
@@ -64,16 +126,7 @@ def track(prim, poses):
             raise ValueError(f"Expected a quad strip on {prim.GetPath()}")
         layout = chart[:2]
         axis = 0
-    delta = None
-    gust = prim.GetChild("Breeze")
-    if gust:
-        offsets = np.asarray(gust.GetAttribute("offsets").Get())
-        ids = gust.GetAttribute("pointIndices").Get()
-        if ids:
-            delta = np.zeros_like(points)
-            delta[np.asarray(ids)] = offsets
-        else:
-            delta = offsets
+    delta = offset(prim, "Breeze", points)
     aov = prim.GetAttribute("primvars:tangentInk")
     for time, matrix, amount in poses:
         bent = points if delta is None else points + amount * delta
@@ -85,20 +138,26 @@ def follow(actor, camera, count=1):
     """Evaluate at sparse knots on the shot layer. Keep the shared cast untouched."""
     from pxr import Usd, UsdSkel
 
+    from . import muse_performance
+
     rig = UsdSkel.Skeleton(actor.GetChild("Rig"))
     cache = UsdSkel.Cache()
     cache.Populate(UsdSkel.Root(actor), Usd.PrimDefaultPredicate)
     query = cache.GetSkelQuery(rig)
     head = list(rig.GetJointNamesAttr().Get()).index("head")
     anim = query.GetAnimQuery()
-    breeze = list(anim.GetBlendShapeOrder()).index("Breeze")
-    mats, wind = [], []
+    channels = list(anim.GetBlendShapeOrder())
+    mats, weights = [], []
     for t in range(1, count + 1):
         joint = query.ComputeSkinningTransforms(t)[head]
         world = joint * rig.ComputeLocalToWorldTransform(t)
         mats.append(np.asarray(world * camera.ComputeLocalToWorldTransform(t).GetInverse()))
-        wind.append(anim.ComputeBlendShapeWeights(t)[breeze])
-    keys = stations(np.array(mats), np.array(wind))
+        weights.append(np.asarray(anim.ComputeBlendShapeWeights(t)))
+    mats, weights = np.asarray(mats), np.stack(weights)
+    ids = [channels.index(k) for k in muse_performance.POSES]
+    complexion(actor.GetChild("Face").GetChild("Mask"), mats, weights[:, ids])
+    wind = weights[:, channels.index("Breeze")]
+    keys = stations(mats, wind)
     poses = [(i + 1 if count > 1 else Usd.TimeCode.Default(), mats[i], wind[i]) for i in keys]
     for prim in actor.GetChild("Hair").GetChildren():
         track(prim, poses)

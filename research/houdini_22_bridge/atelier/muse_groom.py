@@ -715,7 +715,16 @@ def secondary(draw, hat):
                 # Break their reflection across the ridges of each twist.
                 rays = waves.sunlight(arrange(pos, hat), hat)
                 ridge = sat(0.41 + 0.39 * np.sin(5.0 * a + phase) + 0.36 * noise(a * 26, t * 6, 491 + i))
-                ink += tint("f9ba6c") * (rays * (0.117 + 0.55 * ridge**2))[..., None]
+                # The broad side of the wave is under the brim. Carry the
+                # light into the lower return, keeping its inner face dark.
+                if hat:
+                    rays *= 0.42 + 1.07 * fade(0.56, 0.74, t)
+                    if i == 8:
+                        rays += 0.61 * spot((t - 0.71) / 0.135)
+                    ink *= (0.84 + 0.19 * fade(0.54, 0.71, t))[..., None]
+                else:
+                    rays *= 1.42
+                ink += tint("f9ba6c") * (rays * (0.099 + 0.69 * ridge**2))[..., None]
             draw.grid("Sweep" + str(i) + ("L" if side < 0 else "R"), pos, "Chestnut", ink, wrap=True)
 
 
@@ -778,6 +787,40 @@ def parting(name, points, colors, count):
     return hairs.swapaxes(0, 1), thick.T, dye.swapaxes(0, 1)
 
 
+@lru_cache(maxsize=2)
+def setting(held):
+    """Radial handles in skull space, in millimetres at rest."""
+    from pathlib import Path
+
+    rows = np.loadtxt(Path(__file__).with_suffix(".csv"), delimiter=",", skiprows=1)
+    table = rows[rows[:, 0] == int(held), 1:]
+    if not len(table) or table.shape[1] != 6 or not np.isfinite(table).all():
+        raise ValueError("Missing or nonfinite groom settings")
+    # The fit has a longer reach in depth, so narrow groups sharing a
+    # root move together. There is no view or pixel lookup at render time.
+    scale = np.array([1.0, 1.0, 0.71]) / 29.0
+    centre = table[:, :3] * scale
+    return scale, (2.0 * centre.T).copy(), np.sum(centre**2, axis=1), table[:, 3:].copy()
+
+
+def set_waves(points, held):
+    """Apply the same continuous fit to the surface, guide fibres and strays."""
+    scale, centres, length, delta = setting(held)
+    q = np.ascontiguousarray(points, dtype=float).reshape(-1, 3)
+    # Block the multiply to keep the scratch array bounded on the dense
+    # set of individually brushed ends. Never change the incoming chart.
+    result = np.empty_like(q)
+    block = 2048
+    for i in range(0, len(q), block):
+        band = q[i : i + block]
+        v = band * scale
+        sq = v @ centres
+        sq -= length
+        sq -= np.sum(v * v, axis=1, keepdims=True)
+        result[i : i + block] = band + np.exp(sq, out=sq) @ delta
+    return result.reshape(points.shape)
+
+
 def ease_turns(points):
     """Relax only folds where a filament stalls or doubles back inside its ring.
 
@@ -820,7 +863,7 @@ class CrownComb(Comb):
 
     def drape(self, points, axis):
         """Round each track after it has bent around the block, on both meshes."""
-        q = np.swapaxes(self.transform(points), 0, axis)
+        q = np.swapaxes(set_waves(self.transform(points), self.held), 0, axis)
         top = fade(-75.0, 16.0, q[..., 1])
         lead = fade(-3.0, 28.0, q[..., 2]) * fade(26.0, 6.0, abs(q[..., 0]))
         gain = (0.53 + 0.47 * top) * (1.0 - 0.53 * lead)
@@ -855,7 +898,21 @@ class CrownComb(Comb):
                     points[5:-5] += 0.2 * (points[:-10] + points[10:] - 2.0 * points[5:-5])
             if name.startswith("Fall"):
                 points = mean + (points - mean) * (1.0 - 0.94 * fade(0.74, 0.978, t))
-            colors = colors * 0.99 + tint("391e10") * 0.062
+            colors = colors * 0.94 + tint("391e10") * 0.035
+            if self.held and name in ("FoldL", "CurlL"):
+                braid = np.linspace(0.0, TAU, points.shape[1], endpoint=False)[None, :]
+                strand = sat(
+                    0.41
+                    + 0.37 * np.cos(4.0 * braid + 5.0 * t[..., 0])
+                    + 0.41 * noise(braid * 27.0, t[..., 0] * 5.0, 712)
+                )
+                flash = spot((t[..., 0] - 0.465) / 0.21) * (0.27 if name == "FoldL" else 0.073)
+                colors += tint("efac60") * (flash * (0.16 + 0.84 * strand))[..., None]
+            elif not self.held:
+                # In the open crown lift the bright fibres and keep room
+                # between them for the dark turns underneath.
+                brush = fade(0.017, 0.142, colors[..., 0])
+                colors *= (0.81 + 0.43 * brush)[..., None]
             count = (
                 27
                 if name.startswith("Curl")
@@ -882,9 +939,38 @@ class CrownComb(Comb):
             fibre.paint(stroke, w.shape)
 
 
+def pinning(p):
+    """Walk the temple wave round the cheek when she turns under the brim.
+
+    Carry the same guide through the core, wisps, dry accents and crest.
+    A surface-only edit leaves the strands hanging over the moving jaw.
+    """
+    if not p.fedora:
+        return p
+    from copy import copy
+
+    from . import combing
+
+    dressed = copy(p)
+    table = dict(getattr(p, "groom_fit", None) or combing.load(True))
+    turn = table["TempleTurnR"].copy()
+    turn[-7:] += (
+        (0.0, -0.25, 0.0),
+        (0.0, -0.92, -0.7),
+        (1.04, -1.7, -1.2),
+        (4.05, -2.8, -3.8),
+        (9.15, -3.75, -6.38),
+        (15.2, -4.2, -10.5),
+        (22.6, -4.0, -14.1),
+    )
+    table["TempleTurnR"] = turn
+    dressed.groom_fit = table
+    return dressed
+
+
 def style(draw, p, detail):
     front = CrownComb(draw, lambda q: sweep(q, p.fedora), detail, p.fedora)
-    waves.comb(front, p, lambda q: q)
+    waves.comb(front, pinning(p), lambda q: q)
     back = CrownComb(draw, lambda q: arrange(q, p.fedora), detail, p.fedora)
     undercoat(back)
     curls(back)

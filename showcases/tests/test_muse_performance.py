@@ -64,6 +64,10 @@ class Promenade(unittest.TestCase):
         wind = 1.0 - abs(np.linspace(-1, 1, 9))
         self.assertEqual(stations(fixed, wind), [0, 4, 8])
         self.assertEqual(stations(fixed, wind * 0.0), [0, 8])
+        # A steady smile crosses a different facial target at its midpoint.
+        # The cheek strokes should carry that change even on a still head.
+        pose = np.stack([muse_performance.expression(x, 0, 0, 0)[:5] for x in np.linspace(0, 1, 9)])
+        self.assertEqual(stations(fixed, pose, tolerance=0.032), [0, 4, 8])
 
     def test_dressed_ring_eases_a_reversing_track_without_releasing_the_ends(self):
         from atelier.muse_groom import ease_turns
@@ -76,6 +80,18 @@ class Promenade(unittest.TestCase):
         np.testing.assert_array_equal(ring[[0, -1]], before[[0, -1]])
         np.testing.assert_array_equal(ring[:, 1:], before[:, 1:])
         self.assertGreater(float(np.diff(ring[:, 0, 1]).min()), 0.0)
+
+    def test_moving_the_comb_keeps_the_volume_between_the_locks(self):
+        from atelier.muse_groom import set_waves
+
+        # The fitted displacement acts throughout the volume. One handle
+        # must not invert a ring hidden just behind the visible outline.
+        q = np.mgrid[-158:141:21, -134:127:21, -143:45:21].reshape(3, -1).T.astype(float)
+        for held in (False, True):
+            surface = set_waves(q, held)
+            np.testing.assert_allclose(set_waves(q[::-1], held), surface[::-1], atol=1e-10)
+            jac = np.stack([(set_waves(q + d, held) - surface) / 0.01 for d in 0.01 * np.eye(3)], axis=2)
+            self.assertGreater(float(np.linalg.det(jac).min()), 0.30)
 
     def test_hair_threads_stay_attached_as_the_lock_moves(self):
         from atelier.muse_groom import parting

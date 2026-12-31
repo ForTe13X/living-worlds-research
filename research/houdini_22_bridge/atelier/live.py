@@ -31,6 +31,7 @@ def package_sources(folder, modules):
         "freckles",
         "lash_fan",
         "fringe",
+        "muse_groom",
         "feather",
         "brows",
         "grainline",

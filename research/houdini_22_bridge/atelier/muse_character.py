@@ -262,7 +262,8 @@ def identity(detail, cache=None):
     # sources. A correction to a lip, cornea or material starts after this.
     source = hashlib.sha256(repr((detail, Usd.GetVersion(), np.__version__)).encode())
     modules = (*PORTRAIT_MODULES, "forms", "stage", "mise", "cues", "cartomancy", "troupe")
-    for f in sorted([*(base / (n + ".py") for n in modules), *base.glob("*.csv")]):
+    pigments = (f for f in base.glob("*.csv") if f.stem != "muse_groom")
+    for f in sorted([*(base / (n + ".py") for n in modules), *pigments]):
         source.update(f.name.encode())
         source.update(hashlib.sha256(f.read_bytes()).digest())
     for func in (muse_features.paper, muse_features.aperture, muse_features.sculpt):
