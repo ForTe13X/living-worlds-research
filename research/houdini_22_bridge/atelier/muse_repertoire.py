@@ -50,12 +50,19 @@ def inputs(path, study, receipt):
         or not take.match(path, {k: files[k] for k in needed})
     ):
         raise ValueError(f"Expected a sealed Hero {study} stage in {path}")
-    source = json.loads((path / needed[0]).read_bytes())
-    if source.get("receipt_sha256") != receipt or source["component_sha256"] != files.get(
-        "Cast/Rebel-Muse.usda"
+    check_cast(path, receipt, files)
+    return files["Theatre.usdc"]
+
+
+def check_cast(path, receipt, files):
+    """Bind the fitted release to the component recorded in this shot or library."""
+    source = json.loads((path / "Cast/Source.json").read_bytes())
+    if (
+        not receipt
+        or source.get("receipt_sha256") != receipt
+        or source["component_sha256"] != files.get("Cast/Rebel-Muse.usda")
     ):
         raise ValueError(f"Different character in {path}")
-    return files["Theatre.usdc"]
 
 
 def _stage(path, start, end):

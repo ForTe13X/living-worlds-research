@@ -150,14 +150,21 @@ def local_outputs(layer, folder: Path, *, sequence=None):
                 raise ValueError(f"Could not set output on {name.GetPath()}")
 
 
-def save_stage(krs, outpath: Path, *, shutter_frames=(), end_frame=None):
+def save_stage(krs, outpath: Path, *, shutter_frames=(), end_frame=None, keep_assets=False):
     """Flatten once after the final LOP cook, including authored time samples."""
     from pxr import Usd, UsdGeom
 
     stage = krs.stage()
     if not stage or krs.errors():
         raise RuntimeError(krs.errors())
-    layer = stage.Flatten(addSourceFileComment=False)
+    if keep_assets:
+        from pxr import UsdUtils
+
+        # Resolve references in the original layer stack first. An anonymous
+        # flattened layer has no owning directory for relative asset paths.
+        layer = UsdUtils.FlattenLayerStack(stage)
+    else:
+        layer = stage.Flatten(addSourceFileComment=False)
     if end_frame is not None:
         # A reference does not carry its layer's timeline onto the root.
         # Author the shot duration on the exported layer, outside the LOP.
@@ -168,6 +175,17 @@ def save_stage(krs, outpath: Path, *, shutter_frames=(), end_frame=None):
         exposure(Usd.Stage.Open(layer), krs.parm("camera").eval(), shutter_frames)
     sequence = (krs.parm("picture"), end_frame) if end_frame is not None else None
     local_outputs(layer, outpath.parent, sequence=sequence)
+    if keep_assets:
+
+        def local(name):
+            if not name:
+                return name
+            path = Path(name).resolve()
+            if not path.is_file() or not path.is_relative_to(outpath.parent.resolve()):
+                raise ValueError(f"Missing or external reference in the stage: {name}")
+            return "./" + path.relative_to(outpath.parent.resolve()).as_posix()
+
+        UsdUtils.ModifyAssetPaths(layer, local)
     if not layer.Export(str(outpath)):
         raise OSError(outpath)
     check = Usd.Stage.Open(str(outpath))

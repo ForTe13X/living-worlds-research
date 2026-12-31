@@ -242,6 +242,84 @@ class Passage(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "sealed Hero"):
                 verify(role, "passante", "studio")
 
+    def test_doublure_can_resume_but_keeps_one_cast_and_the_recorded_performance_ranges(self):
+        from atelier import doublure, muse_repertoire
+
+        with tempfile.TemporaryDirectory() as tmp, redirect_stderr(io.StringIO()):
+            root = Path(tmp).resolve()
+            repo, stage = root / "Library", root / "Print"
+            for name in passante.cast_files():
+                stub = repo / "Cast" / name
+                stub.parent.mkdir(exist_ok=True, parents=True)
+                stub.write_bytes(b"component")
+            component = take.digest(repo / "Cast/Rebel-Muse.usda")
+            take.write(
+                repo / "Cast/Source.json", {"receipt_sha256": "fitted", "component_sha256": component}
+            )
+            (repo / "Acting").mkdir()
+            roles = {}
+            for group in muse_repertoire.ROLES.values():
+                for part in group:
+                    (repo / "Acting" / (part.name + ".usdc")).write_bytes(b"performance")
+                    roles[part.name] = {"first": part.first, "last": part.last}
+            data = {
+                "study": "repertoire",
+                "avatar_sha256": "fitted",
+                "performances": roles,
+                "files": take.sealed(repo),
+            }
+            receipt = repo / "manifest.json"
+            take.write(receipt, data)
+            cmd = ["--out-dir", str(stage), "doublure"]
+            new = ["--repertoire", str(repo)]
+            args = render_atelier.arguments(cmd + new)
+            self.assertEqual(args.frames, list(range(1, 361)))
+            self.assertEqual((args.width, args.shutter, args.samples), (2160, 135, 176))
+            self.assertEqual(doublure.company(stage, repo), (take.digest(receipt), "fitted"))
+            self.assertTrue(take.match(stage / "Company", data["files"]))
+            (stage / "shoot.json").touch()
+            self.assertTrue(render_atelier.arguments(cmd + ["--resume"]).resume)
+            for flags in (
+                new + ["--resume"],
+                new + ["--width", "1088"],
+                new + ["--shutter", "140"],
+                ["--resume", "--foley", str(repo)],
+                ["--resume", "--frames", "361"],
+            ):
+                with self.assertRaises(SystemExit):
+                    render_atelier.arguments(cmd + flags)
+            take.write(receipt, dict(data, avatar_sha256="another"))
+            with self.assertRaisesRegex(ValueError, "Different character"):
+                doublure.company(stage, repo)
+            roles["Salute"]["last"] -= 1
+            take.write(receipt, data)
+            with self.assertRaisesRegex(ValueError, "outside Salute"):
+                doublure.company(stage, repo)
+
+    def test_doublure_cuts_clear_the_exposure_and_keep_the_two_performances_independent(self):
+        from atelier import doublure as db
+
+        marks = np.tile([0, 0.92, 0, 0, 1.6, 0], (144, 1))
+        for first, last, names in (
+            (1, 72, ["Reader", "Conjuror"]),
+            (73, 120, ["Bookmark"]),
+            (121, 264, ["Salute"]),
+            (265, 360, ["Answer", "Visitor"]),
+        ):
+            for t in (first - 135 / 720, last + 135 / 720):
+                self.assertEqual([m.name for m in db.CAST if m.start - 0.5 <= t < m.end + 0.5], names)
+                eye, aim, focal, stop, shift = db.lens(t, marks)
+                self.assertTrue(np.linalg.norm(eye - aim) + shift > 0.2)
+                self.assertTrue(55 <= focal < 100 and stop > 3)
+                if names == ["Bookmark"]:
+                    self.assertGreater(eye[1], aim[1])
+                    self.assertLess(eye[2], aim[2])
+                else:
+                    self.assertGreater(eye[2], aim[2])
+        left, right = db.MEETING
+        self.assertEqual((left.yaw, right.yaw), (90, -90))
+        self.assertEqual([m.frame(54) for m in (left, right)], [306, 306])
+
     def test_avatar_and_sealed_take_are_distinct_entry_points(self):
         with tempfile.TemporaryDirectory() as d, redirect_stderr(io.StringIO()):
             folder = Path(d)

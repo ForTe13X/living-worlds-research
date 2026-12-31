@@ -19,7 +19,8 @@ FILMS = {
 }
 
 
-SHOOTS = {**FILMS, "turntable": ("Turntable", 144)}
+STUDIO = {"turntable": ("Turntable", 144), "doublure": ("La-Doublure", 360)}
+SHOOTS = {**FILMS, **STUDIO}
 
 BOOKSHOP = ("passante", "signet", "miroir")
 
@@ -248,9 +249,9 @@ def plates(folder, info, husk, frames, lock, threads=None, batch=None, *, optix_
 
     index = folder / "plates.json"
     finished = json.loads(index.read_text(encoding="utf8")) if index.is_file() else {}
-    # A studio loop is the direct camera image. Reuse the same renderer,
+    # A studio film is the direct camera image. Reuse the same renderer,
     # file checks and resumable ledger without needing a paint pass.
-    target = "frames/shot.$F4.png" if info["study"] == "turntable" else "light/shot.$F4.exr"
+    target = "frames/shot.$F4.png" if info["study"] in STUDIO else "light/shot.$F4.exr"
 
     def plate(f):
         return target.replace("$F4", f"{f:04d}")

@@ -220,6 +220,11 @@ def arguments(argv=None):
     orbit.add_argument(
         "--view", choices=("figure", "hair"), help="Hold a full stride (default) or frame the bob"
     )
+    double = studies.add_parser("doublure", help="Stage the six performances of La doublure")
+    cast = double.add_mutually_exclusive_group(required=True)
+    cast.add_argument("--repertoire", type=Path, help="Published Studio performances")
+    cast.add_argument("--resume", action="store_true", help="Finish this screen test")
+    double.add_argument("--foley", type=Path, help="Optional room tone, shutter and paper effects")
     walk = studies.add_parser(
         "passante", help="La passante. A six-second tracking shot with a referenced Muse."
     )
@@ -262,6 +267,7 @@ def arguments(argv=None):
         shot.add_argument("--foley", type=Path, help="Optional ambience folder containing Parc.wav")
     for command, format, width, count, angle in [
         (orbit, "4:5", 1152, 160, None),
+        (double, "9:5", 2160, 176, 135),
         (walk, "37:20", 2220, 168, 135),
         (insert, "37:20", 2220, 168, 135),
         (mirror, "37:20", 2220, 168, 135),
@@ -470,6 +476,28 @@ def arguments(argv=None):
                 root.error("A resumed take keeps its original resolution, exposure and samples")
             if not (args.out_dir / "shoot.json").is_file():
                 root.error("Supply an unfinished take with shoot.json as --out-dir")
+        elif args.study == "doublure":
+            args.repertoire = args.repertoire.resolve()
+            if not (args.repertoire / "manifest.json").is_file() or args.out_dir.is_relative_to(
+                args.repertoire
+            ):
+                root.error("Use a published repertoire and a separate output")
+            if args.foley is not None:
+                args.foley = args.foley.resolve()
+                if args.out_dir.is_relative_to(args.foley):
+                    root.error("Keep the take outside the foley recordings")
+                if not all(
+                    (args.foley / name).is_file()
+                    for name in ("Atelier.wav", "Declencheur.wav", "Epreuve.wav")
+                ):
+                    root.error("Supply Atelier.wav, Declencheur.wav and Epreuve.wav together")
+            args.width = 2160 if args.width is None else args.width
+            args.samples = 176 if args.samples is None else args.samples
+            args.shutter = 135.0 if args.shutter is None else args.shutter
+            if args.width < 18 or args.width % 18:
+                root.error("A 9:5 gate needs a positive width divisible by 18")
+            if not 0 <= args.shutter <= 135:
+                root.error("Keep the shutter within the original 135 degree exposure")
         elif args.study == "turntable":
             args.width = 1152 if args.width is None else args.width
             args.samples = 160 if args.samples is None else args.samples
@@ -785,6 +813,10 @@ def shoot(args):
     if args.resume:
         if not layout:
             info = take.resume(folder, args.study)
+    elif args.study == "doublure":
+        from atelier import doublure
+
+        info = doublure.prepare(folder, args)
     elif args.study == "turntable":
         from atelier import muse_hip
 
@@ -853,9 +885,9 @@ def shoot(args):
             batch,
             optix_only=args.optix_only,
         )
-        if args.study != "turntable":
+        if args.study not in take.STUDIO:
             take.print_take(folder, info, frames, lease)
-    if args.study == "turntable":
+    if args.study in take.STUDIO:
         info["scene"] = "Stage.hiplc"
         take.measure_frames(folder, (info["width"], info["height"]), frames)
     finish_film(folder, info, frames)
