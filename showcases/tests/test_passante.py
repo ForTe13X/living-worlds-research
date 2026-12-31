@@ -104,6 +104,27 @@ class Passage(unittest.TestCase):
             mark = glass_plane if 46 <= t <= 62.25 else eyes
             self.assertAlmostEqual(focus, (mark - camera) @ forward, places=9)
 
+    def test_brim_contact_uses_the_underside_and_the_eye_cue_leaves_the_grin_intact(self):
+        from atelier import muse_performance as play
+        from atelier import salute
+
+        # A sloping millimetre patch, one point outside it and an edge-on triangle.
+        felt = np.array([[[0, 1, 0], [2, 2, 0], [0, 1, 2]], [[0, 0, 0], [0, 0, 2], [0, 2, 2]]]) * 0.001
+        nail = np.array([[0.8, 1.6, 0.5], [1.8, 2.6, 1.8]]) * 0.001
+        self.assertAlmostEqual(salute.nail_clearance(nail, felt), 0.00029)
+        self.assertEqual(salute.nail_clearance(nail - [0, 0.001, 0], felt), 0.0)
+        self.assertEqual(salute.nail_clearance(nail + [1, 0, 0], felt), 0.0)
+
+        aim = [play.CONTROLS.index(k) for k in play.AIM]
+        original = play.expression(0.87, 0.33, 5.0, -0.5, 0.35)
+        for t, expected in ((102, original), (119, None), (144, None)):
+            values = original.copy()
+            salute.glance(t, values, aim)
+            if expected is None:
+                yaw, pitch = salute.curve(t, salute.GLANCE)
+                expected = play.expression(0.87, 0.33, yaw, pitch, 0.35)
+            np.testing.assert_allclose(values, expected, atol=1.0e-7)
+
     def test_greeting_staggers_joint_rotations_on_the_short_arc(self):
         from atelier import salute
         from atelier.forms import rotation

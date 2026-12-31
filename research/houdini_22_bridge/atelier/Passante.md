@@ -16,7 +16,7 @@ Keep the folder together. Open `La-Passante.hiplc` to see the shot and the print
 
 ## A greeting at the brim
 
-For the second reading, add `--direct salute=1 gather=1` to a new take. The right shoulder starts the lift after frame 98. The index and middle fingers settle underneath the rolled brim at 119, follow the head through 126 and slip free. The elbow opens again by 144. In the HIP, **Brush the brim** needs the fedora. **Gather the fingers** adjusts the resting hands and the swing from 0 to 1 independently.
+For the second reading, add `--direct salute=1 gather=1` to a new take. The right shoulder starts the lift after frame 98. The index and middle fingers settle underneath the rolled brim at 119, follow the head through 126 and slip free. The second nail sets the last fraction of a millimetre of wrist height against the underside of the felt. As the elbow opens, she keeps looking at the passer-by and tips her head away from her hand. The final angle holds through frame 144. In the HIP, **Brush the brim** needs the fedora. **Gather the fingers** adjusts the resting hands and the swing from 0 to 1 independently.
 
 The shot binds `/World/Cast/Visitor/Salute` over the referenced performance. It carries the original local translations and the new joint rotations. The sleeve and its seam bend together. Turning both controls off restores the source walk. Use `--layout` for a camera rehearsal with the same animation, then resume the take for lighting. Inspect frames 110, 119, 124 and 135 to see the lift, contact, nod and release.
 

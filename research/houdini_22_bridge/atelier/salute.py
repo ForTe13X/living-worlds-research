@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from . import elbow, fittings, looking_glass, muse_hands, muse_motion
+from . import elbow, fittings, looking_glass, muse_hands, muse_motion, muse_performance
 from .cues import curve
 from .forms import fade, rotation, unit
 from .muse_motion import axis_angle
@@ -29,6 +29,42 @@ NOD = (
     (134, -0.3, -0.4, 0.36),
     (143, 0, 0, 0),
 )
+
+# She can turn away once the fingertips leave the felt. Let the
+# withdrawing arm finish its arc in the original plane of the nod.
+PARTING = (
+    (127, 0, 0, 0),
+    (130, 2.4, -0.3, 1.0),
+    (135, 9.7, 0.24, 4.56),
+    (140, 13.94, 0.45, 7.55),
+    (144, 14.5, 0.71, 7.4),
+)
+
+# The eyes catch the passer-by first, follow the dip of the felt and
+# hold the look for a beat as the head turns away.
+GLANCE = (
+    (104, -2.3, -0.2),
+    (108, 1.2, -4.7),
+    (110, 1.9, -5.2),
+    (112.7, 12.7, -4.9),
+    (116, 15.2, -4.5),
+    (119, 16.8, -3.4),
+    (123, 11.7, -5.1),
+    (127, 4.4, -6.1),
+    (131, -1.4, -4.5),
+    (136, -9.6, -4.2),
+    (141, -12.4, -2.6),
+    (144, -12.7, -2.5),
+)
+
+
+def glance(t, values, aim):
+    """Change only the eye channels, keeping the original grin and blink."""
+    incoming = fade(104.0, 109.0, t)
+    if incoming:
+        look = muse_performance.expression(0.0, 0.0, *curve(t, GLANCE))
+        first = len(muse_performance.POSES)
+        values[aim] += incoming * (look[first : first + len(aim)] - values[aim])
 
 
 def turn_between(a, b, mix):
@@ -58,6 +94,35 @@ def anchor(edge, pad, hand, bind, distal):
     outside = unit(np.array([-0.30, -0.85, 0.45]))
     support = surface[np.argmin(surface @ outside)]
     return rim.mean(axis=0) + 0.0022 * outside + [0, 0.00067, 0] - support
+
+
+def nail_clearance(nail, felt):
+    """Lower the wrist just enough to clear the local underside of the brim.
+
+    The leading finger follows the welt. The next one cups the felt several
+    millimetres behind it. Cast the second nail upwards against the actual
+    triangles because both it and the flange change with the mesh density.
+    """
+    # Only the overlapping patch is needed. Project onto the horizontal plane.
+    xy = nail[:, ::2]
+    plane = felt[:, :, ::2]
+    near = (plane.min(1) <= xy.max(0)) & (plane.max(1) >= xy.min(0))
+    a, b, c = felt[near.all(1)].transpose(1, 0, 2)
+    u, v = b - a, c - a
+    delta = nail[:, None] - a
+
+    def area(x, y):
+        return x[..., 0] * y[..., 2] - y[..., 0] * x[..., 2]
+
+    det = area(u, v)
+    valid = abs(det) > 1.0e-12
+    det = np.where(valid, det, 1.0)
+    i, j = area(delta, v) / det, area(u, delta) / det
+    over = valid & (i >= 0) & (j >= 0) & (i + j <= 1)
+    height = i * u[:, 1] + j * v[:, 1] - delta[..., 1]
+    # Do not reach into a distant curl or pull the pad away from the welt.
+    gap = height[over & (abs(height) < 0.002)]
+    return 0.00009 - gap.min(initial=0.00009)
 
 
 class Salute(looking_glass.Arm):
@@ -93,7 +158,17 @@ class Salute(looking_glass.Arm):
         pad = points[strength.reshape(len(points), -1).sum(axis=1) > 0.84]
         if not len(pad):
             raise ValueError("Missing the skinned index pad")
-        return anchor(rims, pad, self.hand, self.bind, index)
+        point = anchor(rims, pad, self.hand, self.bind, index)
+        nail = actor.GetChild("Wardrobe").GetChild("RightNail3")
+        middle = self.fingers[2][-1]
+        move = np.linalg.inv(self.bind[middle]) @ self.hand[middle]
+        tips = np.asarray(nail.GetAttribute("points").Get()) @ move[:3, :3] + move[3, :3] + point
+        shell = actor.GetChild("Fedora").GetChild("Underside")
+        quads = np.asarray(shell.GetAttribute("faceVertexIndices").Get()).reshape(-1, 4)
+        triangles = quads[:, [0, 1, 2, 0, 2, 3]].reshape(-1, 3)
+        felt = np.asarray(shell.GetAttribute("points").Get())[triangles]
+        point[1] -= nail_clearance(tips, felt)
+        return point
 
     def gather(self, world, t, amount):
         """Close the fingers from the little finger inward, with a loose pendulum at the wrist."""
@@ -124,17 +199,22 @@ class Salute(looking_glass.Arm):
     def act(self, world, t, point, amount):
         if amount:
             self.gather(world, t, amount)
-        if point is None or t <= 98.0 or t >= 144.0:
+        if point is None or t <= 98.0:
             return world
         head = world[self.head, :3, :3].T @ self.bind[self.head, :3, :3]
         nod = head @ rotation(*curve(t, NOD)) @ head.T
         fittings.turn(world, self.parents, self.neck, nod)
         head = nod @ head
+        mark = world[self.head, 3, :3].copy()
+        if t > PARTING[0][0]:
+            fittings.turn(world, self.parents, self.neck, head @ rotation(*curve(t, PARTING)) @ head.T)
+        if t >= 144.0:
+            return world
         target = world.copy()
         hand = self.hand.copy()
         hand[:, 3, :3] = hand[:, 3, :3] @ head.T
         hand[:, :3, :3] = hand[:, :3, :3] @ head.T
-        wrist = world[self.head, 3, :3] + head @ (point - self.bind[self.head, 3, :3])
+        wrist = mark + head @ (point - self.bind[self.head, 3, :3])
         self.place(target, hand, wrist, head @ [-0.56, -1.0, 0.4])
         if CONTACT[0] <= t <= CONTACT[1]:
             return target
@@ -187,6 +267,7 @@ def perform(stage, actor, lift, gather):
         raise ValueError("The greeting expects the quarter-frame Promenade")
     point = player.touch_point(actor, cache) if lift else None
     channels = list(source.GetBlendShapesAttr().Get())
+    aim = [channels.index(k) for k in muse_performance.AIM] if lift else []
     animation = UsdSkel.Animation.Define(stage, actor.GetPath().AppendChild("Salute"))
     animation.CreateJointsAttr(joints)
     animation.CreateBlendShapesAttr([*channels, *(SHAPES if lift else ())])
@@ -201,7 +282,7 @@ def perform(stage, actor, lift, gather):
     for t in times:
         turns = source.GetRotationsAttr().Get(t)
         values = source.GetBlendShapeWeightsAttr().Get(t)
-        active = lift and 98.0 < t < 144.0
+        active = lift and 98.0 < t
         if gather or active:
             world = player.act(np.array(query.ComputeJointSkelTransforms(t)), t, point, gather)
             if lift and t in FOLDS:
@@ -214,7 +295,9 @@ def perform(stage, actor, lift, gather):
         if lift:
             strength = fade(100.0, 109.0, t) * fade(141.0, 132.0, t)
             extra = elbow.fold_weights(t, FOLDS) * strength
-            values = Vt.FloatArray.FromNumpy(np.r_[np.asarray(values), extra].astype("f"))
+            data = np.r_[np.asarray(values), extra].astype("f")
+            glance(t, data, aim)
+            values = Vt.FloatArray.FromNumpy(data)
         translations.Set(source.GetTranslationsAttr().Get(t), t)
         rotations.Set(turns, t)
         scales.Set(source.GetScalesAttr().Get(t), t)
