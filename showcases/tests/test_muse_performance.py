@@ -114,6 +114,9 @@ class Promenade(unittest.TestCase):
         # The fitted displacement acts throughout the volume. One handle
         # must not invert a ring hidden just behind the visible outline.
         q = np.mgrid[-158:141:21, -134:127:21, -143:45:21].reshape(3, -1).T.astype(float)
+        # The roll below the ear and the spread around the neck overlap
+        # between grid planes. Sample both sides of that turn as well.
+        q = np.vstack([q, [-60, -124, -115], [60, -124, -91]])
         for held in (False, True):
             for deform in (set_waves, clear_collar):
                 surface = deform(q, held)

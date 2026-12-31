@@ -169,6 +169,13 @@ def sweep(points, held):
     # Fold the deep masses towards the nape and sweep the forehead
     # tendrils back around the temples. Do not change the centre part.
     z = z + 29.0 * behind - front * (7.5 + 17.8 * cheek)
+    # Sink the wide background lock of the frontal sitting into the
+    # back comb. Move all of its bristles in the same volume.
+    if not held:
+        side = fade(24.0, 63.0, x)
+        crest = fade(-80.0, -120.0, z) * spot((y - 45.0) / 57.4) * side
+        x -= 12.34 * crest
+        z += 15.8 * crest
     return arrange(v3(x, y, z), held)
 
 
@@ -263,13 +270,65 @@ def undercoat(draw):
     hem += fade(1.1, 0.23, abs(a)) * (
         3.0 * np.sin(12.1 * a) + 1.04 * np.cos(32.1 * a) - 2.9 * spot((a - 0.074) / 0.16)
     )
+    hem += (11.8 + 3.8 * np.sin(12.4 * a)) * fade(1.88, 2.77, abs(a))
+    hem -= 18.3 * spot((abs(a) - 1.11) / 0.297)
     y = 119.0 + (hem - 119.0) * t**1.57
     w, d = radii(y)
     # Sink the cut edge of the lining just inside the roots on the brow.
     tuck = (9.0 if draw.held else 21.0) * fade(0.55, 1.0, t) * fade(1.16, 0.47, abs(a))
     q = v3(w * np.sin(a), y, -77.0 + d * np.cos(a) - tuck)
+    # The short hairs at the temple cover the edge of the scalp.
+    # Return the lower edge inside the loose ends at the back.
+    if draw.held:
+        roll = spot((a + 0.994) / 0.34, (y - 46.0) / 28.0)
+        q[..., 0] -= 9.24 * roll
+        q[..., 2] += 4.21 * roll
     dye = mix(tint("150c0b"), tint("50281a"), sat(0.374 + 0.42 * noise(95.0 * a, 6.8 * t)))
     draw.grid("Lining", q, "Chestnut", dye, wrap=True, flip=True)
+
+
+def whorl(draw):
+    """Sweep the loose part over the radial roots on the back of the crown."""
+    t = np.linspace(0.0, 1.0, 96)[:, None]
+    rim = np.linspace(-np.pi, np.pi, 47, endpoint=False)[None]
+    for row in range(4):
+        for side in (-1, 1):
+            # Each root comes from a different point along the part.
+            # The two leading halves turn out above the forehead. The
+            # trailing halves incline towards the returning back wave.
+            depth = -39.0 - row * 15.1 + 2.23 * side
+            bend = 6.1 + 4.37 * row
+            guide = [
+                (0.39, 103.6, depth + 0.6 * bend, 2.1),
+                (3.1, 114.1, depth + 4.31, 5.8),
+                (12.5, 118.69 - 0.264 * row, depth + 1.7, 8.63),
+                (27.0, 116.88 - 0.39 * row, depth - 0.53 * bend, 10.45),
+                (41.5, 110.45 - row * 1.22, depth - bend, 11.3),
+                (53.4, 96.06 - row * 2.76, depth - 1.86 * bend, 11.75),
+                (61.8, 78.63 - row * 3.56, depth - 2.52 * bend, 8.03),
+                (61.3, 56.6 - row * 4.92, depth - 2.61 * bend, 0.87),
+            ]
+            sample = waves.catmull(t, np.array(guide))
+            axis = sample[..., :3].copy()
+            axis[..., 0] = (axis[..., 0] + 1.8 * np.sin(row + 8.9 * t)) * side + 1.9
+            axis[..., 1] += 1.48 * np.sin(7.5 * t + 1.66 * row - side)
+            # A tapered part. The roots under the front wave start low
+            # and meet the height of the exposed arc halfway along.
+            depth_gain = ((7.52 if side > 0 else 4.17), 1.76, 0.35, 0.0)[row]
+            axis[..., 1] -= depth_gain * fade(0.86, 0.29, t)
+            tangent = unit(np.gradient(axis, axis=0))
+            across = unit(np.cross(tangent, [0.0, 0.0, -1.0]))
+            normal = unit(np.cross(across, tangent))
+            tilt = 1.19 * side + 0.23 * np.sin(6.7 * t + 0.63 * row)
+            strand = rim + tilt
+            groove = 0.081 * np.sin(3.0 * strand + row) + 0.043 * np.sin(7.0 * strand + 5.1 * t)
+            radius = sample[..., 3] * (1.0 + groove)
+            section = normal * np.cos(strand)[..., None] + 0.47 * across * np.sin(strand)[..., None]
+            pos = axis + radius[..., None] * section
+            streak = noise(21.0 * rim, 5.0 * t, 840 + row)
+            warmth = 0.44 + 0.266 * np.sin(5 * strand) + 0.23 * np.sin(3 * strand) + 0.27 * streak
+            paint = mix(tint("170d09"), tint("69371c"), sat(warmth) ** 1.56)
+            draw.grid(f"Whorl{row}{'L' if side < 0 else 'R'}", pos, "Chestnut", paint, wrap=True)
 
 
 def curls(draw):
@@ -303,10 +362,28 @@ def curls(draw):
             + 0.125 * np.sin(bend) * sweep
             + tip * pick(-0.41, 0.41)
         )
+        # The occipital waves share a field. Let the fine counters
+        # borrow its tangent while the two temple cascades keep their
+        # individual silhouettes. Independent winding at the crown
+        # used to cut triangular facets through adjacent locks.
+        back = fade(1.38, 2.08, min(azimuth, TAU - azimuth))
+        curve = 12.44 * v + 2.21 * np.sin(1.65 * azimuth) + 0.35
+        wave = 0.153 * np.sin(6.83 * t - 2.17 * azimuth) + 0.139 * np.sin(curve) * sweep
+        part = np.cos(azimuth) * np.sin(1.74 * t + 0.32)
+        sweep_back = azimuth + wave + 0.159 * part + 0.061 * np.cos(1.71 * curve + 0.36)
+        end_turn = (0.152 * np.cos(azimuth * 5.13) + 0.049 * np.sin(phase)) * tip
+        u += back * (0.906 - 0.35 * tip) * (sweep_back + end_turn - u)
         rad = unit(v3(np.sin(u), 0.0, np.cos(u)))
         across = v3(np.cos(u), 0.0, -np.sin(u))
         relief = (0.21 + 0.79 * sweep) * (7.4 + 7.1 * np.cos(bend) + 4.7 * np.sin(26.0 * v - phase))
         relief += tip * pick(-6.0, 13.0) + fade(0.1, 0.42, t) * (6.1 if accent else -0.9)
+        # A broad return of the comb over the back of the head. Break
+        # the crest into slimmer, warm ribbons instead of radial spikes.
+        lift = 5.1 * np.cos(curve + 0.74) + 2.47 * np.sin(curve * 1.74 - 1.21)
+        cover = fade(0.0, 0.26, t) * fade(1.0, 0.86, t)
+        crown = 5.61 * spot((v - 0.198) / 0.152)
+        outer_roll = 8.61 + 6.5 * accent + 2.4 * np.cos(phase + v * 4.83)
+        relief += back * (cover * (outer_roll + lift + crown) - relief) * 0.88
         center = v3(w * np.sin(u), y, -77.0 + d * np.cos(u)) + rad * relief[..., None]
         center[..., 1] += tip * pick(-1.0, 15.0) + 3.0 * np.sin(u * 6.0 + 0.7) * sweep
         # Turn the pointed underlayer into the rest of the wave. At
@@ -348,6 +425,11 @@ def curls(draw):
             value += 0.36 * noise(g * 19.0, v * 5.0, i) + 0.261 * noise(35.0 * g, 33.0 * v, 120 + i)
             glow = spot((np.sin(g * 1.44 + phase) + 0.37) / 0.217) * fade(0.17, 0.42, t)
             hue = mix(tint("1a0e0a"), tint("764129"), sat(value + tone) ** 1.61)
+            if back:
+                tinting = noise(18.8 * g - 0.22 * np.sin(11.0 * t + phase), 2.68 * t, 149 + i)
+                thread = sat(0.61 + 0.286 * np.sin(4.0 * g + twist) + 0.52 * tinting)
+                sun = spot((np.cos(curve + 0.26 * np.sin(g * 3.46)) - 0.713) / 0.293)
+                hue = mix(hue, tint("a96437"), back * (0.07 + 0.27 * sun) * thread**2.3)
             return mix(hue, tint("b06534"), (0.048 + 0.104 * accent) * glow)
 
         draw.grid(f"Curl{i:02d}", strands(ring, 1.0), "Chestnut", pigment(ring), wrap=True, flip=True)
@@ -899,10 +981,22 @@ def clear_collar(points, held):
             curl = fade(-84.0, -122.0, y) * fade(-16.0, -50.0, z) * fade(-111.0, -71.0, z)
             curl *= fade(-16.0, 10.0, x) * fade(84.0, 34.0, x)
             side = spot((y + 104.0) / 17.6) * fade(-97.0, -66.0, z)
-            dx += 14.0 * curl - 16.6 * side * fade(-21.0, -48.0, x) * fade(-95.0, -62.0, x)
+            dx += 14.0 * curl - 10.86 * side * fade(-21.0, -48.0, x) * fade(-95.0, -62.0, x)
             dz -= 2.68 * curl
         q[..., 0] += dx / 3.0
         q[..., 2] += dz / 3.0
+    # Carry the two rear points up into the bob instead of letting
+    # them fall past the shorter, rolled ends. The transition reaches
+    # the neighbouring strands before it closes on the inside.
+    x, y, z = np.moveaxis(q, -1, 0)
+    end = fade(-86.0, -159.0, y) * fade(-65.0, -96.0, z) * fade(-162.0, -118.0, z)
+    end *= fade(41.0, 66.0, abs(x))
+    q[..., 1] += 12.5 * end
+    q[..., 2] -= 3.7 * end
+    if held:
+        hook = fade(-61.0, -132.0, y) * fade(-84.0, -128.0, x) * fade(-54.0, -85.0, z)
+        q[..., 1] += 7.9 * hook
+        q[..., 0] += 3.31 * hook
     return q
 
 
@@ -913,6 +1007,9 @@ def chestnut(name, colors, t, held):
     if not held:
         brush = fade(0.017, 0.142, colors[..., 0])
         colors *= (0.81 + 0.43 * brush)[..., None]
+    if name.startswith("Curl") and name[-2:].isdigit():
+        distance = abs(int(name[-2:]) - 13)
+        colors *= 1.0 - 0.286 * fade(11.5, 6.0, distance)
     if name in ("PartR", "Curl00"):
         colors *= 0.785 if name == "PartR" else 0.623
     if name == "Sweep7R" and not held:
@@ -1084,6 +1181,8 @@ def style(draw, p, detail):
     back = CrownComb(draw, lambda q: arrange(q, p.fedora), detail, p.fedora)
     undercoat(back)
     curls(back)
+    if not p.fedora:
+        whorl(back)
     secondary(back, p.fedora)
     front.feather("Fringe")
     back.feather("Underlock")
