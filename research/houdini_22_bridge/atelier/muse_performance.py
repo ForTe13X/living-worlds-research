@@ -83,7 +83,7 @@ def tint_driver(stage, path):
     return sample
 
 
-def expression(smile, blink, yaw, pitch, brow=0.0, breeze=0.0):
+def expression(smile, blink, yaw, pitch, brow=0.0, breeze=0.0, *, silk=None):
     """View from the front. Positive gaze is screen right. Angles in degrees."""
     s, b = np.clip([smile, blink], 0.0, 1.0)
     half = 1.0 - abs(s * 2.0 - 1.0)
@@ -101,8 +101,11 @@ def expression(smile, blink, yaw, pitch, brow=0.0, breeze=0.0):
         brow,
     ]
     wind = np.clip(breeze, -1.0, 1.0)
-    lift = np.clip(wind, 0.0, 1.0)
-    half_air = 1.0 - abs(2.0 * lift - 1.0)
+    lift = float(np.clip(wind if silk is None else silk, 0.0, 1.0))
+    # Round the corner at the half cut. Preserve total lift, with a
+    # continuous tip velocity as the third shape takes the load.
+    distance = abs(2.0 * lift - 1.0)
+    half_air = 1.0 - distance - max(0.17 - distance, 0.0) ** 2 / 0.34
     return np.r_[np.clip(data, 0.0, 1.0), wind, half_air, lift - 0.5 * half_air].astype("f4")
 
 
@@ -202,6 +205,16 @@ MOOD = [
 ]
 
 
+def _wind(time):
+    wind = (
+        0.26 * np.sin(time * 0.276)
+        + 0.21 * np.sin(time * 0.091)
+        + 0.37 * np.exp(-(((time - 88.0) / 11.0) ** 2))
+    )
+    gust = np.exp(-(((time - 59.6) / 8.4) ** 2))
+    return wind + gust * (1.0 - wind)
+
+
 def performance(time):
     # The short closures are asymmetric in time. Both lids meet.
     blink = 0.0
@@ -210,14 +223,12 @@ def performance(time):
             blink = cue(time - t, [(-2.7, 0.0), (-0.5, 0.96), (0.0, 1.0), (0.5, 0.987), (3.8, 0.0)])[0]
     smile, brow = cue(time, MOOD)
     yaw, pitch = cue(time, LOOK)
-    wind = (
-        0.26 * np.sin(time * 0.276)
-        + 0.21 * np.sin(time * 0.091)
-        + 0.37 * np.exp(-(((time - 88.0) / 11.0) ** 2))
-    )
-    gust = np.exp(-(((time - 59.6) / 8.4) ** 2))
-    wind += gust * (1.0 - wind)
-    return expression(smile, blink, yaw, pitch, brow, wind)
+    # The hair catches the gust first. The heavier silk reaches its
+    # crest two frames later and settles softly against the waistcoat.
+    # These time samples work in either scrub direction and at subframes.
+    current = _wind(time)
+    delayed = 0.6 * _wind(time - 1.1) + 0.4 * _wind(time - 3.2)
+    return expression(smile, blink, yaw, pitch, brow, current, silk=max(delayed, 0.0) ** 2)
 
 
 def act(bind, p, r, times):

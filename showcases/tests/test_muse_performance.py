@@ -496,6 +496,15 @@ class Promenade(unittest.TestCase):
                     width = sheet[-8, -1] - sheet[-8, 0]
                     self.assertGreater(np.linalg.norm(width[1:]), 0.04)
 
+        # In the promenade the silk responds to the same gust as the
+        # hair, with a small delay. The weights stay inside the three cuts.
+        times = np.arange(51.0, 72.0, 0.25)
+        wind, half, full = np.array([muse_performance.performance(t)[-3:] for t in times]).T
+        self.assertLessEqual((half + full).max(), 1.0)
+        self.assertGreater(full.max(), 0.80)
+        lag = times[full.argmax()] - times[wind.argmax()]
+        self.assertTrue(1.0 <= lag <= 3.0, lag)
+
     def test_knee_compression_follows_the_edited_leg(self):
         names = [f"{part}.{side}" for side in "LR" for part in ("upperleg01", "lowerleg01", "foot")]
         legs = np.array([[0, 2, 0], [0, 1, 0], [0, 0, 0], [1, 2, 0], [1, 1, 0], [1, 1, 1]], dtype=float)

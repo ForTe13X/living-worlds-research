@@ -826,10 +826,12 @@ def flying_silk(bind, detail, lift):
         u = np.linspace(-1.0, 1.0, cut.count(76 if front else 44, 23))[None, :]
         step = np.diff(t, axis=0)
         v = t[:-1] + 0.5 * step
-        air = fade(0.013, 0.24, v) * lift
+        # Phase the gust in metres down both blades. Normalised progress
+        # pushes the short keeper through the front blade near the knot.
+        air = fade(0.004, 0.057, v * length) * lift
         if front:
             angle = profile(
-                v, [(0.0, 39.0), (0.13, 34.0), (0.34, 18.0), (0.57, 4.0), (0.8, -7.0), (1.0, -2.0)]
+                v, [(0.0, 14), (0.119, 5.9), (0.309, 15.2), (0.531, -0.4), (0.759, -11.2), (1.0, 5.9)]
             )
             blown = profile(
                 v,
@@ -838,13 +840,13 @@ def flying_silk(bind, detail, lift):
                     (0.10, 28.0),
                     (0.28, 47.0),
                     (0.46, 60.0),
-                    (0.69, 31.0),
+                    (0.69, 34.8),
                     (0.85, 53.0),
                     (1.0, 17.0),
                 ],
             )
         else:
-            angle = profile(v, [(0.0, 32.0), (0.21, 31.0), (0.46, 17.0), (0.7, 2.0), (1.0, -5.0)])
+            angle = profile(v, [(0.0, 6), (0.16, 0.8), (0.39, 14.1), (0.71, 2.7), (1.0, -6.4)])
             blown = profile(v, [(0.0, 30.0), (0.17, 21.0), (0.53, 36.0), (0.8, 30.0), (1.0, 12.0)])
         angle = np.deg2rad(angle + air * (blown - angle))
         drift = fade(0.0, 0.53, v) * (0.08 * np.sin(v * 7.3) + (0.13 if front else -0.068) * lift)
@@ -861,12 +863,14 @@ def flying_silk(bind, detail, lift):
         turn = fade(0.025, 0.34, t) * (0.19 * np.sin(13.6 * t + 0.84) - (0.94 if front else 0.53) * lift)
         normal = flat * np.cos(turn)[..., None] + side * np.sin(turn)[..., None]
         across = unit(np.cross(normal, tangent))
-        width = profile(t, [(0.0, 0.006), (0.06, 0.009), (0.26, 0.0175), (0.63, 0.022), (1.0, 0.031)])
+        width = profile(t, [(0.0, 0.006), (0.06, 0.01), (0.26, 0.0189), (0.63, 0.0258), (1.0, 0.0318)])
         if not front:
-            width *= 0.62
+            width *= 0.54
         pleat = 0.0019 * np.cos(2.9 * u + 1.3 * np.sin(19.0 * t)) + 0.0022 * np.sin(6.3 * u + 9.2 * t)
         pleat *= fade(0.018, 0.145, t) * (0.8 + 0.22 * np.cos(26.0 * t))
-        tip = 0.61 * width * abs(u) * fade(0.88, 1.0, t)
+        # Spread the bias cut over the final fifth. Taking it all from
+        # the last few rings turns the outside corner inside out in wind.
+        tip = 0.85 * width * abs(u) * fade(0.806, 1.0, t)
         xyz = (
             centre + (u * width)[..., None] * across + pleat[..., None] * normal - tip[..., None] * tangent
         )
