@@ -114,6 +114,12 @@ class Promenade(unittest.TestCase):
                 self.assertLessEqual(w[:5].sum(), 1.000001)
                 self.assertAlmostEqual(w[2:5].sum(), blink, places=6)
                 self.assertAlmostEqual(w[0] + w[3] + 0.5 * (w[1] + w[4]), smile, places=6)
+                # A blink has no effect on the brushwork, including at
+                # the transition between the half and full smile.
+                middle, full = muse_performance.tint_weights(w)
+                np.testing.assert_allclose(
+                    [middle * (1.0 - full), full], [w[1] + w[4], w[0] + w[3]], atol=1.0e-7
+                )
         for frame in (17.5, 68.0, 107.0, 136.5):
             self.assertAlmostEqual(muse_performance.performance(frame)[2:5].sum(), 1.0, places=6)
 

@@ -171,6 +171,8 @@ def shapes(stage, detail):
     face = stage.GetPrimAtPath("/World/Face")
     for key, (smile, blink) in {**muse_performance.POSES, "LiftBrow": (0.0, 0.0)}.items():
         target = muse_features.features(detail, smile, blink, float(key == "LiftBrow"))
+        if key in muse_performance.TINTS:
+            muse_features.expression_paint(stage, key, target)
         for prim in face.GetChildren():
             if prim.GetName().endswith("Eye") and not blink:
                 continue
@@ -206,6 +208,7 @@ def identity(detail, cache=None):
     if cache is None:
         stage = muse_features.features(detail, base=True)
         shapes(stage, detail)
+        muse_features.shade(stage)
         return stage
 
     import hashlib

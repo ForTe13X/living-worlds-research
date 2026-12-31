@@ -225,6 +225,7 @@ def pose(stage, actor, t, side_view, p):
     shot.CreateBlendShapesAttr(muse_performance.CHANNELS)
     weights = muse_performance.drape(np.asarray(values)[:-2], names, world[:, 3, :3])
     shot.CreateBlendShapeWeightsAttr(Vt.FloatArray.FromNumpy(weights))
+    muse_performance.tint_driver(stage, actor.GetPath())(weights)
     UsdSkel.BindingAPI.Apply(rig.GetPrim()).CreateAnimationSourceRel().SetTargets([shot.GetPath()])
     return world[0, 3, :3] * [1.0, 0.0, 1.0]
 

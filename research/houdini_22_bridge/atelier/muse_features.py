@@ -195,6 +195,57 @@ def retint(name, p, c, proxy):
     return c
 
 
+def expression_paint(stage, key, target):
+    """Keep expression-specific pigment on the moving skin chart."""
+    from pxr import Sdf, UsdGeom
+
+    from .stage import _vec
+
+    skin = stage.GetPrimAtPath("/World/Face/Mask")
+    other = target.GetPrimAtPath(skin.GetPath())
+    base = np.asarray(skin.GetAttribute("primvars:displayColor").Get())
+    pigment = np.asarray(other.GetAttribute("primvars:displayColor").Get())
+    x, y, z = np.asarray(other.GetAttribute("primvars:restChart").Get()).T
+    # A changed pigment follows the cheek, lower eyelid and lips. Keep
+    # the freckles, the root line and the brow on the resting chart.
+    amount = fade(-61.0, -22.0, z) * fade(5.0, -10.0, y) * fade(-102.0, -76.0, y)
+    amount *= 0.61 + 0.39 * fade(9.0, 34.0, abs(x))
+    paint = mix(base, pigment, amount)
+    prop = UsdGeom.PrimvarsAPI(skin).CreatePrimvar(key + "Paint", Sdf.ValueTypeNames.Color3fArray, "vertex")
+    prop.Set(_vec(paint))
+
+
+def shade(stage):
+    """Cross-fade the two smiles in linear light before diffusion."""
+    from pxr import Gf, Sdf, UsdShade
+
+    from .muse_performance import TINTS
+
+    folder = "/Looks/Skin/"
+    source = UsdShade.Shader.Get(stage, folder + "pigment")
+    T = Sdf.ValueTypeNames
+
+    def read(name, kind, suffix, default):
+        node = UsdShade.Shader.Define(stage, folder + name)
+        node.CreateIdAttr("ND_geompropvalue_" + suffix)
+        node.CreateInput("geomprop", T.String).Set(name)
+        node.CreateInput("default", kind).Set(default)
+        return node.CreateOutput("out", kind)
+
+    value = source.GetOutput("out")
+    for key in TINTS:
+        fg = read(key + "Paint", T.Color3f, "color3", Gf.Vec3f(0.0))
+        opacity = read(key + "Tint", T.Float, "float", 0.0)
+        layer = UsdShade.Shader.Define(stage, folder + key + "Layer")
+        layer.CreateIdAttr("ND_mix_color3")
+        for name, feed in (("bg", value), ("fg", fg), ("mix", opacity)):
+            layer.CreateInput(name, feed.GetTypeName()).ConnectToSource(feed)
+        value = layer.CreateOutput("out", T.Color3f)
+    bsdf = UsdShade.Shader.Get(stage, folder + "surface")
+    for name in ("base_color", "subsurface_color"):
+        bsdf.GetInput(name).ConnectToSource(value)
+
+
 def finish(stage, smile, detail, base):
     """Apply the same growth field to the skin, its paint and both oral walls.
 
@@ -220,7 +271,7 @@ def finish(stage, smile, detail, base):
         key = prim.GetName()
         points = prim.GetAttribute("points")
         local = np.array(points.Get(), float)
-        if base:
+        if base or (smile and key == "Mask"):
             attr = prim.GetAttribute("primvars:displayColor")
             ink = np.asarray(attr.Get())
             if ink.shape == local.shape:
@@ -273,8 +324,9 @@ def features(detail, smile=0.0, blink=0.0, raise_brow=0.0, *, base=False):
     portrait.marks(stage, p)
     portrait.brows(stage, p)
     portrait.lashes(stage, p)
-    if base:
+    if base or (smile and not blink):
         pigment.layer(stage, SimpleNamespace(**dict.fromkeys(pigment.LABELS, 1.0)))
+    if base:
         portrait.bristles(stage)
     finish(stage, smile, detail, base)
     return stage

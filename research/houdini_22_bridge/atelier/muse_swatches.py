@@ -18,6 +18,9 @@ import numpy as np
 from .forms import fade, mix, noise, sat, spot, unit
 from .muse_fit import EYE_LINE, HEAD_SCALE
 
+# Leave headroom above the resting skin for the light along a moving fold.
+TINT_ROOM = 1.21
+
 
 def pigment_map(rgb):
     """Encode linear RGB samples as a portable sRGB colour texture."""
@@ -230,6 +233,8 @@ def chart(prim, high):
     pigment = pigment.reshape(h, w, 3)
     if name == "Mask":
         pigment = complexion(pigment, high)
+        if prim.HasAttribute("primvars:SmilePaint"):
+            pigment = pigment * TINT_ROOM
     elif hair:
         pigment = lock_colour(pigment, sum((i + 1) * ord(c) for i, c in enumerate(name)))
     if closed:

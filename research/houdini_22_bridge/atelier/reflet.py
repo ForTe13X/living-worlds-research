@@ -102,6 +102,7 @@ def marks(stage, p):
         anim.CreateJointsAttr(rig.GetJointsAttr().Get())
         anim.CreateBlendShapesAttr((*muse_performance.CHANNELS, *elbow.FOLD_NAMES))
         weights = anim.CreateBlendShapeWeightsAttr()
+        tint = muse_performance.tint_driver(stage, path)
         for t in cues.shutter_times(1, glass.FRAMES, p.shutter):
             pose = glass.gesture(player, t, other, p.lag)
             local = pose.copy()
@@ -109,6 +110,7 @@ def marks(stage, p):
             if not anim.SetTransforms(Vt.Matrix4dArray.FromNumpy(local), t):
                 raise RuntimeError("Unresolved touch at frame " + str(t))
             values = muse_performance.drape(glass.expression(t, other), player.names, pose[:, 3, :3])
+            tint(values, t)
             arm = glass.reply_time(t, p.lag if other else 0.0)
             weights.Set(Vt.FloatArray.FromNumpy(np.r_[values, elbow.fold_weights(arm)]), t)
         UsdSkel.BindingAPI.Apply(rig.GetPrim()).CreateAnimationSourceRel().SetTargets([anim.GetPath()])

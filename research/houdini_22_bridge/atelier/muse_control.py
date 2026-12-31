@@ -106,6 +106,7 @@ def from_sop(node, panel, driver, frame):
     anim.CreateJointsAttr(paths)
     anim.CreateBlendShapesAttr(muse_performance.CHANNELS)
     anim.CreateBlendShapeWeightsAttr().Set(Vt.FloatArray.FromNumpy(values), frame)
+    muse_performance.tint_driver(stage, MUSE)(values, frame)
     if not anim.SetTransforms(matrices(local[:, 3, :3], local[:, :3, :3].transpose(0, 2, 1)), frame):
         raise ValueError("Could not publish the KineFX pose")
     UsdSkel.BindingAPI.Apply(rig.GetPrim()).CreateAnimationSourceRel().SetTargets([anim.GetPath()])

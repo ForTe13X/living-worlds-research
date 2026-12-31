@@ -158,6 +158,7 @@ def clip(bind, times, p, r):
     anim.CreateJointsAttr(mannequin.joint_paths(bind))
     anim.CreateBlendShapesAttr(muse_performance.CHANNELS)
     weights = anim.CreateBlendShapeWeightsAttr()
+    tint = muse_performance.tint_driver(stage, ROOT)
     offsets, turns = muse_motion.local(bind, p, r)
     for t, x, a, joints in zip(times, offsets, turns, p, strict=True):
         time = float(t)
@@ -165,6 +166,7 @@ def clip(bind, times, p, r):
             raise RuntimeError(f"Failed to sample the skeleton at {time}")
         values = muse_performance.drape(muse_performance.performance(time), bind["names"], joints)
         weights.Set(Vt.FloatArray.FromNumpy(values), time)
+        tint(values, time)
     return stage
 
 

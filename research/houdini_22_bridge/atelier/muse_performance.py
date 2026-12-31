@@ -22,6 +22,34 @@ CONTROLS = (*POSES, *AIM, "LiftBrow", "Breeze", "TakeAir", "InFlight")
 CHANNELS = (*CONTROLS, "KneeL", "KneeR")
 
 
+# The two pigments are attached to the same vertices as their poses.
+# Combine open and closed versions so a blink does not wash the smile away.
+TINTS = ("HalfSmile", "Smile")
+
+
+def tint_weights(values):
+    full, half, _, closed, mid = values[: len(POSES)]
+    return min(1.0, float(full + closed + half + mid)), float(full + closed)
+
+
+def tint_driver(stage, path):
+    """Author two numbers per sample, never another head's worth of colour."""
+    from pxr import Sdf, UsdGeom
+
+    mask = stage.OverridePrim(str(path) + "/Face/Mask")
+    props = UsdGeom.PrimvarsAPI(mask)
+    controls = [props.CreatePrimvar(k + "Tint", Sdf.ValueTypeNames.Float, "constant") for k in TINTS]
+
+    def sample(values, time=None):
+        for prop, weight in zip(controls, tint_weights(values), strict=True):
+            if time is None:
+                prop.Set(weight)
+            else:
+                prop.Set(weight, time)
+
+    return sample
+
+
 def expression(smile, blink, yaw, pitch, brow=0.0, breeze=0.0):
     """View from the front. Positive gaze is screen right. Angles in degrees."""
     s, b = np.clip([smile, blink], 0.0, 1.0)

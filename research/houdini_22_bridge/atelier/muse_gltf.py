@@ -314,6 +314,31 @@ def chart(prim, positions):
     return positions[indices], normals[indices], faces, indices
 
 
+def tint_morphs(scene, prim, index, base, textured):
+    """Share signed colour offsets between the open and closed smiles.
+
+    A textured face modulates its fine Hero chart with the change in tone
+    on the lower-density mesh. An untextured export carries RGB directly.
+    """
+    if prim.GetName() != "Mask" or not prim.HasAttribute("primvars:SmilePaint"):
+        return None
+
+    def color(a):
+        return scene.accessor(a, target=34962)
+
+    neutral = np.full_like(base, 1 / muse_swatches.TINT_ROOM) if textured else np.clip(base, 0, 1)
+    zero = color(np.zeros_like(neutral))
+    deltas = {}
+    for key in ("HalfSmile", "Smile"):
+        pigment = np.asarray(prim.GetAttribute("primvars:" + key + "Paint").Get())[index]
+        if textured:
+            # A little reflected light bounds the ratio at the mouth corners.
+            pigment = neutral * (pigment + 0.043) / (base + 0.043)
+        change = color(np.clip(pigment, 0, 1) - neutral)
+        deltas[key] = deltas["Blink" + ("Half" if key == "HalfSmile" else "Smile")] = change
+    return color(neutral), zero, deltas
+
+
 def surface(scene, prim, prefix="", *, namespace="", mirror_z=False):
     from pxr import UsdGeom, UsdSkel
 
@@ -375,7 +400,10 @@ def surface(scene, prim, prefix="", *, namespace="", mirror_z=False):
         "JOINTS_0": scene.accessor(joints, "u1", target=34962),
         "WEIGHTS_0": scene.accessor(weights, target=34962),
     }
-    if texture is None or cloth:
+    pigments = tint_morphs(scene, prim, index, color, texture is not None)
+    if pigments:
+        attrs["COLOR_0"] = pigments[0]
+    elif texture is None or cloth:
         attrs["COLOR_0"] = scene.accessor(rgb, "<u2", normalize=True, target=34962)
     if texture is not None:
         attrs["TEXCOORD_0"] = scene.accessor(uv, target=34962)
@@ -413,6 +441,9 @@ def surface(scene, prim, prefix="", *, namespace="", mirror_z=False):
             offset = shape.GetNormalOffsetsAttr()
             if not line and offset.HasAuthoredValue():
                 target["NORMAL"] = scene.accessor(transfer(offset, normal=True), target=34962)
+            if pigments:
+                _, zero, changes = pigments
+                target["COLOR_0"] = changes.get(names[len(targets)], zero)
             targets.append(target)
         mesh["extras"] = {"targetNames": list(names)}
         mesh["weights"] = [0.0] * len(names)
