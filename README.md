@@ -39,6 +39,14 @@
 
 ## Showcase
 
+### Rebel Muse Studio
+
+<a href="docs/SHOWCASE.md#rebel-muse-studio"><img src="docs/media/screenings/rebel-muse-studio-plate.jpg" width="100%" alt="Two full-length fittings and the same Houdini character as the Reader and the smiling Conjuror" /></a>
+
+One fitted figure plays six roles. Look for the change in the eyes and cheeks when the fedora appears, then follow the ring hand from the book to the brim.
+
+[Screening room](docs/SHOWCASE.md#rebel-muse-studio) · [Direct the character in Houdini](research/houdini_22_bridge/atelier/Muse.md) · [Export the animated GLBs](research/houdini_22_bridge/atelier/Ensemble.md)
+
 ### Locomotion v7 · Kinetic Action, Martial Battle Style &amp; 3D VFX
 
 Four graduated pillars (`100%` permissive `MIT / Apache-2.0 / CC0`, zero HumGen assets) unite martial battle walk, burst dash &amp; heel-skid stop, low-CG directional evade, 3-hit proximal-to-distal kinetic-whip Song Jian combos, piercing lunges, grounded 360° diagonal ukemi rolls (`0.00 N` skull contact), and true 3D procedural combat VFX — stepping `1,000` combatants in `0.092–0.106 ms/tick` (`kinetic_action_core`) and `12.81 µs/tick` live in Bevy 0.20. See the [Kinetic Action Lab](research/kinetic_action_lab/README.md), [v7 Benchmarks](research/kinetic_action_lab/KINETIC_BENCHMARKS_V7.md), and [Screening Room](docs/SHOWCASE.md#locomotion-v7-kinetic-action-martial-battle-style-and-3d-vfx).

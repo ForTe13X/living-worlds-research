@@ -9,6 +9,7 @@
 </p>
 
 <p align="center">
+  <a href="#rebel-muse-studio">Rebel Muse Studio</a> ·
   <a href="#locomotion-v7-kinetic-action-martial-battle-style-and-3d-vfx">Locomotion v7</a> ·
   <a href="#pixel-level-portrait-survey-rebel-muse">Portrait R12c</a> ·
   <a href="#full-figure-dual-pose-hero-twin-r3">Full-Figure R3</a> ·
@@ -33,6 +34,7 @@ Twelve silent frontier previews and sixteen comparison/proof plates headline the
 
 | Focus | Recommended screening | Moment to watch |
 | --- | --- | --- |
+| **Houdini character and acting** | [Rebel Muse Studio](#rebel-muse-studio) | Compare the full-length fitting, the two hairstyles and the change of expression. |
 | **Kinetic action, martial combos &amp; 3D VFX** | [Locomotion v7](#locomotion-v7-kinetic-action-martial-battle-style-and-3d-vfx) | Watch the burst-dash heel skid, 3D jade evade ghosts, hip-led Song Jian whip arc, Mach lunge cone, 360° diagonal ukemi skull gap, parry sparks, and overhead shockwave. |
 | **Pure-3D portrait &amp; full-figure hero twins (Grade `S++`)** | [Portrait R12c](#pixel-level-portrait-survey-rebel-muse) · [Full-Figure R3](#full-figure-dual-pose-hero-twin-r3) | Inspect R12c 50/50 split-wipes, shaggy curtain bangs, dual-locked catchlights &amp; 3× pixel heatmaps, plus Full-Figure R3 dual poses, 180° back cinch/pleats, satin oxblood brogues &amp; 360° moonlight turntable alongside procedural [Atelier](../research/houdini_22_bridge/SURVEY.md). |
 | **Multi-terrain gait &amp; push recovery** | [Locomotion v6](#locomotion-v6-multi-terrain-aerial-flight-and-capture-point-recovery) | Watch stair-nosing clearance, 10° ramp conformance, double-flight jog shadow separation, and 150 N Capture-Point push recovery. |
@@ -44,6 +46,24 @@ Twelve silent frontier previews and sixteen comparison/proof plates headline the
 | **Zero-clip physics proof (Dec 26)** | [Rohmer · v14 split screen (4 s)](https://github.com/ForTe13X/living-worlds-research/releases/download/screenings-2026-12-26/rohmer-sit-down-v14.mp4) → [v16 Steadicam (4 s)](https://github.com/ForTe13X/living-worlds-research/releases/download/screenings-2026-12-26/rohmer-steadicam-v16.mp4) | Exact BVH overlap drop (`18,903 → 1,093`) and zero table/chair tunnelling in v16. |
 
 The films are computer-rendered studies. Names identify artistic references for performance, costume and cinematography. See the [media notice](../README.md#license) for the distinction between display-only renders and open research software. Licensed character, costume and motion libraries remain private.
+
+---
+
+## Rebel Muse Studio
+
+A loose bob, a felt hat and a pair of oxblood shoes connect six performances by one fictional character. The two full-length views show the clothes at rest and in stride. In the two close-ups the performer changes her gaze before the smile reaches her cheeks.
+
+[![Two full-figure costume studies beside the Reader and the Conjuror in the Houdini studio](media/screenings/rebel-muse-studio-plate.jpg)](media/screenings/rebel-muse-studio-plate.jpg)
+
+The [Houdini character](../research/houdini_22_bridge/atelier/Muse.md) carries a 104-joint skeleton through both hairstyles and the hand insert. The face, teeth, hair and wardrobe are procedural. The rig and initial walk come from the Anny locomotion study. The plate uses three finished Karma prints from the fitted model.
+
+| Study | Watch for | Open the source |
+| --- | --- | --- |
+| Fitting | The vest follows the waist as the back heel lifts. | [Studio controls](../research/houdini_22_bridge/atelier/Fittings.md) |
+| Repertoire | The Reader and Conjuror use separate eye directions. The two women at the mirror let go at different times. | [Six USD performances](../research/houdini_22_bridge/atelier/Muse.md#reuse-the-filmed-gestures) |
+| Animation export | The sleeve changes shape for a salute and again for the reach. The insert keeps the ring, hand and card together. | [Three glTF files](../research/houdini_22_bridge/atelier/Ensemble.md) |
+
+The export keeps the original geometry and 8K skin maps. A local comparison checked the 104 joint tracks at 2,013 sampled times against the USD performances. All three GLBs passed the Khronos validator with zero errors and warnings. The display plate is included here. The working models and the source painting stay outside Git.
 
 ---
 
