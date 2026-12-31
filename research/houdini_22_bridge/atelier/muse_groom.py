@@ -59,7 +59,21 @@ def felt_height():
     for axis in (0, 1):
         surface = np.minimum.reduce([np.roll(surface, k, axis) for k in range(-6, 7)])
     surface = np.minimum(surface - 5.4, cap)
-    for _ in range(5):
+    # Continue the low point past the welt. A lock crossing the outer
+    # edge should hang down, even where the nearest vertical ray misses
+    # the hat altogether. Allow a gentle return towards the loose wave.
+    rho = np.hypot(a[:, None], a[None, :])
+    dx = np.divide(a[:, None], np.maximum(1.0, rho))
+    dz = np.divide(a[None, :], np.maximum(1.0, rho))
+    target = np.where(rho > 96.0)
+    x, z = (v.astype(float) for v in target)
+    inward, back = dx[target], dz[target]
+    hem = surface[target]
+    for step in range(3, 74, 3):
+        h = surface[np.rint(x - step * inward).astype(int), np.rint(z - step * back).astype(int)]
+        hem = np.minimum(hem, h + 0.14 * step)
+    surface[target] = hem
+    for _ in range(7):
         for axis in (0, 1):
             surface = sum(np.roll(surface, k, axis) for k in range(-2, 3)) * 0.2
     return surface
@@ -75,10 +89,27 @@ def under(points):
     top = (1.0 - b) * ((1.0 - a) * plane[i, j] + a * plane[i + 1, j]) + b * (
         (1.0 - a) * plane[i, j + 1] + a * plane[i + 1, j + 1]
     )
-    # Compress the last few mm smoothly instead of clipping hair to a plane.
-    e = y - top
-    y -= 0.5 * (e + np.sqrt(e * e + 2.1))
-    return q * SIZE @ TILT.T + BLOCK
+    # Ease individual sections into the rolled felt. A hard stop collapses
+    # the entire front of the part into one flat plane and leaves a shelf.
+    front = fade(27.0, 66.0, z) * fade(86.0, 51.0, abs(x))
+    spring = fade(79.0, 102.0, np.hypot(x, z))
+    roll = (11.1 + 2.9 * np.sin(0.134 * x) + 1.1 * np.cos(0.25 * x - 0.12 * z)) * front
+    roll += (1.0 - front) * spring * 19.8
+    e = y - top - 2.8 * front
+    y -= 0.5 * (e + np.sqrt(e * e + 2.1 + roll * roll))
+    q = q * SIZE @ TILT.T + BLOCK
+    x, y, z = np.moveaxis(q, -1, 0)
+    # Gather the weight under the back of the flange. Fan the left
+    # curl as it clears the ear, then let it turn up at the loose end.
+    back = spot((x + 91.0) / 43.0, (y - 29.0) / 25.0) * fade(-14.0, -52.0, z)
+    pillar = spot((x + 123.0) / 28.0, (y + 49.0) / 30.0)
+    sweep = fade(-71.0, -108.0, x) * fade(-63.0, -109.0, y)
+    tip = spot((x - 89.0) / 21.0, (y + 82.0) / 23.0) * fade(-65.0, -26.0, z)
+    brow = spot((x - 25.0) / 16.0, (y - 46.0) / 17.0) * fade(0.0, 21.0, z)
+    x = x + 8.1 * back - 10.2 * pillar + 4.6 * sweep - 3.8 * tip + 3.3 * brow
+    y = y - 7.1 * back + 5.4 * sweep
+    z = z + 5.1 * pillar + 3.2 * back - 3.0 * tip
+    return v3(x, y, z)
 
 
 def fullness(points, held):
@@ -94,11 +125,11 @@ def fullness(points, held):
     if held:
         # The asymmetric spill comes back from the turned side of the brim.
         drift = (1.0 - side) * fade(-22.0, -84.0, y) * fade(43.0, 110.0, a)
-        dx = -23.8 * drift + 1.7 * side * fade(12.0, -80.0, y)
+        dx = -17.8 * drift + 1.7 * side * fade(12.0, -80.0, y)
         dx += right * (14.6 - 7.9 * side) * shell
         dx += right * 5.5 * fade(43.0, 69.0, a) * spot((y - 30.0) / 32.0) * fade(-63.0, -19.0, z)
         dx += right * 4.4 * fade(17.0, 41.0, a) * spot((y - 32.0) / 26.0) * fade(-48.0, -7.0, z)
-        dy = -5.1 * drift - 2.4 * side * below
+        dy = -3.7 * drift - 2.4 * side * below
         dz = -12.3 * shell - 5.5 * drift
         # The held roots first rise over the sloping forehead. Guide the
         # side waves beneath the curled rim before compressing the crown.
@@ -106,9 +137,10 @@ def fullness(points, held):
         temple = fade(-54.0, -103.0, x) * fade(-43.0, 0.0, y) * fade(-107.0, -49.0, z)
         tips = fade(69.0, 119.0, x) * spot((y + 108.0) / 20.0)
         root = fade(39.0, 62.0, y + fade(18.0, 57.0, a) * 4.0) * fade(-51.0, -11.0, z) * fade(71.0, 53.0, a)
-        dx += -14.6 * right_roll + 14.6 * temple - 10.3 * tips
+        dx += -10.6 * right_roll + 14.6 * temple - 10.3 * tips
         dy -= 6.3 * temple + 2.4 * right_roll
-        dz += 14.4 * root - 13.2 * right_roll - 1.7 * temple
+        # Set the part back against the scalp before it spills outwards.
+        dz += (10.4 - 6.9 * spot(x / 14.0)) * root - 13.2 * right_roll - 1.7 * temple
     else:
         dx = right * rim * (7.2 + 1.4 * below - 3.2 * spot((y + 36.0) / 19.0)) - 1.28 * rim
         dx += right * (7.1 + 7.1 * side) * shell
@@ -154,13 +186,16 @@ class Comb:
         self.detail = detail
         self.hair = hair
 
+    def drape(self, points, axis):
+        return self.transform(points)
+
     def grid(self, name, points, material, colors, wrap=False, flip=False):
         ratio = self.detail * (0.81 if self.hair else 0.51)
         nu, nv = points.shape[:2]
         rows = indices(nu, ratio)
         cols = indices(nv, ratio, wrap)
         take = np.ix_(rows, cols)
-        points0 = self.transform(points[take])
+        points0 = self.drape(points[take], 0)
         c = colors if np.ndim(colors) == 1 else np.broadcast_to(colors, points.shape)[take]
         mesh = self.draw.grid(name, points0, material, c, wrap=wrap, flip=flip)
         if mesh is not None and self.hair:
@@ -171,7 +206,7 @@ class Comb:
     def lines(self, name, strokes, widths, material, colors):
         nu, nv = strokes.shape[:2]
         take = np.ix_(indices(nu, self.detail**1.56), indices(nv, 0.88 * self.detail))
-        points = self.transform(strokes[take])
+        points = self.drape(strokes[take], 1)
         c = colors if np.ndim(colors) == 1 else np.broadcast_to(colors, strokes.shape)[take]
         w = widths if np.ndim(widths) == 0 else np.broadcast_to(widths, (nu, nv))[take]
         curve = self.draw.lines(name, points, w, material, c)
@@ -228,7 +263,9 @@ def undercoat(draw):
     )
     y = 119.0 + (hem - 119.0) * t**1.57
     w, d = radii(y)
-    q = v3(w * np.sin(a), y, -77.0 + d * np.cos(a))
+    # Sink the cut edge of the lining just inside the roots on the brow.
+    tuck = (9.0 if draw.held else 21.0) * fade(0.55, 1.0, t) * fade(1.16, 0.47, abs(a))
+    q = v3(w * np.sin(a), y, -77.0 + d * np.cos(a) - tuck)
     dye = mix(tint("150c0b"), tint("50281a"), sat(0.374 + 0.42 * noise(95.0 * a, 6.8 * t)))
     draw.grid("Lining", q, "Chestnut", dye, wrap=True, flip=True)
 
@@ -447,6 +484,43 @@ FALLS = (
 
 
 def waveside(i, side, hat):
+    # Short arcs grow out of the part under the felt where the long
+    # waves turn away. Follow the forehead before rolling out over it.
+    if i >= len(FALLS):
+        layer = i - len(FALLS)
+        keys = np.array(
+            (
+                (0.4, 63, -9, 0.2),
+                (2, 66, -3.6, 4.4),
+                (7, 68, 4, 7.7),
+                (16, 59, 9, 8.1),
+                (21, 48, 11, 5.5),
+                (23, 34, 11, 2.3),
+                (29, 24, 9, 2.1),
+                (38, 21, 8, 0.18),
+            )
+            if not layer
+            else (
+                (0.2, 58, -9, 0.1),
+                (2.2, 64, -4, 1.4),
+                (10, 63, 4, 4.5),
+                (15, 55, 13, 6.2),
+                (24, 46, 16, 6.5),
+                (29, 30, 16, 4.7),
+                (42, 20, 12, 2.0),
+                (59, 14, 6, 0.14),
+            )
+        )
+        x, y, z, _ = keys.T
+        lead = fade(71.0, 21.0, y)
+        x *= side
+        x += 2.4 + 0.44 * lead
+        x += side * 3.4 * fade(65.0, 44.0, y)
+        y += 1.1 * fade(29.0, 47.0, y)
+        if side < 0:
+            y += 5.4 * lead
+            z -= 2.3 * lead
+        return keys
     keys = np.array(FALLS[i], dtype=float)
     x, y, z, r = keys.T
     lead = fade(95.0, 13.0, y)
@@ -486,7 +560,7 @@ def waveside(i, side, hat):
 def secondary(draw, hat):
     t = np.linspace(0.0, 1.0, 121)[:, None]
     ring = np.linspace(0.0, TAU, 56, endpoint=False)[None, :]
-    for i in range(len(FALLS)):
+    for i in range(len(FALLS) + 2 * hat):
         for side in (-1, 1):
             pts = waves.catmull(t, waveside(i, side, hat))
             mid = pts[..., :3]
@@ -567,20 +641,37 @@ def parting(name, points, colors, count):
     hairs = given + stroke * lift[..., None] + stray * (tip * (1.7 + rand() * 7.3))[..., None]
     hairs[1:-1] = 0.28 * hairs[:-2] + 0.44 * hairs[1:-1] + 0.28 * hairs[2:]
     thick = (
-        (0.158 + rand() ** 2 * 0.27) * (1.0 - 0.32 * wandering) * fade(-0.05, 0.22, t) * fade(1.0, 0.69, t)
+        (0.121 + rand() ** 2 * 0.255) * (1.0 - 0.32 * wandering) * fade(-0.05, 0.22, t) * fade(1.0, 0.69, t)
     )
     color = field(colors)
     contrast = (0.61 + 2.04 * rand() ** 1.8) * (1.0 + 0.39 * np.sin(t * 9.11 + phase))
-    dye = color * contrast[..., None] + tint("bb6637") * (0.11 * wandering + 0.063 * rand())[..., None]
+    dye = color * contrast[..., None] + tint("bb6637") * (0.14 * wandering + 0.076 * rand())[..., None]
     return hairs.swapaxes(0, 1), thick.T, dye.swapaxes(0, 1)
 
 
 class CrownComb(Comb):
     """Soften kinks before sampling and keep individual flyaways on the moving guide."""
 
-    def __init__(self, draw, transform, detail):
+    def __init__(self, draw, transform, detail, held):
         super().__init__(draw, transform, detail)
         self.threads = []
+        self.held = held
+
+    def drape(self, points, axis):
+        """Round each track after it has bent around the block, on both meshes."""
+        q = np.swapaxes(self.transform(points), 0, axis)
+        if not self.held:
+            return np.swapaxes(q, 0, axis)
+        top = fade(-75.0, 16.0, q[..., 1])
+        lead = fade(-3.0, 28.0, q[..., 2]) * fade(26.0, 6.0, abs(q[..., 0]))
+        gain = (0.53 + 0.47 * top) * (1.0 - 0.53 * lead)
+        # A fraction of a lock, independent of its tessellation. Keep the
+        # ends fixed so the fine tips and the rooted ends still coincide.
+        for h in (0.043, 0.029, 0.021, 0.019):
+            n = max(1, round(len(q) * h))
+            band = q[n:-n]
+            band += (q[2 * n :] + q[: -2 * n] - 2.0 * band) * (0.27 * gain[n:-n, ..., None])
+        return np.swapaxes(q, 0, axis)
 
     def grid(self, name, points, material, colors, wrap=False, flip=False):
         if name != "Lining":
@@ -597,9 +688,13 @@ class CrownComb(Comb):
                 mean[..., 2] -= 22.0 * ear
             if name in ("TempleTurnR", "TempleTurnL", "FoldR", "SidesL", "WingL", "WingR"):
                 points = mean + (points - mean) * (1.0 - 0.94 * fade(0.67, 0.996, t))
+            if name == "TempleTurnR":
+                # Return the short hook below the cheek as one soft S.
+                for _ in range(9):
+                    points[5:-5] += 0.2 * (points[:-10] + points[10:] - 2.0 * points[5:-5])
             if name.startswith("Fall"):
                 points = mean + (points - mean) * (1.0 - 0.94 * fade(0.74, 0.978, t))
-            colors = colors * 0.92 + tint("421f12") * 0.16
+            colors = colors * 0.88 + tint("421f12") * 0.11
             count = (
                 27
                 if name.startswith("Curl")
@@ -619,7 +714,7 @@ class CrownComb(Comb):
             take = np.ix_(keep, indices(strand[0].shape[1], length / strand[0].shape[1]))
             pieces.append(tuple(d[take] for d in strand))
         q, w, c = [np.concatenate(d) for d in zip(*pieces, strict=True)]
-        stroke = self.draw.lines(name, self.transform(q), w, "Chestnut", c)
+        stroke = self.draw.lines(name, self.drape(q, 1), w, "Chestnut", c)
         if stroke is not None:
             from . import fibre
 
@@ -627,9 +722,9 @@ class CrownComb(Comb):
 
 
 def style(draw, p, detail):
-    front = CrownComb(draw, lambda q: sweep(q, p.fedora), detail)
+    front = CrownComb(draw, lambda q: sweep(q, p.fedora), detail, p.fedora)
     waves.comb(front, p, lambda q: q)
-    back = CrownComb(draw, lambda q: arrange(q, p.fedora), detail)
+    back = CrownComb(draw, lambda q: arrange(q, p.fedora), detail, p.fedora)
     undercoat(back)
     curls(back)
     secondary(back, p.fedora)
