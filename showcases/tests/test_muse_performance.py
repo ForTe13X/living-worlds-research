@@ -168,6 +168,39 @@ class Promenade(unittest.TestCase):
         field = lock_colour(color, 133, 288)
         np.testing.assert_allclose(field[:, ::2], lock_colour(color, 133, 144))
 
+    def test_portable_eye_preserves_the_tear_film_on_shared_and_independent_aims(self):
+        from types import SimpleNamespace
+
+        from atelier import muse_gltf
+
+        rgb = np.array(
+            [
+                [[0.02, 0, 0.15], [0.81, 0.74, 0.62]],
+                [[0.97, 0, 0.79], [0.12, 0.14, 0.15]],
+                [[0.15, 0, 0.25], [0.22, 0.13, 0.11]],
+            ]
+        )
+        attrs = dict(
+            zip(("primvars:displayColor", "primvars:LookLeftPaint", "primvars:LookRightPaint"), rgb)
+        )
+        prim = SimpleNamespace(
+            GetName=lambda: "RightEye",
+            HasAttribute=attrs.__contains__,
+            GetAttribute=lambda name: SimpleNamespace(Get=lambda: attrs[name]),
+        )
+        # A seam can repeat vertices or change their order in the export.
+        index = [1, 0, 1]
+        scene = SimpleNamespace(accessor=lambda a, target: a)
+        for texture in (False, True):
+            base, zero, changes = muse_gltf.tint_morphs(scene, prim, index, rgb[0, index], texture)
+            high = rgb.max(axis=0)[index] if texture else 1.0
+            np.testing.assert_allclose(high * (base + zero), rgb[0, index])
+            for i, name in enumerate(muse_performance.GAZE, 1):
+                self.assertIs(changes[name], changes["RightEye" + name])
+                np.testing.assert_allclose(high * (base + changes[name]), rgb[i, index])
+        del attrs["primvars:LookRightPaint"]
+        self.assertIsNone(muse_gltf.tint_morphs(scene, prim, index, rgb[0, index], False))
+
     def test_inner_lip_keeps_each_meridian_in_the_smile_and_the_rest_pose(self):
         from types import SimpleNamespace
 

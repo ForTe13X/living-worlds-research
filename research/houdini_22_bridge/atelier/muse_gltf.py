@@ -315,27 +315,38 @@ def chart(prim, positions):
 
 
 def tint_morphs(scene, prim, index, base, textured):
-    """Share signed colour offsets between the open and closed smiles.
+    """Keep moving cheek and cornea paint on ordinary glTF colour targets."""
+    from .muse_performance import GAZE, TINTS
 
-    A textured face modulates its fine Hero chart with the change in tone
-    on the lower-density mesh. An untextured export carries RGB directly.
-    """
-    if prim.GetName() != "Mask" or not prim.HasAttribute("primvars:SmilePaint"):
+    name = prim.GetName()
+    eye = muse_swatches.painted_eye(prim)
+    if not eye and (name != "Mask" or not all(prim.HasAttribute("primvars:" + k + "Paint") for k in TINTS)):
         return None
+    keys = GAZE if eye else TINTS
 
     def color(a):
         return scene.accessor(a, target=34962)
 
-    neutral = np.full_like(base, 1 / muse_swatches.TINT_ROOM) if textured else np.clip(base, 0, 1)
-    zero = color(np.zeros_like(neutral))
-    deltas = {}
-    for key in ("HalfSmile", "Smile"):
-        pigment = np.asarray(prim.GetAttribute("primvars:" + key + "Paint").Get())[index]
+    if eye:
+        colors = muse_swatches.eye_layers(prim)[:, index]
+        if textured:
+            # The high-detail texture carries the common iris fibres.
+            colors = colors / np.maximum(colors.max(axis=0), 1e-6)
+        neutral, *paint = np.clip(colors, 0.0, 1.0)
+    else:
+        neutral = np.full_like(base, 1 / muse_swatches.TINT_ROOM) if textured else np.clip(base, 0, 1)
+        paint = [np.asarray(prim.GetAttribute("primvars:" + k + "Paint").Get())[index] for k in keys]
         if textured:
             # A little reflected light bounds the ratio at the mouth corners.
-            pigment = neutral * (pigment + 0.043) / (base + 0.043)
+            paint = [neutral * (value + 0.043) / (base + 0.043) for value in paint]
+    zero = color(np.zeros_like(neutral))
+    deltas = {}
+    for key, pigment in zip(keys, paint, strict=True):
         change = color(np.clip(pigment, 0, 1) - neutral)
-        deltas[key] = deltas["Blink" + ("Half" if key == "HalfSmile" else "Smile")] = change
+        # The mirror has a separate channel for each eye. Both closed
+        # smiles inherit the colour of the corresponding open smile.
+        alias = name + key if eye else "Blink" + ("Half" if key == "HalfSmile" else "Smile")
+        deltas[key] = deltas[alias] = change
     return color(neutral), zero, deltas
 
 

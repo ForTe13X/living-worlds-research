@@ -199,15 +199,42 @@ def lock_colour(pigment, seed, width=288):
     return tone * np.exp(light[..., None] * np.array([1.03, 1.10, 1.18]))
 
 
+def painted_eye(prim):
+    from .muse_performance import GAZE
+
+    return prim.GetName() in ("LeftEye", "RightEye") and all(
+        prim.HasAttribute("primvars:" + k + "Paint") for k in GAZE
+    )
+
+
+def eye_layers(prim):
+    """Separate the corneal chart from the pigment that moves with the gaze.
+
+    Store the brightest of the three poses at each texel. This leaves
+    room for the glint to appear over a dark corner without clamping its
+    gain, or shifting the iris when the eye turns.
+    """
+    from .muse_performance import GAZE
+
+    return np.stack(
+        [
+            np.asarray(prim.GetAttribute("primvars:" + key).Get())
+            for key in ("displayColor", *(key + "Paint" for key in GAZE))
+        ]
+    )
+
+
 def chart(prim, high):
     if not high:
         return
     name = prim.GetName()
     group = prim.GetParent().GetName()
     hair = group == "Hair"
+    eye = painted_eye(prim) and painted_eye(high)
     hat = group == "Fedora" and name in ("Crown", "Band", "Brim", "Underside")
     if (
         not hair
+        and not eye
         and not hat
         and name != "Mask"
         and not name.startswith(
@@ -242,6 +269,8 @@ def chart(prim, high):
         pigment = complexion(pigment, high)
         if prim.HasAttribute("primvars:SmilePaint"):
             pigment = pigment * TINT_ROOM
+    elif eye:
+        pigment = eye_layers(high).max(axis=0).reshape(h, w, 3)
     elif hair:
         pigment = lock_colour(pigment, sum((i + 1) * ord(c) for i, c in enumerate(name)))
     if closed:
