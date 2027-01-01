@@ -6,6 +6,18 @@ import * as T from 'three';
 
 const {clamp,degToRad:rad,radToDeg:deg,lerp,smootherstep}=T.MathUtils;
 const surface={
+  Air:'colour*=vec3(1.78,1.68,1.62);',
+  City:'colour*=vec3(1.16,1.06,.99);',
+  Iron:'colour*=.64+.38*abs(N.y)+.30*pow(1.-abs(N.z),3.);',
+  Brass:'colour*=.56+.55*abs(N.y)+.84*pow(1.-abs(N.z),2.);',
+  Opal:'colour*=vec3(1.94,1.66,1.29);',
+  Stone:'colour*=sunPatch(place);',
+  Inlay:'colour*=sunPatch(place);',
+  Clay:'colour*=.72+.32*max(.0,dot(N,key))+.47*max(.0,N.y);',
+  Bark:'colour*=.64+.48*dot(N,key);',
+  Leaf:'colour*=vec3(.84,.86,.72)*(.68+.48*abs(N.y)+.37*abs(dot(N,key)))+.34*pow(1.-abs(N.z),3.);',
+  Citrus:'colour*=.67+.59*max(.0,dot(N,key))+.47*max(.0,N.y);',
+  Petal:'colour*=vec3(1.18,1.13,.98)*(.84+.33*abs(N.y)+.27*abs(dot(N,key)));',
   Wood:'colour*=floorLight(place,cameraPosition);',
   Gilt:'colour*=.52+.24*N.z+.38*pow(max(.0,dot(N,key)),8.);',
   Black:'colour*=.41;',
@@ -21,7 +33,7 @@ const surface={
 
 // Intersect the reflection ray with the circular bank of footlights. The
 // highlights stretch with the grazing angle and widen in the varnish.
-const floorLight=`
+const footprints=`
 uniform vec3 support[4];
 float contact(vec2 p,vec3 heel,vec3 toe){
   vec2 axis=toe.xz-heel.xz;
@@ -36,6 +48,8 @@ float contact(vec2 p,vec3 heel,vec3 toe){
   float b=exp(-d2/(scatter*scatter)-sole.y*11.);
   return (1.-.684*a)*(1.-.46*b);
 }
+`;
+const footlights=footprints+`
 vec3 floorLight(vec3 p,vec3 eye){
   vec2 d=normalize(p.xz-eye.xz);
   float b=dot(p.xz,d);
@@ -52,6 +66,24 @@ vec3 floorLight(vec3 p,vec3 eye){
   float shadow=contact(p.xz,support[0],support[1])*contact(p.xz,support[2],support[3]);
   return (vec3(.98,1.,1.22)+pool*vec3(.63,1.05,.97)+vec3(4.2,9.3,6.8)*glare)*shadow;
 }`;
+
+// Follow the sun through the seven cast-iron bays. Project the uprights
+// onto the real octagons and shade the floor under each pot and boot.
+const limestone=footprints+`
+float pot(vec2 d){return exp(-8.*dot(d,d));}
+vec3 sunPatch(vec3 p){
+  float reach=max(1.95-p.x,0.);
+  float pier=abs(fract((p.z-.473*reach-3.82)/2.24)-.5)*2.24;
+  float penumbra=.015+.039*reach;
+  float gap=smoothstep(.0,.059+penumbra,pier)*smoothstep(.32,.88,reach);
+  float rim=1.-smoothstep(.0,.033+.02*reach,abs(.607*reach-.77));
+  vec3 light=vec3(.73,.74,.81)+vec3(.62,.493,.32)*gap*(1.-.4*rim);
+  float shade=pot(p.xz-vec2(1.36,1.124))+pot(p.xz-vec2(1.29,5.377))
+            +pot(p.xz-vec2(1.38,1.86))+pot(p.xz-vec2(1.383,4.835))
+            +pot(p.xz-vec2(-.45,-2.37))+pot(p.xz-vec2(-1.89,1.))+pot(p.xz-vec2(-1.722,5.865));
+  float boots=contact(p.xz,support[0],support[1])*contact(p.xz,support[2],support[3]);
+  return light*(1.-.41*min(1.,shade))*boots;
+}`;
 function paint(name,focalDistance,support){
   if(!Object.hasOwn(surface,name))throw Error('Unknown set material '+name);
   return new T.ShaderMaterial({
@@ -67,7 +99,7 @@ function paint(name,focalDistance,support){
     fragmentShader:`
       varying vec3 ink,place,axis;
       uniform float focalDistance;
-      ${name==='Wood'?floorLight:''}
+      ${name==='Wood'?footlights:(name==='Stone'||name==='Inlay')?limestone:''}
       void main(){
         vec3 N=normalize(axis)*(gl_FrontFacing?1.:-1.);
         vec3 key=normalize(vec3(-.66,.37,.61));
@@ -120,7 +152,7 @@ function print(target,blur){
   return image;
 }
 
-export function theatreSet({scene,animations}){
+export function theatreSet({scene,animations},garden=false){
   const focus={value:1},blur={value:1};
   const support={value:Array.from({length:4},()=>new T.Vector3())};
   const paints=new Map();
@@ -133,9 +165,9 @@ export function theatreSet({scene,animations}){
     }
     o.material=paints.get(original);
   });
-  const mixer=new T.AnimationMixer(scene);
-  const track=mixer.clipAction(animations[0]).setLoop(T.LoopOnce,1);
-  track.clampWhenFinished=true;
+  const mixer=garden?null:new T.AnimationMixer(scene);
+  const track=mixer?.clipAction(animations[0]).setLoop(T.LoopOnce,1);
+  if(track)track.clampWhenFinished=true;
   const target=new T.WebGLRenderTarget(1,1,{samples:2,generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter});
   const backdrop=print(target,blur);
   const lens=new T.PerspectiveCamera(30,1,.045,35);
@@ -160,17 +192,20 @@ export function theatreSet({scene,animations}){
     lens.fov=deg(2*Math.atan(9*spread/mm));
     lens.updateProjectionMatrix();
     const {smoothstep}=T.MathUtils;
-    const lead=.441-.242*smoothstep(tick+1,56,89)-.239*smoothstep(tick+1,72,143);
+    const lead=garden?point(7):.441-.242*smoothstep(tick+1,56,89)-.239*smoothstep(tick+1,72,143);
     const shift=lead*(1-smoothstep(lens.aspect,.58,2));
     lens.projectionMatrix.elements[8]-=shift*lens.projectionMatrix.elements[0]/orbit.radius;
     lens.projectionMatrixInverse.copy(lens.projectionMatrix).invert();
-    track.reset().play();
-    mixer.setTime(tick/24);
+    if(track){
+      track.reset().play();
+      mixer.setTime(tick/24);
+    }
     const scale=Math.min(1.33,1800/w,1112/h);
     target.setSize(Math.max(1,Math.round(w*scale)),Math.max(1,Math.round(h*scale)));
     player.boots(null,support.value);
     focus.value=orbit.radius;
-    blur.value=target.height*mm*mm/(36*2.13*(1000*orbit.radius-mm)*spread);
+    const aperture=garden?2.24:2.13;
+    blur.value=target.height*mm*mm/(36*aperture*(1000*orbit.radius-mm)*spread);
     try{
       renderer.setRenderTarget(target);
       renderer.render(scene,lens);
@@ -178,7 +213,8 @@ export function theatreSet({scene,animations}){
     // The studio recentres the actor each time. Translate the camera by
     // precisely that same vector after photographing the unshifted stage.
     lens.position.add(model.position);
-    studio.illuminate(orbit.theta,smootherstep(tick,81,124),'head',state.lighting);
+    const close=garden?1.-smootherstep(tick,65,110):smootherstep(tick,81,124);
+    studio.illuminate(orbit.theta,close,'head',state.lighting);
     for(const patch of contact){
       patch.rotation.x=-Math.PI/2;patch.scale.set(1,1,1);
     }
@@ -186,5 +222,5 @@ export function theatreSet({scene,animations}){
     try{renderer.render(stage.scene,lens);}
     finally{backdrop.removeFromParent();}
   }
-  return {rehearse};
+  return {rehearse,park:()=>target.setSize(1,1)};
 }

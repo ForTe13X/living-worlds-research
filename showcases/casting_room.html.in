@@ -52,7 +52,7 @@ main:before{content:"";position:absolute;inset:0;opacity:.35;background:linear-g
 #stage,#labels,#seam{position:absolute;inset:0}
 #stage{touch-action:none;cursor:grab;outline-offset:-5px}
 #stage:active{cursor:grabbing}
-#stage canvas{display:block}
+#stage canvas{display:block;width:100%;height:100%}
 #labels{display:flex;text-align:center;pointer-events:none;justify-content:space-between;z-index:2}
 #labels>div{width:100%;display:flex;align-items:center;flex-direction:column;justify-content:flex-end;min-width:0;gap:5px;padding:0 10px 17px}
 #labels b{font:italic 22px/1 var(--serif);letter-spacing:-.02em}
@@ -144,44 +144,44 @@ header{padding:7px 10px;gap:6px}.tools{gap:1px}
 #actions button{min-width:35px;padding-inline:7px}
 #download{right:12px;gap:4px}
 }
-@media(max-width:355px){.brand strong{font-size:17px}.brand svg{display:none}#framing button{font-size:12px;padding:0 5px}}
+@media(max-width:410px){.brand strong{font-size:17px}.brand svg{display:none}#framing button{font-size:12px;padding:0 5px}}
 #cinema{display:none;position:absolute;bottom:4px;right:15px;z-index:4;width:36px;border-radius:3px}
 #cinema:hover{background:#fff0d332}
-#stage[data-mode=theatre]~#cinema{display:inline-flex}
-main:has(#stage[data-mode=theatre]){background:#110e10}
-#stage[data-mode=theatre]{inset:55px 0 44px}
-#stage[data-mode=theatre]~#labels>div{flex-direction:row;align-items:center;justify-content:center;padding:0 44px;gap:14px;height:44px;align-self:flex-end}
-#stage[data-mode=theatre]~#labels b{font-size:20px}
-#stage[data-mode=theatre]~#labels small{color:#dbbaa3}
-#stage[data-mode=theatre]~#seam{top:55px;bottom:44px}
-#stage[data-mode=theatre]~#actions{top:8px}
-#stage[data-mode=theatre]~#download{top:14px}
+#stage:is([data-mode=theatre],[data-mode=garden])~#cinema{display:inline-flex}
+main:has(#stage:is([data-mode=theatre],[data-mode=garden])){background:#110e10}
+#stage:is([data-mode=theatre],[data-mode=garden]){inset:55px 0 44px}
+#stage:is([data-mode=theatre],[data-mode=garden])~#labels>div{flex-direction:row;align-items:center;justify-content:center;padding:0 44px;gap:14px;height:44px;align-self:flex-end}
+#stage:is([data-mode=theatre],[data-mode=garden])~#labels b{font-size:20px}
+#stage:is([data-mode=theatre],[data-mode=garden])~#labels small{color:#dbbaa3}
+#stage:is([data-mode=theatre],[data-mode=garden])~#seam{top:55px;bottom:44px}
+#stage:is([data-mode=theatre],[data-mode=garden])~#actions{top:8px}
+#stage:is([data-mode=theatre],[data-mode=garden])~#download{top:14px}
 @media(max-width:980px){
-  #stage[data-mode=theatre]~#labels>div{padding:0 32px}
-  #stage[data-mode=theatre]~#labels small{display:none}
+  #stage:is([data-mode=theatre],[data-mode=garden])~#labels>div{padding:0 32px}
+  #stage:is([data-mode=theatre],[data-mode=garden])~#labels small{display:none}
   #cinema{right:4px}
 }
-@media(max-width:955px){header:has(#theatreView:not([hidden])) .brand span{display:none}}
-@media(max-width:635px){header:has(#theatreView:not([hidden])) #pair{width:34px;padding:0}header:has(#theatreView:not([hidden])) #pair span{display:none}}
-@media(max-width:490px){header:has(#theatreView:not([hidden])) .brand strong{display:none}header:has(#theatreView:not([hidden])) .brand svg{display:block}}
-@media(max-width:355px){header:has(#theatreView:not([hidden])) .brand{display:none}header:has(#theatreView:not([hidden])) .tools{width:100%;justify-content:space-between}}
+@media(max-width:1044px){header:has(#framing button[id]:not([hidden])) .brand span{display:none}}
+@media(max-width:715px){header:has(#framing button[id]:not([hidden])) #pair{width:34px;padding:0}header:has(#framing button[id]:not([hidden])) #pair span{display:none}}
+@media(max-width:573px){header:has(#framing button[id]:not([hidden])) .brand strong{display:none}header:has(#framing button[id]:not([hidden])) .brand svg{display:block}}
+@media(max-width:434px){header:has(#framing button[id]:not([hidden])) .brand{display:none}header:has(#framing button[id]:not([hidden])) .tools{width:100%;justify-content:space-between}}
 .cinema .shell{display:block;min-height:0}
 .cinema .shell>:not(main),.cinema #mobile,.cinema main>:is(#actions,#download,#labels){display:none}
 .cinema main{height:100%;background:#070609}
-.cinema #stage[data-mode=theatre],.cinema #stage[data-mode=theatre]~#seam{inset-block:0}
+.cinema #stage:is([data-mode=theatre],[data-mode=garden]),.cinema #stage:is([data-mode=theatre],[data-mode=garden])~#seam{inset-block:0}
 #filmPlay{display:none;position:absolute;bottom:4px;left:12px;z-index:4;width:36px;border-radius:3px}
 .cinema #filmPlay{display:inline-flex}
 .cinema :is(#cinema,#filmPlay){opacity:.32;background:#0006}
 .cinema :is(#cinema,#filmPlay):is(:hover,:focus-visible){opacity:1}
 .cinema #cinema .enter,body:not(.cinema) #cinema .leave{display:none}
 #filmPlay[aria-pressed=true] .start,#filmPlay[aria-pressed=false] .stop{display:none}
-.stacked #stage[data-mode=theatre]~#seam,.cinema .stacked #stage[data-mode=theatre]~#seam{inset:calc(50% + 5px) 0 auto;width:100%;height:1px}
-.cinema .stacked #stage[data-mode=theatre]~#seam{top:50%}
-.stacked #stage[data-mode=theatre]~#labels>div{padding-inline:8px 38px}
-.stacked #stage[data-mode=theatre]~#labels>div:first-child{padding-inline:12px 6px}
-.stacked #stage[data-mode=theatre]~#labels b{font-size:clamp(16px,4.5vw,20px)}
-.stacked #stage[data-mode=theatre]~#labels b:before{content:'↓';font:12px sans-serif;color:#dbbaa3;margin-right:6px}
-.stacked #stage[data-mode=theatre]~#labels>div:first-child b:before{content:'↑'}
+.stacked #stage:is([data-mode=theatre],[data-mode=garden])~#seam,.cinema .stacked #stage:is([data-mode=theatre],[data-mode=garden])~#seam{inset:calc(50% + 5px) 0 auto;width:100%;height:1px}
+.cinema .stacked #stage:is([data-mode=theatre],[data-mode=garden])~#seam{top:50%}
+.stacked #stage:is([data-mode=theatre],[data-mode=garden])~#labels>div{padding-inline:8px 38px}
+.stacked #stage:is([data-mode=theatre],[data-mode=garden])~#labels>div:first-child{padding-inline:12px 6px}
+.stacked #stage:is([data-mode=theatre],[data-mode=garden])~#labels b{font-size:clamp(16px,4.5vw,20px)}
+.stacked #stage:is([data-mode=theatre],[data-mode=garden])~#labels b:before{content:'↓';font:12px sans-serif;color:#dbbaa3;margin-right:6px}
+.stacked #stage:is([data-mode=theatre],[data-mode=garden])~#labels>div:first-child b:before{content:'↑'}
 </style>
 </head>
 <body>
@@ -190,7 +190,7 @@ main:has(#stage[data-mode=theatre]){background:#110e10}
 <div class="brand">
 <svg viewBox="0 0 36 36" aria-hidden="true"><path d="M18 0c1 11 0 16 18 18C18 20 19 25 18 36 16 24 17 20 0 18 17 16 16 12 18 0M5 5l11 8-3 3Zm26 26-11-8 3-3ZM31 5 20 13l3 3ZM5 31l11-8-3-3Z"/></svg>
 <strong>Rebel Muse</strong><span class="micro">Casting room</span></div>
-<div class="tools"><nav id="framing" aria-label="Framing"><button data-mode="portrait">Portrait</button><button data-mode="figure">Figure</button><button data-mode="tailor">Tailoring</button><button data-mode="theatre" id="theatreView" title="Walk the stage (T)" hidden>Theatre</button></nav>
+<div class="tools"><nav id="framing" aria-label="Framing"><button data-mode="portrait">Portrait</button><button data-mode="figure">Figure</button><button data-mode="tailor">Tailoring</button><button data-mode="theatre" id="theatreView" title="Walk the stage (T)" hidden>Theatre</button><button data-mode="garden" id="gardenView" title="Walk the glasshouse (V)" hidden>Garden</button></nav>
 <button id="pair" aria-label="Compare performers" title="Compare two performers (C)" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M9 4H3v16h6zm6 0h6v16h-6z"/></svg><span>Compare</span></button></div>
 </header>
 <aside>
@@ -227,6 +227,7 @@ main:has(#stage[data-mode=theatre]){background:#110e10}
 </footer>
 </div>
 <script type="application/json" id="theatre">@@THEATRE@@</script>
+<script type="application/json" id="garden">@@GARDEN@@</script>
 <script type="application/json" id="players">@@PLAYERS@@</script>
 <script>@@SCRIPT@@</script>
 </body></html>

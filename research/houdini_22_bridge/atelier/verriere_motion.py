@@ -30,6 +30,11 @@ def travel(t, start, end):
     return u**3 * (10 + u * (6 * u - 15))
 
 
+def lead_room(t):
+    """Space ahead of the performer in metres for the full gate and narrower rehearsal views."""
+    return 0.131 - 0.193 * travel(t, 5, 62) + 0.402 * travel(t, 62, 114) - 0.19 * travel(t, 113, 149)
+
+
 def dolly(ticks, path, t, p, *, hat=False):
     """The two ends are composed in metres in the plane of the subject.
 
@@ -50,12 +55,11 @@ def dolly(ticks, path, t, p, *, hat=False):
     scale = np.mean(path[:, 1, 1]) / 1.675
     portrait = 0.641 - 0.247 * glance + (0.081 if hat else 0.0)
     height = portrait * (1 - open_out) + 2.274 * scale * open_out
-    lead = 0.131 - 0.193 * glance + 0.402 * travel(t, 62, 114) - 0.19 * travel(t, 113, 149)
     focus = eye * (1 - open_out) + hips * [1, 0, 1] * open_out
     below = 0.127 - 0.099 * glance - (0.033 if hat else 0.0)
     focus[1] = eye[1] - below * (1 - open_out)
     focus[1] += (0.955 * scale - eye[1]) * open_out + p.rise
-    target = focus + right * lead
+    target = focus + right * lead_room(t)
     origin = target + back * (height * lens / 18.0)
     origin[1] += 0.122 - 0.067 * glance - 0.248 * open_out
     return origin, target, lens * p.lens

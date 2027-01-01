@@ -1033,26 +1033,30 @@ class Programme:
             files.insert(1, (title + " · Hero", hero["url"]))
         return room
 
-    def theatre(self, companies, *, prefix=""):
+    def theatre(self, companies, *, prefix="", glasshouse=False):
         """Match each uninterrupted dolly move by the native layer it was measured on."""
-        folder = self.root / prefix / "Theatre"
+        name = "Glasshouse" if glasshouse else "Theatre"
+        title = "La-Verriere" if glasshouse else "Le-Relais"
+        model = name + ".glb"
+        folder = self.root / prefix / name
         receipt = folder / "manifest.json"
         if not receipt.is_file():
             return
         data = manifest(receipt)
-        projection = take_folder(self.root / "Le-Relais") / "manifest.json"
+        projection = take_folder(self.root / title) / "manifest.json"
         if projection.is_file():
             native = manifest(projection)["files"].get("Backstage.usdc")
             if not native or data.get("source_sha256") != native:
-                raise ValueError("The rehearsal and Le relais use different sets")
+                raise ValueError(f"The rehearsal and {title.replace('-', ' ')} use different sets")
         glb = data["glb"]
         files = data["files"]
         if (
             data.get("study") != "theatre"
+            or data.get("set", "relais") != ("verriere" if glasshouse else "relais")
             or data["count"] != 144
-            or glb["file"] != "Theatre.glb"
+            or glb["file"] != model
             or "Dolly.json" not in files
-            or files.get("Theatre.glb") != glb["sha256"]
+            or files.get(model) != glb["sha256"]
             or not 1 <= glb["pages"] <= len(files)
             or any(f"Cards/{i}.js" not in files for i in range(1, glb["pages"] + 1))
         ):
@@ -1060,7 +1064,7 @@ class Programme:
         assets = {key: self.asset(folder, data, key) for key in files}
         rails = json.loads(assets["Dolly.json"].read_bytes())
         if (
-            assets["Theatre.glb"].stat().st_size != glb["size"]
+            assets[model].stat().st_size != glb["size"]
             or not isinstance(rails, dict)
             or len(rails) != data["players"]
             or any(
@@ -1068,9 +1072,10 @@ class Programme:
                 or len(path) != 144
                 or any(
                     not isinstance(frame, list)
-                    or len(frame) != 7
+                    or len(frame) != (8 if glasshouse else 7)
                     or not all(type(v) in (int, float) and math.isfinite(v) for v in frame)
-                    or frame[-1] <= 0
+                    or frame[6] <= 0
+                    or (glasshouse and abs(frame[7]) >= 1)
                     or frame[:3] == frame[3:6]
                     for frame in path
                 )
@@ -1091,7 +1096,7 @@ class Programme:
             "size": glb["size"],
             "pages": glb["pages"],
             "cameras": cameras,
-            "download": self.url(assets["Theatre.glb"]),
+            "download": self.url(assets[model]),
         }
 
     def relay(self, company, *, solo=False):
@@ -1793,10 +1798,11 @@ def audition(root: Path, names, modules: Path) -> Path:
             raise ValueError(f"No recorded cast in {folder}")
         companies.append(room)
     venue = programme.theatre(companies)
+    garden = programme.theatre(companies, glasshouse=True)
     roster = casting_room.combine(companies)
     programme.verify_links()
     with tempfile.TemporaryDirectory(dir=programme.root) as scratch:
-        viewer = casting_room.write_page(Path(scratch), roster, modules, theatre=venue)
+        viewer = casting_room.write_page(Path(scratch), roster, modules, theatre=venue, garden=garden)
         return (Path(scratch) / viewer).replace(programme.root / viewer)
 
 
@@ -1824,7 +1830,7 @@ def build(
     if cast_modules and not character:
         raise ValueError("Use --character with --cast-modules")
     roster = []
-    venue = None
+    venue = garden = None
     entries = {}
     first = poste or Path("Poste-Restante")
     cast = avatar or Path("Rebel-Muse-Avatar")
@@ -1915,10 +1921,14 @@ def build(
                 # A later studio fitting can lead the interactive edition.
                 companies = [refit] if refit else [item for item in (company, spectrum) if item]
                 roster = casting_room.combine(companies)
-                venue = programme.theatre(companies, prefix="Promenade" if refit else "")
+                prefix = "Promenade" if refit else ""
+                venue = programme.theatre(companies, prefix=prefix)
+                garden = programme.theatre(companies, prefix=prefix, glasshouse=True)
                 lead = companies[0]
                 if venue:
                     lead["files"].append(("Theatre · 3D set", venue["download"]))
+                if garden:
+                    lead["files"].append(("Glasshouse · 3D set", garden["download"]))
                 lead["url"] = "Casting.html"
                 lead["files"].insert(0, ["Combined cast · 3D", lead["url"]])
             if refit:
@@ -2014,7 +2024,9 @@ def build(
         tmp = Path(scratch) / PAGE
         tmp.write_text(page, encoding="utf8", newline="\n")
         if roster:
-            viewer = casting_room.write_page(Path(scratch), roster, cast_modules, theatre=venue)
+            viewer = casting_room.write_page(
+                Path(scratch), roster, cast_modules, theatre=venue, garden=garden
+            )
             (Path(scratch) / viewer).replace(root / viewer)
         tmp.replace(destination)
     return destination

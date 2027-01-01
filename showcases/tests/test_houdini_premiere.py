@@ -971,6 +971,36 @@ class PremiereTests(unittest.TestCase):
         self.assertEqual(rehearsal["cameras"], [paths[a], paths[b], None])
         self.assertEqual(rehearsal["index"], "Theatre/Cards/")
         self.assertEqual(rehearsal["download"], "Theatre/Theatre.glb")
+        # A glasshouse uses the same actors and clock. The eighth
+        # value is signed lead room, and can cross zero during the turn.
+        glass = self.root / "Glasshouse"
+        daylight = {b: [row + [-0.061] for row in paths[b]]}
+
+        def spring():
+            record(
+                glass,
+                {"Cards/1.js": b"card", "Glasshouse.glb": theatre, "Dolly.json": json.dumps(daylight).encode()},
+                glb=dict(glb, file="Glasshouse.glb"),
+                study="theatre",
+                set="verriere",
+                count=144,
+                players=1,
+                source_sha256=b,
+            )
+
+        spring()
+        window = self.programme.theatre(casts, glasshouse=True)
+        self.assertEqual(window["cameras"], [None, daylight[b], None])
+        self.assertEqual(window["download"], "Glasshouse/Glasshouse.glb")
+        daylight[b][57].pop()
+        spring()
+        with self.assertRaisesRegex(ValueError, "camera"):
+            self.programme.theatre(casts, glasshouse=True)
+        daylight[b][57].append(0.0)
+        spring()
+        record(self.root / "La-Verriere" / "Houdini", {"Backstage.usdc": b"A"})
+        with self.assertRaisesRegex(ValueError, "different sets"):
+            self.programme.theatre(casts, glasshouse=True)
         (room / "Dolly.json").write_bytes(b"{}")
         with self.assertRaisesRegex(ValueError, "changed file"):
             self.programme.theatre(casts)

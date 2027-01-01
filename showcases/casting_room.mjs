@@ -8,16 +8,17 @@ import {studioLighting,studioMaterials} from './muse_turns.mjs';
 
 const $=id=>document.getElementById(id),view=$('stage'),message=$('status');
 const cast=JSON.parse($('players').textContent);
-const venue=JSON.parse($('theatre').textContent);
+const venues={theatre:JSON.parse($('theatre').textContent),garden:JSON.parse($('garden').textContent)};
 const {clamp,degToRad:rad}=T.MathUtils;
 const mark=(button,value)=>button.setAttribute('aria-pressed',String(value));
 const el=(kind,text='')=>Object.assign(document.createElement(kind),{textContent:text});
 const code=i=>String(i+1).padStart(2,'0');
-const sheet=['portrait','figure','tailor','theatre'];
+const sheet=['portrait','figure','tailor',...Object.keys(venues)];
 const ruler= Math.max(1.94,...cast.map(r=>(r.height+(r.hat==='fedora'?11:5))/100));
 const state={current:0,pin:null,frame:61.5,mode:'portrait',yaw:0,pitch:0,zoom:1,rig:false,clay:false,eyewear:false,lighting:false,hero:false};
 const members=[],lights=new Map();
-let speed=1,scenery=null;
+const scenery=new Map();
+let speed=1;
 let renderer,ready=false,pending=false,loading=false,playing=false,last=0;
 
 function selections(){
@@ -48,7 +49,7 @@ function wanted(i,row){return selections().includes(i)&&row===model(i);}
 
 async function* pages(i,row){
   for(let at=1;at<=row.pages;at++){
-    if(row===venue?state.mode!=='theatre':!wanted(i,row))throw new Error('Changed selection');
+    if(i<0?row!==venues[state.mode]:!wanted(i,row))throw new Error('Changed selection');
     const script=el('script');
     script.src=(row.index || 'Cards/'+(i+1)+'/')+at+'.js';
     try{
@@ -187,14 +188,15 @@ function retire(i){
   lights.delete(i);
 }
 
-async function openTheatre(){
+async function openTheatre(mode){
+  const venue=venues[mode];
   const source=pages(-1,venue);
   const report=progress=>{
-    if(state.mode==='theatre')message.textContent='Opening the theatre · '+progress+'%';
+    if(state.mode===mode)message.textContent=(mode==='garden'?'Opening the glasshouse':'Opening the theatre')+' · '+progress+'%';
   };
   report(0);
   const set=await unpackModel(venue.size,async()=>(await source.next()).value,report);
-  return theatreSet(set);
+  return theatreSet(set,mode==='garden');
 }
 
 // Serial loading bounds both peak decode memory and retained rigs. A rapid
@@ -211,9 +213,10 @@ async function prepare(){
       }
       const i=chosen.find(k=>!lights.has(k));
       if(i===undefined){
-        if(state.mode!=='theatre'||scenery)break;
-        try{scenery=await openTheatre();}
-        catch(error){if(state.mode==='theatre')throw error;}
+        const mode=state.mode;
+        if(!venues[mode]||scenery.has(mode))break;
+        try{scenery.set(mode,await openTheatre(mode));}
+        catch(error){if(state.mode===mode)throw error;}
         continue;
       }
       if(lights.size>=2)retire([...lights.keys()].find(k=>!chosen.includes(k)));
@@ -229,7 +232,7 @@ async function prepare(){
     paint();
   }catch(error){
     console.error(error);
-    const house=state.mode==='theatre'&&!scenery&&selections().every(i=>lights.has(i));
+    const house=venues[state.mode]&&!scenery.has(state.mode)&&selections().every(i=>lights.has(i));
     const retry=el('button',house?'Use portrait':state.hero?'Use Stage':'Try again');
     retry.onclick=()=>{
       if(house)state.mode='portrait';
@@ -261,10 +264,12 @@ function choose(i){
   play(false);
   if(i===state.pin)state.pin=state.current;
   state.current=i;
-  const available=venue&&selections().every(k=>venue.cameras[k]);
-  $('theatreView').hidden=!available;
-  if(!available&&state.mode==='theatre')state.mode='portrait';
-  if(state.mode!=='theatre')cinema(false);
+  for(const [mode,venue] of Object.entries(venues)){
+    const available=venue&&selections().every(k=>venue.cameras[k]);
+    $(mode+'View').hidden=!available;
+    if(!available&&state.mode===mode)state.mode='portrait';
+  }
+  if(!venues[state.mode])cinema(false);
   const cards=selections().map(k=>cast[k].hero);
   const detail=$('hero');
   detail.hidden=!cards.every(Boolean);
@@ -385,7 +390,7 @@ function clock(){
 }
 function paint(){
   if(!ready)return;
-  const stage=state.mode==='theatre',scope=document.body.classList.contains('cinema');
+  const venue=venues[state.mode],stage=!!venue,scope=document.body.classList.contains('cinema');
   if(view.dataset.mode!==state.mode)view.dataset.mode=state.mode;
   const chosen=selections(),w=view.clientWidth,h=view.clientHeight;
   if(!w||!h)return;
@@ -396,7 +401,8 @@ function paint(){
   const width=stage?Math.min(span,2*rise):span;
   const height=stage?Math.min(rise,width/(scope?2:.62)):rise;
   if(view.dataset.dimensions!==w+'x'+h){
-    renderer.setSize(w,h);
+    // CSS follows the panel immediately while a slow GPU finishes the last pose.
+    renderer.setSize(w,h,false);
     view.dataset.dimensions=w+'x'+h;
   }
   const exposure=state.lighting?T.AgXToneMapping:T.NoToneMapping;
@@ -420,7 +426,7 @@ function paint(){
     const bottom=stacked?h/2-slot*height:(h-height)/2;
     renderer.setViewport(left,bottom,width,height);
     renderer.setScissor(left,bottom,width,height);
-    if(stage)scenery.rehearse(player,venue.cameras[i],state,width,height);
+    if(stage)scenery.get(state.mode).rehearse(player,venue.cameras[i],state,width,height);
     else renderer.render(player.stage.scene,camera(player,cast[i],width,height));
     if(!slot)measure(player,width,height);
   }
@@ -482,13 +488,14 @@ function cinema(on){
   invalidate();
 }
 function framing(mode){
-  if(mode==='theatre'){
-    if($('theatreView').hidden)return;
-    state.lighting=true;
+  if(Object.hasOwn(venues,mode)){
+    if($(mode+'View').hidden)return;
+    state.lighting=mode==='theatre';
   }else cinema(false);
+  if(mode!==state.mode)scenery.get(state.mode)?.park();
   state.mode=mode;
   reset();
-  if((mode==='theatre'&&!scenery)||!ready)choose(state.current);
+  if((venues[mode]&&!scenery.has(mode))||!ready)choose(state.current);
   else share();
 }
 function start(){
@@ -527,7 +534,7 @@ function start(){
     if(!drag||!view.hasPointerCapture(e.pointerId))return;
     state.yaw=drag[2]-(e.clientX-drag[0])*.45;
     state.pitch=clamp(drag[3]+(e.clientY-drag[1])*.31,-47,60);
-    if(state.mode==='theatre'){
+    if(venues[state.mode]){
       state.yaw=clamp(state.yaw,-27,27);
       state.pitch=clamp(state.pitch,-7,12);
     }
@@ -545,7 +552,8 @@ function start(){
       case 'arrowleft':step(-1);break;
       case 'arrowright':step(1);break;
       case 't':framing(state.mode==='theatre'?'portrait':'theatre');break;
-      case 'f':if(state.mode==='theatre')$('cinema').click();break;
+      case 'v':framing(state.mode==='garden'?'portrait':'garden');break;
+      case 'f':if(venues[state.mode])$('cinema').click();break;
       case 'escape':cinema(false);break;
       case 'c':compare();break;
       case 's':slow();break;

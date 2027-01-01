@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-"""An uninterrupted single-player walk on the moving set of Le relais."""
+"""One continuous walk per performer on a recorded theatre or glasshouse set."""
 
 from __future__ import annotations
 
@@ -14,15 +14,16 @@ from . import role_cast, take
 NAME = "Theatre.glb"
 
 
-def backdrop(path, destination):
-    """Keep the physical backcloth and its four legs, omitting the five cast changes."""
+def backdrop(path, destination, *, garden=False):
+    """Keep the set and its moving curtains, leaving the cast to the player."""
     from pxr import Usd, UsdGeom, UsdSkel, Vt
 
     from . import billet, tabletop
     from .forms import unit
 
     mask = Usd.StagePopulationMask()
-    for prefix in ("/Theatre", "/Looks"):
+    location = "/Glasshouse" if garden else "/Theatre"
+    for prefix in (location, "/Looks"):
         mask.Add(prefix)
     stage = Usd.Stage.OpenMasked(path.as_posix(), mask)
     if (
@@ -32,11 +33,15 @@ def backdrop(path, destination):
         or stage.GetTimeCodesPerSecond() != 24.0
     ):
         raise ValueError("Expected the metre-scale theatre at 24 fps")
-    scene = billet.scene_for("Le relais")
-    for name in ("Scenery", "Velvet1", "Velvet2", "Velvet3", "Velvet4"):
-        path = "/Theatre/" + name
+    scene = billet.scene_for("La verrière" if garden else "Le relais")
+    parts = ("Scenery", "Velvet1", "Velvet2", "Velvet3", "Velvet4")
+    if garden:
+        parts = ("Paris", "Pavilion", "Orangerie")
+        del scene.doc["animations"]
+    for name in parts:
+        path = location + "/" + name
         index = tabletop.group(scene, stage, path)
-        if name == "Scenery":
+        if garden or name == "Scenery":
             continue
         placement = UsdGeom.Xformable(stage.GetPrimAtPath(path))
         samples = placement.GetTimeSamples()
@@ -62,7 +67,7 @@ def backdrop(path, destination):
     return sum(len(m["primitives"]) for m in scene.doc["meshes"])
 
 
-def solo(actor):
+def solo(actor, *, garden=False):
     """Use the dolly of the finished shot, following just this actor's hips and eyes."""
     from pxr import Usd
 
@@ -80,9 +85,17 @@ def solo(actor):
     path = np.array([[walker.joints(t)[0], walker.gaze(t).mean(0)] for t in ticks])
     settings = SimpleNamespace(lens=1.0, rise=0.0)
     result = []
-    for t in ticks:
-        origin, target, lens = motion.dolly(ticks, path, t, settings)
-        result.append(np.r_[origin, target, lens])
+    if garden:
+        from . import verriere_motion as day
+
+        hat = root.GetVariantSet("styling").GetVariantSelection() == "Fedora"
+        for t in ticks:
+            origin, target, lens = day.dolly(ticks, path, t, settings, hat=hat)
+            result.append(np.r_[origin, target, lens, day.lead_room(t)])
+    else:
+        for t in ticks:
+            origin, target, lens = motion.dolly(ticks, path, t, settings)
+            result.append(np.r_[origin, target, lens])
     return np.asarray(result).round(8).tolist()
 
 
@@ -93,8 +106,10 @@ def publish(folder, args):
     if not take.local_entry(src, folder, "shoot.json"):
         raise ValueError("Expected a local shoot receipt")
     shot = json.loads((src / "shoot.json").read_bytes())
-    if shot["study"] != "relais" or shot["count"] != motion.LAST:
-        raise ValueError("Use the stage from a recorded relay")
+    if shot["study"] not in ("relais", "verriere") or shot["count"] != motion.LAST:
+        raise ValueError("Use a recorded relay or glasshouse take")
+    garden = shot["study"] == "verriere"
+    model = "Glasshouse.glb" if garden else NAME
     inputs = shot["inputs"]
     for key in ("Backstage.usdc", "LICENSE"):
         if not take.local_entry(src, folder, key) or not take.match(src, {key: inputs[key]}):
@@ -107,15 +122,16 @@ def publish(folder, args):
             path = actor["layer"]
             stamp = data["files"][path]
             if stamp not in cameras:
-                cameras[stamp] = solo(company / path)
+                cameras[stamp] = solo(company / path, garden=garden)
     take.write(folder / "Dolly.json", cameras)
-    count = backdrop(src / "Backstage.usdc", folder / NAME)
-    size, digest, pages = casting_room.card(folder / "Cards", folder / NAME)
+    count = backdrop(src / "Backstage.usdc", folder / model, garden=garden)
+    size, digest, pages = casting_room.card(folder / "Cards", folder / model)
     return {
         "study": "theatre",
+        "set": shot["study"],
         "source_sha256": inputs["Backstage.usdc"],
         "count": motion.LAST,
         "players": len(cameras),
         "primitives": count,
-        "glb": {"file": NAME, "size": size, "sha256": digest, "pages": pages},
+        "glb": {"file": model, "size": size, "sha256": digest, "pages": pages},
     }

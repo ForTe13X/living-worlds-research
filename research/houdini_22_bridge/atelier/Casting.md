@@ -22,7 +22,8 @@ The address records the player, framing, frame and optional reference. Open `Cas
 | L | Switch between the fitting room and the evening stage |
 | H | Switch between Stage and Hero meshes when both are present |
 | T | Enter the theatre or return to Portrait |
-| F, Esc | Show or leave the 2:1 film view in Theatre |
+| V | Rehearse in the glasshouse or return to the portrait |
+| F, Esc | Show or leave the 2:1 film view in Theatre or Garden |
 | +, −, R | Zoom in, zoom out or reset the camera |
 
 For a single audition across the two companies, run `python -B showcases/houdini_premiere.py <edition> --character --cast-modules <node_modules>`. The new `Casting.html` at the top of the edition reads each company's original model pages on demand. Keep the two folders in place. Open `Casting.html#RES3-07218/portrait/58/Muse/stage` for an evening comparison with Zara. The moon button changes the light on both players. The address remembers the light when you pause.
@@ -31,7 +32,7 @@ In the combined room, the light over a strand comes from its axis and the lit ar
 
 ## Assemble a portable cast without a film
 
-Give `--cast-only` the names of one or more fitted folders under the output directory. Each needs its own `Casting.html`, model cards and embedded Houdini company. A matching `-Hero` folder enables **H**. An optional `Theatre` folder adds the walk. The command checks the files and writes the top-level page without loading Houdini, scanning the films or copying model data.
+Give `--cast-only` the names of one or more fitted folders under the output directory. Each needs its own `Casting.html`, model cards and embedded Houdini company. A matching `-Hero` folder enables **H**. Optional `Theatre` and `Glasshouse` folders add the walks. The command checks the files and writes the top-level page without loading Houdini, scanning the films or copying model data.
 
 ```powershell
 python -B showcases/houdini_premiere.py "$edition/Promenade" --cast-only Studio --cast-modules "$work/node_modules"
@@ -68,6 +69,19 @@ python -B $run --out-dir "$edition/La-Verriere" deliver --take "$work/Glass"
 Choose any player key with `--lead`. The first player takes the part by default. For a scored take, supply `--score` with a six-second 48 kHz stereo PCM16 WAV on the first command. Resume keeps the original company, lens track and sound.
 
 When refitting after a shoot, keep the original Promenade folder beside the film as `La-Verriere-Cast`. Build the new company in `Promenade`. The interactive room follows the new players. The film still opens its own performers and checks the checksum of every fitted layer, including players who only appear in the Houdini menu.
+
+## Walk the glasshouse
+
+Open `Casting.html#Muse/garden/58` to start at the glance. Press **V** to return to the portrait. Press it again for the continuous walk, or use **T** to move to the theatre at the same instant. Press **F** for the full camera gate. To compare walks, pin one player and select another. For example, `Casting.html#Maurice/garden/78/Muse` shows how each sleeve swings past the waistcoat.
+
+The Garden view loads a separate 3D model of the Paris roofs, ironwork and orange trees. Its camera accounts for each player's height and hat. A narrow window trims the lead room before cropping the performer. The browser shades the set in real time, so the reflections and defocus differ from the Karma print.
+
+Build the garden from a recorded take and fit the camera to the current company. The same room can hold `Theatre` and `Glasshouse`. Either works on its own.
+
+```powershell
+python -B $run --out-dir "$edition/Promenade/Glasshouse" theatre --take "$work/Glass" --company "$edition/Promenade/Studio"
+python -B showcases/houdini_premiere.py "$edition/Promenade" --cast-only Studio --cast-modules "$work/node_modules"
+```
 
 ## Inspect a fit before directing a close-up
 
