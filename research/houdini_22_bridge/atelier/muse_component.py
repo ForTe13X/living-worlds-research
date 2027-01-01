@@ -11,7 +11,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
-from . import muse_repertoire, take
+from . import muse_blocking, muse_repertoire, take
 
 FILE = "Rebel-Muse.usdz"
 ROOT = "Rebel-Muse.usda"
@@ -79,7 +79,7 @@ def portable_ports(source, layer):
                 spec.default = port.GetAttr().Get()
 
 
-def root_layer(source, target, notes):
+def root_layer(source, target, notes, *, upgrade):
     """Extend a private copy of the variant menu. Never edit the working stage."""
     from pxr import Sdf
 
@@ -98,6 +98,8 @@ def root_layer(source, target, notes):
         part.referenceList.prependedItems = [Sdf.Reference("./Cast/Rebel-Muse.usda")]
         part.variantSelections["motion"] = name
         part.variantSelections["styling"] = style
+    if upgrade:
+        muse_blocking.select(layer)
     portable_ports(source, layer)
     if not layer.Export(target.as_posix()):
         raise ValueError("Could not write the character menu")
@@ -150,6 +152,7 @@ def verify(path, cues):
         ticks = anim.GetJointTransformTimeSamples() if anim else []
         if not ticks or ticks[0] > 1 or ticks[-1] < clip["end"]:
             raise ValueError(f"Incomplete animation range for {name}")
+    muse_blocking.check(stage)
 
 
 def reference_offset(mark, cue):
@@ -226,16 +229,32 @@ def publish(folder, source, studio=None):
     }
     with TemporaryDirectory(dir=folder) as work:
         menu = Path(work) / ROOT
-        root_layer(source / index, menu, notes)
+        # Older Hero libraries have no Stage correction layer. Carry all
+        # recorded layers byte for byte, adding only the missing companion.
+        proxy = muse_blocking.FILE
+        members = {name: source / name for name in layers}
+        upgrade = proxy not in info["files"]
+        if upgrade:
+            members[proxy] = Path(work) / proxy
+            muse_blocking.fit(source, members[proxy])
+            layers[proxy] = take.digest(members[proxy])
+        else:
+            if not take.local_entry(source, folder, proxy):
+                raise ValueError("Expected a local Stage layer")
+            members[proxy] = source / proxy
+            layers[proxy] = info["files"][proxy]
+        root_layer(source / index, menu, notes, upgrade=upgrade)
         # The writer uses each layer's file date in its ZIP header. Repeat builds
         # of the same library should give the same archive and receipt.
         stamp = (source / index).stat().st_mtime_ns
         os.utime(menu, ns=(stamp, stamp))
+        if upgrade:
+            os.utime(members[proxy], ns=(stamp, stamp))
         bundle = Path(work) / FILE
         with Sdf.ZipFileWriter.CreateNew(bundle.as_posix()) as writer:
             writer.AddFile(menu.as_posix(), ROOT)
             for name in layers:
-                writer.AddFile((source / name).as_posix(), name)
+                writer.AddFile(members[name].as_posix(), name)
         check_layers(bundle, {ROOT: take.digest(menu), **layers})
         verify(bundle, cues)
         if take.digest(source / "manifest.json") != receipt:

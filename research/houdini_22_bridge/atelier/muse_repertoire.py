@@ -255,6 +255,8 @@ def extract(folder, shot, role):
 def collection(folder):
     from pxr import Sdf
 
+    from . import muse_blocking
+
     stage, actor = _stage(folder / "Repertoire.usda", 1, 144)
     choices = actor.GetVariantSets().AddVariantSet("performance")
     for roles in ROLES.values():
@@ -266,6 +268,9 @@ def collection(folder):
                     f"./Acting/{role.name}.usdc", layerOffset=Sdf.LayerOffset(1 - role.first)
                 )
     choices.SetVariantSelection("Salute")
+    muse_blocking.fit(folder, folder / muse_blocking.FILE)
+    muse_blocking.select(stage.GetRootLayer())
+    muse_blocking.check(stage)
     stage.GetRootLayer().Save()
 
 

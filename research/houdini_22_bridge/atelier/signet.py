@@ -79,13 +79,32 @@ LAYERS = [
 ]
 
 
-def sleeve(stage, p):
-    """Shoot an insert on the same component. Leave the film's cast files intact."""
-    from types import SimpleNamespace
+def rose(rgb):
+    """Lacquer at full strength, before the shot's rouge control."""
+    return rgb * [0.96, 0.72, 0.78] + np.array([0.031, 0.001, 0.009])
 
+
+def paint_hand(actor, rouge):
     from pxr import Vt
 
     from . import fittings
+
+    clothes = actor.GetChild("Wardrobe")
+    hand = clothes.GetChild("RightHand")
+    pigment = hand.GetAttribute("primvars:displayColor")
+    rgb = np.asarray(pigment.Get())
+    stain = rgb - np.median(rgb, axis=0)
+    brush = np.asarray(fittings.pigment(hand, 0.63)) + stain * 0.51
+    pigment.Set(Vt.Vec3fArray.FromNumpy(np.maximum(0.008, brush).astype("f4")))
+    for i in range(1, 6):
+        color = clothes.GetChild(f"RightNail{i}").GetAttribute("primvars:displayColor")
+        v = np.asarray(color.Get())
+        color.Set(Vt.Vec3fArray.FromNumpy((v + rouge * (rose(v) - v)).astype("f4")))
+
+
+def sleeve(stage, p):
+    """Shoot an insert on the same component. Leave the film's cast files intact."""
+    from types import SimpleNamespace
 
     passante.select(stage, SimpleNamespace(hero=p.hero, fedora=True))
     actor = stage.GetPrimAtPath(passante.ACTOR)
@@ -98,17 +117,7 @@ def sleeve(stage, p):
             ("Right", "LawnSleeveR", "CuffR", "CuffPurlR", "SleeveStudR", "CuffLapR")
         ):
             piece.SetActive(False)
-    hand = clothes.GetChild("RightHand")
-    pigment = hand.GetAttribute("primvars:displayColor")
-    rgb = np.asarray(pigment.Get())
-    stain = rgb - np.median(rgb, axis=0)
-    brush = np.asarray(fittings.pigment(hand, 0.63)) + stain * 0.51
-    pigment.Set(Vt.Vec3fArray.FromNumpy(np.maximum(0.008, brush).astype("f4")))
-    for i in range(1, 6):
-        color = clothes.GetChild(f"RightNail{i}").GetAttribute("primvars:displayColor")
-        v = np.asarray(color.Get())
-        rose = v * [0.96, 0.72, 0.78] + np.array([0.031, 0.001, 0.009])
-        color.Set(Vt.Vec3fArray.FromNumpy((v + p.rouge * (rose - v)).astype("f4")))
+    paint_hand(actor, p.rouge)
     nail = actor.GetChild("Looks").GetChild("Nail").GetChild("surface")
     nail.GetAttribute("inputs:specular_roughness").Set(0.316)
     nail.GetAttribute("inputs:coat_weight").Set(0.21)

@@ -54,7 +54,15 @@ Use the four Hero takes made with the same Studio release. Their sealed Houdini 
 
 Open `Repertoire.hiplc`. Choose **Variant Name** on **/stage/Performance**, then press **Cue performance and set playback range**. On **Camera**, **As directed** widens the portrait as the hand rises. **Portrait** keeps the head close throughout. Take **OUT_CHARACTER** into a set to leave the studio lights, sweep and camera behind.
 
-You can also reference `Repertoire.usda` directly. Select the `performance` variant on the character. Each performance starts at frame 1 at 24 fps and holds at its end. The separate layers in `Acting` keep the original shot clock. Keep `Cast` with them when moving the folder.
+You can also reference `Repertoire.usda` directly. Select the `performance` variant on the character. Each performance starts at frame 1 at 24 fps and holds at its end. Use **detail** → **Stage** for blocking. `Blocking.usdc` holds sleeve shapes, pigment and the nail tint fitted to the lighter geometry. The individual Hero layers in `Acting` keep the original shot clock. Move the library as a folder.
+
+To carry the walk, the six roles and a rest pose in one file, package the Muse for Solaris. This also supplies the Stage corrections when you start with an earlier Hero library.
+
+```powershell
+python -B $atelier --out-dir "E:/Takes/Component" component --repertoire "E:/Takes/Repertoire"
+```
+
+Reference `Rebel-Muse.usdz` and select **performance**. Add `--doublure "E:/Takes/La-Doublure"` at export to include the optional film set. Sublayer `La-Doublure.usdc` next to its character and look through `/Cameras/Dolly`.
 
 | Variant | Shot | Source frames | Cue in the collection | Frame in La doublure |
 | --- | --- | --- | --- | --- |

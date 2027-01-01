@@ -35,6 +35,16 @@ class Component(unittest.TestCase):
             self.assertEqual(1 + mark.source - role.first + shift, mark.start)
             self.assertEqual(1 + role.cue - role.first + shift, mark.frame(role.cue))
 
+    def test_lacquer_follows_the_shot_when_repainted_on_a_lighter_hand(self):
+        import numpy as np
+        from atelier import muse_blocking, signet
+
+        before = np.array([[0.78, 0.56, 0.36], [0.21, 0.11, 0.06]], dtype="f")
+        developed = before + 0.47 * (signet.rose(before) - before)
+        self.assertAlmostEqual(muse_blocking.rouge(before, developed.astype("f")), 0.47, places=6)
+        with self.assertRaises(ValueError):
+            muse_blocking.rouge(before, developed[::-1])
+
     def test_changed_inactive_layer_and_reordered_root_fail_closed(self):
         data = io.BytesIO()
         expected = {}
