@@ -243,7 +243,15 @@ for (const film of films) {
   });
 }
 function getDecoder(film) {
-  const data = Uint8Array.from(atob(assets[film.preview]), c => c.charCodeAt(0));
+  const encoded = assets[film.preview];
+  let data;
+  if (Uint8Array.fromBase64) {
+    data = Uint8Array.fromBase64(encoded);
+  } else {
+    const bytes = atob(encoded);
+    data = new Uint8Array(bytes.length);
+    for (let i = 0; i < data.length; i++) data[i] = bytes.charCodeAt(i);
+  }
   return new ImageDecoder({data, type:"image/webp", preferAnimation:true});
 }
 function clock() {
