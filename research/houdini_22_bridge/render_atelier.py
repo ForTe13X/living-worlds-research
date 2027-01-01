@@ -330,10 +330,17 @@ def arguments(argv=None):
         "--foley", type=Path, help="Optional stereo rain recording (48 kHz WAV, at least 6 s)"
     )
     relay = studies.add_parser("relais", help="Le relais. A backstage walk shared by a fitted company")
-    entrances = relay.add_mutually_exclusive_group(required=True)
-    entrances.add_argument("--company", type=Path, help="Completed cast with the Promenade performance")
-    entrances.add_argument("--resume", action="store_true", help="Finish the existing walk")
-    relay.add_argument("--score", type=Path, help="Optional six second score (48 kHz stereo PCM16 WAV)")
+    day = studies.add_parser("verriere", help="La verrière. Walk one player through the morning light")
+    day.add_argument("--lead", help="Player key for La verrière (default is the first in the cast)")
+    for walk_camera in (relay, day):
+        cast_source = walk_camera.add_mutually_exclusive_group(required=True)
+        cast_source.add_argument(
+            "--company", type=Path, help="Completed cast with the Promenade performance"
+        )
+        cast_source.add_argument("--resume", action="store_true", help="Finish the existing walk")
+        walk_camera.add_argument(
+            "--score", type=Path, help="Optional six second score (48 kHz stereo PCM16 WAV)"
+        )
     smile = studies.add_parser(
         "smile", help="Le sourire. Direct a seamless exchange between the two sitters"
     )
@@ -397,6 +404,7 @@ def arguments(argv=None):
         (smile, "9:5", 1944, 176, None),
         (dusk, "2:1", 2048, 176, None),
         (relay, "2:1", 2160, 176, None),
+        (day, "2:1", 2160, 176, None),
         (walk, "37:20", 2220, 168, 135),
         (insert, "37:20", 2220, 168, 135),
         (mirror, "37:20", 2220, 168, 135),
@@ -712,21 +720,21 @@ def arguments(argv=None):
                 root.error("Choose --sculpt when starting the take")
             if getattr(args, "stage", None) is not None or any(
                 getattr(args, k, None) is not None
-                for k in ("garden", "foley", "actors", "view", "avatar", "score")
+                for k in ("garden", "foley", "actors", "view", "avatar", "score", "lead")
             ):
                 root.error("A resumed take keeps its original set, performers and foley")
             if any(v is not None for v in (args.samples, args.width, args.shutter)):
                 root.error("A resumed take keeps its original resolution, exposure and samples")
             if not (args.out_dir / "shoot.json").is_file():
                 root.error("Supply an unfinished take with shoot.json as --out-dir")
-        elif args.study in ("bleue", "relais"):
-            relay_shot = args.study == "relais"
-            source = "company" if relay_shot else "component"
+        elif args.study in ("bleue", "relais", "verriere"):
+            company_shot = args.study != "bleue"
+            source = "company" if company_shot else "component"
             path = getattr(args, source).resolve()
             if not (path / "manifest.json").is_file() or args.out_dir.is_relative_to(path):
                 root.error(f"Use a completed {source} and a separate output")
             setattr(args, source, path)
-            track = "score" if relay_shot else "foley"
+            track = "score" if company_shot else "foley"
             recording = getattr(args, track)
             if recording:
                 wav = recording.resolve()
@@ -734,7 +742,7 @@ def arguments(argv=None):
                     root.error(f"Supply a local WAV for the {track}")
                 setattr(args, track, wav)
             if args.width is None:
-                args.width = 2160 if relay_shot else 2048
+                args.width = 2160 if company_shot else 2048
             if args.samples is None:
                 args.samples = 176
             if args.width < 4 or args.width % 4:
@@ -1082,7 +1090,7 @@ def shoot(args):
         from atelier import doublure
 
         info = doublure.prepare(folder, args)
-    elif args.study == "relais":
+    elif args.study in ("relais", "verriere"):
         from atelier import muse_relais
 
         info = muse_relais.prepare(folder, args)

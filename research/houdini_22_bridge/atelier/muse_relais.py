@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-"""Le relais. Hand one continuous walk across a fitted company."""
+"""Direct one player or a relay using the same sealed casting room."""
 
 from __future__ import annotations
 
@@ -7,6 +7,8 @@ import hashlib
 import json
 import shutil
 import wave
+from dataclasses import dataclass
+from importlib import import_module
 from pathlib import Path
 
 import numpy as np
@@ -14,7 +16,62 @@ import numpy as np
 from . import relais_motion as cues
 from . import take
 
-STEM, COUNT = take.STUDIO["relais"]
+COUNT = cues.LAST
+
+
+@dataclass(frozen=True)
+class Shoot:
+    """One six-second walk. Only the entrances, camera and scenery vary."""
+
+    study: str
+    notes: str
+    stage: str
+    lighting: str
+    fill: str
+    iris: float
+    marks: tuple
+    roles: tuple
+
+    @property
+    def motion(self):
+        return self.study + "_motion"
+
+    @property
+    def scenery(self):
+        return self.study + "_set"
+
+
+def schedule(study, keys, lead=None):
+    if not keys:
+        raise ValueError("Supply at least one player")
+    if study == "verriere":
+        from . import verriere_motion
+
+        player = keys[0] if lead is None else lead
+        if player not in keys:
+            raise ValueError("Unknown player for the walk: " + player)
+        return Shoot(
+            study,
+            "Verriere.md",
+            "Glasshouse",
+            "Skylights",
+            "Open sky",
+            2.24,
+            (verriere_motion.MARK,),
+            (player,),
+        )
+    if study != "relais" or lead is not None:
+        raise ValueError("Unknown camera or casting direction")
+    return Shoot(
+        study,
+        "Relais.md",
+        "Theatre",
+        "Footlights",
+        "Moonlight",
+        1.96,
+        tuple(cues.marks()),
+        tuple(cues.order(keys)),
+    )
 
 
 def borrow(folder, source):
@@ -61,10 +118,10 @@ def borrow(folder, source):
     return roster, hashlib.sha256(data).hexdigest(), book["component_sha256"]
 
 
-def location(folder):
+def location(folder, shoot):
     from pxr import Usd, UsdGeom
 
-    from . import relais_set
+    scenery = import_module("." + shoot.scenery, package=__package__)
 
     stage = Usd.Stage.CreateNew((folder / "Backstage.usdc").as_posix())
     stage.SetStartTimeCode(1)
@@ -73,33 +130,33 @@ def location(folder):
     stage.SetTimeCodesPerSecond(24)
     UsdGeom.SetStageUpAxis(stage, UsdGeom.Tokens.y)
     UsdGeom.SetStageMetersPerUnit(stage, 1.0)
-    for name, _, _ in cues.marks():
+    for name, _, _ in shoot.marks:
         UsdGeom.Xform.Define(stage, "/World/" + name)
         actor = stage.DefinePrim(f"/World/{name}/Player")
         actor.GetReferences().AddReference("./Cast.usda")
-    relais_set.location(stage)
+    scenery.location(stage)
     stage.GetRootLayer().Save()
 
 
-def graph(folder, roster, args):
+def graph(folder, roster, args, shoot):
     import hou
 
     from . import live, solaris
 
-    live.package_sources(folder, ["relais_motion", "relais_set", "setpieces"])
+    live.package_sources(folder, ["relais_motion", "setpieces", shoot.motion, shoot.scenery])
     net = live.begin(folder / "Stage.hiplc", COUNT)
     panel = live.controls(
         net,
         "Director",
-        {"hero": True, "key": 1.0, "rim": 1.0, "blue": 1.0, "lens": 1.0, "iris": 1.96, "rise": 0.0},
+        {"hero": True, "key": 1.0, "rim": 1.0, "blue": 1.0, "lens": 1.0, "iris": shoot.iris, "rise": 0.0},
         [
             (
-                "Theatre",
+                shoot.stage,
                 [
                     ("hero", "Hero detail", 0, 1),
                     ("key", "Key", 0.0, 3.0),
                     ("rim", "Edge", 0.0, 3.0),
-                    ("blue", "Moonlight", 0.0, 3.0),
+                    ("blue", shoot.fill, 0.0, 3.0),
                 ],
             ),
             (
@@ -115,7 +172,7 @@ def graph(folder, roster, args):
     group = panel.parmTemplateGroup()
     keys = tuple(r.key for r in roster)
     names = tuple(r.name for r in roster)
-    for i, ((name, start, end), key) in enumerate(zip(cues.marks(), cues.order(keys), strict=True)):
+    for i, ((name, start, end), key) in enumerate(zip(shoot.marks, shoot.roles, strict=True)):
         group.insertBefore(
             (i,),
             hou.MenuParmTemplate(
@@ -123,15 +180,15 @@ def graph(folder, roster, args):
             ),
         )
     panel.setParmTemplateGroup(group)
-    backdrop = net.createNode("sublayer", "Theatre")
+    backdrop = net.createNode("sublayer", shoot.stage)
     backdrop.parm("filepath1").set("$HIP/Backstage.usdc")
     cast = net.createNode("pythonscript", "Entrances")
     cast.setInput(0, backdrop)
     cast.parm("python").set(
-        live.local_imports() + "import_module(package+'.relais_motion').direction(node)"
+        live.local_imports() + f"import_module(package+'.{shoot.motion}').direction(node)"
     )
-    dolly = live.layer(cast, "Track", "follow", "lens iris rise", "Director", "relais_motion")
-    lamps = live.layer(dolly, "Footlights", "lamps", "key blue rim", "Director", "relais_set")
+    dolly = live.layer(cast, "Track", "follow", "lens iris rise", "Director", shoot.motion)
+    lamps = live.layer(dolly, shoot.lighting, "lamps", "key blue rim", "Director", shoot.scenery)
     out = net.createNode("null", "OUT_FILM")
     out.setInput(0, lamps)
     karma = solaris.settings(
@@ -154,7 +211,7 @@ def graph(folder, roster, args):
     return karma
 
 
-def exposures(folder, stage, size):
+def exposures(folder, stage, size, shoot):
     """A light layer per entrance spares husk five invisible hero rigs."""
     from pxr import Usd, UsdGeom
 
@@ -166,7 +223,7 @@ def exposures(folder, stage, size):
         raise ValueError("Expected the theatre in metres with Y up")
     entrances, centres = [], []
     survey = {"size": size, "names": [], "frames": []}
-    for key, start, end in cues.marks():
+    for key, start, end in shoot.marks:
         actor = stage.GetPrimAtPath("/World/" + key + "/Player")
         cast = actor.GetVariantSet("player").GetVariantSelection()
         if not cast or actor.GetVariantSet("detail").GetVariantSelection() != "Hero":
@@ -181,6 +238,8 @@ def exposures(folder, stage, size):
             sample["player"] = cast
             survey["frames"].append(sample)
             centres.append(centre)
+        if len(shoot.marks) == 1:
+            continue
         path = folder / f"{key}.usda"
         one = Usd.Stage.CreateNew(path.as_posix())
         one.GetRootLayer().subLayerPaths = ["./Theatre.usdc"]
@@ -194,7 +253,7 @@ def exposures(folder, stage, size):
         one.SetEndTimeCode(end)
         one.SetTimeCodesPerSecond(24)
         one.SetFramesPerSecond(24)
-        for other, _, _ in cues.marks():
+        for other, _, _ in shoot.marks:
             if other != key:
                 one.OverridePrim("/World/" + other).SetActive(False)
         one.GetRootLayer().Save()
@@ -202,7 +261,7 @@ def exposures(folder, stage, size):
     return entrances, centres
 
 
-def effects(folder, stage, score):
+def effects(folder, stage, score, shoot):
     """One stereo pan for every measured landing, through every handoff."""
     from pxr import UsdGeom
 
@@ -211,7 +270,7 @@ def effects(folder, stage, score):
 
     clock = {"fps": 24, "names": ["foot.L", "foot.R"]}
     pieces = []
-    for name, start, end in cues.marks():
+    for name, start, end in shoot.marks:
         live = doublure.gait(stage, doublure.Mark(name, start, end, start, 0.0), COUNT)
         pieces.append({k: live[k][start - 1 : end] for k in ("stance", "joint_P")})
     for key in pieces[0]:
@@ -250,19 +309,20 @@ def prepare(folder, args):
     from . import solaris
 
     roster, cast, component = borrow(folder, args.company)
-    location(folder)
-    karma = graph(folder, roster, args)
+    shoot = schedule(args.study, [r.key for r in roster], getattr(args, "lead", None))
+    location(folder, shoot)
+    karma = graph(folder, roster, args, shoot)
     layer = folder / "Theatre.usdc"
     solaris.save_stage(karma, layer, end_frame=COUNT, keep_assets=True)
     stage = Usd.Stage.Open(layer.as_posix())
-    entrances, centres = exposures(folder, stage, (args.width, args.width // 2))
-    sound = effects(folder, stage, args.score)
-    shutil.copyfile(Path(__file__).with_name("Relais.md"), folder / "Notes.md")
+    entrances, centres = exposures(folder, stage, (args.width, args.width // 2), shoot)
+    sound = effects(folder, stage, args.score, shoot)
+    shutil.copyfile(Path(__file__).with_name(shoot.notes), folder / "Notes.md")
     return take.fixed(
         folder,
         {
-            "study": "relais",
-            "stem": STEM,
+            "study": shoot.study,
+            "stem": take.STUDIO[shoot.study][0],
             "count": COUNT,
             "detail": "Hero",
             "camera": cues.CAMERA,

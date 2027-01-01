@@ -1241,9 +1241,10 @@ function count(n) {
   seek.style.setProperty("--position", progress * 100 + "%");
   byId("number").textContent = entry.spreads || entry.exposures ? frame : pad(frame);
   if (entry.entrances) {
-    // The player keeps the same absolute time through all six entrances.
+    // Cast and camera share the same absolute frame through every entrance.
     const actor = entry.entrances.find(c => frame >= c.first && frame <= c.last);
-    const view = frame <= entry.entrances[2].last ? "figure" : "portrait";
+    const full = entry.entrances.length === 1 ? frame >= 90 : frame <= entry.entrances[2].last;
+    const view = full ? "figure" : "portrait";
     byId("inspect").textContent = actor.name + " · ";
     byId("pose").textContent = pad(frame);
     byId("onSet").href = entry.casting + "#" + actor.player + "/" + view + "/" + frame;
@@ -1285,7 +1286,7 @@ function count(n) {
   const buttons = byId("cues").children;
   for (const [i, [start]] of entry.cues.entries()) {
     const end = entry.shots ? (entry.cues[i + 1]?.[0] ?? entry.frames.length + 1) : start + 1;
-    const change = entry.entrances?.[i];
+    const change = entry.entrances?.length > 1 ? entry.entrances[i] : null;
     current(buttons[i], change ? change.first <= frame && frame <= change.last : start <= frame && frame < end);
   }
 }
@@ -1408,7 +1409,7 @@ function sound(enabled) {
 byId("sound").onclick = () => sound(movie.muted);
 
 function cues(points) {
-  byId("cueTitle").textContent = entry.spreads || entry.exposures ? "Studio prints" : entry.entrances ? "Entrances" : entry.silent ? "Expressions" : id === "tour" ? "Chapters" : entry.shots ? "Shot list" : "Key frames";
+  byId("cueTitle").textContent = entry.spreads || entry.exposures ? "Studio prints" : entry.entrances?.length > 1 ? "Entrances" : entry.silent ? "Expressions" : id === "tour" ? "Chapters" : entry.shots ? "Shot list" : "Key frames";
   byId("cues").replaceChildren();
   for (const [n, title] of points) {
     const button = document.createElement("button");

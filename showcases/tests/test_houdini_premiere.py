@@ -1155,6 +1155,34 @@ class PremiereTests(unittest.TestCase):
         self.assertEqual(entry["survey"]["samples"][39][2], [21.2, 8.2, 1.2])
         self.assertEqual(entry["survey"]["links"], [[0, 1]])
         self.assertEqual(entry["survey"]["labels"][2], "Left sole")
+        # A solo uses the same cast contract and one continuous survey.
+        # It has no isolated curtain passes to publish or validate.
+        day = self.root / "La-Verriere" / "Houdini"
+        film(day, "La-Verriere", "verriere", (40, 20), ends_only=True)
+        solo = json.loads((day / "manifest.json").read_bytes())
+        items = {k: (day / k).read_bytes() for k in solo.pop("files")}
+        for k in ("component_sha256", "cast_sha256", "camera", "detail", "centres", "blocking"):
+            solo[k] = data[k]
+        solo.update(players=[keys[0]], entrances=[{"first": 1, "last": 144, "player": keys[0]}])
+        one = dict(survey, frames=[dict(row, player=keys[0])] * 144)
+        payload = json.dumps(one).encode()
+        items.update(props)
+        items.update(
+            {
+                "Cast.json": recorded["Cast.json"],
+                "Backstage.usdc": b"glass",
+                "Blocking.json": payload,
+                "shoot.json": json.dumps(
+                    dict(solo, inputs={"Blocking.json": hashlib.sha256(payload).hexdigest()})
+                ).encode(),
+            }
+        )
+        record(day, items, **solo)
+        solo_film = self.programme.relay(company, solo=True)
+        self.assertEqual(solo_film["entrances"][0]["last"], 144)
+        self.assertEqual(solo_film["survey"]["samples"][143][2], [21.2, 8.2, 1.2])
+        with self.assertRaisesRegex(ValueError, "cast does not belong"):
+            self.programme.relay(dict(company, receipt="later cast"), solo=True)
         with (
             patch.dict(survey["frames"][24], player=keys[0]),
             self.assertRaisesRegex(ValueError, "frame 25"),

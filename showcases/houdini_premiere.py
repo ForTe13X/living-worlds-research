@@ -44,6 +44,23 @@ PAGE = "Houdini-Premiere.html"
 # Keep the shot list beside the poster selection. Every frame number is one-based,
 # just like the source sequence, including the first frame after a cut.
 NOTES = {
+    "verriere": {
+        "title": "La verrière",
+        "synopsis": "A smile gives her away. As she walks on, the light catches the glasshouse above the rooftops.",
+        "tech": "Karma XPU  ·  2:1  ·  Original score",
+        "poster": 58,
+        "shots": True,
+        "cues": [
+            (1, "First light"),
+            (26, "A step forward"),
+            (45, "The turn"),
+            (58, "Recognition"),
+            (68, "The blink"),
+            (88, "Across the panes"),
+            (112, "On the tiles"),
+            (143, "The last look"),
+        ],
+    },
     "relais": {
         "title": "Le relais",
         "synopsis": "Five players cross a moonlit stage in a single stride. Watch the boots as the curtains pass.",
@@ -1077,9 +1094,10 @@ class Programme:
             "download": self.url(assets["Theatre.glb"]),
         }
 
-    def relay(self, company):
+    def relay(self, company, *, solo=False):
         """Bind the dolly and every entrance to the photographed company."""
-        folder = Path("Le-Relais")
+        folder = Path("La-Verriere" if solo else "Le-Relais")
+        study = "verriere" if solo else "relais"
         archive = take_folder(self.root / folder)
         info = manifest(archive / "manifest.json")
         if not company or (
@@ -1089,13 +1107,13 @@ class Programme:
             or info.get("camera") != "/Cameras/Dolly"
             or info.get("detail") != "Hero"
         ):
-            raise ValueError("The cast does not belong to Le relais")
+            raise ValueError(f"The cast does not belong to {folder}")
         roster = company["data"]["players"]
         schedule = info["entrances"]
         centres = info["centres"]
         first = 1
-        if len(schedule) != 6:
-            raise ValueError("Expected the six entrances")
+        if len(schedule) != (1 if solo else 6):
+            raise ValueError("Expected one player" if solo else "Expected the six entrances")
         for cut in schedule:
             if cut["player"] not in roster or cut["first"] != first or not first <= cut["last"] <= 144:
                 raise ValueError("Invalid change of player")
@@ -1126,7 +1144,7 @@ class Programme:
         for key in [
             "Cast.json",
             "Backstage.usdc",
-            *(f"Pass{i + 1}.usda" for i in range(len(schedule))),
+            *(f"Pass{i + 1}.usda" for i in range(len(schedule)) if not solo),
             *(k for k in info["files"] if k.startswith("source/")),
         ]:
             self.asset(archive, info, key)
@@ -1136,20 +1154,21 @@ class Programme:
             for field in ("cast_sha256", "players", "entrances", "centres", "camera", "detail")
         ):
             raise ValueError("The published entrances differ from those recorded by the camera")
-        work = self.film(folder, "relais", "Le-Relais", (2, 1))
+        work = self.film(folder, study, folder.name, (2, 1))
         work.update(
             casting=company["url"],
             entrances=[{**e, "name": roster[e["player"]]["name"]} for e in schedule],
             centres=centres,
+        )
+        if not solo:
             # Cut on velvet but show a face on the contact sheet.
-            cues=[
+            work["cues"] = [
                 (e["first"] + round((e["last"] - e["first"]) * fraction), roster[e["player"]]["name"])
                 for e, fraction in zip(schedule, (0.53, 0.53, 0.49, 0.49, 0.53, 0.91), strict=True)
-            ],
-        )
-        if info.get("blocking") or shot.get("blocking") or "Blocking.json" in info["files"]:
+            ]
+        if solo or info.get("blocking") or shot.get("blocking") or "Blocking.json" in info["files"]:
             if info.get("blocking") != "Blocking.json" or shot.get("blocking") != info["blocking"]:
-                raise ValueError("Missing blocking survey for Le relais")
+                raise ValueError(f"Missing blocking survey for {folder}")
             survey = self.asset(archive, info, "Blocking.json")
             if shot.get("inputs", {}).get("Blocking.json") != info["files"]["Blocking.json"]:
                 raise ValueError("The blocking survey changed after exposure")
@@ -1877,7 +1896,12 @@ def build(
                 screenings["sourire"] = programme.short(alternate, "smile")
             company = programme.casting("La-Compagnie")
             spectrum = programme.casting("Spectrum")
-            refit = programme.casting("Promenade/Studio", independent=True) if cast_modules else None
+            daylight = (take_folder(root / "La-Verriere") / "manifest.json").is_file()
+            refit = (
+                programme.casting("Promenade/Studio", independent=True)
+                if cast_modules or daylight
+                else None
+            )
             if cast_modules and (company or refit):
                 if __package__:
                     from . import casting_room
@@ -1912,6 +1936,8 @@ def build(
             entries = {**screenings, **entries}
             if not without_poste and (take_folder(root / muse_cut.STEM) / "manifest.json").is_file():
                 entries = {"tour": programme.tour(alternate, entries), **entries}
+            if daylight:
+                entries = {"verriere": programme.relay(refit, solo=True), **entries}
             if details:
                 entries["closeup"] = details
             if roles.get("spreads"):
@@ -1949,7 +1975,7 @@ def build(
                 poster=58,
                 cues=[(58 if f == 50 else f, text) for f, text in work["cues"]],
             )
-        if key in ("tour", "relais") and work.get("foleyOnly"):
+        if key in ("tour", "relais", "verriere") and work.get("foleyOnly"):
             work["tech"] = "Houdini  ·  Stereo foley"
         if key == "encore":
             work["tech"] = "Houdini  ·  Close-up model  ·  Stereo foley"

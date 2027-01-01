@@ -55,6 +55,18 @@ python -B showcases/houdini_premiere.py $edition --character --cast-modules "$wo
 
 Keep `Theatre` beside the companies. The room loads the set on first use. Each camera move in `Dolly.json` belongs to a particular fitted USD layer by checksum. If a performer has been refitted, regenerate the camera moves to enable Theatre for that player again.
 
+## Photograph a single performer
+
+Use the [winter garden](Verriere.md) to check the face in motion and then see the whole stride in the same take. Start with four frames to judge the light, expression, trouser break and foot contact before committing to all 144.
+
+```powershell
+python -B $run --out-dir "$work/Glass" verriere --company "$edition/Promenade/Studio" --lead Muse --frames 1,58,109,142 --batch 5
+python -B $run --out-dir "$work/Glass" verriere --resume --frames all
+python -B $run --out-dir "$edition/La-Verriere" deliver --take "$work/Glass"
+```
+
+Choose any player key with `--lead`. The first player takes the part by default. For a scored take, supply `--score` with a six-second 48 kHz stereo PCM16 WAV on the first command. Resume keeps the original company, lens track and sound.
+
 ## Inspect a fit before directing a close-up
 
 `Company/Anatomy.usdc` references the packaged actor. It holds the shared head at both resolutions. Each `Players/Actor-*.usdc` then fits one individual to that foundation. Keep both layers with the original USDZ. The original package is unchanged.

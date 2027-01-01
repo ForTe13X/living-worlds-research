@@ -123,6 +123,50 @@ class Entrances(unittest.TestCase):
             self.assertEqual(args.company, rosters)
             self.assertEqual(args.take, live)
 
+    def test_glasshouse_begins_on_the_eyes_and_lands_on_the_shoes(self):
+        from atelier import muse_relais
+        from atelier import verriere_motion as day
+
+        keys = ["A", "B", "C"]
+        relay = muse_relais.schedule("relais", keys)
+        self.assertEqual(relay.marks, tuple(cues.marks()))
+        self.assertEqual(relay.roles, tuple(cues.order(keys)))
+        solo = muse_relais.schedule("verriere", keys, "C")
+        self.assertEqual(solo.marks, (("Promenade", 1, take.STUDIO["verriere"][1]),))
+        self.assertEqual(solo.roles, ("C",))
+        with self.assertRaisesRegex(ValueError, "Unknown player"):
+            muse_relais.schedule("verriere", keys, "D")
+
+        ticks = np.arange(1.0, 145)
+        p = SimpleNamespace(lens=1, rise=0)
+        for height, hat in ((1.52, False), (1.675, True), (1.782, False)):
+            path = np.zeros((144, 2, 3))
+            path[:, 1, 1] = height
+            path[:, :, 2] = 0.02 * ticks[:, None]
+            path[:, 1, 1] += 0.013 * np.sin(ticks * np.pi / 5)
+            shots = [day.dolly(ticks, path, t, p, hat=hat) for t in ticks]
+            origin, target, lens = map(np.stack, zip(*shots, strict=True))
+            back = origin - target
+            span = np.linalg.norm(back, axis=1)
+            back /= span[:, None]
+            right = np.cross([0, 1, 0], back)
+            right /= np.linalg.norm(right, axis=1)[:, None]
+            up = np.cross(back, right)
+
+            def project(points, origin=origin, lens=lens, up=up, back=back):
+                ray = origin - points
+                return 0.5 + np.sum(ray * up, axis=1) * lens / (18 * np.sum(ray * back, axis=1))
+
+            eye = project(path[:, 1])
+            crown = project(path[:, 1] + [0, 0.179 if hat else 0.13, 0])
+            self.assertTrue(np.all(crown > 0.02))
+            self.assertTrue(0.31 < eye[57] < 0.55)
+            self.assertGreater(eye[57] - crown[57], 0.3)
+            self.assertLess(project(path[:, 0])[-32:].max(), 0.974)
+            # A second difference catches a discontinuous cut or a
+            # horizon correction that snaps at the end of the move.
+            self.assertLess(np.linalg.norm(np.diff(origin, n=2, axis=0), axis=1).max(), 0.047)
+
     def test_sparse_exposures_stay_with_their_player_after_resume(self):
         with tempfile.TemporaryDirectory() as root:
             folder = Path(root).resolve()

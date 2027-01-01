@@ -40,6 +40,7 @@ PRINTS = {
     "smile": ("Le-Sourire", 96),
     "bleue": ("Heure-Bleue", 144),
     "relais": ("Le-Relais", 144),
+    "verriere": ("La-Verriere", 144),
 }
 CUTS = {
     "dame": ("La-Dame-de-Coeur", 432),
