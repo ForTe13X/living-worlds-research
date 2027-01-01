@@ -116,9 +116,15 @@ NOTES = {
         "title": "La doublure",
         "synopsis": "Two women sit for the same photograph. A shutter clicks. Only one of them crosses the studio floor.",
         "tech": "Houdini  ·  Six performances  ·  Stereo foley",
-        "poster": 36,
+        "poster": 72,
         "shots": True,
-        "cues": [(1, "The sitting"), (73, "The print"), (121, "Across the floor"), (265, "The touch")],
+        "cues": [
+            (1, "The sitting"),
+            (73, "The card"),
+            (121, "Across the floor"),
+            (265, "The touch"),
+            (329, "The reply"),
+        ],
     },
     "repertoire": {
         "title": "Repertoire",
@@ -449,6 +455,26 @@ class Programme:
                     if image_size(frame) != (record["prints"]["width"], record["prints"]["height"]):
                         raise ValueError(f"Unexpected studio print for {role}")
                     pictures[role] = self.url(frame)
+        ensemble = self.root / "Ensemble"
+        if (ensemble / "manifest.json").is_file():
+            pack = manifest(ensemble / "manifest.json")
+            actions = {
+                "Fedora.glb": ["Promenade", "Salute", "Conjuror", "Visitor"],
+                "Loose.glb": ["Promenade", "Reader", "Answer"],
+                "Bookmark.glb": ["Bookmark"],
+            }
+            if (
+                pack.get("study") != "ensemble"
+                or pack.get("avatar_sha256") != actor["receipt"]
+                or pack.get("repertoire_sha256") != file_digest(index)
+                or pack.get("clips") != actions
+            ):
+                raise ValueError("Animated models differ from this performance library")
+            for name, clips in actions.items():
+                path = self.asset(ensemble, pack, name)
+                mb = round(path.stat().st_size / 1e6)
+                files.append([" / ".join(clips[1:] or clips) + f" · GLB · {mb} MB", self.url(path)])
+            files.append(["Animation cues", self.url(self.asset(ensemble, pack, "Notes.md"))])
         files.append(["Performance manifest", self.url(index)])
         result = {"files": files, "scene": scene}
         if pictures:
@@ -475,7 +501,9 @@ class Programme:
                 if info["files"].get(relative) != digest:
                     raise ValueError(f"Changed screen test asset {name}")
                 self.asset(source, info, relative)
-        return self.film(folder, "doublure", "La-Doublure", (9, 5), frame_count=360)
+        entry = self.film(folder, "doublure", "La-Doublure", (9, 5), frame_count=360)
+        self.rehearsal(self.root / folder, entry, info, actor)
+        return entry
 
     def sculpture(self, actor: dict, printed: bool) -> dict:
         """Match a high-resolution browser rig to both original camera stages."""
@@ -720,13 +748,16 @@ class Programme:
         path = archive / "manifest.json"
         files = entry["files"]
         garden = data.get("study") == "poste"
+        studio = data.get("study") == "doublure"
         insert = data.get("clip") == "Bookmark"
         mirror = data.get("clip") == "Touch"
-        style = "Loose / Fedora" if garden and not data.get("component") else data.get("styling")
+        style = (
+            "Loose / Fedora" if studio or (garden and not data.get("component")) else data.get("styling")
+        )
         direction = data.get("direction") or {}
-        walk = not (garden or insert or mirror)
+        walk = not (garden or insert or mirror or studio)
         directed = walk and (direction.get("gather") or (style == "Fedora" and direction.get("salute")))
-        points = 11 if garden else 20 if insert or mirror else 104
+        points = 44 if studio else 11 if garden else 20 if insert or mirror else 104
         receipt = rehearsal / "manifest.json"
         record = manifest(receipt)
         if (
@@ -736,7 +767,7 @@ class Programme:
             or record.get("page") != "On-Set.html"
             or record.get("count") != len(entry["frames"])
             or record.get("styling") != style
-            or record.get("points" if garden or mirror else "joints") != points
+            or record.get("points" if garden or mirror or studio else "joints") != points
             or (
                 walk
                 and not directed
@@ -792,6 +823,29 @@ class Programme:
                     roles.add("Reader" if tick < 133 else "Conjuror")
                 if set(row.get("active", [])) != roles or len(row["marks"]) != 3 * points:
                     raise ValueError(f"Wrong garden performance at frame {tick}")
+        elif studio:
+            cast = {role["name"]: role for role in data["cast"]}
+            roles = shot.get("studio", {})
+            receipt_path = self.root / "Ensemble" / "manifest.json"
+            models = record.get("glb_sha256", {})
+            if (
+                len(cast) != 6
+                or roles.keys() != cast.keys()
+                or not isinstance(models, dict)
+                or models.keys() != {"model", "hand", "room"}
+                or record.get("ensemble_sha256") != file_digest(receipt_path)
+                or models["hand"] != manifest(receipt_path)["files"]["Bookmark.glb"]
+                or any(
+                    part.get(key) != cast[k][key]
+                    for k, part in roles.items()
+                    for key in ("start", "end", "source")
+                )
+            ):
+                raise ValueError("The studio rehearsal needs all six original performances")
+            for tick, row in enumerate(shot["frames"], 1):
+                expected = [k for k, part in cast.items() if part["start"] <= tick <= part["end"]]
+                if row.get("active") != expected or len(row["marks"]) != 3 * points:
+                    raise ValueError(f"Different studio cast at frame {tick}")
         elif mirror:
             name = "Le-Miroir.glb"
             probes = shot.get("mirror", [])

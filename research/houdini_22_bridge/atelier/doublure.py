@@ -3,7 +3,6 @@
 
 from __future__ import annotations
 
-import json
 import shutil
 from pathlib import Path
 from typing import NamedTuple
@@ -16,6 +15,7 @@ from .forms import rotation
 CAMERA = "/Cameras/Dolly"
 FRAMES = take.STUDIO["doublure"][1]
 SCOPE = 9 / 5
+REPLY = 329
 
 
 class Mark(NamedTuple):
@@ -36,34 +36,22 @@ class Mark(NamedTuple):
 OPENING = (Mark("Reader", 1, 72, 49, 0, -0.188, 0.006), Mark("Conjuror", 1, 72, 140, 0, 0.188, 0.110))
 INSERT = Mark("Bookmark", 73, 120, 7, 0)
 TRACK = Mark("Salute", 121, 264, 1, 62, -1.52, -0.96)
-MEETING = (Mark("Answer", 265, 360, 13, 90), Mark("Visitor", 265, 360, 13, -90))
+MEETING = (Mark("Answer", 265, 360, 13, 81), Mark("Visitor", 265, 360, 13, -81))
 CAST = (*OPENING, INSERT, TRACK, *MEETING)
 
 
 def company(folder, source):
     """Use the acting and character layers only. The source films can stay offline."""
-    from . import muse_repertoire, passante
+    from . import muse_repertoire
 
-    receipt = source / "manifest.json"
-    data = json.loads(receipt.read_bytes())
-    files = data["files"]
-    needed = {"Acting/" + mark.name + ".usdc" for mark in CAST}
-    needed.add("Cast/Source.json")
-    needed.update("Cast/" + name for name in passante.cast_files(files, "Cast/"))
     target = folder / "Company"
-    if (
-        data["study"] != "repertoire"
-        or not needed.issubset(files)
-        or not all(take.local_entry(source, target, name) for name in needed)
-    ):
-        raise ValueError("Expected a complete performance library")
-    muse_repertoire.check_cast(source, data["avatar_sha256"], files)
+    data, files = muse_repertoire.company(source, target)
     for mark in CAST:
         part = data["performances"][mark.name]
         if not part["first"] <= mark.source <= mark.source + mark.end - mark.start <= part["last"]:
             raise ValueError(f"The edit is outside {mark.name}'s recorded performance")
-    take.copy_verified(source, target, {name: files[name] for name in sorted(needed)})
-    return take.digest(receipt), data["avatar_sha256"]
+    take.copy_verified(source, target, files)
+    return take.digest(source / "manifest.json"), data["avatar_sha256"]
 
 
 def rig(stage, name):
@@ -89,7 +77,8 @@ def tip(stage, mark):
     weights = np.asarray(jw).reshape(count, -1)
     skin = np.asarray(query.ComputeSkinningTransforms(mark.frame(54)))
     posed = mannequin.deform(points, indices, weights, skin[:, :3, :3].transpose(0, 2, 1), skin[:, 3, :3])
-    front = np.argmax(posed[:, 2])
+    normal = np.sign(mark.yaw) * rotation(mark.yaw)[0]
+    front = np.argmax(posed @ normal)
     if names.index("finger2-3.R") not in indices[front, weights[front] > 0]:
         raise ValueError("The first point of contact must be the index finger")
     return posed[front]
@@ -121,11 +110,17 @@ def players(path):
             "./Company/Acting/" + mark.name + ".usdc", layerOffset=Sdf.LayerOffset(mark.frame(0))
         )
         gate(group, mark.start, mark.end)
+        if mark in MEETING:
+            marks[mark.name] = tip(stage, mark).tolist()
+    # Rotate the players towards the stalls about their contact, with both
+    # opposing pad tangents in the x=0 plane. Correct half a pad-height
+    # difference per player to avoid sliding a fingertip through its partner.
+    height = float(np.mean([pad[1] for pad in marks.values()]))
+    for mark in CAST:
+        group = UsdGeom.Xform.Get(stage, "/World/" + mark.name)
         origin = np.array([mark.x, 0.0, mark.z])
         if mark in MEETING:
-            pad = tip(stage, mark)
-            origin = -rotation(mark.yaw) @ (pad * [1, 0, 1])
-            marks[mark.name] = pad.tolist()
+            origin = [0, height, 0] - rotation(mark.yaw) @ marks[mark.name]
         group.AddTranslateOp().Set(Gf.Vec3d(*origin))
         group.AddRotateYOp().Set(float(mark.yaw))
     stage.GetRootLayer().Save()
@@ -190,10 +185,19 @@ def lens(time, marks):
         row = marks[i] + (marks[min(i + 1, len(marks) - 1)] - marks[i]) * (p - i)
         target = (1 - follow) * row[:3] + follow * row[3:] + [lead, 0, 0]
         return target + rotation(yaw) @ [0, lift, distance], target, mm, 5.8 - 0.9 * follow, -0.066 * follow
-    u = (time - MEETING[0].start) / 95
-    target = np.array([0.018 - 0.030 * u, 1.471 + 0.106 * u, 0.0])
-    eye = target + rotation(-1.5 - 20.0 * u) @ [0, 0.087 - 0.08 * u, 4.08 - 0.597 * u]
-    return eye, target, 75.0 + 3 * u, 10.5, 0.014
+    # Cut across the extended fingers to the reply. Keep the foreground
+    # brim well outside the focus plane and leave room for her gaze.
+    if time >= REPLY - 0.5:
+        u = (time - REPLY) / (FRAMES - REPLY)
+        pan = rotation(48.6 + 1.5 * u)
+        lead = 0.086 + u * 0.015
+        target = np.array([-0.445 - 0.017 * u, 1.594 + 0.018 * u, -0.285]) + pan @ [lead, 0, 0]
+        eye = target + pan @ [0, 0.058 - u * 0.051, 2.026 - 0.127 * u]
+        return eye, target, 92.0 + 2.0 * u, 6.2, -0.083
+    u = (time - MEETING[0].start) / (REPLY - 1 - MEETING[0].start)
+    target = np.array([0.011 - 0.024 * u, 1.471 + 0.064 * u, 0.0])
+    eye = target + rotation(7.2 - 12.0 * u) @ [0, 0.065 - 0.064 * u, 3.91 - 0.448 * u]
+    return eye, target, 75.0 + 3 * u, 10.5, 0.061
 
 
 def photograph(stage, p):

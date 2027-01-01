@@ -13,7 +13,7 @@ import numpy as np
 from . import muse_gltf, muse_repertoire, take
 
 
-def issued(path):
+def issued(path, clips=("Promenade",)):
     """Extend only a Muse binary, retaining the original buffer and 8K textures."""
     scene = muse_gltf.Scene()
     with path.open("rb") as stream:
@@ -29,7 +29,7 @@ def issued(path):
             or doc["asset"].get("generator") != "Living Worlds / Muse / UsdSkel"
             or len(doc["skins"]) != 1
             or len(doc["skins"][0]["joints"]) != 104
-            or [a["name"] for a in doc["animations"]] != ["Promenade"]
+            or tuple(a["name"] for a in doc["animations"]) != clips
         ):
             raise ValueError("Use the full walking character exported by the Muse studio")
         scene.blob = bytearray(length)
@@ -174,14 +174,18 @@ def animate(scene, role, stage, meshes, offset):
             )
 
 
-def costume(folder, avatar, style, roles):
-    path = style + ".glb"
-    scene = issued(avatar / path)
-    meshes = {
+def surfaces(scene):
+    return {
         node["extras"]["sourcePath"]: (i, scene.doc["meshes"][node["mesh"]])
         for i, node in enumerate(scene.doc["nodes"])
         if "mesh" in node
     }
+
+
+def costume(folder, avatar, style, roles):
+    path = style + ".glb"
+    scene = issued(avatar / path)
+    meshes = surfaces(scene)
     for role, stage, offset in roles:
         if role.action == "Garden":
             key = "/Muse/Face/Mask"

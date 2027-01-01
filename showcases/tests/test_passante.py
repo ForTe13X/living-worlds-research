@@ -304,7 +304,8 @@ class Passage(unittest.TestCase):
             (1, 72, ["Reader", "Conjuror"]),
             (73, 120, ["Bookmark"]),
             (121, 264, ["Salute"]),
-            (265, 360, ["Answer", "Visitor"]),
+            (265, 328, ["Answer", "Visitor"]),
+            (329, 360, ["Answer", "Visitor"]),
         ):
             for t in (first - 135 / 720, last + 135 / 720):
                 self.assertEqual([m.name for m in db.CAST if m.start - 0.5 <= t < m.end + 0.5], names)
@@ -316,8 +317,20 @@ class Passage(unittest.TestCase):
                     self.assertLess(eye[2], aim[2])
                 else:
                     self.assertGreater(eye[2], aim[2])
+        # The actors keep moving on the same clock across the reverse angle.
+        # Both shutter edges must stay inside their respective camera setup.
+        for t in (328 + 135 / 720, 329 - 135 / 720):
+            eye, aim, focal, _, _ = db.lens(t, marks)
+            if t < 328.5:
+                self.assertLess(abs(eye[0] - aim[0]), 0.4)
+                self.assertLess(focal, 80)
+            else:
+                self.assertGreater(eye[0] - aim[0], 1.4)
+                self.assertGreater(focal, 90)
+        self.assertEqual([m.frame(77) for m in db.MEETING], [329, 329])
         left, right = db.MEETING
-        self.assertEqual((left.yaw, right.yaw), (90, -90))
+        self.assertEqual(left.yaw, -right.yaw)
+        self.assertTrue(75 < left.yaw < 90)
         self.assertEqual([m.frame(54) for m in (left, right)], [306, 306])
 
     def test_avatar_and_sealed_take_are_distinct_entry_points(self):
@@ -331,7 +344,9 @@ class Passage(unittest.TestCase):
             self.assertEqual((args.width, args.shutter, args.samples), (2220, 135.0, 168))
             self.assertEqual(args.frames, [1, 61, 62, 144])
             self.assertEqual(take.light_inputs(args.study), {"Theatre.usdc"})
-            self.assertEqual(houdini_master.PRINTS, take.FILMS)
+            self.assertEqual(
+                houdini_master.PRINTS, {k: v for k, v in take.SHOOTS.items() if k != "turntable"}
+            )
             insert = render_atelier.arguments(["--out-dir", d, "signet", "--avatar", d])
             self.assertEqual(insert.frames, list(range(1, 73)))
             mirror = render_atelier.arguments(["--out-dir", d, "miroir", "--avatar", d])

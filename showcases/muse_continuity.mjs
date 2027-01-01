@@ -3,16 +3,17 @@ import * as T from 'three';
 import { openStage } from './muse_stage.mjs';
 import { openGarden } from './muse_garden.mjs';
 import { openMirror } from './muse_mirror.mjs';
+import { openStudio } from './muse_doublure.mjs';
 
 const $=id=>document.getElementById(id);
-const {names,frames,size:[W,H],take,movie,landings,roles,mirror,table,card,centreOffset=0}=JSON.parse($('shot').textContent);
+const {names,frames,size:[W,H],take,movie,landings,roles,studio,mirror,table,card,centreOffset=0}=JSON.parse($('shot').textContent);
 const video=$('film'),still=$('still'),box=$('frameBox'),stage=$('stage');
 const clamp=T.MathUtils.clamp,vec=()=>new T.Vector3();
 const clip=(n,a,b)=>Number.isInteger(n)&&n>=a&&n<=b;
 const source=n=>take+'frames/shot.'+String(n).padStart(4,'0')+'.png';
 const q=new URLSearchParams(location.hash.slice(1));
 const requested=Number(q.get('frame'));
-const insert=!!table,ensemble=!!(roles||mirror);
+const insert=!!table,company=!!(roles||studio),ensemble=company||!!mirror;
 const initial=clip(requested,1,frames.length)?requested:Number($('scrub').value);
 const home=box.dataset.mode;
 if(still){
@@ -26,7 +27,7 @@ const missing='The print is missing. Keep this study beside its Houdini take.';
 if(still)still.onerror=()=>problem(missing);
 
 async function start(){
-  const world=mirror?await openMirror(stage,mirror,centreOffset)
+  const world=studio?await openStudio(stage,names,studio):mirror?await openMirror(stage,mirror,centreOffset)
     :roles?await openGarden(stage,names,frames,roles):await openStage(stage,{insert});
   const {renderer,model,scene,rig,nodes,mixer,action,contacts}=world;
   // All four rigs and their lights share the same shadow map while
@@ -50,7 +51,7 @@ async function start(){
   const rootNode=nodes?.get('root');
   let n=initial,mode=home,running=false,inspect=false;
   let yaw=-62,pitch=1,zoom=1,wipePinned=false;
-  let focus=mirror?mirror.length/2:names.indexOf(roles?'Nose':insert?'card':'head');
+  let focus=studio?0:mirror?mirror.length/2:names.indexOf(roles?'Nose':insert?'card':'head');
   const joint=$('joint'),follow=$('follow');
   const selected=()=>marks[Number(joint.value)];
   let following=false;
@@ -81,7 +82,7 @@ async function start(){
     const [x,y,z]=frames[n-1].marks.slice(3*i,3*i+3);
     const label=inGate(frames[n-1],i)
       ? (still?'Film (':'Camera (')+x.toFixed(1)+', '+y.toFixed(1)+') px' : 'Outside frame';
-    $('pixel').textContent=roles&&!marks[i].visible?'Out of shot':label+' · '+z.toFixed(3)+' m';
+    $('pixel').textContent=company&&!marks[i].visible?'Out of shot':label+' · '+z.toFixed(3)+' m';
     const marker=$('mark');
     const viewport=free()?orbit:shot;
     probe.setFromMatrixPosition(marks[i].matrixWorld).project(viewport);
@@ -92,7 +93,7 @@ async function start(){
   function render(){
     if(!extent)return;
     const framing=ensemble?world.viewFrom(shot,mode,following?selected():null):null;
-    if(roles){
+    if(company){
       for(const option of joint.options)option.disabled=!marks[Number(option.value)].userData.draw;
       if(!selected()?.userData.draw)joint.value=String(focus);
     }
@@ -119,7 +120,7 @@ async function start(){
       const last=focus;
       focus=world.pose(row,n);
       if(!following&&last!==focus&&(!mirror||!inspect))joint.value=String(focus);
-      if(roles&&mode==='orbit'&&(following ? !selected().visible : last!==focus))resetOrbit();
+      if(company&&mode==='orbit'&&(following ? !selected().visible : last!==focus))resetOrbit();
     }else{
       // Move the camera and rig together to keep the lights on the actor.
       model.position.set(0,0,0);
@@ -160,7 +161,7 @@ async function start(){
     const note={
       camera:'USD camera · F follows a point · M toggles sound',
       film:'Original film · Left and right arrows step a frame',
-      outside:mirror?'Visitor and answer · The dotted line marks the glass':'The dotted line follows the card past the camera · Drag to turn',
+      outside:studio?'Studio floor · Drag to look around the set':mirror?'Visitor and answer · The dotted line marks the glass':'The dotted line follows the card past the camera · Drag to turn',
       split:ensemble?'Drag between the finished frame and its 3D set':insert?'Drag to compare the fingertip contact':'Film on the left · Drag to reveal the 3D figure',
       blend:'Move the slider to check alignment',
       orbit:mirror?'The dotted line marks the glass · Drag to turn':'Drag to turn · Scroll to zoom · Double-click to reset',
@@ -189,6 +190,11 @@ async function start(){
     return /wrist/i.test(name) ? .72 : 1.02;
   }
   function resetOrbit(key=mode){
+    if(studio){
+      const desk=world.atBench(),wide=key==='outside';
+      yaw=desk?-130:wide?-39:8;pitch=desk?42:wide?15:4;zoom=1;
+      return;
+    }
     if(mirror){
       yaw=key==='outside'?-69:-87;pitch=key==='outside'?6:5;zoom=1;
       if(following){

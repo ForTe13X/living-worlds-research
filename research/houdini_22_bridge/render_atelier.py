@@ -162,7 +162,7 @@ def arguments(argv=None):
     continuity = studies.add_parser(
         "continuity", help="Inspect a Rebel Muse performance through its USD camera"
     )
-    continuity.add_argument("--take", type=Path, required=True, help="Completed individual Rebel Muse shot")
+    continuity.add_argument("--take", type=Path, required=True, help="Individual Rebel Muse shot")
     continuity.add_argument(
         "--modules", type=Path, required=True, help="node_modules with Three and esbuild"
     )
@@ -176,7 +176,11 @@ def arguments(argv=None):
         help="Include an interactive rehearsal for a Muse shot using Three and esbuild",
     )
     for command in (continuity, deliver):
-        command.add_argument(
+        cast = command.add_mutually_exclusive_group()
+        cast.add_argument(
+            "--ensemble", type=Path, help="Use La doublure's animated Hero GLBs for its 3D rehearsal"
+        )
+        cast.add_argument(
             "--avatar",
             type=Path,
             help="Use this release's portable GLB for an unmodified Promenade rehearsal",
@@ -405,6 +409,19 @@ def arguments(argv=None):
             root.error("Use a new directory for the complete film package")
         if args.study == "continuity" and args.out_dir.parent != args.take.parent:
             root.error("Put the continuity viewer beside its take")
+        if getattr(args, "ensemble", None) is not None:
+            args.ensemble = args.ensemble.resolve()
+            if (
+                not args.modules
+                or args.out_dir.is_relative_to(args.ensemble)
+                or not (args.ensemble / "manifest.json").is_file()
+                or not (args.take / "shoot.json").is_file()
+            ):
+                root.error(
+                    "Use the matching Ensemble and studio take, --modules and a separate rehearsal output"
+                )
+            if args.study == "continuity":
+                return args
         if not (args.take / "manifest.json").is_file():
             root.error("Supply a finished shoot directory with a manifest")
         return args
@@ -1043,25 +1060,23 @@ def main():
         folder = unique_folder(args.out_dir)
         details = fitting_plate.publish(folder, args, houdini_bin(args.hfs, "husk"), acquire_rtx4090_lock)
         record(folder, details)
-    elif args.study == "deliver":
-        from atelier import delivery
+    elif args.study in ("continuity", "deliver"):
+        from atelier import continuity, delivery
 
         def rehearsal(folder, archive):
-            from atelier import continuity
+            if args.ensemble:
+                from atelier import studio_playback
 
-            record(
-                folder,
-                continuity.publish(folder, archive, args.modules, avatar=args.avatar),
-                announce=False,
-            )
+                payload = studio_playback.publish(folder, archive, args.ensemble, args.modules)
+            else:
+                payload = continuity.publish(folder, archive, args.modules, avatar=args.avatar)
+            record(folder, payload, announce=args.study == "continuity")
 
-        delivery.release(args.take, args.out_dir, rehearsal if args.modules else None)
-        print(f"Film package ready at {args.out_dir}", flush=True)
-    elif args.study == "continuity":
-        from atelier import continuity
-
-        folder = unique_folder(args.out_dir)
-        record(folder, continuity.publish(folder, args.take, args.modules, avatar=args.avatar))
+        if args.study == "continuity":
+            rehearsal(unique_folder(args.out_dir), args.take)
+        else:
+            delivery.release(args.take, args.out_dir, rehearsal if args.modules else None)
+            print(f"Film package ready at {args.out_dir}", flush=True)
     elif args.study == "dame":
         from atelier import montage
 

@@ -148,14 +148,14 @@ export function stageRenderer(view){
   return renderer;
 }
 
-export async function openStage(view,{insert=false,progress=null}={}){
+export async function openStage(view,{insert=false,progress=null,studio=false}={}){
   const scene=new T.Scene();
   const renderer=stageRenderer(view);
-  const floor=illumination(scene,insert);
+  const floor=studio?null:illumination(scene,insert);
   const file=await readModel('model',progress);
   const model=file.scene;
   scene.add(model);
-  if(file.animations.length!==1)throw new Error("Can't find the performance");
+  if(!studio&&file.animations.length!==1)throw new Error("Can't find the performance");
   const nodes=new Map(), parts=[], shapes=[], dressed=new Set();
   const maxAnisotropy=renderer.capabilities.getMaxAnisotropy();
   model.traverse(o=>{
@@ -200,6 +200,7 @@ export async function openStage(view,{insert=false,progress=null}={}){
     }
     if(m.map)m.map.anisotropy=Math.min(m.name==='Skin_Mask'?6:4,maxAnisotropy);
   });
+  if(studio)return {model,scene,renderer,clips:file.animations};
   const rig=new T.SkeletonHelper(insert?nodes.get('wrist.R'):model);
   rig.material.depthTest=false;
   rig.material.transparent=true;

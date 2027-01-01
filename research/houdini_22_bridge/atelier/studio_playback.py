@@ -1,0 +1,180 @@
+# SPDX-License-Identifier: MIT
+"""Play La doublure on one shared Hero skin and the original USD camera."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from urllib.parse import quote
+
+import numpy as np
+
+from . import doublure, muse_ensemble, muse_gltf, muse_repertoire, tabletop, take
+
+CUES = [
+    (1, "Sitting"),
+    (73, "Card"),
+    (121, "Crossing"),
+    (240, "Salute"),
+    (265, "Meeting"),
+    (306, "Touch"),
+    (doublure.REPLY, "The reply"),
+]
+JOINTS = ("head", "wrist.R", "finger2-3.R", "finger1-3.R", "wrist.L", "foot.L", "foot.R", "root")
+GRIP = ("wrist.R", "finger2-3.R", "finger1-3.R", "finger4-3.R")
+ACTIONS = ("Promenade", "Salute", "Conjuror", "Visitor")
+
+
+def combined(company, ensemble, path):
+    """Share one copy of the skin, clothes, 8K maps and skeleton in the player."""
+    from pxr import Usd, UsdGeom
+
+    scene = muse_ensemble.issued(ensemble / "Fedora.glb", ACTIONS)
+    meshes = muse_ensemble.surfaces(scene)
+    # Conjuror and Reader share the two garden pigments. The two right
+    # sleeves share the same corrective geometry on both sides of the glass.
+    # Switch just the hair, necktie and animation for the second player.
+    for role in (muse_repertoire.ROLES["poste"][0], muse_repertoire.ROLES["miroir"][1]):
+        stage = Usd.Stage.Open(str(company / "Acting" / (role.name + ".usdc")))
+        if stage.GetCompositionErrors():
+            raise ValueError(f"Missing references for {role.name}")
+        base = UsdGeom.Xformable(stage.GetDefaultPrim()).GetLocalTransformation()
+        muse_ensemble.animate(scene, role, stage, meshes, np.asarray(base)[3, :3])
+        if role.action == "Garden":
+            scene.hero = stage
+            for branch in ("Hair", "Necktie"):
+                for prim in stage.GetPrimAtPath("/Muse/" + branch).GetChildren():
+                    mesh = muse_gltf.surface(scene, prim, "Loose_")
+                    meshes["Loose_" + prim.GetName()] = (len(scene.doc["nodes"]) - 1, mesh)
+    scene.write(path)
+
+
+def furniture(stage, path):
+    scene = muse_gltf.Scene()
+    for name in ("skins", "animations"):
+        del scene.doc[name]
+    for group in ("/Studio", "/Studio/Desk"):
+        tabletop.group(scene, stage, group)
+    scene.write(path)
+
+
+def measurements(stage, info):
+    """Sample the directed poses independently. The WebGL rig supplies its own projected marks."""
+    from pxr import UsdGeom
+
+    from .continuity import camera_record
+
+    camera = UsdGeom.Camera.Get(stage, info["camera"])
+    size = (info["width"], info["height"])
+    names = []
+    actors = {}
+    queries = {}
+    for data in info["cast"]:
+        mark = doublure.Mark(**data)
+        name = mark.name
+        group = stage.GetPrimAtPath("/World/" + name)
+        path = group.GetPath().AppendChild("Player")
+        lead = stage.GetPrimAtPath(path)
+        style = lead.GetVariantSets().GetVariantSelection("styling")
+        part = "Insert" if mark.name == "Bookmark" else style
+        joints = GRIP if part == "Insert" else JOINTS
+        offset = len(names)
+        names.extend(name + " · " + joint for joint in joints)
+        _, query, labels = doublure.rig(stage, name)
+        queries[name] = (query, [labels.index(key) for key in joints])
+        matrix = UsdGeom.Xformable(group).ComputeLocalToWorldTransform(mark.start)
+        actors[name] = {
+            "part": part,
+            "start": mark.start,
+            "end": mark.end,
+            "source": mark.source,
+            "matrix": np.asarray(matrix).ravel().tolist(),
+            "joints": joints,
+            "first": offset,
+            "opening": mark.start - query.GetAnimQuery().GetJointTransformTimeSamples()[0],
+        }
+    frames = []
+    for f in range(1, info["count"] + 1):
+        live = [k for k, m in actors.items() if m["start"] <= f <= m["end"]]
+        cache = UsdGeom.XformCache(f)
+        points = np.zeros((len(names), 4))
+        points[:, 3] = 1
+        present = np.zeros(len(names), dtype=bool)
+        for name in live:
+            query, indices = queries[name]
+            poses = np.asarray(query.ComputeJointWorldTransforms(cache))
+            start = actors[name]["first"]
+            points[start : start + len(indices)] = poses[indices, 3, :]
+            present[start : start + len(indices)] = True
+        row = camera_record(camera.GetCamera(f), points, size)
+        screen = np.asarray(row["marks"]).reshape(-1, 3)
+        screen[~present] = 0
+        row.update(marks=screen.ravel().tolist(), active=live)
+        frames.append(row)
+    return {
+        "names": names,
+        "frames": frames,
+        "studio": actors,
+        "size": size,
+        "styling": "Loose / Fedora",
+        "landings": [{"frame": f, "label": name} for f, name in CUES],
+    }
+
+
+def publish(folder, source, ensemble, modules):
+    from pxr import Usd
+
+    from . import continuity
+
+    if folder.parent != source.parent:
+        raise ValueError("Keep the rehearsal beside its source")
+    layout = not (source / "manifest.json").exists()
+    receipt = source / ("shoot.json" if layout else "manifest.json")
+    digest = take.digest(receipt)
+    info = json.loads(receipt.read_bytes())
+    library = json.loads((ensemble / "manifest.json").read_bytes())
+    if (
+        info["study"] != "doublure"
+        or info["count"] != doublure.FRAMES
+        or library["study"] != "ensemble"
+        or any(library[k] != info[k] for k in ("avatar_sha256", "repertoire_sha256"))
+        or not take.match(ensemble, {k: library["files"][k] for k in ("Fedora.glb", "Bookmark.glb")})
+        or not take.match(source, info["inputs"])
+    ):
+        raise ValueError("Use the same sealed cast and studio performance library as the shot")
+    stage = Usd.Stage.Open(str(source / "Theatre.usdc"))
+    if stage.GetCompositionErrors():
+        raise ValueError("The studio is missing part of the cast")
+    shot = measurements(stage, info)
+    if layout:
+        shot.update(layout=True, foley_sha256=info["inputs"]["Foley.wav"])
+    else:
+        shot.update(take="../" + quote(source.name, safe="") + "/", movie=info["movie"]["mp4_path"])
+    take.write(folder / "Camera.json", shot)
+    with TemporaryDirectory(dir=folder) as tmp:
+        model = Path(tmp) / "Players.glb"
+        combined(source / "Company", ensemble, model)
+        room = Path(tmp) / "Atelier.glb"
+        furniture(stage, room)
+        digests = continuity.write_page(
+            folder,
+            "doublure",
+            shot,
+            {"model": model, "hand": ensemble / "Bookmark.glb", "room": room},
+            modules,
+            audio=source / "Foley.wav" if layout else None,
+        )
+    if digest != take.digest(receipt) or digests["hand"] != library["files"]["Bookmark.glb"]:
+        raise ValueError("Studio source changed during the export")
+    return {
+        "study": "layout" if layout else "continuity",
+        "take": source.name,
+        "page": continuity.LAYOUT if layout else continuity.PAGE,
+        "source_shoot_sha256" if layout else "source_manifest_sha256": digest,
+        "ensemble_sha256": take.digest(ensemble / "manifest.json"),
+        "count": len(shot["frames"]),
+        "points": len(shot["names"]),
+        "styling": shot["styling"],
+        "glb_sha256": digests,
+    }

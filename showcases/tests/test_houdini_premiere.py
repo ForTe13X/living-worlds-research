@@ -808,7 +808,21 @@ class PremiereTests(unittest.TestCase):
             performances={role: {"first": 1, "cue": 1, "last": 2} for role in plays},
         )
         with patch.object(self.programme, "cast") as cast:
+            clips = {
+                "Fedora.glb": ["Promenade", "Salute", "Conjuror", "Visitor"],
+                "Loose.glb": ["Promenade", "Reader", "Answer"],
+                "Bookmark.glb": ["Bookmark"],
+            }
+            record(
+                self.root / "Ensemble",
+                {**{k: b"model" for k in clips}, "Notes.md": b"notes"},
+                study="ensemble",
+                avatar_sha256="Studio",
+                repertoire_sha256=premiere.file_digest(folder / "manifest.json"),
+                clips=clips,
+            )
             pages = self.programme.repertoire(actor, {"poste": take})
+            self.assertIn("Ensemble/Loose.glb", [link for label, link in pages["files"]])
             self.assertEqual(pages["size"], (32, 20))
             self.assertEqual(pages["mate"][1], "Repertoire/Prints/Bookmark.png")
             self.assertIs(cast.call_args.args[2], actor)
@@ -818,6 +832,55 @@ class PremiereTests(unittest.TestCase):
             (folder / "Acting/Answer.usdc").write_bytes(b"changed")
             with self.assertRaisesRegex(ValueError, "changed file"):
                 self.programme.repertoire(actor, {})
+
+    def test_studio_rehearsal_follows_each_cut_and_the_issued_card(self):
+        from atelier import doublure
+
+        package = self.root / "La-Doublure"
+        cast = [m._asdict() for m in doublure.CAST]
+        movie = "La-Doublure.mp4"
+        archive = package / "Houdini"
+        source = record(archive, {movie: b"film"}, study="doublure", cast=cast, movie={"mp4_path": movie})
+        ensemble = record(self.root / "Ensemble", {"Bookmark.glb": b"prop"})
+        shot = {
+            "take": "../Houdini/",
+            "movie": movie,
+            "styling": "Loose / Fedora",
+            "size": [2160, 1200],
+            "names": [str(i) for i in range(44)],
+            "studio": {m["name"]: m for m in cast},
+            "frames": [
+                {"active": [m.name for m in doublure.CAST if m.start <= f <= m.end], "marks": [0.0] * 132}
+                for f in range(1, 361)
+            ],
+        }
+
+        def screen():
+            record(
+                package / "Rehearsal",
+                {"Camera.json": json.dumps(shot).encode(), "On-Set.html": b"3D"},
+                study="continuity",
+                take="Houdini",
+                page="On-Set.html",
+                count=360,
+                points=44,
+                source_manifest_sha256=source,
+                ensemble_sha256=ensemble,
+                styling=shot["styling"],
+                glb_sha256={
+                    "hand": hashlib.sha256(b"prop").hexdigest(),
+                    "model": "figure",
+                    "room": "studio",
+                },
+            )
+            entry = {"size": (2160, 1200), "frames": [None] * 360, "files": []}
+            self.programme.rehearsal(package, entry, premiere.manifest(archive / "manifest.json"))
+            return entry["rehearsal"]
+
+        self.assertTrue(screen().endswith("On-Set.html"))
+        shot["frames"][72]["active"] = ["Reader"]
+        with self.assertRaisesRegex(ValueError, "frame 73"):
+            screen()
 
     def test_sculpture_needs_the_same_held_poses_and_camera_stages(self):
         actor = {"receipt": "Studio"}

@@ -22,6 +22,7 @@ VIEWS = {
     "signet": ("Le signet", "Gesture", 38, "the hand and the card"),
     "passante": ("La passante", "Footfalls", 61, "all 104 joints"),
     "miroir": ("Le miroir", "Gesture", 76, "in-frame marks on both performers"),
+    "doublure": ("La doublure", "Scenes", 72, "in-frame joints"),
 }
 
 
@@ -30,7 +31,7 @@ def verified_cast(source, *, layout=None):
     receipt = "shoot.json" if layout else "manifest.json"
     data = json.loads((source / receipt).read_text(encoding="utf8"))
     key = data.get("study")
-    if key not in VIEWS or (layout and layout != key):
+    if key not in VIEWS or key == "doublure" or (layout and layout != key):
         raise ValueError("Expected a Rebel Muse take")
     stem, count = take.FILMS[key]
     movie = stem + ".mp4"
@@ -301,6 +302,7 @@ def write_page(folder, study, shot, models, modules, *, audio=None):
     title, group, poster, tracked = VIEWS[study]
     garden = study == "poste"
     mirror = study == "miroir"
+    group_view = garden or mirror or study == "doublure"
     template = muse_viewer.HERE / "muse_continuity.html.in"
     script = muse_viewer.bundle_script(modules, "muse_continuity.mjs")
     page = template.read_text(encoding="utf8")
@@ -330,13 +332,15 @@ def write_page(folder, study, shot, models, modules, *, audio=None):
         "MARKS": group,
         "COUNTER": f"{len(shot['frames']):03}",
         "POSTER": f"{poster:03}",
-        "OUTSIDE": '<button data-mode="outside">Outside</button>' if garden or mirror else "",
-        "INSPECT": "Points" if garden or mirror else "Joints",
+        "OUTSIDE": '<button data-mode="outside">Outside</button>' if group_view else "",
+        "INSPECT": "Points" if group_view else "Joints",
         "TRACKED": tracked,
     }.items():
         page = page.replace(f"@@{key}@@", value)
     if garden:
         page = page.replace("37/20", "5/3").replace("--ratio:1.85", "--ratio:1.666667")
+    elif study == "doublure":
+        page = page.replace("37/20", "9/5").replace("--ratio:1.85", "--ratio:1.8")
     page = page.replace("@@SCRIPT@@", script)
     encoded = json.dumps(shot, separators=(",", ":"), allow_nan=False).replace("<", r"\u003c")
     page = page.replace("@@CAMERA@@", encoded)
