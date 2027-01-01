@@ -35,7 +35,14 @@ def record(folder, assets, *, manifest="manifest.json", **fields):
     return premiere.file_digest(receipt)
 
 
-def film(folder, stem="Basalt-Steps", study="courtyard", size=(32, 18), *, count=144):
+def bookends(folder, data, names, verify=premiere.verify_prints):
+    """Exercise both ends of a join. Film tests check the entire sequence."""
+    if len(names) != data["count"]:
+        raise ValueError("Unexpected number of prints")
+    verify(folder, data, [names[0], names[-1]])
+
+
+def film(folder, stem="Basalt-Steps", study="courtyard", size=(32, 18), *, count=144, ends_only=False):
     scene = "Stage.hiplc" if study == "poste" else f"{stem}-02.hiplc"
     clip = f"{stem}.mp4"
     assets = {
@@ -46,7 +53,8 @@ def film(folder, stem="Basalt-Steps", study="courtyard", size=(32, 18), *, count
     }
     if study == "poste":
         assets.update({"Foley.wav": b"stereo mix", "Theatre.usdc": b"stage"})
-    assets.update({f"frames/shot.{n:04d}.png": png(size, n) for n in range(1, count + 1)})
+    selected = (1, count) if ends_only else range(1, count + 1)
+    assets.update({f"frames/shot.{n:04d}.png": png(size, n) for n in selected})
     record(
         folder,
         assets,
@@ -740,6 +748,7 @@ class PremiereTests(unittest.TestCase):
         self.assertTrue(payload["muse"]["figureOnly"])
         self.assertEqual(payload["muse"]["refit"]["avatar"], alternate["viewer"])
 
+    @patch.object(premiere, "verify_prints", bookends)
     def test_rotation_join_matches_the_held_cast_and_reuses_the_original_prints(self):
         move = "Parts/Promenade.usdc"
         component = "Rebel-Muse.usda"
@@ -766,7 +775,7 @@ class PremiereTests(unittest.TestCase):
             "Foley.wav": b"silence",
             "Theatre.usdc": b"studio",
             "Turntable.mp4": b"film",
-            **{f"frames/shot.{n:04d}.png": png((16, 20), n) for n in range(1, 145)},
+            **{f"frames/shot.{n:04d}.png": png((16, 20), n) for n in (1, 144)},
         }
 
         def roll(folder, view, styling, pose):
@@ -879,6 +888,7 @@ class PremiereTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "source frame"):
             project()
 
+    @patch.object(premiere, "verify_prints", bookends)
     def test_each_entrance_returns_to_the_photographed_actor(self):
         name = "La-Compagnie"
         folder = self.root / name
@@ -935,7 +945,7 @@ class PremiereTests(unittest.TestCase):
         self.assertEqual(company["url"], "La-Compagnie/Casting.html")
         self.assertEqual(company["receipt"], receipt)
         archive = self.root / "Le-Relais" / "Houdini"
-        film(archive, "Le-Relais", "relais", (40, 20))
+        film(archive, "Le-Relais", "relais", (40, 20), ends_only=True)
         path = archive / "manifest.json"
         data = json.loads(path.read_bytes())
         recorded = {k: (archive / k).read_bytes() for k in data.pop("files")}
@@ -985,6 +995,7 @@ class PremiereTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "mismatched fitting"):
             self.programme.casting(name)
 
+    @patch.object(premiere, "verify_prints", bookends)
     def test_short_films_bind_each_glb_to_the_same_actor_and_exposure_clock(self):
         actor = {"receipt": "studio"}
         for study, stem, count, size, cast, kind, model in (
@@ -1001,7 +1012,7 @@ class PremiereTests(unittest.TestCase):
                 folder = self.root / model
                 receipt = record(folder, company, finish="CloseUp", tieFit="Fitted" if extra else None)
                 archive = self.root / stem / "Houdini"
-                film(archive, stem, study, size, count=count)
+                film(archive, stem, study, size, count=count, ends_only=True)
                 data = json.loads((archive / "manifest.json").read_bytes())
                 files = data["files"]
                 for path, value in {

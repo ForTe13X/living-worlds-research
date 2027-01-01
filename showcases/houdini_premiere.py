@@ -262,6 +262,18 @@ def image_size(path: Path, content: bytes | None = None) -> tuple[int, int]:
     return size
 
 
+def verify_prints(folder, data, names):
+    """Check each numbered PNG once, using the same bytes for both checks."""
+    size = data["width"], data["height"]
+    for i, name in enumerate(names, 1):
+        frame = recorded(folder, data, name)
+        content = frame.read_bytes() if frame.is_file() else b""
+        if not content or hashlib.sha256(content).hexdigest() != data["files"][name]:
+            raise ValueError(f"Missing or changed file {frame}")
+        if image_size(frame, content) != size:
+            raise ValueError(f"Unexpected dimensions at frame {i} of {data['stem']}")
+
+
 class Programme:
     """Resolve local assets without embedding machine paths or copying artwork."""
 
@@ -320,18 +332,9 @@ class Programme:
         if package != archive and (package / name).exists():
             movie = checked(package / name, data["files"][name])
         inspect_master(movie, size, 0.0, self.ffprobe, frame_count=frame_count)
-        # Numbered prints dominate the work. Read each PNG once so both
-        # checks see the same bytes and keep only one frame in memory.
-        frames = []
-        for i in range(1, frame_count + 1):
-            name = f"frames/shot.{i:04d}.png"
-            frame = recorded(archive, data, name)
-            content = frame.read_bytes() if frame.is_file() else b""
-            if not content or hashlib.sha256(content).hexdigest() != data["files"][name]:
-                raise ValueError(f"Missing or changed file {frame}")
-            if image_size(frame, content) != size:
-                raise ValueError(f"Unexpected dimensions at frame {i} of {stem}")
-            frames.append(archive_url + name)
+        names = [f"frames/shot.{i:04d}.png" for i in range(1, frame_count + 1)]
+        verify_prints(archive, data, names)
+        frames = [archive_url + name for name in names]
         files = [
             ["Take folder", archive_url],
             [scene.name, self.url(scene)],
