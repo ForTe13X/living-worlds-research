@@ -1325,6 +1325,8 @@ class Programme:
             for title, name in (("Arcade · USD", "Arcade.usdc"), ("Footsteps", "Sound.json")):
                 entry["files"].append([title, self.url(self.asset(source, info, name))])
         guides = set()
+        # Only model releases matched to this take may drive its rehearsal.
+        models = {}
         for level, size in (("Stage", 2048), ("Hero", 8192)):
             pack = self.root / f"{folder.name}-{level}"
             if not (pack / "manifest.json").is_file():
@@ -1344,6 +1346,7 @@ class Programme:
             ):
                 raise ValueError(f"The {level} GLB must come from this {stem} take")
             glb = self.asset(pack, release, release["asset"])
+            models[file_digest(pack / "manifest.json")] = release["files"][release["asset"]]
             entry["files"].append(
                 [f"{label} · {level} GLB · {round(glb.stat().st_size / 1e6)} MB", self.url(glb)]
             )
@@ -1351,7 +1354,7 @@ class Programme:
             if release["files"]["Notes.md"] not in guides:
                 entry["files"].append([f"{label} · import notes", self.url(notes)])
                 guides.add(release["files"]["Notes.md"])
-        self.rehearsal(self.root / folder, entry, info)
+        self.rehearsal(self.root / folder, entry, info, models=models)
         return entry
 
     def screen_test(self, actor: dict, *, close_up=False) -> dict:
@@ -1638,7 +1641,9 @@ class Programme:
 
         self.rehearsal(package, entry, data, actor)
 
-    def rehearsal(self, package: Path, entry: dict, data: dict, actor: dict | None = None) -> None:
+    def rehearsal(
+        self, package: Path, entry: dict, data: dict, actor: dict | None = None, *, models: dict | None = None
+    ) -> None:
         """Use only the camera and models published from this exact take."""
         rehearsal = package / "Rehearsal"
         if not rehearsal.exists():
@@ -1730,15 +1735,11 @@ class Programme:
                 if set(row.get("active", [])) != roles or len(row["marks"]) != 3 * points:
                     raise ValueError(f"Wrong garden performance at frame {tick}")
         elif smile or evening:
-            models = {}
             cast = ["Promenade"] if evening else ["Reader", "Conjuror"]
             stem = "Heure-Bleue" if evening else "Le-Sourire"
-            for level in ("Stage", "Hero"):
-                library = self.root / f"{stem}-{level}" / "manifest.json"
-                if library.is_file():
-                    models[file_digest(library)] = manifest(library)["files"][stem + ".glb"]
             if (
-                record.get("ensemble_sha256") not in models
+                not models
+                or record.get("ensemble_sha256") not in models
                 or record.get("glb_sha256") != {"model": models[record["ensemble_sha256"]]}
                 or any(bool(shot.get(k)) != smile for k in ("pair", "loop", "silent"))
                 or bool(shot.get("evening")) != evening

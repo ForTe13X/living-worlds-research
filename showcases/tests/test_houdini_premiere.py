@@ -1412,11 +1412,43 @@ class PremiereTests(unittest.TestCase):
                     revision = self.programme.short(actor, study, refit=True)
                     self.assertTrue(revision["frames"][57].startswith("Le-Sourire-Refit/"))
                     self.assertNotIn(f"{stem}-Stage/{asset}", dict(revision["files"]).values())
-                    record(self.root / "Le-Sourire-Refit-Stage", payloads, **release)
-                    self.assertIn(
-                        f"{stem}-Refit-Stage/{asset}",
-                        dict(self.programme.short(actor, study, refit=True)["files"]).values(),
-                    )
+                    # Both sittings have the same title. Only the revised cast belongs on this set.
+                    revised = self.root / f"{stem}-Refit-Stage"
+                    record(revised, {**payloads, asset: b"revised pair"}, **release)
+                    camera = {
+                        "take": "../Houdini/",
+                        "movie": data["movie"]["mp4_path"],
+                        "size": size,
+                        "styling": "Loose / Fedora",
+                        "pair": True,
+                        "silent": True,
+                        "loop": True,
+                        "names": list(range(26)),
+                        "studio": dict.fromkeys(cast),
+                        "frames": [{"active": cast, "marks": [0] * 78}] * count,
+                    }
+                    for models in (revised, pack):
+                        record(
+                            refit / "Rehearsal",
+                            {"Camera.json": json.dumps(camera).encode(), "On-Set.html": b"pair"},
+                            study="continuity",
+                            take="Houdini",
+                            page="On-Set.html",
+                            source_manifest_sha256=premiere.file_digest(refit / "Houdini/manifest.json"),
+                            count=count,
+                            styling=camera["styling"],
+                            points=26,
+                            surface_points=20,
+                            ensemble_sha256=premiere.file_digest(models / "manifest.json"),
+                            glb_sha256={"model": premiere.file_digest(models / asset)},
+                        )
+                        if models == revised:
+                            shown = self.programme.short(actor, study, refit=True)
+                            self.assertIn(f"{stem}-Refit-Stage/{asset}", dict(shown["files"]).values())
+                            self.assertEqual(shown["rehearsal"], "Le-Sourire-Refit/Rehearsal/On-Set.html")
+                        else:
+                            with self.assertRaisesRegex(ValueError, "filmed cast"):
+                                self.programme.short(actor, study, refit=True)
                 record(pack, payloads, **dict(release, shoot_sha256="other"))
                 with self.assertRaisesRegex(ValueError, "GLB"):
                     self.programme.short(actor, study)
