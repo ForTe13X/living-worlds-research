@@ -62,8 +62,12 @@ def cheek_fold(x, y, z):
     side = np.tanh(x / 7.2)
     reach = (-34 - y) / 27
     distance = abs(x) - 15.2 - (30.6 + 1.42 * side) * reach + 9.55 * reach**2
+    # Measure across the fold, perpendicular to its tangent. Horizontal
+    # offsets alone pinch the skin where the line meets the nasal wing.
+    slope = (30.6 + 1.42 * side - 19.1 * reach) / 27
+    distance /= np.hypot(1.0, slope)
     depth = fade(-22, -3, z)
-    crease = fade(-70, -57, y) * fade(-30, -38, y) * depth
+    crease = fade(-70, -57, y) * fade(-31, -43, y) * depth
     return side, distance, depth, crease
 
 
@@ -115,11 +119,11 @@ class SmileArc:
         dy += 1.54 * spot((v + width + 0.77) / 5.78) * front * fade(0.97, 0.51, a)
         # The cheek mass travels obliquely over the fixed upper jaw.
         # A shallow trough starts at the nasal wing and follows its edge.
-        bank = spot((distance - 6.6) / 8.42, (y + 44.6) / 18.0) * crease
-        line = spot(distance / 2.43) * crease
-        dx += side * (0.32 * bank - 0.57 * line)
-        dy += 1.54 * bank
-        dz += 2.17 * bank - 1.59 * line
+        bank = spot((distance - 6.4) / 8.93, (y + 44.6) / 18.0) * crease
+        line = spot(distance / 2.82) * crease
+        dx += side * (0.37 * bank - 0.21 * line)
+        dy += 1.12 * bank
+        dz += 1.55 * bank - 0.88 * line
         knot = spot((a - 1.135) / 0.106, (v - 0.8 + 11 * (a - 1.13)) / 4.8) * depth
         dz -= 1.56 * knot * fade(1.34, 1.23, a)
         delta = np.column_stack((dx, dy, dz))
@@ -134,11 +138,11 @@ def smile_bloom(points, rgb, amount):
     x, y, z = points.T
     a = abs(x)
     side, distance, depth, crease = cheek_fold(x, y, z)
-    line = spot(distance / 1.96) * crease
+    line = spot(distance / 1.87) * crease
     blush = spot((a - 36) / 16, (y + 30) / 11) * depth
     # Continue the shadow around the contact point.
     fold = spot((a - 30.1 - side * 1.7) / 4.87, (y + 59.5 - 3.2 * amount) / 3.1) * depth
-    loss = np.outer(line, [0.22, 0.273, 0.247]) + np.outer(fold, [0.46, 0.61, 0.57])
+    loss = np.outer(line, [0.173, 0.213, 0.191]) + np.outer(fold, [0.46, 0.61, 0.57])
     loss += np.outer(blush, [-0.043, 0.065, 0.048])
     rgb *= np.exp(-loss * amount)
 

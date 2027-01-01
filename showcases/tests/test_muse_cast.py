@@ -47,6 +47,16 @@ class HeadStructure(unittest.TestCase):
         axes = [arc(points + d) - arc(points - d) for d in 0.01 * np.eye(3)]
         jacobian = np.stack(axes, axis=2) / 0.02
         self.assertGreater(np.min(np.linalg.det(jacobian)), 0.4)
+        # A shallow cheek under a raking key should still see the lamp
+        # on the nasal side of the smile. A trough that narrows at the
+        # wing leaves a dark island even if every triangle is valid.
+        x, y = np.meshgrid(np.arange(-36.0, -12.0, 0.25), np.arange(-48.0, -32.0, 0.25))
+        skin = np.stack((x, y, 12.0 + 0.24 * (x + 21.0)), axis=-1)
+        lifted = arc(skin.reshape(-1, 3)).reshape(skin.shape)
+        dy, dx = np.gradient(lifted, axis=(0, 1))
+        n = np.cross(dx, dy)
+        light = n @ [-0.763, 0.351, 0.542] / np.linalg.norm(n, axis=-1)
+        self.assertGreater(light.min(), 0.25)
         with self.assertRaisesRegex(ValueError, "open lip arc"):
             SmileArc([centre, centre], 0.5)
 
