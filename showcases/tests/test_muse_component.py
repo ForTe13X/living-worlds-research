@@ -143,6 +143,35 @@ class Component(unittest.TestCase):
         turn = next(f for f, v in reader["r0z"] if v < -5)
         self.assertLess(gaze, turn)
 
+    def test_exchange_loop_holds_no_extra_frame_and_instances_keep_their_own_smile(self):
+        import numpy as np
+        from atelier import muse_gltf
+
+        shutter = [f + s for f in range(1, 98) for s in (-0.1875, 0, 0.1875)]
+        times, seconds = muse_gltf.sample_clock(shutter, 96, 24, True)
+        self.assertEqual(times, shutter[1:-1])
+        self.assertEqual((seconds[0], seconds[-1]), (0, 4))
+        with self.assertRaisesRegex(ValueError, "return"):
+            muse_gltf.sample_clock(shutter[:-2], 96, 24, True)
+        samples, held = muse_gltf.sample_clock(shutter[:6], 2, 24, False)
+        self.assertEqual(samples[-1], samples[-2])
+        self.assertEqual(held[-1], 2 / 24)
+
+        scene = muse_gltf.Scene(pose_at_open=True)
+        mesh = {"name": "Mask", "extras": {"targetNames": ["Smile"]}}
+        scene.channels = ["Smile"]
+        scene.time = scene.accessor([0, 2, 4], limit=True)
+        for i in range(2):
+            scene.doc["skins"].append({})
+            scene.weights.clear()
+            scene.curves = np.array([[i], [1 - i], [i]])
+            muse_gltf.instance(scene, mesh, "/Face/Mask", shared=0 if i else None)
+        self.assertEqual(len(scene.doc["meshes"]), 1)
+        self.assertEqual(
+            [(n["mesh"], n["skin"], n["weights"]) for n in scene.doc["nodes"]], [(0, 0, [0]), (0, 1, [1])]
+        )
+        self.assertEqual(len(scene.doc["animations"][0]["samplers"]), 2)
+
     def test_ensemble_has_one_source_for_the_walk_and_all_six_actions(self):
         from contextlib import redirect_stderr
         from pathlib import Path
@@ -163,6 +192,11 @@ class Component(unittest.TestCase):
             study = render_atelier.arguments([*cmd[:-1], "smile", *pack])
             self.assertEqual(len(study.frames), 96)
             self.assertEqual(study.width, 1944)
+            (actor / "Houdini").mkdir()
+            (actor / "Houdini/shoot.json").touch()
+            pair = render_atelier.arguments([*cmd[:-1], "pair", "--smile", str(actor), "--stage"])
+            self.assertEqual(pair.smile, actor / "Houdini")
+            self.assertTrue(pair.stage)
             with self.assertRaises(SystemExit):
                 render_atelier.arguments([*cmd[:-1], "smile", *pack, "--frames", "97"])
             self.assertEqual(render_atelier.arguments(cmd + walk + roles).repertoire, actor)

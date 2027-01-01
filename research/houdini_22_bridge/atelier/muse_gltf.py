@@ -179,7 +179,16 @@ class Scene:
 
 
 def rig(
-    scene, stage, *, actor="/Muse", player="Player", frames=None, namespace="", mirror_z=False, offset=None
+    scene,
+    stage,
+    *,
+    actor="/Muse",
+    player="Player",
+    frames=None,
+    namespace="",
+    mirror_z=False,
+    offset=None,
+    loop=False,
 ):
     from pxr import UsdSkel
 
@@ -226,10 +235,25 @@ def rig(
         },
     )
     source = UsdSkel.Animation.Get(stage, actor + "/" + player)
-    return performance(scene, source, order, bones, np.asarray(t), frames, mirror_z=mirror_z, offset=offset)
+    return performance(
+        scene, source, order, bones, np.asarray(t), frames, mirror_z=mirror_z, offset=offset, loop=loop
+    )
 
 
-def performance(scene, source, order, bones, rest, frames, *, mirror_z=False, offset=None):
+def sample_clock(times, frames, fps, loop):
+    """Keep the shutter samples inside a closed loop, or hold a take's last pose."""
+    if loop:
+        if not frames or 1.0 not in times or 1.0 + frames not in times:
+            raise ValueError("A loop needs its first and matching return keys")
+        clock = [t for t in times if 1.0 <= t <= 1.0 + frames]
+        return clock, (np.asarray(clock) - 1.0) / fps
+    end = times[-1] + 1.0 if frames is None else times[0] + frames
+    if not times[-1] < end:
+        raise ValueError("Animation extends beyond the shot")
+    return [*times, times[-1]], (np.r_[times, end] - times[0]) / fps
+
+
+def performance(scene, source, order, bones, rest, frames, *, mirror_z=False, offset=None, loop=False):
     """Sample another action on an existing skin, including shutter and root travel."""
     scene.weights.clear()
     stage = source.GetPrim().GetStage()
@@ -239,15 +263,14 @@ def performance(scene, source, order, bones, rest, frames, *, mirror_z=False, of
     times = ro.GetTimeSamples()
     # The walking clip begins at centre shutter. A photographed insert
     # includes the lead-in to exposure one, down to the shutter fraction.
-    end = times[-1] + 1.0 if frames is None else times[0] + frames
-    if not times[-1] < end:
-        raise ValueError("Animation extends beyond the shot")
-    seconds = (np.r_[times, end] - times[0]) / stage.GetTimeCodesPerSecond()
+    clock, seconds = sample_clock(times, frames, stage.GetTimeCodesPerSecond(), loop)
     scene.time = scene.accessor(seconds, limit=True)
 
     def sampled(attr):
-        a = np.array([np.asarray(attr.Get(t)) for t in times])
-        return np.concatenate((a, a[-1:]))
+        values = np.array([np.asarray(attr.Get(t)) for t in clock])
+        if loop and not np.allclose(values[0], values[-1], rtol=0, atol=1e-6):
+            raise ValueError(f"Unclosed performance at {attr.GetPath()}")
+        return values
 
     positions = sampled(tr)
     if offset is not None:
@@ -265,7 +288,7 @@ def performance(scene, source, order, bones, rest, frames, *, mirror_z=False, of
     scene.channels = list(source.GetBlendShapesAttr().Get() or [])
     if scene.channels:
         scene.curves = sampled(source.GetBlendShapeWeightsAttr())
-    return times
+    return clock if loop else times
 
 
 def triangles(quads):
@@ -541,14 +564,14 @@ def surface(scene, prim, prefix="", *, namespace="", mirror_z=False, retained=No
     return mesh
 
 
-def instance(scene, mesh, source, *, alternative=False):
+def instance(scene, mesh, source, *, alternative=False, shared=None, namespace=""):
     """Bind a surface to the current skin and that skin's animation."""
-    key = mesh["name"]
+    key = namespace + mesh["name"]
     node = scene.add(
         "nodes",
         {
             "name": key,
-            "mesh": scene.add("meshes", mesh),
+            "mesh": scene.add("meshes", mesh) if shared is None else shared,
             "skin": len(scene.doc["skins"]) - 1,
             "extras": {"sourcePath": source, "alternative": alternative},
         },
@@ -557,6 +580,8 @@ def instance(scene, mesh, source, *, alternative=False):
     if names := tuple(mesh.get("extras", {}).get("targetNames", ())):
         idx = [scene.channels.index(k) for k in names]
         curve = scene.curves[:, idx].ravel()
+        if scene.pose_at_open:
+            scene.doc["nodes"][node]["weights"] = curve[: len(names)].tolist()
         scene.weights[names] = scene.channel(
             node, "weights", scene.time, curve, reuse=scene.weights.get(names)
         )

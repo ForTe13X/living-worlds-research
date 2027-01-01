@@ -76,6 +76,9 @@ def arguments(argv=None):
     component.add_argument(
         "--close-up", action="store_true", help="Offer the close-up sculpt alongside the filmed finish"
     )
+    pair = studies.add_parser("pair", help="Export Le sourire with both animated characters in one GLB")
+    pair.add_argument("--smile", type=Path, required=True, help="Sealed Le sourire shot or delivery")
+    pair.add_argument("--stage", action="store_true", help="Use the lighter Stage bodies and 2K skin maps")
     retake = studies.add_parser("retake", help="Direct the packaged actor on the original 360-frame set")
     retake.add_argument(
         "--component", type=Path, required=True, help="Close-up component with La-Doublure.usdc"
@@ -334,11 +337,12 @@ def arguments(argv=None):
         args.modules = args.modules.resolve()
         if not all((args.modules / k / "package.json").is_file() for k in ("three", "esbuild")):
             root.error("The viewer requires three and esbuild in --modules")
-    if args.study in ("sculpture", "repertoire", "ensemble", "component", "retake"):
+    if args.study in ("sculpture", "repertoire", "ensemble", "component", "retake", "pair"):
         if args.study == "ensemble" and bool(args.avatar) != bool(args.repertoire):
             root.error("Supply --component alone or --avatar and --repertoire together")
         inputs = {
             "retake": ("component",),
+            "pair": ("smile",),
             "sculpture": ("avatar", "figure", "hair"),
             "repertoire": ("avatar", "poste", "signet", "passante", "miroir"),
             "ensemble": ("component",) if getattr(args, "component", None) else ("avatar", "repertoire"),
@@ -1005,6 +1009,7 @@ def main():
             "ensemble",
             "component",
             "retake",
+            "pair",
         ) or getattr(args, "modules", None):
             env.update(HOUDINI_MAXTHREADS="10", OPENBLAS_NUM_THREADS="2")
         if args.study in ("workshop", "proof") or (args.study == "fittings" and args.cpu):
@@ -1060,6 +1065,11 @@ def main():
         record(
             folder, muse_component.publish(folder, args.repertoire, args.doublure, close_up=args.close_up)
         )
+    elif args.study == "pair":
+        from atelier import muse_pair
+
+        folder = unique_folder(args.out_dir)
+        record(folder, muse_pair.publish(folder, args.smile, args.stage))
     elif args.study == "retake":
         from atelier import muse_retake
 

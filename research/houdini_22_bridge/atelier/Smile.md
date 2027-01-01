@@ -14,3 +14,9 @@ Use **/stage/Director** to isolate either performance and look through **/Camera
 python -B research/houdini_22_bridge/render_atelier.py --out-dir "E:/Takes/Smile" smile --component "E:/Takes/Close-Up" --frames 1,23,38,50,72,96
 python -B research/houdini_22_bridge/render_atelier.py --out-dir "E:/Takes/Smile" smile --resume
 ```
+
+To take both players into another scene, export one animated GLB from the same sealed shot. Append `--stage` for the 2K version. The GLB folder's Notes.md explains the two armatures, shared meshes and camera.
+
+```powershell
+python -B research/houdini_22_bridge/render_atelier.py --out-dir "E:/Takes/Pair" pair --smile "E:/Takes/Smile"
+```
