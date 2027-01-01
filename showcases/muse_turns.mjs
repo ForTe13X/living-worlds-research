@@ -212,28 +212,29 @@ export function studioLighting({renderer,scene,nodes,position,parts},turns=true,
     }
     // The 2K shadow map normally covers a whole figure. In close-up give
     // those samples to the lashes, the enamel and the edge of the hat.
-    const pivot=face?position(tracking):centre;
+    const close=Number(face),mix=(a,b)=>T.MathUtils.lerp(a,b,close);
+    const pivot=close?position(tracking).lerp(centre,1-close):centre;
     cue?.(evening);
-    const intensities=evening
-      ? (face?[3.95,.45,1.34,9.3,1.84]:[3.54,.55,1.44,7.8,1.49])
+    const [wide,tight]=evening
+      ? [[3.54,.55,1.44,7.8,1.49],[3.95,.45,1.34,9.3,1.84]]
       : casting
-      ? (face?[2.53,.732,.24,2.07,.94]:[2.24,.76,.48,2.68,1.1])
-      : (face?[2.06,.76,.43,3.14,1.08]:[1.94,.82,.47,3.28,1.16]);
-    lights.forEach(([lamp],i)=>{lamp.intensity=intensities[i]??lamp.intensity;});
+      ? [[2.24,.76,.48,2.68,1.1],[2.53,.732,.24,2.07,.94]]
+      : [[1.94,.82,.47,3.28,1.16],[2.06,.76,.43,3.14,1.08]];
+    lights.forEach(([lamp],i)=>{if(i<wide.length)lamp.intensity=mix(wide[i],tight[i]);});
     for(const [lamp,home] of lights){
       lamp.target.position.copy(pivot);
       lamp.position.copy(home).sub(centre).applyAxisAngle(upAxis,yaw).add(pivot);
     }
     if(key){
       const soft=renderer.shadowMap.type===T.VSMShadowMap;
-      key.shadow.intensity=evening?(face?.63:.702):(face?.665:.65);
-      key.shadow.radius=soft ? (face ? 16 : 11) : 3.5;
+      key.shadow.intensity=evening?mix(.702,.63):mix(.65,.665);
+      key.shadow.radius=soft ? mix(11,16) : 3.5;
       key.shadow.blurSamples=11;
-      const span=face ? .34 : 1.64;
+      const span=mix(1.64,.34);
       Object.assign(key.shadow.camera,{left:-span,right:span,top:span,bottom:-span});
       key.shadow.camera.updateProjectionMatrix();
-      key.shadow.bias=face?-.000073:-.00023;
-      key.shadow.normalBias=face ? .00054 : .00142;
+      key.shadow.bias=mix(-.00023,-.000073);
+      key.shadow.normalBias=mix(.00142,.00054);
     }
   }
   // Frame the face relative to the performing head. Its bind orientation

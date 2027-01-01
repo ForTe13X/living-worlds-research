@@ -16,7 +16,7 @@ The [display-only previews](../README.md#license) include the original December 
 
 ## Houdini casting room
 
-The [casting room](../research/houdini_22_bridge/atelier/Casting.md) opens a performer at a time. Compare two walkers on a shared floor, inspect a smile in clay or switch to the higher-resolution sculpt. The [model export](../research/houdini_22_bridge/atelier/Casting.md#export-another-level-of-the-recorded-performance) uses an existing fitted performance for either mesh. For the offline viewer, keep the model folders beside `Casting.html`.
+The [casting room](../research/houdini_22_bridge/atelier/Casting.md) opens a performer at a time. Compare two walkers on a shared floor, inspect a smile in clay or switch to the higher-resolution sculpt. The [model export](../research/houdini_22_bridge/atelier/Casting.md#export-another-level-of-the-recorded-performance) uses an existing fitted performance for either mesh. In [Theatre](../research/houdini_22_bridge/atelier/Casting.md#rehearse-an-uninterrupted-walk), follow one performer through the moving set of *Le relais*. For the offline viewer, keep the model folders beside `Casting.html`.
 
 ## Open studies
 

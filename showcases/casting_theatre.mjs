@@ -1,0 +1,190 @@
+// SPDX-License-Identifier: MIT
+// The four moving legs and the little zinc roofs belong to the original set.
+// All of them are behind the player's lane. Focus this plate in isolation so
+// a light in the distance can never bleed across the silhouette of a curl.
+import * as T from 'three';
+
+const {clamp,degToRad:rad,radToDeg:deg,lerp,smootherstep}=T.MathUtils;
+const surface={
+  Wood:'colour*=floorLight(place,cameraPosition);',
+  Gilt:'colour*=.52+.24*N.z+.38*pow(max(.0,dot(N,key)),8.);',
+  Black:'colour*=.41;',
+  Pearl:'colour*=vec3(5.6,5.1,4.3);',
+  Gouache:'colour*=vec3(.76,.84,.96);',
+  Flat:'colour*=vec3(.55,.61,.74)*(.86+.22*abs(N.z));',
+  Window:'colour*=1.6;',
+  Moon:'colour*=1.31;',
+  Star:'colour*=.98+.21*dot(N,key);',
+  Velours:'colour*=vec3(.46,.31,.46)*(.34+.62*max(.0,dot(N,key))+.19*pow(1.-abs(N.z),2.));',
+  Stitch:'colour*=.7;'
+};
+
+// Intersect the reflection ray with the circular bank of footlights. The
+// highlights stretch with the grazing angle and widen in the varnish.
+const floorLight=`
+uniform vec3 support[4];
+float contact(vec2 p,vec3 heel,vec3 toe){
+  vec2 axis=toe.xz-heel.xz;
+  float length2=max(.0001,dot(axis,axis));
+  float f=clamp(dot(p-heel.xz,axis)/length2,0.,1.);
+  vec3 sole=mix(heel,toe,f);
+  vec2 v=p-sole.xz;
+  float d2=dot(v,v);
+  float shade=(.067+.8*sole.y);
+  float scatter=.18+.9*sole.y;
+  float a=exp(-d2/(shade*shade)-sole.y*26.);
+  float b=exp(-d2/(scatter*scatter)-sole.y*11.);
+  return (1.-.684*a)*(1.-.46*b);
+}
+vec3 floorLight(vec3 p,vec3 eye){
+  vec2 d=normalize(p.xz-eye.xz);
+  float b=dot(p.xz,d);
+  float t=sqrt(max(.0,b*b+4.19*4.19-dot(p.xz,p.xz)))-b;
+  vec2 rim=p.xz+t*d;
+  float height=t*eye.y/max(.01,length(p.xz-eye.xz));
+  float lamp=(degrees(atan(rim.y,rim.x))+101.)/3.8;
+  float dx=(fract(lamp+.5)-.5)*.278;
+  float width=.05+.03*max(.0,t);
+  float dy=(height-.16)*3.8;
+  float glare=exp(-dy*dy-dx*dx/(width*width))/(1.+2.*max(.0,t));
+  glare*=step(.0,t)*step(-.5,lamp)*step(lamp,41.5);
+  float pool=exp(-.37*dot(p.xz-vec2(-.5,1.9),p.xz-vec2(-.5,1.9)));
+  float shadow=contact(p.xz,support[0],support[1])*contact(p.xz,support[2],support[3]);
+  return (vec3(.98,1.,1.22)+pool*vec3(.63,1.05,.97)+vec3(4.2,9.3,6.8)*glare)*shadow;
+}`;
+function paint(name,focalDistance,support){
+  if(!Object.hasOwn(surface,name))throw Error('Unknown set material '+name);
+  return new T.ShaderMaterial({
+    name,side:T.DoubleSide,vertexColors:true,uniforms:{focalDistance,support},
+    vertexShader:`
+      varying vec3 ink,place,axis;
+      void main(){
+        ink=color.rgb;
+        place=(modelMatrix*vec4(position,1.)).xyz;
+        axis=normalMatrix*normal;
+        gl_Position=projectionMatrix*viewMatrix*vec4(place,1.);
+      }`,
+    fragmentShader:`
+      varying vec3 ink,place,axis;
+      uniform float focalDistance;
+      ${name==='Wood'?floorLight:''}
+      void main(){
+        vec3 N=normalize(axis)*(gl_FrontFacing?1.:-1.);
+        vec3 key=normalize(vec3(-.66,.37,.61));
+        vec3 colour=ink;
+        ${surface[name]}
+        // Keep some highlight latitude even on an 8 bit target. Alpha is
+        // the fraction of maximum defocus from the thin lens equation.
+        gl_FragColor=vec4(sqrt(max(colour,vec3(0.))*.16667),clamp(1.-focalDistance*gl_FragCoord.w,0.,1.));
+      }`
+  });
+}
+
+function print(target,blur){
+  const image=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
+    depthTest:false,depthWrite:false,
+    uniforms:{plate:{value:target.texture},blur},
+    vertexShader:`varying vec2 coord;
+      void main(){coord=uv;gl_Position=vec4(position.xy,0.,1.);}`,
+    fragmentShader:`
+      uniform sampler2D plate;
+      uniform float blur;
+      varying vec2 coord;
+      void main(){
+        vec2 size=vec2(textureSize(plate,0));
+        vec4 base=textureLod(plate,coord,0.);
+        float radius=blur*base.a;
+        float level=log2(max(1.,radius*.455));
+        vec3 ink=base.rgb*base.rgb;
+        if(radius>.46){
+          vec3 c0=textureLod(plate,coord,level).rgb;
+          ink=c0*c0;
+          vec2 ray=vec2(radius,0.);
+          for(int i=0;i<20;i++){
+            ray=mat2(-.737369,.67549,-.67549,-.737369)*ray;
+            vec2 p=coord+ray*sqrt((float(i)+1.)/20.)/size;
+            vec3 c=textureLod(plate,p,level).rgb;
+            ink+=c*c;
+          }
+          ink/=21.;
+        }
+        ink*=6.;
+        vec2 r=coord*2.-1.;
+        ink*=1.-.11*dot(r,r);
+        ink=min(ink,vec3(.76))+.24*(1.-exp(-max(vec3(0.),ink-.76)/.24));
+        gl_FragColor=vec4(ink,1.);
+        #include <colorspace_fragment>
+      }`
+  }));
+  image.frustumCulled=false;image.renderOrder=-10000;
+  return image;
+}
+
+export function theatreSet({scene,animations}){
+  const focus={value:1},blur={value:1};
+  const support={value:Array.from({length:4},()=>new T.Vector3())};
+  const paints=new Map();
+  scene.traverse(o=>{
+    if(!o.isMesh)return;
+    const original=o.material;
+    if(!paints.has(original)){
+      paints.set(original,paint(original.name,focus,support));
+      original.dispose();
+    }
+    o.material=paints.get(original);
+  });
+  const mixer=new T.AnimationMixer(scene);
+  const track=mixer.clipAction(animations[0]).setLoop(T.LoopOnce,1);
+  track.clampWhenFinished=true;
+  const target=new T.WebGLRenderTarget(1,1,{samples:2,generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter});
+  const backdrop=print(target,blur);
+  const lens=new T.PerspectiveCamera(30,1,.045,35);
+  const aim=new T.Vector3(),orbit=new T.Spherical();
+  function rehearse(player,path,state,w,h){
+    const {stage,studio,contact}=player,{renderer,model}=stage;
+    const tick=Math.min(143,state.frame-1);
+    const i=Math.floor(tick),a=path[i],b=path[Math.min(i+1,143)];
+    const point=k=>lerp(a[k],b[k],tick-i);
+    const mm=point(6);
+    aim.set(point(3),point(4),point(5));
+    lens.position.set(point(0),point(1),point(2));
+    orbit.setFromVector3(lens.position.sub(aim));
+    orbit.theta+=rad(clamp(state.yaw,-27,27));
+    orbit.phi-=rad(clamp(state.pitch,-7,12));
+    lens.position.setFromSpherical(orbit).add(aim);
+    lens.lookAt(aim);
+    // A 36 x 18 mm gate at 2:1. Protect the lead room and both shoes
+    // on narrower pairs by cropping around the line of travel instead of the lens.
+    lens.aspect=w/h;
+    const spread=Math.max(1,.84/lens.aspect)/state.zoom;
+    lens.fov=deg(2*Math.atan(9*spread/mm));
+    lens.updateProjectionMatrix();
+    const {smoothstep}=T.MathUtils;
+    const lead=.441-.242*smoothstep(tick+1,56,89)-.239*smoothstep(tick+1,72,143);
+    const shift=lead*(1-smoothstep(lens.aspect,.58,2));
+    lens.projectionMatrix.elements[8]-=shift*lens.projectionMatrix.elements[0]/orbit.radius;
+    lens.projectionMatrixInverse.copy(lens.projectionMatrix).invert();
+    track.reset().play();
+    mixer.setTime(tick/24);
+    const scale=Math.min(1.33,1800/w,1112/h);
+    target.setSize(Math.max(1,Math.round(w*scale)),Math.max(1,Math.round(h*scale)));
+    player.boots(null,support.value);
+    focus.value=orbit.radius;
+    blur.value=target.height*mm*mm/(36*2.13*(1000*orbit.radius-mm)*spread);
+    try{
+      renderer.setRenderTarget(target);
+      renderer.render(scene,lens);
+    }finally{renderer.setRenderTarget(null);}
+    // The studio recentres the actor each time. Translate the camera by
+    // precisely that same vector after photographing the unshifted stage.
+    lens.position.add(model.position);
+    studio.illuminate(orbit.theta,smootherstep(tick,81,124),'head',state.lighting);
+    for(const patch of contact){
+      patch.rotation.x=-Math.PI/2;patch.scale.set(1,1,1);
+    }
+    stage.scene.add(backdrop);
+    try{renderer.render(stage.scene,lens);}
+    finally{backdrop.removeFromParent();}
+  }
+  return {rehearse};
+}

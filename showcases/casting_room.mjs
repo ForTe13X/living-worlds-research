@@ -1,21 +1,23 @@
 // SPDX-License-Identifier: MIT
 // One renderer, two registered cameras, no dependency on a local server.
 import * as T from 'three';
+import {theatreSet} from './casting_theatre.mjs';
 import {lightFibres} from './muse_fibres.mjs';
 import {openStage,stageRenderer,unpackModel} from './muse_stage.mjs';
 import {studioLighting,studioMaterials} from './muse_turns.mjs';
 
 const $=id=>document.getElementById(id),view=$('stage'),message=$('status');
 const cast=JSON.parse($('players').textContent);
+const venue=JSON.parse($('theatre').textContent);
 const {clamp,degToRad:rad}=T.MathUtils;
 const mark=(button,value)=>button.setAttribute('aria-pressed',String(value));
 const el=(kind,text='')=>Object.assign(document.createElement(kind),{textContent:text});
 const code=i=>String(i+1).padStart(2,'0');
-const sheet=['portrait','figure','tailor'];
+const sheet=['portrait','figure','tailor','theatre'];
 const ruler= Math.max(1.94,...cast.map(r=>(r.height+(r.hat==='fedora'?11:5))/100));
 const state={current:0,pin:null,frame:61.5,mode:'portrait',yaw:0,pitch:0,zoom:1,rig:false,clay:false,eyewear:false,lighting:false,hero:false};
 const members=[],lights=new Map();
-let speed=1;
+let speed=1,scenery=null;
 let renderer,ready=false,pending=false,loading=false,playing=false,last=0;
 
 function selections(){
@@ -46,7 +48,7 @@ function wanted(i,row){return selections().includes(i)&&row===model(i);}
 
 async function* pages(i,row){
   for(let at=1;at<=row.pages;at++){
-    if(!wanted(i,row))throw new Error('Changed performer');
+    if(row===venue?state.mode!=='theatre':!wanted(i,row))throw new Error('Changed selection');
     const script=el('script');
     script.src=(row.index || 'Cards/'+(i+1)+'/')+at+'.js';
     try{
@@ -104,15 +106,28 @@ function supports(stage){
     stage.parts.find(o=>o.userData.sourcePath.endsWith('/'+name+side))
   ));
   if(!shoes.every(Boolean))throw Error('Cannot find both boots');
-  return label=>{
+  return (label,pads)=>{
     for(const [i,shoe] of shoes.entries()){
-      let h=Infinity;
+      let h=Infinity,mass=0;
       const count=shoe.geometry.attributes.position.count;
-      for(let j=0;j<count;j++){
+      const pad=pads?.[i]?.set(0,0,0);
+      // Exact heights for the millimetre readout. Take a sparse pressure
+      // centre for the theatre so the contact follows the toe roll.
+      const step=label?1:Math.max(1,Math.floor(count/550));
+      for(let j=0;j<count;j+=step){
         shoe.getVertexPosition(j,v);
         v.applyMatrix4(shoe.matrixWorld);
         if(v.y<h)h=v.y;
+        if(pad){
+          const weight=Math.exp(-v.y/.017);
+          pad.addScaledVector(v,weight);mass+=weight;
+        }
       }
+      if(pad){
+        pad.divideScalar(mass).sub(stage.model.position);
+        pad.y=Math.max(h,0);
+      }
+      if(!label)continue;
       const stamp=label.children[i];
       stamp.classList.toggle('down',h<=.002);
       stamp.dataset.mm=(h*1000).toFixed(2);
@@ -172,6 +187,16 @@ function retire(i){
   lights.delete(i);
 }
 
+async function openTheatre(){
+  const source=pages(-1,venue);
+  const report=progress=>{
+    if(state.mode==='theatre')message.textContent='Opening the theatre · '+progress+'%';
+  };
+  report(0);
+  const set=await unpackModel(venue.size,async()=>(await source.next()).value,report);
+  return theatreSet(set);
+}
+
 // Serial loading bounds both peak decode memory and retained rigs. A rapid
 // sequence of new choices skips any intervening players still waiting to load.
 async function prepare(){
@@ -185,7 +210,12 @@ async function prepare(){
         if(v.row!==model(k)||(state.hero&&!chosen.includes(k)))retire(k);
       }
       const i=chosen.find(k=>!lights.has(k));
-      if(i===undefined)break;
+      if(i===undefined){
+        if(state.mode!=='theatre'||scenery)break;
+        try{scenery=await openTheatre();}
+        catch(error){if(state.mode==='theatre')throw error;}
+        continue;
+      }
       if(lights.size>=2)retire([...lights.keys()].find(k=>!chosen.includes(k)));
       const row=model(i);
       try{lights.set(i,await load(i,row));}
@@ -199,8 +229,13 @@ async function prepare(){
     paint();
   }catch(error){
     console.error(error);
-    const retry=el('button',state.hero?'Use Stage':'Try again');
-    retry.onclick=()=>{state.hero=false;message.replaceChildren();choose(state.current);};
+    const house=state.mode==='theatre'&&!scenery&&selections().every(i=>lights.has(i));
+    const retry=el('button',house?'Use portrait':state.hero?'Use Stage':'Try again');
+    retry.onclick=()=>{
+      if(house)state.mode='portrait';
+      else state.hero=false;
+      message.replaceChildren();choose(state.current);
+    };
     message.replaceChildren(el('span',error.message),retry);
     message.hidden=false;
   }finally{loading=false;}
@@ -226,6 +261,10 @@ function choose(i){
   play(false);
   if(i===state.pin)state.pin=state.current;
   state.current=i;
+  const available=venue&&selections().every(k=>venue.cameras[k]);
+  $('theatreView').hidden=!available;
+  if(!available&&state.mode==='theatre')state.mode='portrait';
+  if(state.mode!=='theatre')cinema(false);
   const cards=selections().map(k=>cast[k].hero);
   const detail=$('hero');
   detail.hidden=!cards.every(Boolean);
@@ -345,9 +384,16 @@ function clock(){
 }
 function paint(){
   if(!ready)return;
+  const stage=state.mode==='theatre',scope=document.body.classList.contains('cinema');
+  if(view.dataset.mode!==state.mode)view.dataset.mode=state.mode;
   const chosen=selections(),w=view.clientWidth,h=view.clientHeight;
   if(!w||!h)return;
-  const width=w/chosen.length;
+  const stacked=stage&&chosen.length===2&&w/h<(scope?2:1.21);
+  view.parentElement.classList.toggle('stacked',stacked);
+  const span=stacked?w:w/chosen.length;
+  const rise=stacked?h/2:h;
+  const width=stage?Math.min(span,2*rise):span;
+  const height=stage?Math.min(rise,width/(scope?2:.62)):rise;
   if(view.dataset.dimensions!==w+'x'+h){
     renderer.setSize(w,h);
     view.dataset.dimensions=w+'x'+h;
@@ -356,7 +402,11 @@ function paint(){
   if(renderer.toneMapping!==exposure){
     renderer.toneMapping=exposure;
     renderer.toneMappingExposure=state.lighting?1.195:.95;
-    view.parentElement.classList.toggle('evening',state.lighting);
+  }
+  view.parentElement.classList.toggle('evening',state.lighting||stage);
+  if(stage){
+    renderer.setScissorTest(false);
+    renderer.clear();
   }
   renderer.setScissorTest(true);
   for(const [slot,i] of chosen.entries()){
@@ -365,15 +415,16 @@ function paint(){
     const marks=$('labels').children[slot].firstElementChild;
     marks.hidden=state.mode!=='figure'||!state.rig;
     if(!marks.hidden)player.boots(marks);
-    const lens=camera(player,cast[i],width/h,h);
-    renderer.setViewport(slot*width,0,width,h);
-    renderer.setScissor(slot*width,0,width,h);
-    renderer.render(player.stage.scene,lens);
-    if(!slot)measure(player,width,h);
+    const left=(stacked?0:slot*span)+(span-width)/2;
+    const bottom=stacked?h/2-slot*height:(h-height)/2;
+    renderer.setViewport(left,bottom,width,height);
+    renderer.setScissor(left,bottom,width,height);
+    if(stage)scenery.rehearse(player,venue.cameras[i],state,width,height);
+    else renderer.render(player.stage.scene,camera(player,cast[i],width,height));
+    if(!slot)measure(player,width,height);
   }
   clock();
   for(const id of ['clay','lighting','rig','eyewear'])mark($(id),state[id]);
-  view.dataset.mode=state.mode;
   view.dataset.detail=state.hero?'Hero':'Stage';
   view.dataset.active=chosen.map(i=>cast[i].key).join('/');
   for(const link of $('framing').children)mark(link,link.dataset.mode===state.mode);
@@ -394,6 +445,8 @@ function invalidate(){
 function play(value){
   playing=value&&ready;last=0;
   $('play').setAttribute('aria-label',playing?'Pause':'Play');
+  $('filmPlay').setAttribute('aria-label',playing?'Pause':'Play');
+  mark($('filmPlay'),playing);
   mark($('play'),playing);
   if(!playing)share();
   invalidate();
@@ -420,6 +473,23 @@ function toggle(id){
 }
 function zoom(by){state.zoom=clamp(state.zoom*by,.6,2.9);invalidate();}
 
+function cinema(on){
+  document.body.classList.toggle('cinema',on);
+  $('cinema').title=on?'Exit film view (Esc)':'Film view · 2:1 (F)';
+  $('cinema').setAttribute('aria-label',$('cinema').title);
+  mark($('cinema'),on);
+  invalidate();
+}
+function framing(mode){
+  if(mode==='theatre'){
+    if($('theatreView').hidden)return;
+    state.lighting=true;
+  }else cinema(false);
+  state.mode=mode;
+  reset();
+  if((mode==='theatre'&&!scenery)||!ready)choose(state.current);
+  else share();
+}
 function start(){
   renderer=stageRenderer(view);
   renderer.setPixelRatio(clamp(devicePixelRatio,1.54,1.9));
@@ -442,10 +512,11 @@ function start(){
   for(const id of ['clay','lighting','rig','eyewear','hero'])$(id).onclick=()=>toggle(id);
   $('previous').onclick=()=>skip(-1);
   $('next').onclick=()=>skip(1);
-  $('play').onclick=()=>play(!playing);
+  $('filmPlay').onclick=$('play').onclick=()=>play(!playing);
   $('rate').onclick=slow;
   $('scrub').oninput=e=>seek(Number(e.target.value));
-  for(const b of $('framing').children)b.onclick=()=>{state.mode=b.dataset.mode;reset();share();};
+  for(const b of $('framing').children)b.onclick=()=>framing(b.dataset.mode);
+  $('cinema').onclick=()=>cinema(!document.body.classList.contains('cinema'));
   let drag;
   view.onpointerdown=e=>{
     view.setPointerCapture(e.pointerId);
@@ -455,6 +526,10 @@ function start(){
     if(!drag||!view.hasPointerCapture(e.pointerId))return;
     state.yaw=drag[2]-(e.clientX-drag[0])*.45;
     state.pitch=clamp(drag[3]+(e.clientY-drag[1])*.31,-47,60);
+    if(state.mode==='theatre'){
+      state.yaw=clamp(state.yaw,-27,27);
+      state.pitch=clamp(state.pitch,-7,12);
+    }
     invalidate();
   };
   view.onlostpointercapture=()=>{drag=null;};
@@ -462,12 +537,15 @@ function start(){
   view.ondblclick=reset;
   document.addEventListener('visibilitychange',()=>{if(document.hidden)play(false);});
   document.addEventListener('keydown',e=>{
-    if(e.ctrlKey||e.altKey||e.metaKey||e.target.matches('select'))return;
+    if(e.ctrlKey||e.altKey||e.metaKey||e.target.matches('select')&&e.key!=='Escape')return;
     if(e.target.matches('input')&&e.key.startsWith('Arrow'))return;
-    if(e.key===' '&&e.target.matches('button')&&e.target.matches(':focus-visible'))return;
+    if(e.key===' '&&e.target.matches('button:focus-visible')&&e.target!==$('cinema'))return;
     switch(e.key.toLowerCase()){
       case 'arrowleft':step(-1);break;
       case 'arrowright':step(1);break;
+      case 't':framing(state.mode==='theatre'?'portrait':'theatre');break;
+      case 'f':if(state.mode==='theatre')$('cinema').click();break;
+      case 'escape':cinema(false);break;
       case 'c':compare();break;
       case 's':slow();break;
       case ' ':play(!playing);break;

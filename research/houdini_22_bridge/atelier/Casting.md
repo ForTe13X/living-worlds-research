@@ -21,11 +21,29 @@ The address records the player, framing, frame and optional reference. Open `Cas
 | G, J, E | Toggle clay, joints or eyewear |
 | L | Switch between the fitting room and the evening stage |
 | H | Switch between Stage and Hero meshes when both are present |
+| T | Enter the theatre or return to Portrait |
+| F, Esc | Show or leave the 2:1 film view in Theatre |
 | +, −, R | Zoom in, zoom out or reset the camera |
 
 For a single audition across the two companies, run `python -B showcases/houdini_premiere.py <edition> --character --cast-modules <node_modules>`. The new `Casting.html` at the top of the edition reads each company's original model pages on demand. Keep the two folders in place. Open `Casting.html#RES3-07218/portrait/58/Muse/stage` for an evening comparison with Zara. The moon button changes the light on both players. The address remembers the light when you pause.
 
 In the combined room, the light over a strand comes from its axis and the lit arc facing the lens. Where the diameter falls below two display pixels, nearby strands contribute to its colour in the resting hair coordinates. The filter follows the lock through the turn. The download keeps the original materials and triangular fibres.
+
+## Rehearse an uninterrupted walk
+
+Open `Casting.html#Muse/theatre/1//stage` in an edition with the **Theatre** view. Press Space for a six-second walk from the opening profile to the smile. For two players try `Casting.html#Anais/theatre/58/Muse/stage`. A phone in portrait orientation puts the pinned player above the other. **F** frames each player at the original 2:1 aspect ratio. The corner controls play the walk and return to the cast.
+
+The camera eases from the hips to the eyes of the same performer all the way through. *Le relais* changes performers five times. This rehearsal leaves out those foreground wipes. The floorboards, the moving velvet behind the lane, the footlights and the painted skyline come from the recorded Houdini set. The live viewer estimates focus falloff and footlight reflections. Use the film for the final Karma lighting.
+
+To add this view, start with a recorded relay and the fitted companies in the edition. Omit the second company for a single cast.
+
+```powershell
+$run = "research/houdini_22_bridge/render_atelier.py"
+python -B $run --out-dir "$edition/Theatre" theatre --take "$edition/Le-Relais" --company "$edition/La-Compagnie" "$edition/Spectrum"
+python -B showcases/houdini_premiere.py $edition --character --cast-modules "$work/node_modules"
+```
+
+Keep `Theatre` beside the companies. The room loads the set on first use. Each camera move in `Dolly.json` belongs to a particular fitted USD layer by checksum. If a performer has been refitted, regenerate the camera moves to enable Theatre for that player again.
 
 ## Inspect a fit before directing a close-up
 

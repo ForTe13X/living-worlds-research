@@ -6,6 +6,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import re
 from pathlib import Path
 
 if __package__:
@@ -104,11 +105,15 @@ def combine(companies):
     return items
 
 
-def write_page(folder, items, modules):
+def write_page(folder, items, modules, *, theatre=None):
     template = (HERE / "casting_room.html.in").read_text(encoding="utf8")
     script = muse_viewer.bundle_script(Path(modules).resolve(), "casting_room.mjs")
-    data = json.dumps(items, allow_nan=False, separators=(",", ":")).replace("<", r"\u003c")
-    page = template.replace("@@SCRIPT@@", script).replace("@@PLAYERS@@", data, 1)
+
+    def payload(data):
+        return json.dumps(data, allow_nan=False, separators=(",", ":")).replace("<", r"\u003c")
+
+    fields = {"SCRIPT": script, "PLAYERS": payload(items), "THEATRE": payload(theatre)}
+    page = re.sub(r"@@([A-Z]+)@@", lambda match: fields[match[1]], template)
     path = folder / "Casting.html"
     path.write_text(page, encoding="utf8")
     return path.name

@@ -19,6 +19,7 @@ PRESENTATION = {
     "muse_smile.py",
     "relais_motion.py",
     "relais_set.py",
+    "relais_view.py",
     "role_live.py",
 }
 EXCHANGE = {"role_mouth.py", "muse_gltf.py"}

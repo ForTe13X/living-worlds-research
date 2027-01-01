@@ -126,6 +126,13 @@ def arguments(argv=None):
     )
     models.add_argument("--skin-size", type=int, choices=(2048, 4096, 8192))
     models.add_argument("--modules", type=Path, help="Add offline viewing with Three.js and esbuild")
+    theatre = studies.add_parser(
+        "theatre", help="Export the relay set and one uncut camera move per fitted actor"
+    )
+    theatre.add_argument("--take", type=Path, required=True, help="Le relais take with shoot.json")
+    theatre.add_argument(
+        "--company", type=Path, nargs="+", required=True, help="One or more fitted companies"
+    )
     retake = studies.add_parser("retake", help="Direct the packaged actor on the original 360-frame set")
     retake.add_argument(
         "--component", type=Path, required=True, help="Close-up component with La-Doublure.usdc"
@@ -431,7 +438,14 @@ def arguments(argv=None):
         "passage",
         "cast",
         "cast-models",
+        "theatre",
     ):
+        if args.study == "theatre":
+            args.company = [p.resolve() for p in args.company]
+            if any(
+                args.out_dir.is_relative_to(p) or not (p / "manifest.json").is_file() for p in args.company
+            ):
+                root.error("Use a separate output and supply fitted casts at --company")
         if args.study == "cast-models" and args.skin_size is None:
             args.skin_size = 4096 if args.stage else 8192
         if args.study == "cast":
@@ -464,6 +478,7 @@ def arguments(argv=None):
             "retake": ("component",),
             "cast": ("component",),
             "cast-models": ("company",),
+            "theatre": ("take",),
             "pair": ("smile",),
             "passage": ("bleue",),
             "sculpture": ("avatar", "figure", "hair")
@@ -1209,6 +1224,7 @@ def main():
             "retake",
             "cast",
             "cast-models",
+            "theatre",
             "pair",
             "passage",
         ) or getattr(args, "modules", None):
@@ -1279,6 +1295,11 @@ def main():
 
         folder = unique_folder(args.out_dir)
         record(folder, muse_pair.publish(folder, args.smile, args.stage))
+    elif args.study == "theatre":
+        from atelier import relais_view
+
+        folder = unique_folder(args.out_dir)
+        record(folder, relais_view.publish(folder, args))
     elif args.study in ("cast", "cast-models"):
         from atelier import role_cast
 

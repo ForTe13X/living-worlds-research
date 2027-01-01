@@ -267,6 +267,13 @@ def curtains(stage, walkers, cam):
                 op.Set(Gf.Matrix4d(world.tolist()), t)
 
 
+def dolly(ticks, path, time, params):
+    """Smooth the sightline across footfalls in a continuous shot or relay."""
+    weight = np.exp(-0.5 * ((ticks - time) / 6.37) ** 2)
+    hips, eyes = np.average(path, weights=weight, axis=0)
+    return lens_plan(time, hips, eyes, params)
+
+
 def follow(stage, params):
     from .stage import camera
 
@@ -277,9 +284,7 @@ def follow(stage, params):
         player = actors[slot(frame)]
         for offset in SHUTTER:
             t = frame + offset
-            weight = np.exp(-0.5 * ((ticks - t) / 6.37) ** 2)
-            hips, eyes = np.average(path, weights=weight, axis=0)
-            origin, target, lens = lens_plan(t, hips, eyes, params)
+            origin, target, lens = dolly(ticks, path, t, params)
             depth = (player.gaze(t) - origin) @ unit(target - origin)
             focus = 0.71 * depth.min() + 0.29 * depth.max() - 0.004
             cam = camera(

@@ -945,6 +945,58 @@ class PremiereTests(unittest.TestCase):
             with self.subTest(k=k), patch.dict(mapping, {k: v}), self.assertRaisesRegex(ValueError, "Hero"):
                 read()
 
+    def test_theatre_registers_each_dolly_with_its_native_actor_and_shoot(self):
+        self.assertIsNone(self.programme.theatre([]))
+        a, b, c = (hashlib.sha256(code).hexdigest() for code in (b"A", b"B", b"C"))
+        appearances = {"A": {"layer": "a.usdc"}, "B": {"layer": "b.usdc"}, "C": {"layer": "c.usdc"}}
+        casts = [{"data": {"players": appearances, "files": {"a.usdc": a, "b.usdc": b, "c.usdc": c}}}]
+        paths = {b: [[2, 1, 0, 0, 0, 0, 45]] * 144, a: [[1, 1, 0, 0, 0, 0, 42]] * 144}
+        room = self.root / "Theatre"
+        theatre = b"room"
+        glb = {"file": "Theatre.glb", "size": 4, "pages": 1, "sha256": hashlib.sha256(theatre).hexdigest()}
+
+        def publish():
+            record(
+                room,
+                {"Cards/1.js": b"card", "Theatre.glb": theatre, "Dolly.json": json.dumps(paths).encode()},
+                glb=glb,
+                study="theatre",
+                count=144,
+                players=2,
+                source_sha256=a,
+            )
+
+        publish()
+        rehearsal = self.programme.theatre(casts)
+        self.assertEqual(rehearsal["cameras"], [paths[a], paths[b], None])
+        self.assertEqual(rehearsal["index"], "Theatre/Cards/")
+        self.assertEqual(rehearsal["download"], "Theatre/Theatre.glb")
+        (room / "Dolly.json").write_bytes(b"{}")
+        with self.assertRaisesRegex(ValueError, "changed file"):
+            self.programme.theatre(casts)
+        paths[b][28] = [2, 1, 0, 0, 0, 0, 0]
+        publish()
+        with self.assertRaisesRegex(ValueError, "camera"):
+            self.programme.theatre(casts)
+        paths[b][28] = paths[b][0]
+        publish()
+        film = self.root / "Le-Relais" / "Houdini"
+        record(film, {"Backstage.usdc": b"A"})
+        self.assertEqual(self.programme.theatre(casts), rehearsal)
+        record(film, {"Backstage.usdc": b"different"})
+        with self.assertRaisesRegex(ValueError, "different sets"):
+            self.programme.theatre(casts)
+
+    def test_cast_payload_cannot_expand_template_words_or_close_a_script(self):
+        with patch.object(casting_room.muse_viewer, "bundle_script", return_value="@@THEATRE@@"):
+            page = casting_room.write_page(
+                self.root, [{"name": "</script>@@THEATRE@@"}], self.root, theatre={"note": "@@PLAYERS@@"}
+            )
+        text = (self.root / page).read_text(encoding="utf8")
+        self.assertIn(r"\u003c/script>@@THEATRE@@", text)
+        self.assertIn('{"note":"@@PLAYERS@@"}', text)
+        self.assertIn("<script>@@THEATRE@@</script>", text)
+
     def test_combined_roster_preserves_each_recording_and_local_card_number(self):
         first = {"url": "La-Compagnie/Casting.html", "cards": [{"key": "Muse"}, {"key": "Anais"}]}
         second = {"url": "Spectrum/Casting.html", "cards": [{"key": "Muse"}, {"key": "Lou"}]}

@@ -20,6 +20,7 @@ import argparse
 import hashlib
 import io
 import json
+import math
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -1012,6 +1013,67 @@ class Programme:
             files.insert(1, (title + " · Hero", hero["url"]))
         return room
 
+    def theatre(self, companies):
+        """Match each uninterrupted dolly move by the native layer it was measured on."""
+        folder = self.root / "Theatre"
+        receipt = folder / "manifest.json"
+        if not receipt.is_file():
+            return
+        data = manifest(receipt)
+        projection = take_folder(self.root / "Le-Relais") / "manifest.json"
+        if projection.is_file():
+            native = manifest(projection)["files"].get("Backstage.usdc")
+            if not native or data.get("source_sha256") != native:
+                raise ValueError("The rehearsal and Le relais use different sets")
+        glb = data["glb"]
+        files = data["files"]
+        if (
+            data.get("study") != "theatre"
+            or data["count"] != 144
+            or glb["file"] != "Theatre.glb"
+            or "Dolly.json" not in files
+            or files.get("Theatre.glb") != glb["sha256"]
+            or not 1 <= glb["pages"] <= len(files)
+            or any(f"Cards/{i}.js" not in files for i in range(1, glb["pages"] + 1))
+        ):
+            raise ValueError("Incomplete rehearsal stage")
+        assets = {key: self.asset(folder, data, key) for key in files}
+        rails = json.loads(assets["Dolly.json"].read_bytes())
+        if (
+            assets["Theatre.glb"].stat().st_size != glb["size"]
+            or not isinstance(rails, dict)
+            or len(rails) != data["players"]
+            or any(
+                not isinstance(path, list)
+                or len(path) != 144
+                or any(
+                    not isinstance(frame, list)
+                    or len(frame) != 7
+                    or not all(type(v) in (int, float) and math.isfinite(v) for v in frame)
+                    or frame[-1] <= 0
+                    or frame[:3] == frame[3:6]
+                    for frame in path
+                )
+                for path in rails.values()
+            )
+        ):
+            raise ValueError("Invalid theatre camera or geometry")
+        cameras = []
+        for company in companies:
+            native = company["data"]
+            for actor in native["players"].values():
+                key = native["files"][actor["layer"]]
+                cameras.append(rails.get(key))
+        if not any(cameras):
+            raise ValueError("The theatre has no camera for this cast")
+        return {
+            "index": self.url(folder / "Cards"),
+            "size": glb["size"],
+            "pages": glb["pages"],
+            "cameras": cameras,
+            "download": self.url(assets["Theatre.glb"]),
+        }
+
     def relay(self, company):
         """Bind the dolly and every entrance to the photographed company."""
         folder = Path("Le-Relais")
@@ -1705,6 +1767,7 @@ def build(
     if cast_modules and not character:
         raise ValueError("Use --character with --cast-modules")
     roster = []
+    venue = None
     entries = {}
     first = poste or Path("Poste-Restante")
     cast = avatar or Path("Rebel-Muse-Avatar")
@@ -1785,7 +1848,11 @@ def build(
                     from . import casting_room
                 else:
                     import casting_room
-                roster = casting_room.combine([company, spectrum] if spectrum else [company])
+                companies = [company, spectrum] if spectrum else [company]
+                roster = casting_room.combine(companies)
+                venue = programme.theatre(companies)
+                if venue:
+                    company["files"].append(("Theatre · 3D set", venue["download"]))
                 company["url"] = "Casting.html"
                 company["files"].insert(0, ["Combined cast · 3D", company["url"]])
             if company:
@@ -1876,7 +1943,7 @@ def build(
         tmp = Path(scratch) / PAGE
         tmp.write_text(page, encoding="utf8", newline="\n")
         if roster:
-            viewer = casting_room.write_page(Path(scratch), roster, cast_modules)
+            viewer = casting_room.write_page(Path(scratch), roster, cast_modules, theatre=venue)
             (Path(scratch) / viewer).replace(root / viewer)
         tmp.replace(destination)
     return destination

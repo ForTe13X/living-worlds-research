@@ -145,6 +145,43 @@ header{padding:7px 10px;gap:6px}.tools{gap:1px}
 #download{right:12px;gap:4px}
 }
 @media(max-width:355px){.brand strong{font-size:17px}.brand svg{display:none}#framing button{font-size:12px;padding:0 5px}}
+#cinema{display:none;position:absolute;bottom:4px;right:15px;z-index:4;width:36px;border-radius:3px}
+#cinema:hover{background:#fff0d332}
+#stage[data-mode=theatre]~#cinema{display:inline-flex}
+main:has(#stage[data-mode=theatre]){background:#110e10}
+#stage[data-mode=theatre]{inset:55px 0 44px}
+#stage[data-mode=theatre]~#labels>div{flex-direction:row;align-items:center;justify-content:center;padding:0 44px;gap:14px;height:44px;align-self:flex-end}
+#stage[data-mode=theatre]~#labels b{font-size:20px}
+#stage[data-mode=theatre]~#labels small{color:#dbbaa3}
+#stage[data-mode=theatre]~#seam{top:55px;bottom:44px}
+#stage[data-mode=theatre]~#actions{top:8px}
+#stage[data-mode=theatre]~#download{top:14px}
+@media(max-width:980px){
+  #stage[data-mode=theatre]~#labels>div{padding:0 32px}
+  #stage[data-mode=theatre]~#labels small{display:none}
+  #cinema{right:4px}
+}
+@media(max-width:955px){header:has(#theatreView:not([hidden])) .brand span{display:none}}
+@media(max-width:635px){header:has(#theatreView:not([hidden])) #pair{width:34px;padding:0}header:has(#theatreView:not([hidden])) #pair span{display:none}}
+@media(max-width:490px){header:has(#theatreView:not([hidden])) .brand strong{display:none}header:has(#theatreView:not([hidden])) .brand svg{display:block}}
+@media(max-width:355px){header:has(#theatreView:not([hidden])) .brand{display:none}header:has(#theatreView:not([hidden])) .tools{width:100%;justify-content:space-between}}
+.cinema .shell{display:block;min-height:0}
+.cinema .shell>:not(main),.cinema #mobile,.cinema main>:is(#actions,#download,#labels){display:none}
+.cinema main{height:100%;background:#070609}
+.cinema #stage[data-mode=theatre],.cinema #stage[data-mode=theatre]~#seam{inset-block:0}
+#filmPlay{display:none;position:absolute;bottom:4px;left:12px;z-index:4;width:36px;border-radius:3px}
+.cinema #filmPlay{display:inline-flex}
+.cinema :is(#cinema,#filmPlay){opacity:.32;background:#0006}
+.cinema :is(#cinema,#filmPlay):is(:hover,:focus-visible){opacity:1}
+.cinema #cinema .enter,body:not(.cinema) #cinema .leave{display:none}
+#filmPlay[aria-pressed=true] .start,#filmPlay[aria-pressed=false] .stop{display:none}
+.stacked #stage[data-mode=theatre]~#seam,.cinema .stacked #stage[data-mode=theatre]~#seam{inset:calc(50% + 5px) 0 auto;width:100%;height:1px}
+.cinema .stacked #stage[data-mode=theatre]~#seam{top:50%}
+.stacked #stage[data-mode=theatre]~#labels>div{padding-inline:8px 38px}
+.stacked #stage[data-mode=theatre]~#labels>div:first-child{padding-inline:12px 6px}
+.stacked #stage[data-mode=theatre]~#labels b{font-size:clamp(16px,4.5vw,20px)}
+.stacked #stage[data-mode=theatre]~#labels b:before{content:'↓';font:12px sans-serif;color:#dbbaa3;margin-right:6px}
+.stacked #stage[data-mode=theatre]~#labels>div:first-child b:before{content:'↑'}
 </style>
 </head>
 <body>
@@ -153,7 +190,7 @@ header{padding:7px 10px;gap:6px}.tools{gap:1px}
 <div class="brand">
 <svg viewBox="0 0 36 36" aria-hidden="true"><path d="M18 0c1 11 0 16 18 18C18 20 19 25 18 36 16 24 17 20 0 18 17 16 16 12 18 0M5 5l11 8-3 3Zm26 26-11-8 3-3ZM31 5 20 13l3 3ZM5 31l11-8-3-3Z"/></svg>
 <strong>Rebel Muse</strong><span class="micro">Casting room</span></div>
-<div class="tools"><nav id="framing" aria-label="Framing"><button data-mode="portrait">Portrait</button><button data-mode="figure">Figure</button><button data-mode="tailor">Tailoring</button></nav>
+<div class="tools"><nav id="framing" aria-label="Framing"><button data-mode="portrait">Portrait</button><button data-mode="figure">Figure</button><button data-mode="tailor">Tailoring</button><button data-mode="theatre" id="theatreView" title="Walk the stage (T)" hidden>Theatre</button></nav>
 <button id="pair" aria-label="Compare performers" title="Compare two performers (C)" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M9 4H3v16h6zm6 0h6v16h-6z"/></svg><span>Compare</span></button></div>
 </header>
 <aside>
@@ -175,6 +212,8 @@ header{padding:7px 10px;gap:6px}.tools{gap:1px}
 <button id="reset" aria-label="Reset camera" title="Reset camera (R)"><svg viewBox="0 0 24 24"><path d="M4 4v6h6M4 10a8.2 8.2 0 1 1 1.7 8"/></svg></button>
 </div>
 <a id="download" class="mono" download><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg> GLB</a>
+<button id="filmPlay" aria-label="Play" title="Play or pause (Space)" aria-pressed="false"><svg viewBox="0 0 24 24"><path class="start" d="M6 3v18l15-9Z"/><path class="stop" d="M6 4v16h3V4zm9 0v16h3V4z"/></svg></button>
+<button id="cinema" aria-label="Film view · 2:1 (F)" aria-pressed="false" title="Film view · 2:1 (F)"><svg viewBox="0 0 24 24"><path class="enter" d="M3 9V5h5m8 0h5v4m0 6v4h-5M8 19H3v-4"/><path class="leave" d="M3 9h5V5m8 0v4h5m0 6h-5v4m-8 0v-4H3"/></svg></button>
 <div id="status" role="status">Preparing the first fitting…</div>
 </main>
 <footer>
@@ -187,6 +226,7 @@ header{padding:7px 10px;gap:6px}.tools{gap:1px}
 <output id="frame" class="mono" for="scrub"></output><button id="rate" title="Quarter speed (S) · 24 fps at full speed" aria-label="Quarter speed" aria-pressed="false">1×</button>
 </footer>
 </div>
+<script type="application/json" id="theatre">@@THEATRE@@</script>
 <script type="application/json" id="players">@@PLAYERS@@</script>
 <script>@@SCRIPT@@</script>
 </body></html>

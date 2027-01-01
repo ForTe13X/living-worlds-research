@@ -89,6 +89,40 @@ class Entrances(unittest.TestCase):
         self.assertTrue(np.all(np.diff(np.linalg.norm(a - b, axis=1)) <= 1e-9))
         self.assertLess(np.max(np.linalg.norm(np.diff(a, n=2, axis=0), axis=1)), 0.024)
 
+    def test_theatre_uses_a_shared_camera_filter_and_live_layers(self):
+        ticks = np.arange(1, 145, dtype=float)
+        path = np.zeros((144, 2, 3))
+        path[:, 1, 1] = 1.65
+        path[:, :, 2] = ticks[:, None] * 0.02
+        params = SimpleNamespace(lens=1.0, rise=0.0)
+        eye = path[71:73].mean(axis=0)
+        expected = cues.lens_plan(72.5, *eye, params)
+        actual = cues.dolly(ticks, path, 72.5, params)
+        for a, b in zip(actual, expected, strict=True):
+            np.testing.assert_allclose(a, b, atol=1e-12)
+        with tempfile.TemporaryDirectory() as parent:
+            root = Path(parent).resolve()
+            live = root / "Film" / "Houdini"
+            live.mkdir(parents=True)
+            (live / "shoot.json").write_text("{}")
+            rosters = [root / "Cast", root / "Roster"]
+            for folder in rosters:
+                folder.mkdir()
+                (folder / "manifest.json").write_text("{}")
+            args = render_atelier.arguments(
+                [
+                    "--out-dir",
+                    str(root / "Theatre"),
+                    "theatre",
+                    "--take",
+                    str(live.parent),
+                    "--company",
+                    *map(str, rosters),
+                ]
+            )
+            self.assertEqual(args.company, rosters)
+            self.assertEqual(args.take, live)
+
     def test_sparse_exposures_stay_with_their_player_after_resume(self):
         with tempfile.TemporaryDirectory() as root:
             folder = Path(root).resolve()
