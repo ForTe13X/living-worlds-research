@@ -370,7 +370,7 @@ def publish(folder, args):
     # Store only the visual parameters needed for another fitting.
     shutil.copyfile(Path(__file__).with_name("Casting.md"), folder / "Notes.md")
     take.write(folder / "Measurements.json", [role_book.record(r) for r in roster])
-    stamp = role_reuse.recipe()
+    stamp, exchange = role_reuse.recipes()
     old = role_reuse.previous(args.reuse, folder, digest, stamp, hou.applicationVersionString())
     layer = "Company/" + role_foundation.FILE
     if old:
@@ -388,7 +388,7 @@ def publish(folder, args):
             "layer": path.relative_to(folder).as_posix(),
             "unmade": list(role.unmade),
         }
-        role_reuse.restore(old, args.reuse, folder, role, args.glb, args.skin_size, info)
+        role_reuse.restore(old, args.reuse, folder, role, args.glb, args.skin_size, info, exchange=exchange)
         if "reused" not in info:
             build(path, folder / layer, role)
         if args.glb != "none" and "glb" not in info:
@@ -409,6 +409,7 @@ def publish(folder, args):
         "players": players,
         "component_sha256": digest,
         "recipe_sha256": stamp,
+        "exchange_sha256": exchange,
         "structure": layer,
         "measurements": "Measurements.json",
         "source_sha256": args.sheet_sha,

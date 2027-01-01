@@ -50,6 +50,24 @@ class Audition(unittest.TestCase):
                 parts = [base64.b64decode(s, validate=True) for s in re.findall(r'"([^"]+)"', card)]
                 self.assertEqual(gzip.decompress(b"".join(parts)), raw)
 
+    def test_refitting_boundary_keeps_the_sculpt_independent_of_camera_and_enamel(self):
+        from atelier import role_reuse
+
+        with tempfile.TemporaryDirectory() as tmp:
+            here = Path(tmp)
+            (here / "role_form.py").write_bytes(b"jaw")
+            layer, model = role_reuse.recipes(here)
+            (here / "relais_motion.py").write_bytes(b"camera")
+            self.assertEqual(role_reuse.recipes(here), (layer, model))
+            (here / "role_mouth.py").write_bytes(b"enamel")
+            updated, tinted = role_reuse.recipes(here)
+            self.assertEqual(updated, layer)
+            self.assertNotEqual(tinted, model)
+            (here / "survey.csv").write_bytes(b"cheek")
+            recut, exported = role_reuse.recipes(here)
+            self.assertNotEqual(recut, layer)
+            self.assertNotEqual(exported, tinted)
+
     def test_refit_reuses_only_matching_models_and_checks_the_copy(self):
         from unittest.mock import patch
 
@@ -69,6 +87,7 @@ class Audition(unittest.TestCase):
             record = {
                 "study": "cast",
                 "recipe_sha256": "recipe",
+                "exchange_sha256": "paint",
                 "component_sha256": "body",
                 "houdini": "22.0",
                 "players": {"King": {"fit_sha256": stamp, "glb": glb}},
@@ -78,14 +97,15 @@ class Audition(unittest.TestCase):
             self.assertFalse(role_reuse.previous(src, out, "body", "changed", "22.0"))
             prev = role_reuse.previous(src, out, "body", "recipe", "22.0")
 
-            def attempt(name, key=stamp, level="Stage"):
+            def attempt(name, key=stamp, level="Stage", exchange="paint"):
                 info = {"fit_sha256": key}
-                role_reuse.restore(prev, src, out / name, actor, level, 2048, info)
+                role_reuse.restore(prev, src, out / name, actor, level, 2048, info, exchange=exchange)
                 return info
 
             self.assertNotIn("reused", attempt("New", "other"))
             self.assertEqual(attempt("Higher", level="Hero")["reused"], ["layer"])
             self.assertFalse((out / "Higher" / "Players" / "Actor-King.glb").exists())
+            self.assertEqual(attempt("Retint", exchange="new enamel")["reused"], ["layer"])
             self.assertEqual(attempt("Same")["glb"], glb)
             (folder / "Actor-King.glb").write_bytes(b"Different")
             self.assertEqual((out / "Same" / "Players" / "Actor-King.glb").read_bytes(), b"Model")

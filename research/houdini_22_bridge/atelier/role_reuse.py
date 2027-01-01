@@ -11,16 +11,37 @@ import numpy as np
 
 from . import role_book, take
 
+# Changes to a lens, curtain or browser must not invalidate the dressed
+# skeleton. Everything else, including any new module, defaults to both.
+PRESENTATION = {
+    "muse_pair.py",
+    "muse_relais.py",
+    "muse_smile.py",
+    "relais_motion.py",
+    "relais_set.py",
+    "role_live.py",
+}
+EXCHANGE = {"role_mouth.py", "muse_gltf.py"}
 
-def recipe():
-    """A conservative boundary across sculpt code, survey tables and the numerical runtime."""
-    here = Path(__file__).resolve().parent
-    signature = hashlib.sha256(np.__version__.encode("ascii"))
+
+def recipes(here=None):
+    """Two signatures so refining a GLB material can reuse the actual fitted USD."""
+    if here is None:
+        here = Path(__file__).resolve().parent
+    layer = hashlib.sha256(np.__version__.encode("ascii"))
+    exchange = layer.copy()
     for path in sorted(here.iterdir()):
-        if path.suffix in (".py", ".csv"):
-            signature.update(path.name.encode("utf8") + b"\0")
-            signature.update(hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).digest())
-    return signature.hexdigest()
+        if path.suffix not in (".py", ".csv") or path.name in PRESENTATION:
+            continue
+        record = (
+            path.name.encode("utf8")
+            + b"\0"
+            + hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).digest()
+        )
+        exchange.update(record)
+        if path.name not in EXCHANGE:
+            layer.update(record)
+    return layer.hexdigest(), exchange.hexdigest()
 
 
 def previous(source, folder, component, stamp, houdini):
@@ -46,14 +67,14 @@ def fitting(role):
     return hashlib.sha256(controls.encode("utf8")).hexdigest()
 
 
-def restore(previous, source, folder, role, level, size, info):
+def restore(previous, source, folder, role, level, size, info, *, exchange):
     """Only copy known output paths. The director, index and browser cards are always rebuilt."""
     old = previous.get("players", {}).get(role.key)
     if not old or info["fit_sha256"] != old.get("fit_sha256"):
         return
     name = f"Actor-{role.key}"
     assets = {"layer": "Players/" + name + ".usdc"}
-    model = old.get("glb", {})
+    model = old.get("glb", {}) if previous.get("exchange_sha256") == exchange else {}
     if level != "none" and model.get("detail") == level and model.get("skin_size") == size:
         if model["file"] != name + ".glb" or model["joints"] != 104:
             raise ValueError(f"Unexpected exchange model for {role.key}")

@@ -83,7 +83,7 @@ Change a copy of `Measurements.json`, keep the same IDs and write to a fresh fol
 python -B $run --out-dir "$work/Second" cast --component $component --roles "$work/Changes.json" --reuse "$work/Company" --modules "$work/node_modules"
 ```
 
-A matching component, Houdini build, fitting code, survey tables and resolved measurements allow the corresponding USD layer to be copied with its checksum verified. A change to the requested GLB resolution or mesh rebuilds the GLB from the fitted USD. The browser cards, player menu and director are always fresh. See `players` in `manifest.json` for the files reused. The original and new deliveries have independent files.
+A matching component, Houdini build, fitting code, survey tables and resolved measurements allow the corresponding USD layer to be copied with its checksum verified. A change to the GLB exporter, enamel illumination, requested resolution or detail rebuilds the GLB from the fitted USD. Adjusting the camera or curtains in *Le relais* leaves both reusable. The browser cards, player menu and director are always fresh. See `players` in `manifest.json` for the files reused. The original and new deliveries have independent files.
 
 ## Measurements
 
