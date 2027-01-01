@@ -195,7 +195,7 @@ def join_skin(actor, pivot, scale):
             tint(mask, name + "Paint", tonal)
 
 
-def build(component, levels=("Stage", "Hero")):
+def build(component, levels=("Stage", "Hero"), *, fit_hair=True):
     from pxr import Gf, Usd, UsdGeom
 
     from . import muse_blocking, role_cast, role_colour, role_dental, role_fibres, role_form
@@ -267,6 +267,8 @@ def build(component, levels=("Stage", "Hero")):
             for style in ("Loose", "Fedora"):
                 with role_cast.choice(actor, "styling", style):
                     role_fibres.comb(actor, level, pivot, scale)
+                    if fit_hair:
+                        role_fibres.drape(actor, pivot, scale)
             if level == "Stage":
                 muse_closeup.check_cheeks(face)
     details.SetVariantSelection(levels[0])

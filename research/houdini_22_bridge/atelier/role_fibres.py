@@ -10,6 +10,101 @@ import numpy as np
 from .forms import fade, unit
 
 
+class Mantle:
+    """Guide a long cut around both fitted ears, in the head bind frame."""
+
+    # The interior of this paraboloid contains the whole pinna. The
+    # coefficients and the roll length are expressed in millimetres.
+    sides = np.array([0.013, 0.031])
+    lean = 0.13
+    roll = 11.0
+    reach = np.array([35.0, 22.0])
+    falloff = np.array([21.0, 17.0])
+
+    def __init__(self, ears, pivot, scale):
+        self.pivot = pivot
+        self.scale = scale
+        self.c = np.empty((2, 2))
+        self.h = np.empty(2)
+        self.bound = np.empty((2, 2, 2))
+        for i, ear in enumerate(ears):
+            local = (ear - pivot) / scale
+            y_z = local[:, 1:]
+            self.bound[i] = [y_z.min(0), y_z.max(0)]
+            self.c[i] = self.bound[i].mean(0) + [4.1, -4.3]
+            y, z = (y_z - self.c[i]).T
+            u, v = self.sides
+            cost = u * y**2 + v * (z + self.lean * y)**2
+            self.h[i] = np.max(abs(local[:, 0]) + cost) + 0.95
+        self.band = np.max(abs(self.bound[:, :, 1] - self.c[:, 1].mean())) + self.reach[1]
+
+    @staticmethod
+    def taper(t):
+        a = np.clip(t, 0.0, 1.0)
+        return a * a * (3.0 - 2.0 * a), 6.0 * a * (1.0 - a)
+
+    def apply(self, points, normals=None):
+        # A monotonic roll keeps the inner layers in order. The outer
+        # contour, crown and ends outside this band retain the authored cut.
+        p = (points - self.pivot) / self.scale
+        x = abs(p[:, 0])
+        region = (x > 6.0) & (x < self.h.max() + self.roll)
+        region &= abs(p[:, 2] - self.c[:, 1].mean()) < self.band
+        idx = np.flatnonzero(region)
+        sides = (p[idx, 0] > 0).astype(int)
+        h = p[idx, 1:]
+        edge = h - np.clip(h, self.bound[sides, 0], self.bound[sides, 1])
+        y, z = (h - self.c[sides]).T
+        z += self.lean * y
+        u, v = self.sides
+        slack = x[idx] + u * y**2 + v * z**2 - self.h[sides]
+        change = (slack < self.roll) & (abs(edge) < self.reach).all(1)
+        if not change.any():
+            return points, normals
+        at, g = idx[change], slack[change]
+        e = edge[change]
+        base, slope = self.taper((x[at] - 6.0) / 25.0)
+        gates, gradient = self.taper((self.reach - abs(e)) / self.falloff)
+        blend = gates[:, 0] * gates[:, 1]
+        sign = np.sign(p[at, 0])
+        # At full weight the outgoing slack is roll² / (2*roll - g).
+        # It stays positive, with unit derivative where we meet the cut.
+        lift = (self.roll - g) ** 2 / (2.0 * self.roll - g)
+        q = points.copy()
+        q[at, 0] += self.scale * sign * blend * base * lift
+        if normals is None:
+            return q, None
+        # Transport the normal by the cofactor of the same displacement.
+        rate = (self.roll / (2.0 * self.roll - g)) ** 2 - 1.0
+        jac = 1.0 + blend * (lift * slope / 25.0 + rate * base)
+        dz = 2.0 * v * z[change]
+        dy = 2.0 * u * y[change] + self.lean * dz
+        dg = -gradient * gates[:, ::-1] * np.sign(e) / self.falloff
+        cross = np.column_stack((dy, dz)) * (rate * blend)[:, None] + dg * lift[:, None]
+        n = normals.copy()
+        n[at, 1:] = jac[:, None] * n[at, 1:] - (n[at, 0] * sign * base)[:, None] * cross
+        n[at] = unit(n[at])
+        return q, n
+
+
+
+def drape(actor, pivot, scale, section="Hair"):
+    """Fit the finished style once, after the head and its hair change shape."""
+    from pxr import UsdGeom
+
+    from . import role_cast
+
+    face = actor.GetChild("Face")
+    ears = [
+        np.asarray(face.GetChild(side + "Ear").GetAttribute("points").Get(), dtype=float)
+        for side in ("Left", "Right")
+    ]
+    field = Mantle(ears, pivot, scale * 0.001)
+    for piece in actor.GetChild(section).GetChildren():
+        if piece.IsA(UsdGeom.PointBased):
+            role_cast.reshape(piece, field)
+
+
 def chestnut(c):
     """Roll off the painted sun before the set or studio adds its own light."""
     peak = c.max(-1, keepdims=True)

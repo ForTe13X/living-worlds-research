@@ -108,7 +108,7 @@ def design(actor, role, level, pivot, scale):
     def geometry(tag):
         return [p for p in actor.GetChild(tag).GetChildren() if p.IsA(UsdGeom.PointBased)]
 
-    from . import role_structure
+    from . import role_fibres, role_structure
 
     mandible = {}
     if len(head.c):
@@ -155,6 +155,9 @@ def design(actor, role, level, pivot, scale):
                 if not held:
                     roots = muse_hairline.part(actor, 168 if level == "Hero" else 68)
                     role_colour.colour(roots, role)
+            if role.hair not in role_crop.SHORT:
+                section = "Coiffure" if role.hair == "pageboy" else "Hair"
+                role_fibres.drape(actor, pivot, scale, section)
             if len(body.c):
                 for knot in ("Fitted", "Raised"):
                     with choice(actor, "tieFit", knot):
@@ -483,7 +486,7 @@ def publish(folder, args):
             raise ValueError("Unsealed facial structure")
         take.copy_verified(args.reuse, folder, {layer: old["files"][layer]})
     else:
-        role_foundation.build(company)
+        role_foundation.build(company, fit_hair=False)
     players = {}
     for role in roster:
         path = output / f"Actor-{role.key}.usdc"

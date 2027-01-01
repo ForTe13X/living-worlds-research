@@ -26,6 +26,38 @@ from atelier import (
 
 
 class HeadStructure(unittest.TestCase):
+    def test_long_locks_slide_over_each_ear_without_exchanging_layers(self):
+        from atelier.role_fibres import Mantle
+
+        pivot = np.array([0.08, 1.56, -0.03])
+        mm = 0.00108
+        ears = []
+        for side, crest in ((-1, 80), (1, 83)):
+            pinna = np.array([[58, -51, -89], [61, 7, -55], [crest, -18, -76]])
+            ears.append(pivot + pinna * [side, 1, 1] * mm)
+        field = Mantle(ears, pivot, mm)
+        for side, ear in zip((-1, 1), ears, strict=True):
+            lock = np.array([[x, -18, -76] for x in range(42, 126)])
+            p = pivot + lock * [side, 1, 1] * mm
+            q = field.apply(p)[0]
+            self.assertGreater(np.min(side * q[:, 0]), np.max(side * ear[:, 0]))
+            self.assertTrue((side * np.diff(q[:, 0]) > 0).all())
+            np.testing.assert_array_equal(q[:, 1:], p[:, 1:])
+            np.testing.assert_array_equal(q[-1], p[-1])
+
+        # Check the normal through the roll, crown taper and deep roots.
+        p = pivot + mm * np.array([[-62, -10, -63], [36, 24, -75], [-23, -11, -97], [50, 95, -63]])
+        normal = np.tile(np.array([2, -1, 2]) / 3, (len(p), 1))
+        q, n = field.apply(p, normal)
+        np.testing.assert_array_equal(q[-1], p[-1])
+        np.testing.assert_array_equal(n[-1], normal[-1])
+        np.testing.assert_allclose(np.linalg.norm(n, axis=1), 1)
+        for tangent in ([1, 2, 0], [0, 2, 1]):
+            delta = np.array(tangent) * mm * 1e-4
+            chord = field.apply(p + delta)[0] - field.apply(p - delta)[0]
+            dot = np.sum(n * chord, axis=1) / np.linalg.norm(chord, axis=1)
+            np.testing.assert_allclose(dot, 0, atol=1e-7)
+
     def test_neck_light_rolls_over_the_join_and_leaves_distant_normals_alone(self):
         from atelier.role_structure import SkinContact
 
