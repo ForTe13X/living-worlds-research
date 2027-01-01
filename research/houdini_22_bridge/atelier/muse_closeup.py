@@ -19,6 +19,18 @@ def pressure(smile):
     return 2.0 * t * fade(0.405, 0.161, t)
 
 
+def lip_border(grid, line, width):
+    """Walk from the top left back along the bottom, sharing both commissures."""
+    middle = grid.shape[1] // 2
+    a, b = middle - width // 4, middle + width // 4
+    return np.concatenate([grid[line, a : b + 1], grid[line - 1, b - 1 : a : -1]])
+
+
+def check_rim(border, wall):
+    if np.max(abs(border - wall[: len(border)])) > 0.0005:
+        raise ValueError("Oral lining has slipped off the lip")
+
+
 def press_rims(half, mouth, line, width):
     """Close the aperture in the half-smile delta, along matching meridians.
 
@@ -41,19 +53,10 @@ def press_rims(half, mouth, line, width):
         rim = lo if weight > 0 else hi
         r = np.linalg.norm(half[part] - rim, axis=-1)
         roll[part] = weight * span * fade(10.0, 0.0, r)[..., None]
-    # The loop starts on the top left, doubles back along the lower lip
-    # and shares a point at each commissure.
-    middle = len(span) // 2
-    a, b = middle - width // 4, middle + width // 4
-
-    def border(grid):
-        return np.concatenate([grid[line, a : b + 1], grid[line - 1, b - 1 : a : -1]])
-
-    if np.max(abs(border(half) - mouth[:width])) > 0.0005:
-        raise ValueError("Oral lining has slipped off the lip")
+    check_rim(lip_border(half, line, width), mouth)
     wall = mouth.reshape(-1, width, 3)
     depth = np.linalg.norm(wall - wall[:1], axis=-1)
-    lining = border(roll)[None, :, :] * fade(9.3, 0.0, depth)[..., None]
+    lining = lip_border(roll, line, width)[None, :, :] * fade(9.3, 0.0, depth)[..., None]
     return roll, lining.reshape(-1, 3)
 
 
@@ -180,6 +183,9 @@ def check_cheeks(face):
     """
     from . import muse_swatches, occlusion
 
+    width = muse_swatches.layout(face.GetChild("Mouth"))[1]
+    rims = {}
+
     def surface(name):
         prim = face.GetChild(name)
         base = np.asarray(prim.GetAttribute("points").Get(), float) * 1000.0
@@ -188,9 +194,14 @@ def check_cheeks(face):
         contact = pose(prim, PRESS) - base if name in ("Mask", "Mouth") else 0.0
         quads = np.asarray(prim.GetAttribute("faceVertexIndices").Get()).reshape(-1, 4)
         if name == "Mouth":
-            width = muse_swatches.layout(prim)[1]
+            rims[name] = [value[:width] for value in (base, half, full, contact)]
             quads = quads[quads.min(axis=1) >= 4 * width]
         if name == "Mask":
+            rows, cols, _, cuts = muse_swatches.layout(prim)
+            rims[name] = [
+                lip_border(value.reshape(rows, cols, 3), cuts[1], width)
+                for value in (base, half, full, contact)
+            ]
             # Upper face and rear of the head cannot touch the mouth.
             chart = muse_swatches.coordinates(prim)
             patch = (chart[:, 1] < -26.0) & (chart[:, 2] > -62.0)
@@ -205,6 +216,10 @@ def check_cheeks(face):
 
     skin = surface("Mask")
     lining = [surface(name) for name in ("Mouth", "LeftBuccal", "RightBuccal")]
+    # Check the cut at rest and in each independent displacement to
+    # cover any mixture of half smile, full smile and lip pressure.
+    for rim, wall in zip(rims["Mask"], rims["Mouth"], strict=True):
+        check_rim(rim, wall)
     for t in (0.0, 0.25, 0.5, 0.75, 1.0):
         inner = np.vstack([wall(t) for wall in lining])
         if occlusion.contacts(skin(t), inner, 0.002) is not None:

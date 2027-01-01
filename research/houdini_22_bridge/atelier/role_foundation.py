@@ -141,7 +141,10 @@ def build(component, levels=("Stage", "Hero")):
             role_expression.face_paint(mask)
             for side in ("LeftEye", "RightEye"):
                 role_colour.glaze(face.GetChild(side))
-            for name in ("Mask", "Mouth", "LeftBuccal", "RightBuccal", "LeftNaris", "RightNaris", "Glazes"):
+            # Even a small tail of the orbital field reaches the upper
+            # lip. The skin and lining must sample every field together.
+            shared = ("Mask", "Mouth", "LeftBuccal", "RightBuccal", "LeftNaris", "RightNaris", "Glazes")
+            for name in shared:
                 item = face.GetChild(name)
                 if item:
                     dress(item, pivot, scale * 0.001, fields)
@@ -149,7 +152,7 @@ def build(component, levels=("Stage", "Hero")):
             # meniscus and both lash fans with the lid through every blink.
             orbit = role_form.Field(pivot, scale * 0.001, role_form.orbital_frame())
             for part in (
-                "Mask",
+                *shared,
                 "LeftLid",
                 "RightLid",
                 "LeftWaterline",
@@ -157,9 +160,6 @@ def build(component, levels=("Stage", "Hero")):
                 "UpperLashes",
                 "LowerLashes",
                 "Brows",
-                "Glazes",
-                "LeftNaris",
-                "RightNaris",
             ):
                 item = face.GetChild(part)
                 if item:
