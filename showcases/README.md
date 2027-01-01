@@ -4,19 +4,31 @@
 
 ## Offline screening room
 
-Run from the repository root with Python 3.10+ and Pillow with animated WebP support. A single HTML file holds the Rebel Muse study, the six December 27 previews, their viewing cues and comparison plates. It opens locally without a server or network access.
+Run from the repository root with Python 3.10+ and Pillow with animated WebP support. A single HTML file holds the Rebel Muse studies, the six December 27 previews, their viewing cues and comparison plates. It opens locally without a server or network access.
 
 ```powershell
 python -B showcases/build_screening_room.py --out "$env:TEMP/Screening-Room.html"
 ```
 
-Open the result in Chrome or Edge. Use **B** for *L’heure bleue*, **M** for *In the round*, **1–6** for the December 27 films, **Space** to play or pause, and **← / →** to step through the selected preview. Each selection has a link, such as `Screening-Room.html#rebel-muse-turns`. The marked moments use each WebP’s own frame times. Other browsers can use native animated image playback when frame decoding is unavailable.
+Open the result in Chrome or Edge. Press **B** for *L’heure bleue*, **M** for *In the round* or **1–6** for the December 27 films. **Space** pauses the preview and **← / →** steps through its frames.
+
+To return to a gesture, select a marked moment and copy the address. `Screening-Room.html#heure-bleue/38` opens on the glance over her shoulder. Omit the frame to play from the beginning. Frame numbers start at one and follow the preview’s own 15 fps clock. Browsers without frame decoding play the native animated image.
 
 The [display-only previews](../README.md#license) include the original December 27 editions. The park, jazz and cinema screenings used private HumGen3D V4 character assets and 8K skin maps. Their source assets are excluded. The open studies below use separate CC0 rigs. Results from one edition do not certify another.
 
 ## Houdini casting room
 
-The [casting room](../research/houdini_22_bridge/atelier/Casting.md) opens a performer at a time. Compare two walkers on a shared floor, inspect a smile in clay or switch to the higher-resolution sculpt. The [model export](../research/houdini_22_bridge/atelier/Casting.md#export-another-level-of-the-recorded-performance) uses an existing fitted performance for either mesh. In [Theatre](../research/houdini_22_bridge/atelier/Casting.md#rehearse-an-uninterrupted-walk), follow one performer through the moving set of *Le relais*. For the offline viewer, keep the model folders beside `Casting.html`.
+The [casting room](../research/houdini_22_bridge/atelier/Casting.md) opens one performer at a time. Compare two walkers on a shared floor, inspect a smile in clay or switch to the higher-resolution sculpt with **H**. The [model export](../research/houdini_22_bridge/atelier/Casting.md#export-another-level-of-the-recorded-performance) uses the same recorded performance for either mesh.
+
+For a camera rehearsal, keep the model folders and the exported sets beside `Casting.html`. Try one of these views, then press **F** to fill the window or **P** to photograph the pose.
+
+| Key | Rehearsal | What to watch |
+| --- | --- | --- |
+| **B** | [Passage](../research/houdini_22_bridge/atelier/Casting.md#follow-the-butterfly) | Open `Casting.html#Muse/passage/104//hero/scope` and change performers. The butterfly follows each index nail. |
+| **V** | [Garden](../research/houdini_22_bridge/atelier/Casting.md#walk-the-glasshouse) | Watch the camera pull back from the face to both feet. |
+| **T** | [Theatre](../research/houdini_22_bridge/atelier/Casting.md#rehearse-an-uninterrupted-walk) | Follow one player through all six entrances of *Le relais*. |
+
+In the local film programme, **Inspect frame in 3D** follows the player, camera and set recorded for that shot when the matching rehearsal is installed. The address keeps the film’s 24 fps frame number.
 
 ## Open studies
 

@@ -64,7 +64,8 @@ h1 {font:normal clamp(40px,4vw,68px)/1.03 Georgia,serif; letter-spacing:-.045em;
 .cue:last-child {border-bottom:1px solid var(--line)}
 .cue time {font:13px var(--mono); color:var(--gold)}
 .cue svg {margin-left:auto; color:#9a9a91; width:16px}
-.cue:hover svg {color:var(--gold)}
+.cue:hover svg,.cue[aria-current] {color:var(--gold)}
+.cue[aria-current] svg {color:currentColor}
 .link {color:var(--gold); gap:8px}
 .link svg {width:17px}
 .link:hover {color:var(--fg)}
@@ -105,6 +106,7 @@ dialog button {min-width:32px}
   footer {margin-top:20px}
 }
 @media(max-width:1100px) {
+  #choices {grid-template-columns:repeat(4,minmax(0,1fr))}
   #frame {display:none}
   .transport {gap:5px}
   .cue {min-height:38px}
@@ -228,7 +230,7 @@ const pad = n => String(n).padStart(2,"0");
 const stamp = ms => pad(Math.floor(ms / 60000)) + ":" + ((ms % 60000) / 1000).toFixed(2).padStart(5,"0");
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 const choices = el("choices"), picture = el("picture"), viewer = el("viewer"), seek = el("seek");
-choices.style.setProperty("--columns", films.length <= 7 ? films.length : Math.ceil(films.length / 2));
+choices.style.setProperty("--columns", films.length <= 8 ? 4 : 5);
 const ctx = picture.getContext("2d", {alpha:false});
 const controls = ["prev","next","seek","speed","frame","cues","keys"];
 let current = 0, frame = 0, plateIndex = 0, rate = 1, decoder = null;
@@ -264,7 +266,17 @@ function clock() {
   seek.style.setProperty("--pct", (100 * frame / (film.times.length - 1)) + "%");
   seek.setAttribute("aria-valuetext", "Frame " + (frame + 1) + " of " + film.times.length);
 }
-function setPlaying(on) {
+function bookmark(still) {
+  const film = films[current];
+  const hash = "#" + film.preview + (precise && still ? "/" + (frame + 1) : "");
+  if (location.hash !== hash) history.replaceState(null, "", hash);
+  for (const [i, cue] of Array.from(el("cues").children).entries()) {
+    if (precise && still && film.cues[i][0] === frame + 1) cue.setAttribute("aria-current", "time");
+    else cue.removeAttribute("aria-current");
+  }
+}
+function setPlaying(on, remember=true) {
+  if (remember && playing !== on) bookmark(!on);
   playing = on;
   el("play").setAttribute("aria-label", on ? (precise ? "Pause" : "Show still") : "Play");
   el("play").querySelector("use").setAttribute("href", on ? "#i-stop" : "#i-start");
@@ -290,6 +302,7 @@ function tick(now) {
 }
 function nativePlayback() {
   precise = false;
+  bookmark(false);
   decoder?.close();
   decoder = null;
   for (const id of controls) el(id).hidden = true;
@@ -320,21 +333,20 @@ async function showFrame(index) {
     if (serial === request) decoding = false;
   }
 }
-function jump(index) {
+function jump(index, remember=true) {
   if (!precise) return;
-  setPlaying(false);
+  setPlaying(false, false);
   const length = films[current].times.length;
   showFrame((index + length) % length);
+  if (remember) bookmark(true);
 }
-function select(index) {
+function select(index, still=null) {
   const film = films[index];
   serial++;
   decoding = false;
-  setPlaying(false);
+  setPlaying(false, false);
   current = index;
-  const title = "#" + film.preview;
-  if (location.hash !== title) history.replaceState(null, "", title);
-  frame = 0;
+  frame = still ?? 0;
   decoder?.close();
   for (const [i, button] of Array.from(choices.children).entries()) {
     if (i === index) button.setAttribute("aria-current","true");
@@ -360,13 +372,14 @@ function select(index) {
     };
     el("cues").append(cue);
   }
+  bookmark(still !== null);
   if (precise) {
     try {
       decoder = getDecoder(film);
-      showFrame(0);
+      showFrame(frame);
     } catch (error) { nativePlayback(); }
   } else nativePlayback();
-  setPlaying(!reduced.matches && !document.hidden);
+  setPlaying(still === null && !reduced.matches && !document.hidden);
 }
 async function thumbnails() {
   for (const [i, film] of films.entries()) {
@@ -440,7 +453,9 @@ viewer.onclose = () => setPlaying(wasPlaying && !document.hidden);
 el("play").onclick = el("screen").onclick = () => setPlaying(!playing);
 el("prev").onclick = () => jump(frame - 1);
 el("next").onclick = () => jump(frame + 1);
-seek.oninput = () => jump(Number(seek.value) - 1);
+// Drag freely. A committed seek writes just one browser history entry.
+seek.oninput = () => jump(Number(seek.value) - 1, false);
+seek.onchange = () => bookmark(true);
 el("speed").onclick = () => {
   rate = rate === 1 ? 0.5 : rate === 0.5 ? 0.25 : 1;
   el("speed").textContent = rate + "×";
@@ -478,8 +493,11 @@ document.addEventListener("keydown", event => {
   event.preventDefault();
 });
 function openSelection() {
-  const target = films.findIndex(film => "#" + film.preview === location.hash);
-  select(Math.max(0, target));
+  const [id, cue] = location.hash.slice(1).split("/");
+  const target = films.findIndex(film => film.preview === id);
+  const still = Number(cue);
+  const valid = Number.isInteger(still) && still > 0 && still <= films[target]?.times.length;
+  select(Math.max(0, target), valid ? still - 1 : null);
 }
 window.addEventListener("hashchange", openSelection);
 openSelection();
