@@ -561,6 +561,27 @@ class Programme:
             )
         ensemble = self.root / "Close-Up-Ensemble"
         self.performances(ensemble, actor, records, files, receipt)
+        retake = self.root / "Retake"
+        if (retake / "manifest.json").is_file():
+            rig = manifest(retake / "manifest.json")
+            if (
+                rig.get("study") != "retake"
+                or rig.get("component_sha256") != receipt
+                or rig.get("scene") != "Retake.hiplc"
+                or rig["files"].get("Company/manifest.json") != receipt
+                or any(
+                    rig["files"].get("Company/" + key) != record["files"].get(key)
+                    for key in ("La-Doublure.usdc", "Rebel-Muse.usdz")
+                )
+            ):
+                raise ValueError("The live rigs need the same character and studio")
+            for name in rig["files"]:
+                if name.startswith(("Company/", "source/")):
+                    self.asset(retake, rig, name)
+            files[:0] = [
+                ["Direct all six roles · HIP", self.url(self.asset(retake, rig, rig["scene"]))],
+                ["KineFX controls", self.url(self.asset(retake, rig, "Notes.md"))],
+            ]
         prints = self.root / "Close-Up-Stills"
         film = take_folder(self.root / "Second-Sitting") / "shoot.json"
         big = self.print_set(prints, shot=file_digest(film) if film.is_file() else None, release=receipt)
@@ -594,6 +615,7 @@ class Programme:
             "exposures": frames,
             "frames": [sequence[n] for n in frames],
             "filmed": [roles.get("stills", {}).get(n) for n in frames],
+            "original": roles.get("player"),
             "widths": [3888 if n in big else 2484 for n in frames],
             "size": (3888, 2160),
             "cues": [(i, titles.get(n, "Studio print")) for i, n in enumerate(frames, 1)],

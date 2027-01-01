@@ -820,7 +820,7 @@ class PremiereTests(unittest.TestCase):
                 finish="CloseUp",
             )
 
-        actor, roles = {"receipt": "studio"}, {"stills": {72: "front.png"}}
+        actor, roles = {"receipt": "studio"}, {"stills": {72: "front.png"}, "player": "layout.html"}
         issue_print(issue)
         with patch.object(premiere, "image_size", side_effect=[(3888, 2160), (2484, 1380)]):
             result = self.programme.detail(actor, roles)
@@ -829,6 +829,7 @@ class PremiereTests(unittest.TestCase):
         )
         self.assertEqual(result["exposures"], [72, 240])
         self.assertEqual(result["filmed"], ["front.png", None])
+        self.assertEqual(result["original"], "layout.html")
         issue_print("another")
         with self.assertRaisesRegex(ValueError, "studio prints"):
             self.programme.detail(actor, roles)

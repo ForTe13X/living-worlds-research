@@ -848,6 +848,14 @@ function comparePrints() {
   }
   mate.hidden = !partner || mode === "latest" || (entry.movie && !splitFilm);
   if (entry.movie) return;
+  const model = mode === "filmed" ? entry.original : entry.rehearsal;
+  byId("onSet").hidden = !model;
+  if (model) {
+    const frame = exposure(i + 1);
+    byId("inspect").textContent = "Inspect frame ";
+    byId("pose").textContent = pad(frame);
+    byId("onSet").href = model + "#frame=" + frame;
+  }
   if (partner && mate.getAttribute("src") !== partner) mate.src = partner;
   const w = mode === "filmed" ? 3888 : entry.widths[i];
   byId("format").textContent = "Frame " + pad(exposure(i + 1)) + "  ·  " + (mode === "split"
@@ -882,7 +890,7 @@ function count(n) {
   const progress = posters.has(id) ? 0 : (frame - 1) / Math.max(1, entry.frames.length - 1);
   seek.style.setProperty("--position", progress * 100 + "%");
   byId("number").textContent = entry.spreads || entry.exposures ? frame : pad(frame);
-  if (!byId("onSet").hidden) {
+  if (!entry.exposures && !byId("onSet").hidden) {
     const segment = entry.stages?.find(s => frame >= s.first && frame <= s.last);
     const key = segment?.key || entry.stages?.[0]?.key || id;
     const local = segment ? frame - segment.first + 1 : entry.stages ? 0 : exposure(frame);
