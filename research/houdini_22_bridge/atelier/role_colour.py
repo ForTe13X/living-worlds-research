@@ -1,0 +1,104 @@
+# SPDX-License-Identifier: MIT
+"""Wardrobe, hair and complexion in linear light on the original moving paint."""
+
+from __future__ import annotations
+
+import numpy as np
+
+from .forms import fade
+from .role_sheet import IRISES
+
+
+def eyes(c, hue):
+    """Preserve dark pupils, the sclera and catchlights through both gaze targets."""
+    r, g, b = c.T
+    mask = fade(0.009, 0.044, r) * fade(0.44, 0.24, r) * fade(0.005, 0.037, r - b)
+    target = np.array(IRISES[hue])
+    fibre = 0.66 * r + 0.23 * g + 0.11 * b
+    adjusted = target * np.minimum(3.4, fibre / 0.096)[:, None]
+    return c + (adjusted - c) * (0.95 * mask[:, None])
+
+
+def dye(c, role, silver):
+    """Conserve light bands along a whole strand as it greys."""
+    brown = role.depth - 0.63
+    red = role.red - 0.42
+    shade = np.exp(-brown * np.array([4.56, 5.38, 5.89]) + red * np.array([0.68, -0.32, -0.98]))
+    colour = c * shade
+    if not role.silver:
+        return colour
+    grey = np.sqrt(np.maximum(0.0, c[:, 0:1]) * 6.4) * [0.435, 0.395, 0.365]
+    return colour + (grey - colour) * silver
+
+
+def silver(prim, tint):
+    """A silver thread keeps its colour, even where neighbouring hairs cross."""
+    if not tint:
+        return 0.0
+    counts = prim.GetAttribute("curveVertexCounts")
+    if not counts:
+        return tint**1.48
+    sizes = np.asarray(counts.Get())
+    # The first fibre in a wisp tends to turn grey with its neighbours.
+    rng = np.random.default_rng(8843 + sum(ord(c) for c in prim.GetName()))
+    seen = np.repeat(rng.random((len(sizes) + 3) // 4), 4)[: len(sizes)]
+    drawn = 0.76 * seen + 0.24 * rng.random(len(sizes))
+    strength = 0.12 * tint + 0.88 * fade(drawn - 0.04, drawn + 0.04, tint)
+    return np.repeat(strength, sizes)[:, None]
+
+
+def cotton(c, swatch, base):
+    # The swatch sets the midtone. Preserve all yarn and occlusion contrast.
+    return c * np.maximum(0.003, swatch) / base
+
+
+def shade(c, prim, role):
+    group = prim.GetParent().GetName()
+    name = prim.GetName()
+    if group == "Hair":
+        if role.silver == 0 and role.red == 0.42 and role.depth == 0.63:
+            return None
+        return dye(c, role, silver(prim, role.silver))
+    if name in ("LeftEye", "RightEye"):
+        if role.eyes == "Amber-Hazel":
+            return None
+        return eyes(c, role.eyes)
+    if name == "Brows":
+        return 0.38 * c + 0.62 * dye(c, role, role.silver * 0.34)
+    targets = prim.GetRelationship("material:binding").GetTargets()
+    fabric = targets[0].name if targets else ""
+    if fabric in ("Skin", "Nail", "Vestibule", "Mucosa"):
+        tone = np.exp((0.24 - role.melanin) * np.array([2.57, 2.16, 1.74]))
+        return c * (tone if fabric == "Skin" else tone**0.72)
+    if fabric == "Tweed" and role.vest:
+        return cotton(c, role.vest, [0.057, 0.033, 0.021])
+    if fabric == "Thread" and name.startswith(
+        ("Opening", "Wool", "Point", "RearHem", "Welt", "SideSeam", "Armscye")
+    ):
+        return cotton(c, role.vest, [0.057, 0.033, 0.021]) if role.vest else None
+    if fabric in ("Linen", "Thread") and role.shirt:
+        return cotton(c, role.shirt, [0.818, 0.616, 0.404])
+    if fabric == "Serge" and role.trousers:
+        return cotton(c, role.trousers, [0.108, 0.053, 0.026])
+    return None
+
+
+def colour(prim, role):
+    from .stage import _vec
+
+    # The iris turns in the paint as well as on the surface, and the
+    # cheek has a separate print at each smile. Keep all keys registered.
+    paint = prim.GetAttribute("primvars:displayColor")
+    if not paint:
+        return
+    for attr in [paint, *(a for a in prim.GetAttributes() if a.GetName().endswith("Paint"))]:
+        if not attr.HasValue():
+            continue
+        c = np.asarray(attr.Get(), dtype=float)
+        new = shade(c, prim, role)
+        if new is None:
+            continue
+        if new.shape != c.shape or not np.isfinite(new).all():
+            raise ValueError(f"Invalid pigments at {attr.GetPath()}")
+        if not np.array_equal(c.astype("f4"), new.astype("f4")):
+            attr.Set(_vec(np.minimum(new, 1.0)))

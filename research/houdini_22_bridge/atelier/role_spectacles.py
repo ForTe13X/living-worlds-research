@@ -1,0 +1,165 @@
+# SPDX-License-Identifier: MIT
+"""Optical frames fitted to the orbit, bridge and upper ear in bind space."""
+
+from __future__ import annotations
+
+import numpy as np
+
+from .forms import TAU, noise, quad_grid, unit, v3
+
+
+def bezel(phase, wire):
+    """Rims, in mm. Distribute samples by polar angle even at the corners."""
+    x, y = np.cos(phase), np.sin(phase)
+    k = 4.06 if wire else 2.14
+    r = (abs(x) ** k + abs(y) ** k) ** (-1 / k)
+    return (24.3 if wire else 23.8) * x * r, (15.8 if wire else 21.9) * y * r
+
+
+def frame(x, y):
+    """Both rims wrap around the temples, tipped slightly down at the cheeks."""
+    return v3(x, y, 21.3 - 0.00345 * x**2 + 0.096 * y)
+
+
+def bridge(eyes, wire):
+    """One continuous bridge with both ends recessed in the rims."""
+    ends = eyes.copy()
+    ends[:, 0] -= np.sign(eyes[:, 0]) * (24.3 if wire else 23.8)
+    ends[:, 1] += 4.2
+    x, y = np.linspace(*ends, 42).T
+    lift = 1.0 - np.linspace(-1.0, 1.0, len(x)) ** 2
+    return frame(x, y + lift * (2.9 if wire else 4.1)) + v3(0.0, 0.0, 1.2 * lift)
+
+
+def bead(q, rx, ry=None, *, loop=False, steps=12):
+    """Sweep an oval section, carrying its polished face along the tangent."""
+    if ry is None:
+        ry = rx
+    t = unit(np.roll(q, -1, axis=0) - np.roll(q, 1, axis=0) if loop else np.gradient(q, axis=0))
+    seed = np.eye(3)[np.argmin(np.max(abs(t), axis=0))]
+    front = unit(np.cross(t, seed))
+    outward = np.cross(front, t)
+    a = np.arange(steps)[None, :, None] * TAU / steps
+    v = outward[:, None, :] * np.cos(a)
+    w = front[:, None, :] * np.sin(a)
+    rx, ry = (np.broadcast_to(val, (len(q),))[:, None, None] for val in (rx, ry))
+    return q[:, None, :] + rx * v + ry * w, unit(v / rx + w / ry)
+
+
+def horn(grid, side):
+    """Amber and umber inclusions continue around the polished edges."""
+    x, y, z = np.moveaxis(grid, -1, 0)
+    d = noise(x * 0.29 + y * 0.56, y * 0.25 + z * 0.41, side + 38) + 0.33 * noise(
+        y * 0.99 - x * 0.65, x * 0.58 + z, 0.2
+    )
+    honey = np.clip((d + 0.24) * 1.2, 0.0, 1.0) ** 2.5
+    return v3(0.028 + 0.21 * honey, 0.012 + 0.062 * honey, 0.006 + 0.010 * honey)
+
+
+def fit(actor, style, pivot, scale):
+    """Build one removable assembly. All pieces are rigid on the head joint."""
+    from pxr import UsdGeom, UsdShade
+
+    from . import muse_binding
+    from .stage import _integers, _vec, bind
+
+    stage = actor.GetStage()
+    root = actor.GetPath().AppendChild("Spectacles")
+    UsdGeom.Xform.Define(stage, root)
+    skin = actor.GetChild("Face")
+    wire = style == "thin_metal_rect"
+    gold = np.array([0.36, 0.196, 0.058])
+    brass = "Brass"
+    surface = brass if wire else "Garnet"
+    joint = skin.GetChild("Mask").GetAttribute("primvars:skel:jointIndices").Get()[0]
+
+    def survey(name):
+        p = np.asarray(skin.GetChild(name).GetAttribute("points").Get())
+        return (p - pivot) * 1000.0 / scale
+
+    def piece(tag, q, rx, ry=None, material=brass, *, loop=False, side=0):
+        points, normals = bead(q, rx, ry, loop=loop)
+        shape = points.shape[:2]
+        f = quad_grid((shape[0] + int(loop), shape[1]), True) % np.prod(shape)
+        obj = UsdGeom.Mesh.Define(stage, root.AppendChild(tag))
+        obj.CreateSubdivisionSchemeAttr("none")
+        obj.CreateFaceVertexCountsAttr(_integers(np.full(len(f), 4)))
+        obj.CreateFaceVertexIndicesAttr(_integers(f))
+        p = points.reshape(-1, 3) * (0.001 * scale) + pivot
+        obj.CreatePointsAttr(_vec(p))
+        obj.CreateExtentAttr(_vec([p.min(0), p.max(0)]))
+        obj.CreateNormalsAttr(_vec(normals))
+        obj.SetNormalsInterpolation("vertex")
+        c = gold if material == brass else horn(points, side)
+        obj.CreateDisplayColorPrimvar("constant" if c.ndim == 1 else "vertex").Set(_vec(c))
+        mat = UsdShade.Material(actor.GetChild("Looks").GetChild(material))
+        bind(obj.GetPrim(), mat)
+        muse_binding.skin(obj.GetPrim(), joint)
+
+    sides = ((-1, "Left"), (1, "Right"))
+    eyes = []
+    for side, name in sides:
+        eye = survey(name + "Eye")
+        cx, cy = (eye.min(0)[:2] + eye.max(0)[:2]) / 2
+        cx = side * np.clip(abs(cx) + 1.8, 31.65, 36.8)
+        cy -= 2.0
+        eyes.append([cx, cy])
+        a = np.linspace(0, TAU, 160, endpoint=False)
+        x, y = bezel(a, wire)
+        rim = frame(cx + x, cy + y + 0.046 * x * side)
+        piece(
+            name + "Rim",
+            rim,
+            0.62 if wire else 1.57,
+            0.74 if wire else 1.74 + 0.56 * np.sin(a),
+            surface,
+            loop=True,
+            side=side,
+        )
+        hinge = frame(cx + side * (24.0 if wire else 23.3), cy + 5.9)
+        tip = hinge + np.array([7.2 * side, 1.45, -0.84])
+        piece(
+            name + "Wing",
+            np.linspace(hinge - [side, 0, 0], tip, 14),
+            1.05 if wire else 2.46,
+            1.8,
+            surface,
+            side=side,
+        )
+        for j in range(2):
+            stud = hinge + np.array([(2.3 + 2.58 * j) * side, 0.67 + 0.53 * j, 1.54])
+            piece(
+                name + "Pin" + str(j),
+                np.linspace(stud - [0, 0, 0.51], stud + [0, 0, 0.36], 8),
+                np.array([0.17, 0.49, 0.58, 0.56, 0.53, 0.48, 0.35, 0.01]),
+            )
+        ear = survey(name + "Ear")
+        top = ear[ear[:, 1].argmax()]
+        t = np.linspace(0, 1, 88)
+        neck = v3(
+            side * (abs(tip[0]) + 7.8 * (1 - np.exp(-t * 5.0)) + 4.6 * np.sin(2.6 * t)),
+            tip[1] + (top[1] + 2.2 - tip[1]) * t - 23 * np.maximum(0, (t - 0.76) * 4.17) ** 2,
+            tip[2] + (top[2] - 21.0 - tip[2]) * t,
+        )
+        piece(
+            name + "Arm",
+            neck,
+            (0.87 if wire else 1.67) + 0.55 * t**3,
+            1.11 if wire else 1.64,
+            surface,
+            side=side,
+        )
+        # Fit a small saddle above each moving nostril, behind the rim.
+        pad = frame(cx - side * (24.3 if wire else 23.8), cy - 3.65)
+        q = survey("Mask")
+        x0 = side * 8.3
+        local = q[(np.abs(q[:, 0] - x0) < 1.8) & (np.abs(q[:, 1] + 9.0) < 1.2)]
+        end = np.array([x0, -9.0, np.max(local[:, 2]) + 1.42])
+        piece(name + "PadArm", np.linspace(pad, end, 20), 0.57)
+        piece(
+            name + "Pad",
+            np.linspace(end - [1.2 * side, -3.0, -1.45], end + [1.2 * side, -3.0, -1.45], 26),
+            0.22 + 1.47 * np.sin(np.linspace(0, np.pi, 26)) ** 0.53,
+            material="Garnet",
+        )
+    piece("Bridge", bridge(np.asarray(eyes), wire), 0.92 if wire else 1.88, 1.09 if wire else 1.72, surface)

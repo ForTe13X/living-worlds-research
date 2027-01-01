@@ -1,0 +1,208 @@
+# SPDX-License-Identifier: MIT
+"""Volume edits on a dressed, posed character in a local fitting frame.
+
+Each handle has a centre, three falloff radii and a displacement. The
+same differentiable map applies to every layer, including the smile,
+lower teeth and cheek lining. No camera or vertex index enters the fit.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+
+from .forms import unit
+
+
+class Field:
+    """An anisotropic Gaussian field with analytic normal transport."""
+
+    def __init__(self, origin, scale, handles):
+        self.origin = np.asarray(origin, dtype=float)
+        self.scale = scale
+        rows = np.asarray(list(handles), dtype=float).reshape(-1, 3, 3)
+        if not np.isfinite(rows).all() or (rows[:, 1] <= 0).any() or not 0 < scale < np.inf:
+            raise ValueError("Invalid control field")
+        self.c, self.r, self.d = rows[np.any(rows[:, 2] != 0, axis=1)].transpose(1, 0, 2)
+        self.precision = 1 / self.r**2
+
+    def _block(self, points, normals):
+        q = (points - self.origin) / self.scale
+        dx, dy, dz = [q[:, i, None] - self.c[None, :, i] for i in range(3)]
+        a, b, c = self.precision.T
+        w = np.exp(-(dx * dx * a + dy * dy * b + dz * dz * c))
+        fitted = points + (w @ self.d) * self.scale
+        if normals is None:
+            return fitted, None
+        # Rows of the derivative. Transport the original smooth normal,
+        # preserving split seams even on very coarse exchange meshes.
+        u, v, t = [
+            e - 2 * ((w * delta) @ (self.d * inv[:, None]))
+            for e, delta, inv in zip(np.eye(3), (dx, dy, dz), (a, b, c), strict=True)
+        ]
+        area = np.cross(v, t)
+        if np.any(np.einsum("ij,ij->i", u, area) <= 0.12):
+            raise ValueError("The requested controls fold a surface")
+        return fitted, unit(
+            normals[:, 0, None] * area
+            + normals[:, 1, None] * np.cross(t, u)
+            + normals[:, 2, None] * np.cross(u, v)
+        )
+
+    def apply(self, points, normals=None):
+        if not len(self.c) or not len(points):
+            return points, normals
+        p = np.empty_like(points, dtype=float)
+        n = None if normals is None else np.empty_like(p)
+        for i in range(0, len(p), 16384):
+            block = slice(i, i + 16384)
+            p[block], direction = self._block(points[block], None if n is None else normals[block])
+            if n is not None:
+                n[block] = direction
+        return p, n
+
+
+def portrait(face, age, frame=0):
+    """Millimetres about the optical centre of the head."""
+    mature = max(0.0, (age - 32) / 56.0)
+    for sign in (-1, 1):
+
+        def pair(x, y, z, rx, ry, rz, dx=0, dy=0, dz=0, side=sign):
+            return (x * side, y, z), (rx, ry, rz), (dx * side, dy, dz)
+
+        # Keep the ramus, oral vault and chin connected.
+        yield pair(
+            51,
+            -72,
+            -29,
+            29,
+            37,
+            59,
+            7.9 * face.jaw_square + 5.97 * frame,
+            -2.5 * face.jaw_square - 3.36 * frame,
+        )
+        yield pair(22, -98, 2, 20, 22, 38, 3.5 * face.jaw_square + 3.78 * frame)
+        yield pair(55, 1, -37, 42, 81, 73, 5.5 * face.face_width + 3.54 * frame)
+        yield pair(37, -42, -3, 29, 30, 31, 3.64 * face.cheek_full, -2.7 * mature, 5.1 * face.cheek_full)
+        yield pair(
+            45, -20, -7, 29, 18, 30, 2.72 * face.cheek_bone, 2.26 * face.cheek_bone, 4.7 * face.cheek_bone
+        )
+        # Both lids, the globe and the tear meniscus occupy the same field.
+        yield pair(32, 1, -3, 24, 20, 29, 3.75 * face.eye_spacing)
+        yield pair(48, 0, -3, 13, 13, 21, 1.73 * face.eye_size, 3.0 * face.eye_tilt)
+        yield pair(19, 0, 0, 10, 15, 17, -1.15 * face.eye_size, -1.3 * face.eye_tilt)
+        yield pair(33, 7, 0, 20, 8, 21, 0, 1.52 * face.eye_size - 0.71 * frame)
+        yield pair(32, -6, 0, 20, 9, 21, 0, -1.27 * face.eye_size + 0.55 * frame)
+        yield pair(
+            40,
+            19,
+            3,
+            19,
+            12,
+            26,
+            0,
+            4.3 * face.brow_arch + sign * face.asymmetry - 3.14 * frame,
+            1.6 * face.brow_arch + 3.67 * frame,
+        )
+        yield pair(
+            32,
+            -11,
+            -1,
+            17,
+            6.8,
+            18,
+            0,
+            -0.38 * mature - 0.63 * face.eye_bag,
+            1.36 * mature + 1.69 * face.eye_bag,
+        )
+        # Keep the nostril openings and the lining inside the moving wings.
+        yield pair(12, -39, 18, 11, 14, 19, 3.56 * face.nose_width + 1.65 * frame)
+        yield pair(
+            26,
+            -67,
+            10,
+            17,
+            17,
+            36,
+            4.66 * face.lip_span,
+            2.68 * face.lip_turn + 1.91 * sign * face.asymmetry,
+        )
+        yield pair(5, -57, 14, 4.2, 5, 8, 0, 1.39 * face.cupids_bow, 0.44 * face.cupids_bow)
+    yield (0, -95, 8), (3.18, 7, 11), (0, 0, -1.21 * face.cleft - 0.85 * frame)
+    yield (
+        (0, -96, 4),
+        (49, 34, 47),
+        (0, -5.72 * face.chin_length - 2.11 * frame, 5.38 * face.chin_depth + 4.38 * frame),
+    )
+    yield (0, -24, 14), (10.8, 24, 17), (0, 0, 4.37 * face.bridge + 4.42 * frame)
+    yield (
+        (0, -37, 25),
+        (17, 20, 23),
+        (
+            1.13 * face.asymmetry,
+            -4.2 * face.nose_length + 2.84 * face.nose_tip - 1.96 * frame,
+            1.53 * face.nose_length + 2.42 * frame,
+        ),
+    )
+    yield (
+        (0, -59, 16),
+        (22, 7.7, 14),
+        (0, 1.64 * face.lip_full - 0.68 * frame, 1.94 * face.lip_full - 0.58 * frame),
+    )
+    yield (
+        (0, -72, 16),
+        (23, 9, 15),
+        (0, -2.1 * face.lip_full + 0.55 * frame, 2.32 * face.lip_full - 0.56 * frame),
+    )
+
+
+def body(build):
+    """Dress form in metres. Leave the planted shoes, wrists and collar still."""
+    stock = build.frame
+    for sign in (-1, 1):
+        yield (0.164 * sign, 1.369, 0.008), (0.119, 0.174, 0.24), (0.021 * stock * sign, 0.012 * stock, 0)
+        yield (0.066 * sign, 1.27, 0.147), (0.068, 0.072, 0.066), (0, 0, -0.022 * stock)
+        yield (0.123 * sign, 1.092, 0.031), (0.106, 0.159, 0.204), (0.018 * sign * stock, 0.0, 0.0)
+        yield (0.108 * sign, 0.869, 0.012), (0.12, 0.084, 0.196), (-0.009 * sign * stock, 0, 0)
+        yield (
+            (0.144 * sign, 1.388, 0.026),
+            (0.070, 0.121, 0.21),
+            (0.010 * sign * build.shoulder, 0.004 * build.shoulder, 0.0),
+        )
+        yield (
+            (0.073 * sign, 1.285, 0.127),
+            (0.086, 0.103, 0.082),
+            (0.003 * sign * build.chest, 0, 0.017 * build.chest),
+        )
+        yield (0.111 * sign, 1.083, 0.023), (0.101, 0.146, 0.205), (0.013 * sign * build.waist, 0, 0)
+        yield (0.125 * sign, 0.901, 0.006), (0.084, 0.124, 0.19), (0.0105 * sign * build.seat, 0, 0)
+        yield (0, 1.074, 0.025 + 0.105 * sign), (0.18, 0.123, 0.09), (0, 0, 0.012 * sign * build.waist)
+    yield (0, 0.916, -0.092), (0.152, 0.133, 0.091), (0, 0, -0.014 * build.seat)
+
+
+def coiffure(style, held):
+    """Shape the bob and all free hairs with the same comb in head space."""
+    # Restrict the change under the brim. The secondary sweep can still
+    # move past the cheek as a group.
+    roll, fall, side = {
+        "swept_bob": (0.0, 0.0, 0.0),
+        "long_layered": (-0.26, 1.0, 0.42),
+        "neat_part": (-0.72, -0.56, -0.19),
+        "short_textured": (-0.55, -0.82, 0.12),
+        "curly_crop": (0.35, -1.0, -0.23),
+        "pageboy": (-0.74, -0.48, 0.04),
+        "soft_waves": (0.63, 0.35, 0.59),
+    }[style]
+    for sign in (-1, 1):
+        yield (
+            (88 * sign, -64, -76),
+            (57, 62, 104),
+            (sign * (roll * 12.0 + 4.0 * fall), -27 * fall, 7.2 * fall),
+        )
+        yield (94 * sign, -25, -50), (54, 61, 98), (sign * roll * 7.0, -8.9 * fall, 4.0 * roll)
+        if not held:
+            yield (
+                (43 * sign, 76, -26),
+                (76, 43, 75),
+                (side * 10.0, 7.4 * roll + side * sign * 8.9, side * sign * 7.0),
+            )
+    yield (0, -88, -130), (110, 74, 91), (side * 3.0, -24 * fall, -10 * fall)
