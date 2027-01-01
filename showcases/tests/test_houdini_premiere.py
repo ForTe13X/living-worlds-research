@@ -87,6 +87,23 @@ class PremiereTests(unittest.TestCase):
         self.probe = media.start()
         self.addCleanup(media.stop)
 
+    def test_shared_cast_checked_once_per_publication_and_again_if_replaced(self):
+        path = self.root / "Hair.usdc"
+        path.write_bytes(b"groom")
+        record = {"files": {path.name: premiere.file_digest(path)}}
+        room = premiere.Programme(self.root, "ffprobe", batch_links=True)
+        with patch.object(premiere, "file_digest", wraps=premiere.file_digest) as digest:
+            for _ in range(3):
+                self.assertEqual(room.asset(self.root, record, path.name), path)
+            with self.assertRaisesRegex(ValueError, "Conflicting receipts"):
+                room.asset(self.root, {"files": {path.name: "other"}}, path.name)
+            room.verify_links()
+            digest.assert_called_once_with(path)
+        room.asset(self.root, record, path.name)
+        path.write_bytes(b"other")
+        with self.assertRaisesRegex(ValueError, "Hair.usdc"):
+            room.verify_links()
+
     def test_cut_tracks_the_same_sibling_takes_after_relocation(self):
         sources = {key: Path(key) / "Houdini" for key in ("poste", "signet", "passante")}
         entries = {}
@@ -221,6 +238,11 @@ class PremiereTests(unittest.TestCase):
         self.assertEqual(first["frames"][-1], "Poste-Restante/Houdini/frames/shot.0216.png")
         self.assertEqual(dict(first["files"])["Stage.hiplc"], "Poste-Restante/Houdini/Stage.hiplc")
         self.assertNotIn("autoplay", html)
+        (take / "Theatre.usdc").write_bytes(b"recast")
+        with patch("showcases.houdini_master.streams"), self.assertRaisesRegex(ValueError, "Theatre.usdc"):
+            premiere.build(self.root, poste=package)
+        self.assertEqual(page.read_text(encoding="utf8"), html)
+        (take / "Theatre.usdc").write_bytes(b"stage")
         (take / "frames/shot.0216.png").write_bytes(b"")
         with self.assertRaisesRegex(ValueError, "shot.0216.png"):
             premiere.build(self.root, poste=package)

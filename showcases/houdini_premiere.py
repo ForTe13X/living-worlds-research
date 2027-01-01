@@ -21,6 +21,7 @@ import hashlib
 import io
 import json
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import quote
 
@@ -255,9 +256,10 @@ def image_size(path: Path, content: bytes | None = None) -> tuple[int, int]:
 class Programme:
     """Resolve local assets without embedding machine paths or copying artwork."""
 
-    def __init__(self, root: Path, ffprobe: str):
+    def __init__(self, root: Path, ffprobe: str, *, batch_links=False):
         self.root = root.resolve(strict=True)
         self.ffprobe = ffprobe
+        self.links = {} if batch_links else None
 
     def url(self, path: Path) -> str:
         path = path.resolve(strict=True)
@@ -266,10 +268,24 @@ class Programme:
             raise ValueError(f"Empty or unavailable file {path}")
         return quote(relative.as_posix(), safe="/") + ("/" if path.is_dir() else "")
 
-    @staticmethod
-    def asset(folder: Path, data: dict, name: str) -> Path:
+    def asset(self, folder: Path, data: dict, name: str) -> Path:
         path = recorded(folder.resolve(), data, name)
-        return checked(path, data["files"][name])
+        expected = data["files"][name]
+        # These large resources are linked, never interpreted here. Resolve each
+        # use inside its own take, then read each distinct path once at publication.
+        if self.links is not None and path.suffix.lower() in (".usdc", ".usdz", ".glb", ".html"):
+            if self.links.setdefault(path, expected) != expected:
+                raise ValueError(f"Conflicting receipts for {path}")
+            return path
+        return checked(path, expected)
+
+    def verify_links(self):
+        if not self.links:
+            return
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            # Propagate failures in programme order. Nothing survives this build.
+            list(pool.map(checked, self.links, self.links.values()))
+        self.links.clear()
 
     def film(
         self, folder: Path, study: str, stem: str, aspect: tuple[int, int], *, frame_count: int = 144
@@ -1020,6 +1036,7 @@ class Programme:
         output = self.root / "In-the-Round"
         name = "In-the-Round.mp4"
         if not output.exists():
+            self.verify_links()
             with tempfile.TemporaryDirectory(dir=self.root) as tmp:
                 stage = Path(tmp) / output.name
                 stage.mkdir()
@@ -1421,7 +1438,7 @@ def build(
     portrait=Path("Rebel-Muse-V"),
     ffprobe="ffprobe",
 ) -> Path:
-    programme = Programme(root, ffprobe)
+    programme = Programme(root, ffprobe, batch_links=True)
     entries = {}
     first = poste or Path("Poste-Restante")
     cast = avatar or Path("Rebel-Muse-Avatar")
@@ -1552,6 +1569,7 @@ def build(
                 (508, answer),
                 (545, "A knowing smile"),
             ]
+    programme.verify_links()
     template = Path(__file__).with_suffix(".html.in").read_text(encoding="utf8")
     # Keep even unusual filenames inert inside the JSON data block.
     payload = json.dumps(entries, ensure_ascii=True, separators=(",", ":"), allow_nan=False)
