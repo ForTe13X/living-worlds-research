@@ -95,6 +95,59 @@ class TrouserBlock(unittest.TestCase):
             posed = panel.deform(r, off)
             self.assertGreater((areas(posed, faces) / areas(panel.points, faces)).min(), 0.50)
 
+    def test_cloth_correctors_follow_the_hips_and_survive_a_player_clamp(self):
+        from atelier import role_drape
+        from atelier.forms import rotation
+
+        t = np.arange(113) * 0.25
+        hip = np.tile(np.eye(4), (len(t), 3, 1, 1))
+        for j, wave in enumerate((np.sin(0.4 * t), -np.sin(0.4 * t + 0.27)), 1):
+            hip[:, j, :3, :3] = [rotation(30 * a, 0, a * 3) for a in wave]
+        # A turn across the stage must not refit the pocket.
+        world = np.tile(np.eye(4), (len(t), 1, 1))
+        world[:, :3, :3] = [rotation(0, 5 * a, 0) for a in t]
+        world[:, 3, 2] = 0.13 * t
+        frames, mix = role_drape.drivers(hip, range(3))
+        same, after = role_drape.drivers(hip @ world[:, None], range(3))
+        self.assertEqual(frames, same)
+        np.testing.assert_allclose(mix, after, atol=1e-10)
+        weights, controls = role_drape.positive(mix)
+        self.assertTrue((weights >= 0).all() and (weights <= 1).all())
+        np.testing.assert_allclose(weights.sum(1), 1.0)
+        np.testing.assert_allclose(weights @ controls, mix, atol=1e-10)
+        one, steady = role_drape.drivers(hip[:1], range(3))
+        self.assertEqual(one, [0])
+        np.testing.assert_array_equal(steady, [[1.0]])
+
+    def test_drape_eases_compression_without_ironing_the_original_cut(self):
+        from atelier import role_drape
+        from atelier.forms import quad_grid, rotation
+
+        x, y = np.meshgrid(np.linspace(0.04, 0.18, 11), np.linspace(0.55, 1.01, 43))
+        z = 0.12 - 1.6 * (x - 0.05) ** 2 + 0.005 * np.sin(14 * y)
+        p = np.stack([x, y, z], axis=-1).reshape(-1, 3)
+        q = quad_grid(x.shape)
+        # A shortening and forward push where the knee draws up the front.
+        local = np.exp(-(((p[:, 1] - 0.795) / 0.061) ** 2))
+        bent = p + local[:, None] * [0, 0.021, 0.023]
+        ref = p @ rotation(6, 42, 7)
+        posed = np.stack([ref + [1, 0, 7], bent])
+        field = role_drape.relax(p, q, posed, np.stack([ref, p]))
+        offset = role_drape.basis(p) @ field
+        np.testing.assert_allclose(offset[0], 0.0, atol=1e-10)
+        fixed = (p[:, 1] <= role_drape.LOW) | (p[:, 1] >= role_drape.HIGH)
+        np.testing.assert_array_equal(offset[:, fixed], 0.0)
+        a, _, _, d = q.T
+        corrected = bent + offset[1]
+
+        def length(v):
+            return role_drape.length(v[a] - v[d])
+
+        for measure in (length, role_drape.warp(p, q)):
+            before = np.linalg.norm(measure(bent) - measure(p))
+            after = np.linalg.norm(measure(corrected) - measure(p))
+            self.assertLess(after, before * 0.8)
+
     def test_ground_and_reflected_oxfords(self):
         for draw in (self.full, self.draft):
             for panel in draw.panels.values():

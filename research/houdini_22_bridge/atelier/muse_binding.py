@@ -80,8 +80,8 @@ def skin(prim, joints, weights=None):
     return api
 
 
-def morph(prim, name, offset, normals=None):
-    if name not in muse_performance.CHANNELS:
+def morph(prim, name, offset, normals=None, *, channels=muse_performance.CHANNELS):
+    if name not in channels:
         raise ValueError(f"Unknown shape {name}")
     moving = (abs(offset) > 2.0e-8).any(axis=1)
     if normals is not None:

@@ -275,7 +275,7 @@ def glb(source, path, role, level, skin_size):
 def build(path, component, role, levels=("Stage", "Hero")):
     from pxr import Usd, UsdGeom
 
-    from . import muse_blocking
+    from . import muse_blocking, role_drape
 
     if not levels or len(set(levels)) != len(levels) or set(levels) - {"Stage", "Hero"}:
         raise ValueError("Expected Stage and/or Hero mesh")
@@ -314,6 +314,7 @@ def build(path, component, role, levels=("Stage", "Hero")):
             design(actor, role, level, pivot, scale)
     details.SetVariantSelection(levels[0])
     stature(actor, role)
+    role_drape.promenade(actor, levels)
     if stage.GetCompositionErrors():
         raise ValueError(stage.GetCompositionErrors())
     stage.GetRootLayer().Save()
