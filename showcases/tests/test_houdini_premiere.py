@@ -1078,6 +1078,26 @@ class PremiereTests(unittest.TestCase):
         company = self.programme.casting(name)
         self.assertEqual(company["url"], "La-Compagnie/Casting.html")
         self.assertEqual(company["receipt"], receipt)
+        # A studio can join two sealed rosters away from the shoot,
+        # with just the component receipts inside the portable copies.
+        studio = self.root / "Promenade"
+        shutil.copytree(folder, studio / "Studio")
+        shutil.copytree(folder, studio / "Second cast")
+        modules = self.root / "fixture"
+        with patch.object(casting_room.muse_viewer, "bundle_script", return_value=""):
+            page = premiere.audition(studio, ["Studio", "Second cast"], modules)
+            self.assertEqual(page, studio / "Casting.html")
+            original = page.read_text(encoding="utf8")
+            rows = json.loads(original.partition('id="players">')[2].partition("</script>")[0])
+            self.assertEqual([rows[k]["key"] for k in (0, 5)], ["Muse", "Muse-2"])
+            self.assertEqual(rows[5]["index"], "Second%20cast/Cards/1/")
+            self.assertEqual(rows[5]["download"], "Second%20cast/Players/Actor-Muse.glb")
+            with self.assertRaises(ValueError):
+                premiere.audition(studio, ["../La-Compagnie"], modules)
+            (studio / "Studio" / "Cards/1/1.js").write_bytes(b"changed")
+            with self.assertRaises(ValueError):
+                premiere.audition(studio, ["Studio"], modules)
+            self.assertEqual(page.read_text(encoding="utf8"), original)
         archive = self.root / "Le-Relais" / "Houdini"
         film(archive, "Le-Relais", "relais", (40, 20), ends_only=True)
         path = archive / "manifest.json"

@@ -2,6 +2,7 @@
 """Build the offline companion to the completed Houdini studies.
 
     python -B showcases/houdini_premiere.py <review-dir>
+    python -B showcases/houdini_premiere.py <room-dir> --cast-only Studio --cast-modules <node_modules>
     python -B showcases/houdini_premiere.py <character-dir> --character [--cast-modules <node_modules>]
 
 La dame de cœur leads the programme when the cut and all its sources are present.
@@ -955,13 +956,15 @@ class Programme:
             row["skinSize"] = model["skin_size"]
         return {"url": self.url(assets["Casting.html"]), "cards": cards}
 
-    def casting(self, name):
+    def casting(self, name, *, independent=False):
         """Follow the same local card, downloadable mesh and layered Houdini actor."""
         folder = self.root / name
         if not (folder / "manifest.json").is_file():
             return
         data = manifest(folder / "manifest.json")
         receipt = self.root / "Tailored" / "manifest.json"
+        if independent:
+            receipt = recorded(folder.resolve(), data, "Company/manifest.json")
         component = file_digest(receipt)
         records = data["files"]
         if (
@@ -985,7 +988,7 @@ class Programme:
         for key, actor in data["players"].items():
             if actor["layer"] != f"Players/Actor-{key}.usdc" or actor["layer"] not in records:
                 raise ValueError("Missing or mismatched fitting for " + key)
-        title = "La compagnie" if name == "La-Compagnie" else name
+        title = "La compagnie" if name == "La-Compagnie" else Path(name).name
         files = [
             (title + " · " + label, self.url(assets[key]))
             for label, key in (
@@ -1013,9 +1016,9 @@ class Programme:
             files.insert(1, (title + " · Hero", hero["url"]))
         return room
 
-    def theatre(self, companies):
+    def theatre(self, companies, *, prefix=""):
         """Match each uninterrupted dolly move by the native layer it was measured on."""
-        folder = self.root / "Theatre"
+        folder = self.root / prefix / "Theatre"
         receipt = folder / "manifest.json"
         if not receipt.is_file():
             return
@@ -1743,6 +1746,37 @@ class Programme:
         }
 
 
+def audition(root: Path, names, modules: Path) -> Path:
+    """Rebuild an independent room from finished casts without opening a film."""
+    if __package__:
+        from . import casting_room
+    else:
+        import casting_room
+
+    if not modules or not names:
+        raise ValueError("Supply one or more cast folders and --cast-modules")
+    programme = Programme(root, "", batch_links=True)
+    if (programme.root / "manifest.json").exists():
+        raise ValueError("Use the parent folder of the sealed companies")
+    companies = []
+    for name in names:
+        if not name or Path(name).name != name or name in (".", ".."):
+            raise ValueError("Name each cast directly inside the review folder")
+        folder = programme.root / name
+        if folder.resolve() != folder:
+            raise ValueError(f"Expected a local company at {folder}")
+        room = programme.casting(name, independent=True)
+        if not room:
+            raise ValueError(f"No recorded cast in {folder}")
+        companies.append(room)
+    venue = programme.theatre(companies)
+    roster = casting_room.combine(companies)
+    programme.verify_links()
+    with tempfile.TemporaryDirectory(dir=programme.root) as scratch:
+        viewer = casting_room.write_page(Path(scratch), roster, modules, theatre=venue)
+        return (Path(scratch) / viewer).replace(programme.root / viewer)
+
+
 def build(
     root: Path,
     *,
@@ -1843,21 +1877,28 @@ def build(
                 screenings["sourire"] = programme.short(alternate, "smile")
             company = programme.casting("La-Compagnie")
             spectrum = programme.casting("Spectrum")
-            if cast_modules and company:
+            refit = programme.casting("Promenade/Studio", independent=True) if cast_modules else None
+            if cast_modules and (company or refit):
                 if __package__:
                     from . import casting_room
                 else:
                     import casting_room
-                companies = [company, spectrum] if spectrum else [company]
+                # Keep the relay bound to the measured players it photographed.
+                # A later studio fitting can lead the interactive edition.
+                companies = [refit] if refit else [item for item in (company, spectrum) if item]
                 roster = casting_room.combine(companies)
-                venue = programme.theatre(companies)
+                venue = programme.theatre(companies, prefix="Promenade" if refit else "")
+                lead = companies[0]
                 if venue:
-                    company["files"].append(("Theatre · 3D set", venue["download"]))
-                company["url"] = "Casting.html"
-                company["files"].insert(0, ["Combined cast · 3D", company["url"]])
+                    lead["files"].append(("Theatre · 3D set", venue["download"]))
+                lead["url"] = "Casting.html"
+                lead["files"].insert(0, ["Combined cast · 3D", lead["url"]])
+            if refit:
+                muse["files"].extend(refit["files"])
+            if company or refit:
+                muse["casting"] = (refit or company)["url"]
             if company:
                 muse["files"].extend(company["files"])
-                muse["casting"] = company["url"]
                 if "visage" in screenings:
                     screenings["visage"]["casting"] = company["url"]
             if spectrum:
@@ -1952,7 +1993,14 @@ def build(
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path, help="Review folder containing the take and portrait packages")
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--cast-only",
+        nargs="+",
+        metavar="COMPANY",
+        help="Only publish Casting.html for these local cast folders",
+    )
+    mode.add_argument(
         "--character",
         action="store_true",
         help="Build Rebel-Muse.html with the Studio cast, fittings, completed films and paired rotations",
@@ -1990,6 +2038,12 @@ def main() -> None:
     )
     parser.add_argument("--ffprobe", default="ffprobe")
     args = parser.parse_args()
+    companies = vars(args).pop("cast_only")
+    if companies:
+        if not args.cast_modules:
+            parser.error("--cast-only requires --cast-modules")
+        print(audition(args.root, companies, args.cast_modules))
+        return
     if args.dame and args.without_poste:
         parser.error("La dame de cœur requires Poste restante")
     print(build(**vars(args)))

@@ -29,6 +29,16 @@ For a single audition across the two companies, run `python -B showcases/houdini
 
 In the combined room, the light over a strand comes from its axis and the lit arc facing the lens. Where the diameter falls below two display pixels, nearby strands contribute to its colour in the resting hair coordinates. The filter follows the lock through the turn. The download keeps the original materials and triangular fibres.
 
+## Assemble a portable cast without a film
+
+Give `--cast-only` the names of one or more fitted folders under the output directory. Each needs its own `Casting.html`, model cards and embedded Houdini company. A matching `-Hero` folder enables **H**. An optional `Theatre` folder adds the walk. The command checks the files and writes the top-level page without loading Houdini, scanning the films or copying model data.
+
+```powershell
+python -B showcases/houdini_premiere.py "$edition/Promenade" --cast-only Studio --cast-modules "$work/node_modules"
+```
+
+Move the **whole Promenade folder** to keep the model downloads, browser and native scenes together. If the main edition contains `Promenade/Studio`, rebuilding it with `--character --cast-modules` uses this new cast for the interactive room. The film links still lead to the original fitted performers.
+
 ## Rehearse an uninterrupted walk
 
 Open `Casting.html#Muse/theatre/1//stage` in an edition with the **Theatre** view. Press Space for a six-second walk from the opening profile to the smile. For two players try `Casting.html#Anais/theatre/58/Muse/stage`. A phone in portrait orientation puts the pinned player above the other. **F** frames each player at the original 2:1 aspect ratio. The corner controls play the walk and return to the cast.
