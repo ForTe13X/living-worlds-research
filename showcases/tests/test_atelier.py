@@ -867,6 +867,25 @@ class Jaw(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "outside"):
             face.arch_field(np.array([[38.0, -68.0, 1.0]]))
 
+    def test_cast_retains_only_the_unposed_fit(self):
+        e = sitting.expression(pose())
+        first = replace(e, smile=0.0)
+        # A fitting tool can cut the mesh and dye it for one actor.
+        for part in (dentition.gum, lambda expr, lower: dentition.tooth(48, expr, lower, 0, 1)):
+            original = part(first, False)
+            expected = tuple(field.copy() for field in original)
+            for field in original:
+                field.fill(0)
+            for field, ref in zip(part(e, False), expected, strict=True):
+                np.testing.assert_array_equal(field, ref)
+            self.assertGreater(np.max(abs(part(e, True)[0] - part(first, True)[0])), 1)
+            wider = part(replace(e, arcspan=e.arcspan + 0.93), False)
+            self.assertGreater(np.max(abs(wider[0] - expected[0])), 0.1)
+        # The optional per-crown fit is independent of the shared jaw controls.
+        plain = dentition.tooth(48, e, False, 0, 1)[0]
+        trimmed = dentition.tooth(48, e, False, 0, 1, np.array([1.0, 0, 0, 0]))[0]
+        self.assertGreater(np.max(abs(plain - trimmed)), 0.1)
+
     def test_mandible_is_rigid_and_chin_follows(self):
         e = sitting.expression(pose())
         a = np.array([[4.0, -66.0, 5.0], [-12.0, -71.0, -9.0], [17.0, -62.0, -22.0]])

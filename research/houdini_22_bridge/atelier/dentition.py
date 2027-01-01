@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from functools import lru_cache
 from types import SimpleNamespace
+from typing import NamedTuple
 
 import numpy as np
 
@@ -43,28 +44,34 @@ AXIS = np.array([0.0, -24.5, -62.6])
 MIN_GAP = 0.106
 
 
+class Cast(NamedTuple):
+    """Shape of the teeth and gum line before the hinge moves."""
+
+    arcspan: float
+    maxilla: float
+    midline: float
+    overjet: float
+    bite: float
+
+
+def cast(e):
+    return Cast(e.arcspan, e.maxilla, e.midline, e.overjet, e.bite)
+
+
 def release(e):
     """Vertical freedom left by the interlocking cusps, in millimetres."""
-    return _release(e.smile, e.hinge, e.arcspan, e.maxilla, e.overjet, e.midline, e.bite)
+    return _release(e.smile, e.hinge, cast(e))
 
 
 @lru_cache(maxsize=16)
-def _release(smile, hinge, arcspan, maxilla, overjet, midline, occlusal):
+def _release(smile, hinge, shape):
     # Measure the requested closure before any compensation. A vertical
     # translation of the mandible changes all shared vertical distances
     # by exactly that amount. Solve this one-sided constraint once, then
     # reuse the rigid transform for teeth, gingivae, tongue and chin.
     from .bite import closest
 
-    params = SimpleNamespace(
-        smile=smile,
-        hinge=hinge,
-        arcspan=arcspan,
-        maxilla=maxilla,
-        overjet=overjet,
-        midline=midline,
-        bite=occlusal,
-    )
+    params = SimpleNamespace(smile=smile, hinge=hinge, **shape._asdict())
     upper, lower = {}, {}
     for is_lower, bank in enumerate((upper, lower)):
         for side in (-1, 1):
@@ -105,16 +112,23 @@ def arc(s, e, lower):
     return x, z
 
 
-def along(s, level, out, e, lower, *, provisional=False):
+def resting(s, level, out, e, lower):
     x, z = arc(s, e, lower)
     x1, z1 = arc(s + 0.001, e, lower)
     x0, z0 = arc(s - 0.001, e, lower)
     dx, dz = x1 - x0, z1 - z0
     d = out / np.maximum(np.hypot(dx, dz), 1.0e-8)
-    pts = v3(x - d * dz, level, z + d * dx)
+    return v3(x - d * dz, level, z + d * dx)
+
+
+def seat(pts, e, lower, provisional=False):
     if not lower:
-        return pts
+        return pts.copy()
     return hinge_motion(pts, e) if provisional else pose(pts, e)
+
+
+def along(s, level, out, e, lower, *, provisional=False):
+    return seat(resting(s, level, out, e, lower), e, lower, provisional)
 
 
 def height(s, e, lower):
@@ -184,19 +198,12 @@ def support_motion(smile, hinge, arcspan, maxilla, midline, overjet, bite):
     For the lower ridge rotate the difference only. Hinge translation
     and any corrective release already apply to the entire lower face.
     """
-    edit = SimpleNamespace(
-        smile=smile,
-        hinge=hinge,
-        arcspan=arcspan,
-        maxilla=maxilla,
-        midline=midline,
-        overjet=overjet,
-        bite=bite,
-    )
-    ref = SimpleNamespace(**BIND)
+    edit = Cast(arcspan, maxilla, midline, overjet, bite)
+    ref = Cast(**BIND)
     upper = sockets(edit, False) - sockets(ref, False)
     lower = sockets(edit, True) - sockets(ref, True)
-    lower = hinge_motion(lower, edit) - hinge_motion(np.zeros(3), edit)
+    motion = SimpleNamespace(smile=smile, hinge=hinge)
+    lower = hinge_motion(lower, motion) - hinge_motion(np.zeros(3), motion)
     return upper, lower
 
 
@@ -208,8 +215,8 @@ def transfer(points, e):
     A lateral shift of the incisors reaches the chin only weakly. The
     condyles and the zygomatic arches stay put. These are sculpt weights.
     """
-    values = e.arcspan, e.maxilla, e.midline, e.overjet, e.bite
-    if values == tuple(BIND.values()):
+    values = cast(e)
+    if values == Cast(**BIND):
         return 0.0
     top, low = support_motion(e.smile, e.hinge, *values)
     x, y, z = np.moveaxis(points, -1, 0)
@@ -319,6 +326,18 @@ LOWER_TRIM = {
 
 def tooth(sides, e, lower, index, side, variation=None, *, provisional=False):
     """Closed crown with an individual cusp, facial lobes and cervical taper."""
+    trim = LOWER_TRIM if lower else UPPER_TRIM
+    if variation is None:
+        variation = trim.get((index + 1) * int(side), (0.0, 0.0, 0.0, 0.0))
+    pts, h, f, v = _crown(sides, cast(e), lower, index, side, tuple(variation))
+    # A fitting tool can trim the returned mesh without altering another pose.
+    return seat(pts, e, lower, provisional), h.copy(), f.copy(), v.copy()
+
+
+# Keep two complete casts. The closure solver, skin support and coloured
+# mesh all use the same 28 crowns but pose them at different angles.
+@lru_cache(maxsize=56)
+def _crown(sides, e, lower, index, side, variation):
     u = np.linspace(-np.pi, np.pi, sides, endpoint=False)
     # The signed power below concentrates points at the contact planes.
     # Keep those exact meridians, then split the open intervals across
@@ -385,9 +404,6 @@ def tooth(sides, e, lower, index, side, variation=None, *, provisional=False):
         projection += (
             0.36 * spot((s + 3.6) / 1.15) + 0.24 * spot((s - 2.48) / 0.39) + 0.11 * spot((s - 3.5) / 0.34)
         )
-    trim = LOWER_TRIM if lower else UPPER_TRIM
-    if variation is None:
-        variation = trim.get((index + 1) * int(side), (0.0, 0.0, 0.0, 0.0))
     lift, cant, depth, neck = variation
     level += (lift + cant * h) * fade(0.77, 0.12, f)
     projection += depth * spot((f - 0.41) / 0.46) + neck * fade(0.17, 0.72, f)
@@ -398,7 +414,7 @@ def tooth(sides, e, lower, index, side, variation=None, *, provisional=False):
         _, _, relief, rim, rise, tilt = profile
         projection += relief * reach * fade(0.464, 0.923, abs(h))
         level += (rim * fade(0.514, 0.906, abs(h)) + rise + tilt * h) * (1.0 - fade(0.0, 0.36, f))
-    return along(s, level, projection, e, lower, provisional=provisional), h, f, v
+    return resting(s, level, projection, e, lower), h, f, v
 
 
 def pigment(h, f, v, lower, k, side):
@@ -532,6 +548,12 @@ def pigment(h, f, v, lower, k, side):
 
 
 def gum(e, lower):
+    points, color = _margin(cast(e), lower)
+    return seat(points, e, lower), color.copy()
+
+
+@lru_cache(maxsize=4)
+def _margin(e, lower):
     """A continuous margin with soft papillae between the crowns.
 
     Interpolate the root length across contacts. Build a narrow cuff that
@@ -590,7 +612,7 @@ def gum(e, lower):
         value *= 0.847 + 0.208 * spot((s + 0.786) / 1.18)
         value *= 1.0 - 0.113 * spot((s - 1.211) / 1.21)
         color = color * value[..., None] * np.array([0.956, 1.037, 1.143])
-    return along(s, y, projection, e, lower), color * (1.0 + 0.13 * lobe[..., None])
+    return resting(s, y, projection, e, lower), color * (1.0 + 0.13 * lobe[..., None])
 
 
 def cap(v):

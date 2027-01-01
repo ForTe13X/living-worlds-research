@@ -77,6 +77,18 @@ def cheek_weight(x, y):
 
 def jaw_offset(points, e):
     """Skin envelope over the condyles, chin pad and mouth corners."""
+    # Dental inversion and the dense skin both feed this pointwise map.
+    # Bound its many temporary fields without decimating either mesh.
+    block = 8192
+    if points.size <= 3 * block:
+        return _jaw_block(points, e)
+    flat = points.reshape(-1, 3)
+    return np.concatenate([_jaw_block(flat[i : i + block], e) for i in range(0, len(flat), block)]).reshape(
+        points.shape
+    )
+
+
+def _jaw_block(points, e):
     x, y, z = np.moveaxis(points, -1, 0)
     t, u = cheek_weight(x, y)
     # The mentalis lifts the chin pad while the underlying mandible opens.
