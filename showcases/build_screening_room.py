@@ -15,6 +15,17 @@ MEDIA = HERE.parent / "docs" / "media" / "screenings"
 # Cues use 1-based indices in the edited gallery WebPs, not source frame numbers.
 STUDIO = [
     {
+        "name": "L’heure bleue",
+        "short": "L’heure bleue",
+        "key": "B",
+        "edition": "Rebel Muse   /   The arcade",
+        "preview": "heure-bleue",
+        "plate": "heure-bleue-plate",
+        "poster": 2,
+        "notes": "The lamps come on behind her. Catch the glance over her shoulder, then watch the arcade dissolve into circles of light as she turns.",
+        "cues": [(14, "First light"), (38, "Over her shoulder"), (90, "The smile")],
+    },
+    {
         "name": "In the round",
         "short": "In the round",
         "key": "M",

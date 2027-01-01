@@ -10,7 +10,7 @@ Run from the repository root with Python 3.10+ and Pillow with animated WebP sup
 python -B showcases/build_screening_room.py --out "$env:TEMP/Screening-Room.html"
 ```
 
-Open the result in Chrome or Edge. Use **M** for *In the round*, **1–6** for the December 27 films, **Space** to play or pause, and **← / →** to step through the selected preview. Each selection has a link, such as `Screening-Room.html#rebel-muse-turns`. The marked moments use each WebP’s own frame times. Other browsers can use native animated image playback when frame decoding is unavailable.
+Open the result in Chrome or Edge. Use **B** for *L’heure bleue*, **M** for *In the round*, **1–6** for the December 27 films, **Space** to play or pause, and **← / →** to step through the selected preview. Each selection has a link, such as `Screening-Room.html#rebel-muse-turns`. The marked moments use each WebP’s own frame times. Other browsers can use native animated image playback when frame decoding is unavailable.
 
 The [display-only previews](../README.md#license) include the original December 27 editions. The park, jazz and cinema screenings used private HumGen3D V4 character assets and 8K skin maps. Their source assets are excluded. The open studies below use separate CC0 rigs. Results from one edition do not certify another.
 

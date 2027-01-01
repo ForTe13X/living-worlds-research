@@ -57,6 +57,12 @@ The films are computer-rendered studies. Names identify artistic references for 
 
 The title plate uses the [Karma camera](../research/houdini_22_bridge/atelier/Doublure.md) at frame 72. Look at the sliver of skin below the eye as the cheek lifts. The close-up sculpt carries the lip contact, freckles and fine hair through each turn. The [USDZ character](../research/houdini_22_bridge/atelier/Component.md) lets you switch back to the earlier sculpt on the same gesture.
 
+### L’heure bleue
+
+[![A woman crosses a blue Paris arcade. A row of lamps lights up as she turns toward the camera.](media/screenings/heure-bleue.webp)](media/screenings/heure-bleue-plate.jpg)
+
+The camera starts level with her waist, follows the full stride and moves in until the globe lights behind her are soft circles. The [Karma take](../research/houdini_22_bridge/atelier/Bleue.md) runs six seconds. The plate holds the last glance at frame 143.
+
 ### In the round
 
 [![Two cameras circle the full figure in a fedora and the loose bob in close-up](media/screenings/rebel-muse-turns.webp)](media/screenings/rebel-muse-studio-plate.jpg)

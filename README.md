@@ -47,7 +47,7 @@ Two women sit for a photograph. A shutter clicks. Only one crosses the studio fl
 
 In *La doublure*, one 104-joint character plays both parts. Follow the garnet ring from the book to the brim of the hat, then watch the two hands meet.
 
-[In the round · 6 s](docs/SHOWCASE.md#in-the-round) · [Inside the studio](docs/SHOWCASE.md#rebel-muse-studio) · [Direct a retake](research/houdini_22_bridge/atelier/Retake.md) · [Use the USDZ actor](research/houdini_22_bridge/atelier/Component.md) · [Export the animated GLBs](research/houdini_22_bridge/atelier/Ensemble.md)
+[L’heure bleue · 6 s](docs/SHOWCASE.md#lheure-bleue) · [In the round · 6 s](docs/SHOWCASE.md#in-the-round) · [Inside the studio](docs/SHOWCASE.md#rebel-muse-studio) · [Direct a retake](research/houdini_22_bridge/atelier/Retake.md) · [Use the USDZ actor](research/houdini_22_bridge/atelier/Component.md) · [Export the animated GLBs](research/houdini_22_bridge/atelier/Ensemble.md)
 
 ### Locomotion v7 · Kinetic Action, Martial Battle Style &amp; 3D VFX
 

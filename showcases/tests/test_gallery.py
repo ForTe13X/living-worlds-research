@@ -62,6 +62,7 @@ class GalleryTests(unittest.TestCase):
         self.assertNotIn("F", keys)  # Full screen
         self.assertEqual(len(data["assets"]), len(keys) * 2 + len(room.SUPPLEMENTS))
         expected = {
+            "heure-bleue": 90,
             "rebel-muse-turns": 90,
             "keaton-v14-hg": 75,
             "blakey-v19-hg": 96,
