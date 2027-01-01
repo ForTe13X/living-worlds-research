@@ -16,19 +16,26 @@ from .forms import unit
 def aperture(ring, points):
     """Vector area of the opening, normalised by the projected hemisphere.
 
-    Integrate the vector area of the spherical polygon. Each oriented edge
-    sweeps a great-circle arc. The lip ring winds clockwise in the face plane.
+    Each edge sweeps a great-circle arc. Store the directions component
+    by component, with one repeated endpoint. This keeps both ends of
+    every edge contiguous without rotating a copy of the array per tile.
     """
+    loop = np.concatenate([ring[-1:], ring])
     out = np.empty((len(points), 3))
-    for i in range(0, len(points), 2048):
-        subset = slice(i, i + 2048)
-        ray = unit(ring[None] - points[subset, None])
-        other = np.roll(ray, 1, axis=1)
-        edges = np.cross(ray, other)
-        length = np.linalg.norm(edges, axis=2)
-        angle = np.arctan2(length, (ray * other).sum(2))
-        area = (edges * (angle / np.maximum(length, 1.0e-12))[:, :, None]).sum(1) / (2.0 * np.pi)
-        out[subset] = area
+    for i in range(0, len(points), 1024):
+        subset = slice(i, i + 1024)
+        x, y, z = (a - b[:, None] for a, b in zip(loop.T, points[subset].T, strict=True))
+        length = np.maximum(np.sqrt(x * x + y * y + z * z), 1e-10)
+        x, y, z = x / length, y / length, z / length
+        # The lip ring winds clockwise in the face plane.
+        u = y[:, 1:] * z[:, :-1] - z[:, 1:] * y[:, :-1]
+        v = z[:, 1:] * x[:, :-1] - x[:, 1:] * z[:, :-1]
+        w = x[:, 1:] * y[:, :-1] - y[:, 1:] * x[:, :-1]
+        dot = x[:, 1:] * x[:, :-1] + y[:, 1:] * y[:, :-1] + z[:, 1:] * z[:, :-1]
+        length = np.sqrt(u * u + v * v + w * w)
+        weight = np.arctan2(length, dot) / np.maximum(length, 1.0e-12)
+        area = np.stack([u * weight, v * weight, w * weight], axis=2).sum(1)
+        out[subset] = area / (2.0 * np.pi)
     return out
 
 

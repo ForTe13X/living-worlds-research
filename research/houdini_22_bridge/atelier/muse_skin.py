@@ -380,6 +380,37 @@ def iris_chart(side, t, f):
     return x, y, face.limbus(x, y, side, e)
 
 
+@lru_cache(maxsize=2)
+def iris_detail(side, width):
+    """Cache both eyes' radial fibre fields, keeping colour and glints live."""
+    t = np.linspace(0.0, 1.0, width, dtype=np.float32)
+    f = np.linspace(0.0, 1.0, width // 2, dtype=np.float32)
+    x, y, r = iris_chart(side, t, f)
+    gain = -(0.32 * spot((r - 5.17) / 0.38) + 0.123 * fade(2.18, 1.87, r))
+    # Only the limbus continues past the coloured part of the eye. Bound
+    # the costly noise by its support in the same measured optical chart.
+    active = r < 5.56
+
+    def bounds(axis):
+        indices = np.flatnonzero(active.any(axis=axis))
+        return slice(indices[0], indices[-1] + 1) if len(indices) else slice(0, 0)
+
+    band = bounds(1), bounds(0)
+    x, y, r = x[:, band[1]], y[band[0]], r[band]
+    inside = fade(1.82, 2.68, r) * fade(5.56, 4.82, r)
+    # Wrap once around the noise table so the radial fibres meet on both
+    # sides of the polar cut. Let them divide beyond the collarette.
+    angle = np.arctan2(y, x) * (512.0 / (2.0 * np.pi))
+    offset = float(side * 41)
+    rays = grain(angle + 0.57 * r, 0.46 * r + offset)
+    threads = grain(2 * angle + 0.7 * rays, 1.77 * r - offset)
+    fleck = grain(x * 6.37, y * 6.37 + offset)
+    cuff = spot((r - 3.05 - 0.28 * rays) / 0.19)
+    gain[band] += inside * (0.47 * rays + 0.193 * threads + 0.117 * fleck + 0.122 * cuff - 0.078)
+    amber = fade(0.39, 0.97, rays + 0.38 * threads)
+    return band, gain, inside, amber, fade(3.8, -1.6, y)
+
+
 def iris(paint, side, width):
     """A fine radial layer on the same chart as the travelling catchlights."""
     h, w, _ = paint.shape
@@ -392,25 +423,13 @@ def iris(paint, side, width):
     j = np.minimum(h - 2, rows.astype(int))
     u = ((cols - i).astype(np.float32))[None, :, None]
     v = ((rows - j).astype(np.float32))[:, None, None]
-    x, y, r = iris_chart(side, t, f)
     base = paint[:, i] * (1 - u) + paint[:, i + 1] * u
     pigment = base[j] * (1 - v) + base[j + 1] * v
-    inside = fade(1.82, 2.68, r) * fade(5.56, 4.82, r)
-    # Wrap once around the noise table so the radial fibres meet on both
-    # sides of the polar cut. Let them divide beyond the collarette.
-    angle = np.arctan2(y, x) * (512.0 / (2.0 * np.pi))
-    offset = float(side * 41)
-    rays = grain(angle + 0.57 * r, 0.46 * r + offset)
-    threads = grain(2 * angle + 0.7 * rays, 1.77 * r - offset)
-    fleck = grain(x * 6.37, y * 6.37 + offset)
-    cuff = spot((r - 3.05 - 0.28 * rays) / 0.19)
-    limbus = spot((r - 5.17) / 0.38)
+    band, gain, inside, amber, light = iris_detail(side, width)
     glint = fade(0.16, 0.048, pigment[..., 1])
-    gain = inside * (0.47 * rays + 0.193 * threads + 0.117 * fleck + 0.122 * cuff - 0.078)
-    gain -= 0.32 * limbus + 0.123 * fade(2.18, 1.87, r)
     pigment *= np.exp(gain * glint)[..., None]
-    honey = inside * glint * fade(0.39, 0.97, rays + 0.38 * threads) * fade(3.8, -1.6, y)
-    pigment += honey[..., None] * np.array([0.061, 0.027, 0.011], np.float32)
+    honey = inside * glint[band] * amber * light
+    pigment[band] += honey[..., None] * np.array([0.061, 0.027, 0.011], np.float32)
     return pigment
 
 
