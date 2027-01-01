@@ -285,15 +285,14 @@ def dress(actor, cache, bind, p, r):
                 joints=np.asarray(ids).reshape(len(points), -1),
                 weights=np.asarray(w).reshape(len(points), -1),
             )
-    needed = muse_fit.ease(bind, SimpleNamespace(panels=panels), p[::4], r[::4])
-    margins = muse_fit.smooth_ease(needed, 0.0)
-    frame = np.arange(len(p)) * 0.25
+    needed = muse_fit.ease(bind, SimpleNamespace(panels=panels), p[::4], r[::4], elbows=True)
+    margins = muse_fit.smooth_ease(needed, 0.0, substeps=4)
     chest = bind["names"].index("spine02")
     axes = r[:, chest] @ bind["bind_R"][chest].T
     for i, side in enumerate("LR"):
-        angle = np.interp(frame, np.arange(len(margins)), margins[:, i]) * (1.0 - 2.0 * i)
+        angle = margins[:, i] * (1.0 - 2.0 * i)
         motion._turn(bind, p, r, axes, "upperarm01." + side, [0, 0, 1], angle)
-    return needed, margins
+    return needed, margins[::4]
 
 
 def walking_paint(weights, channels, times, names, positions):

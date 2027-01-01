@@ -265,7 +265,20 @@ def shoulder_space(arm, cloth, pivot, chest, side, gap=0.0085):
     return max(0.0, np.rad2deg(bound.max()))
 
 
-def ease(bind, wardrobe, positions, rotations):
+def sleeve_contact(bind, side, panel):
+    """Include the fold inside the elbow without prying the armhole off its seam."""
+    shoulder, elbow = (
+        bind["bind_P"][bind["names"].index(joint + "." + side)]
+        for joint in ("upperarm01", "lowerarm01")
+    )
+    axis = elbow - shoulder
+    # Start a fifth of an upper arm above the hinge. The cloth on its
+    # inside can be closer to the centreline than the elbow itself.
+    along = (panel.points - shoulder) @ axis
+    return (along >= 0.8 * (axis @ axis)) & (np.abs(panel.points[:, 0]) <= 0.36)
+
+
+def ease(bind, wardrobe, positions, rotations, *, elbows=False):
     rot, off = mannequin.palette(bind, positions, rotations)
     chest = rot[:, bind["names"].index("spine02")]
     result = np.empty((len(positions), 2))
@@ -277,6 +290,13 @@ def ease(bind, wardrobe, positions, rotations):
             lambda g, sign=sign: sign * g.points[:, 0] > 0.36,
             2900,
         )
+        if elbows:
+            fold = samples(
+                wardrobe,
+                ["LawnSleeve" + side],
+                lambda g, side=side: sleeve_contact(bind, side, g),
+                2100,
+            )
         trouser = samples(
             wardrobe,
             ["TailoredSerge", "Waistcoat" + side, "PocketMouth" + side],
@@ -288,16 +308,27 @@ def ease(bind, wardrobe, positions, rotations):
         for i, (a, b) in enumerate(zip(rot, off, strict=True)):
             arm = mannequin.deform(*cuff, a, b)
             body = mannequin.deform(*trouser, a, b)
-            result[i, col] = shoulder_space(arm, body, pivot[i], chest[i], sign)
+            clearance = shoulder_space(arm, body, pivot[i], chest[i], sign)
+            if elbows and len(fold[0]):
+                # The loose fold can brush the coat more closely than
+                # a knuckle. Keep the cuff grid and its bounds intact.
+                inside = mannequin.deform(*fold, a, b)
+                clearance = max(clearance, shoulder_space(inside, body, pivot[i], chest[i], sign, 0.002))
+            result[i, col] = clearance
     return result
 
 
-def smooth_ease(needed, minimum):
+def smooth_ease(needed, minimum, *, substeps=1):
     t = np.arange(len(needed), dtype=float)
     width = 0.048 * (t[:, None] - t[None, :]) ** 2
     # Upper parabolic envelope anticipates approaching thighs. Adding
     # the second moment back keeps smoothing above the clearance limit.
     lead = np.maximum(minimum, np.max(needed[None, :, :] - width[:, :, None], axis=1))
+    if substeps > 1:
+        # Evaluate the same Gaussian at shutter times. Interpolating
+        # the integer angles linearly would kink both wrists at 24 Hz.
+        at = np.arange((len(t) - 1) * substeps + 1) / substeps
+        width = 0.048 * (at[:, None] - t[None, :]) ** 2
     kernel = np.exp(-width / 0.58)
     weighted = kernel / kernel.sum(axis=1, keepdims=True)
     return weighted @ lead + (weighted * width).sum(axis=1, keepdims=True)

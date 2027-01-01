@@ -240,6 +240,44 @@ class HeadStructure(unittest.TestCase):
 
 
 class WalkingTake(unittest.TestCase):
+    def test_a_sleeve_fold_at_the_elbow_lifts_only_the_passing_arm(self):
+        from types import SimpleNamespace
+
+        from atelier import muse_fit
+
+        names = ["spine02", "upperarm01.L", "lowerarm01.L", "upperarm01.R", "lowerarm01.R"]
+        rest = np.array(
+            [[0, 1, 0], [0.151, 1.408, 0], [0.33, 1.198, 0], [-0.151, 1.408, 0], [-0.33, 1.198, 0]]
+        )
+        axes = np.tile(np.eye(3), (len(rest), 1, 1))
+        bind = {"names": names, "bind_P": rest, "bind_R": axes}
+        poses = np.tile(rest, (31, 1, 1))
+        poses[15, 4, 0] += 0.166
+        rotations = np.tile(axes, (31, 1, 1, 1))
+
+        def panel(points, joint=0):
+            return SimpleNamespace(
+                points=np.array(points),
+                joints=np.full((len(points), 1), joint),
+                weights=np.ones((len(points), 1)),
+            )
+
+        cloth = {"TailoredSerge": panel([[0.13, 0.86, 0], [-0.13, 0.86, 0]])}
+        for side, hand, sign, joint in [("R", "Right", -1, 4), ("L", "Left", 1, 2)]:
+            cloth["Waistcoat" + side] = panel([[sign * 0.147, 1.148, 0.031]])
+            cloth["PocketMouth" + side] = panel([[sign * 0.142, 1.105, 0.08]])
+            cloth["LawnSleeve" + side] = panel([[sign * 0.310, 1.147, 0.030]], joint)
+            cloth["Cuff" + side] = cloth[hand + "Hand"] = panel([[sign * 0.45, 1.06, 0.17]], joint)
+        needed = muse_fit.ease(bind, SimpleNamespace(panels=cloth), poses, rotations, elbows=True)
+        self.assertEqual(np.argwhere(needed).tolist(), [[15, 1]])
+        self.assertTrue(1 < needed[15, 1] < 1.2)
+        frames = muse_fit.smooth_ease(needed, 0)
+        shutter = muse_fit.smooth_ease(needed, 0, substeps=4)
+        np.testing.assert_allclose(shutter[::4], frames, atol=1e-9)
+        self.assertTrue(np.all(shutter[::4] >= needed))
+        linear = np.interp(np.arange(121) / 4, np.arange(31), frames[:, 1])
+        self.assertLess(np.abs(np.diff(shutter[:, 1], n=3)).max(), np.abs(np.diff(linear, n=3)).max() / 4)
+
     def test_the_hands_release_in_opposition_and_distal_joints_follow_the_knuckle(self):
         from atelier import muse_motion, role_stride
 
