@@ -285,6 +285,7 @@ def plates(folder, info, husk, frames, lock, threads=None, batch=None, *, optix_
                 log=folder / f"batch-{group[0]:04d}.husk.log",
                 threads=threads,
                 optix_only=optix_only,
+                opaque=info["study"] == "bleue",
             )
         released = time.monotonic()
         for f in group:

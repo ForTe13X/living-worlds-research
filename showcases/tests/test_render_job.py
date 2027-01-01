@@ -33,6 +33,17 @@ worker.wait()
 
 
 class ShortProof(unittest.TestCase):
+    def test_covered_set_rejects_holes_inside_the_image_but_allows_filtered_edges(self):
+        from atelier import solaris
+        from PIL import Image
+
+        frame = Image.new("RGBA", (16, 8), (24, 56, 80, 255))
+        frame.putpixel((15, 4), (0, 0, 0, 12))
+        solaris.check_gate(frame, "exposure")
+        frame.putpixel((10, 6), (255, 255, 255, 0))
+        with self.assertRaisesRegex(ValueError, r"background in exposure at \(10, 6, 11, 7\)"):
+            solaris.check_gate(frame, "exposure")
+
     def test_device_loss_reaps_husk_before_retry_and_rejects_stale_frames(self):
         from contextlib import redirect_stdout
         from io import StringIO

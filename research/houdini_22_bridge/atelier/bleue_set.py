@@ -31,7 +31,7 @@ def arc(shop, m, x, y, z, r, thick, col, lo=0.0, hi=np.pi):
 
 
 def floor(shop, rng):
-    shop.box("Iron", [0, -0.059, 1.5], [12, 0.094, 29], "172831")
+    shop.box("Iron", [-2.04, -0.059, 1.5], [7.94, 0.094, 29], "172831")
     # Hand-ground cabochon tiles with a satin highlight and copper border.
     step = 0.352
     i, j = np.meshgrid(np.arange(-9, 6), np.arange(-17, 34))
@@ -76,6 +76,37 @@ def floor(shop, rng):
             (1.39, 0.009, "Gilt", "cf9e52"),
         ]:
             shop.box(m, [r * sign, -0.006, 2.0], [t, 0.012, 25], c)
+
+
+def pavement(shop):
+    """Close the ground plane behind the rail, even on low oblique rays.
+
+    The wet road crosses the whole cyclorama. A few narrow changes in
+    height break the reflected lamps without drawing new lights in the air.
+    """
+    shop.box("Asphalt", [0, -0.306, 0], [76, 0.18, 76], "1a3147")
+    for x, width in ((2.73, 1.64), (13.79, 3.26)):
+        shop.box("Gris", [x, -0.146, 0], [width, 0.168, 52], "384558")
+        edge = x + (0.5 * width if x < 4 else -0.5 * width)
+        shop.box("Night", [edge, -0.118, 0], [0.17, 0.104, 52], "716253")
+    for x in (6.97, 8.42):
+        shop.box("Iron", [x, -0.222, 0], [0.081, 0.022, 52], "272e3b")
+        shop.box("Balcony", [x, -0.211, 0], [0.039, 0.017, 52], "786659")
+    rng = np.random.default_rng(782)
+    x = rng.uniform(3.68, 12.04, 1045)
+    z = rng.uniform(-18, 20, len(x))
+    y = rng.uniform(-0.216, -0.208, len(x))
+    path = v3(x, y, z)
+    glints = mix(tint("21456a"), tint("4e5e70"), rng.random(len(x)))
+    shop.rod(
+        "Asphalt",
+        path,
+        path + v3(rng.uniform(0.09, 0.65, len(x)), 0.001, 0),
+        rng.uniform(0.0015, 0.009, len(x)),
+        glints,
+        n=4,
+        caps=False,
+    )
 
 
 def street(shop, rng):
@@ -228,6 +259,7 @@ def arcade(stage):
         ("Walnut", 0.36, 0.39, 0, 0),
         ("Gris", 0.73, 0.16, 0, 0.086),
         ("Slate", 0.148, 0.895, 0.119, 0),
+        ("Asphalt", 0.179, 0.73, 0.067, 0.193),
         ("Leaves", 0.45, 0.28, 0.043, 0.143),
         ("Pin", 0.29, 0.24, 0.03, 1.73),
         ("Water", 0.169, 0.735, 0.056, 0.265),
@@ -240,8 +272,9 @@ def arcade(stage):
     ):
         surface(stage, m, roughness=rough, specular=spec, metal=metal, glow=emi)
     floor(shop, rng)
+    pavement(shop)
     # The street is behind the ironwork. Broken light in the windows.
-    h = np.linspace(-2, 23, 32)[:, None]
+    h = np.linspace(-9, 39, 51)[:, None]
     u = np.linspace(-np.pi, np.pi, 96, endpoint=False)[None, :]
     sky = v3(32 * np.cos(u), h, 32 * np.sin(u))
     colors = mix(tint("2f6887"), tint("111e3b"), fade(0, 15, h))
@@ -321,6 +354,8 @@ def arcade(stage):
         y = 2.676 - 0.22 * np.cos(1.52 * x)
         globe(shop, "Pin", [x, y, -4.62], 0.032, "f7b771")
     for x in [-3.12, -1.18, 0.964]:
+        shop.rod("Gilt", [x, 0.476, -4.683], [x, 1.064, -4.683], 0.011, "bd844c")
+        shop.rod("Gilt", [x, 0.474, -4.683], [x, 0.502, -4.683], 0.076, "9a673f", r1=0.023, n=16)
         globe(shop, "Bulb", [x, 1.14, -4.683], 0.103, "dd7739")
     shop.flush()
 

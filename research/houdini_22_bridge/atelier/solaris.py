@@ -238,6 +238,25 @@ def _stamp(path):
     return stat.st_mtime_ns, stat.st_size, stat.st_ino
 
 
+def check_gate(image, path):
+    """Find daylight through an intended backdrop before committing the plate.
+
+    Karma's outermost reconstruction samples can reach beyond the image.
+    Inspect the interior alpha, before the display transform discards it.
+    """
+    if image.mode == "RGB":
+        return
+    if image.mode != "RGBA":
+        raise ValueError(f"Unexpected image mode for a covered set in {path}")
+    width, height = image.size
+    pad = int(min(width, height) > 2)
+    alpha = image.getchannel("A").crop((pad, pad, width - pad, height - pad))
+    if alpha.getextrema()[0] < 240:
+        box = alpha.point([255] * 240 + [0] * 16).getbbox()
+        region = tuple(n + pad for n in box)
+        raise ValueError(f"Uncovered background in {path} at {region}")
+
+
 def render(
     husk,
     usd,
@@ -253,6 +272,7 @@ def render(
     threads=None,
     cpu=False,
     optix_only=False,
+    opaque=False,
 ):
     """Render from USD with an outer GPU lease. Check every frame individually."""
     env = None
@@ -321,4 +341,6 @@ def render(
             image.load()
             if image.size != (width, height):
                 raise ValueError(f"{actual} has unexpected dimensions {image.size}")
+            if opaque:
+                check_gate(image, actual)
     return time.monotonic() - start
