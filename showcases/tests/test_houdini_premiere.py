@@ -888,6 +888,21 @@ class PremiereTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "source frame"):
             project()
 
+    def test_landmarks_follow_visible_roles_and_the_numbered_camera_gate(self):
+        camera = {
+            "size": [320, 180],
+            "names": ["Reader · Left iris", "Reader · Incisor", "Visitor · Chin", "Reader · eye.L"],
+            "frames": [
+                {"active": [name], "marks": [160.0132, 117.586, 1.3, 320, 34, 1.8, 8, 91, 1.7, 1, 2, 3]}
+                for name in ("Reader", "Visitor")
+            ],
+        }
+        chart = premiere.muse_marks.survey("smile", camera)
+        self.assertEqual(chart["labels"], camera["names"][:3])
+        self.assertEqual(chart["samples"], [[[160.01, 117.59], None, None], [None, None, [8, 91]]])
+        camera["frames"][0]["marks"][2] = -1
+        self.assertIsNone(premiere.muse_marks.survey("smile", camera)["samples"][0][0])
+
     @patch.object(premiere, "verify_prints", bookends)
     def test_each_entrance_returns_to_the_photographed_actor(self):
         name = "La-Compagnie"
@@ -969,13 +984,48 @@ class PremiereTests(unittest.TestCase):
             ],
             players=order,
             centres=[[0.53, 0.41]] * 144,
+            blocking="Blocking.json",
         )
-        recorded["shoot.json"] = json.dumps(data).encode()
+        marks = [21.2, 8.2, 4.1] * 110
+        row = {"marks": marks, "world": [0.1, 0.0012, -0.4] * 110}
+        survey = {
+            "size": [40, 20],
+            "names": [
+                "root",
+                "neck01",
+                *[str(k) for k in range(102)],
+                "sole.L",
+                "sole.R",
+                "heel.L",
+                "heel.R",
+                "gaze.L",
+                "gaze.R",
+            ],
+            "frames": [dict(row, player=order[i // 24]) for i in range(144)],
+        }
+        tracked = json.dumps(survey).encode()
+        recorded[data["blocking"]] = tracked
+        recorded["shoot.json"] = json.dumps(
+            dict(data, inputs={"Blocking.json": hashlib.sha256(tracked).hexdigest()})
+        ).encode()
         record(archive, recorded, **data)
         entry = self.programme.relay(company)
         self.assertEqual([x["name"] for x in entry["entrances"]], list(order))
         self.assertEqual(len(entry["frames"]), len(entry["centres"]))
         self.assertEqual(entry["casting"], company["url"])
+        self.assertEqual(entry["survey"]["samples"][39][2], [21.2, 8.2, 1.2])
+        self.assertEqual(entry["survey"]["links"], [[0, 1]])
+        self.assertEqual(entry["survey"]["labels"][2], "Left sole")
+        with (
+            patch.dict(survey["frames"][24], player=keys[0]),
+            self.assertRaisesRegex(ValueError, "frame 25"),
+        ):
+            premiere.muse_marks.relay(survey, data)
+        with (
+            patch.dict(survey["frames"][41], marks=marks[:-3] + [21.4, 8.2, 4.1]),
+            self.assertRaisesRegex(ValueError, "frame 42"),
+        ):
+            premiere.muse_marks.relay(survey, data)
         info = json.loads(path.read_bytes())
         info["entrances"][3]["first"] -= 1
         path.write_text(json.dumps(info), encoding="utf8")

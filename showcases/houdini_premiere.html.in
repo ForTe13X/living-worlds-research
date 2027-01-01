@@ -675,6 +675,32 @@ dialog p { color: var(--stone); font-size: 15px; margin: 18px 0 24px; }
   #transport:has(#loupe:not([hidden])) .counter { min-width: 4ch; text-align: center; }
   #transport:has(#finishes:not([hidden])) button[data-finish] { padding-inline: 3px; font-size: 12px; }
 }
+#marks {
+  position:absolute; inset:0; display:block; width:100%; height:100%; pointer-events:none;
+}
+#landmarks {
+  display:inline-flex; align-items:center; gap:8px; font-size:15px; min-height:44px;
+}
+#landmarks:is(:hover,[aria-pressed="true"]) { color:var(--gold); }
+#landmarks svg { width:17px; height:17px; }
+#probe {
+  position:absolute; left:2%; bottom:4%; max-width:95%; background:#120f0bea;
+  display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center;
+  border-left:2px solid var(--gold); padding:4px 4px 7px 9px; color:var(--cream);
+}
+#landmark {
+  padding:2px 3px 3px 0; font:14px/1.25 "Segoe UI", system-ui, sans-serif; background:#17130e;
+  min-width:0; max-width:100%; color:inherit; border:0; cursor:pointer;
+}
+#clearMarks { grid-column:2; grid-row:1/3; padding:0 5px; min-height:36px; margin-left:4px; }
+#clearMarks svg { width:15px; height:15px; }
+#coordinates { color:#ffe0a2; font:12px/1.45 var(--mono); white-space:pre-wrap; }
+@media (max-width:600px) {
+  #probe { left:6px; bottom:6px; padding:3px 0 4px 6px; }
+  #landmark { font-size:12px; }
+  #coordinates { font-size:10px; }
+  #viewer:has(#framing:not([hidden])) #probe { bottom:auto; top:6px; }
+}
 </style>
 </head>
 <body>
@@ -715,6 +741,7 @@ dialog p { color: var(--stone); font-size: 15px; margin: 18px 0 24px; }
         <video id="movie" playsinline muted preload="metadata" aria-hidden="true"></video>
         <img id="still" alt="" decoding="async" fetchpriority="high">
         <img id="mate" alt="" decoding="async" fetchpriority="high" hidden>
+        <canvas id="marks" aria-hidden="true" hidden></canvas>
       </button>
       <input type="range" id="finishWipe" min="0" max="100" value="50" aria-label="Compare filmed and close-up finishes" hidden>
       <div id="pair" data-view="both" data-mode="print" hidden>
@@ -735,6 +762,11 @@ dialog p { color: var(--stone); font-size: 15px; margin: 18px 0 24px; }
       </div>
       <div id="framing" role="group" aria-label="Drag or use arrows to pan. Hold Shift for fine movement. Enter follows the shot again." tabindex="0" title="Drag to pan · Enter to follow the shot" hidden>
         <img alt="" draggable="false"><span></span>
+      </div>
+      <div id="probe" role="group" aria-label="Projected points, including hidden anatomy" hidden>
+        <select id="landmark" aria-label="Measured point"></select>
+        <button id="clearMarks" title="Hide landmarks (J)" aria-label="Hide landmarks"><svg aria-hidden="true"><use href="#close"/></svg></button>
+        <span id="coordinates"></span>
       </div>
       <p id="issue" role="alert" hidden></p>
     </div>
@@ -782,6 +814,9 @@ dialog p { color: var(--stone); font-size: 15px; margin: 18px 0 24px; }
     <p id="synopsis"></p>
     <p id="format"></p>
     <div class="inspections">
+      <button id="landmarks" aria-pressed="false" aria-keyshortcuts="J" title="Show projections through the costume and set (J)" hidden>
+        <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 1v6m0 10v6M1 12h6m10 0h6"/></svg>Landmarks
+      </button>
       <a id="onSet" target="_blank" rel="noopener" hidden><span><span id="inspect">Inspect frame </span><span id="pose"></span> in 3D</span><svg aria-hidden="true"><use href="#external"/></svg></a>
       <a id="openFigure" target="_blank" rel="noopener" hidden><span>Figure in 3D</span><svg aria-hidden="true"><use href="#external"/></svg></a>
       <a id="openModel" target="_blank" rel="noopener" hidden><span>Explore the model in 3D</span><svg aria-hidden="true"><use href="#external"/></svg></a>
@@ -909,16 +944,137 @@ let finish = "latest", splitFilm = false;
 // the wipe. Keep the point in image space through a jog or a resize.
 const glass = byId("loupe"), field = byId("framing"), panel = byId("screen");
 let zoomed = false, aim;
+// The dots and the loupe share the original camera coordinates, even on
+// a 4K print. A motion trail ends at the current actor's entrance.
+const chart = byId("landmarks"), probe = byId("probe"), layer = byId("marks");
+const point = byId("landmark"), coordinates = byId("coordinates");
+let marked = false;
+function choosePoint(samePair) {
+  const keep = samePair && point.selectedOptions[0]?.text;
+  const data = entry.survey;
+  chart.hidden = !data;
+  point.replaceChildren();
+  if (data) {
+    for (const [i,label] of data.labels.entries()) point.add(new Option(label, i));
+    const preferred = data.labels.indexOf(keep);
+    point.selectedIndex = preferred !== -1 ? preferred
+      : Math.max(0, data.labels.findIndex(label => /Chin$|Right wrist$|^Index$/.test(label)));
+  }
+  showMarks(marked && !!samePair && !!data);
+}
+function showMarks(value) {
+  marked = value;
+  chart.setAttribute("aria-pressed", value);
+  probe.hidden = layer.hidden = !value;
+  if (positions[id]) alignCrop();
+}
+function drawMarks() {
+  if (!marked) return;
+  const data = entry.survey;
+  const n = positions[id] - 1;
+  const selected = point.selectedIndex;
+  const box = panel.getBoundingClientRect();
+  const {width:w, height:h} = box;
+  if (!w || !h || !data?.samples[n]) return;
+  const ratio = Math.min(devicePixelRatio, 2);
+  const width = Math.round(w*ratio), height = Math.round(h*ratio);
+  if (layer.width !== width || layer.height !== height) {
+    layer.width = width;
+    layer.height = height;
+  }
+  const ctx = layer.getContext("2d");
+  ctx.setTransform(width/w,0,0,height/h,0,0);
+  ctx.clearRect(0,0,w,h);
+  const crop = v => parseFloat(panel.style.getPropertyValue("--" + v)) || 0;
+  const scale = zoomed ? crop("stock") / entry.size[0] : Math.min(w/entry.size[0], h/entry.size[1]);
+  const x0 = zoomed ? crop("pan-x") : (w-scale*entry.size[0])/2;
+  const y0 = zoomed ? crop("pan-y") : (h-scale*entry.size[1])/2;
+  const xy = ([x,y]) => [x0+x*scale,y0+y*scale];
+  const first = (entry.entrances?.find(e => e.first <= n+1 && n+1 <= e.last)?.first ?? 1) - 1;
+  const dot = (p, size) => { const [x,y]=xy(p); ctx.moveTo(x+size,y); ctx.arc(x,y,size,0,2*Math.PI); };
+  function plot(s, index, left, right, tint) {
+    if (!s?.samples[n] || right <= left) return;
+    const row = s.samples[n], p = row[index];
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(left,0,right-left,h);
+    ctx.clip();
+    ctx.lineCap = ctx.lineJoin = "round";
+    ctx.shadowColor = "#180e06";
+    ctx.shadowBlur = 2;
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = tint;
+    ctx.beginPath();
+    for (const [a,b] of s.links) if (row[a] && row[b]) {
+      ctx.moveTo(...xy(row[a]));
+      ctx.lineTo(...xy(row[b]));
+    }
+    ctx.globalAlpha = .72;
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+    ctx.beginPath();
+    for (const q of row) if (q && q!==p) dot(q, w < 600 ? 1.7 : 2.3);
+    ctx.stroke();
+    if (p) {
+      ctx.lineWidth=1.6;
+      ctx.beginPath();
+      ctx.moveTo(...xy(p));
+      for (let j=n-1; j>=Math.max(first,n-6) && s.samples[j][index]; --j)
+        ctx.lineTo(...xy(s.samples[j][index]));
+      ctx.stroke();
+      ctx.beginPath();
+      dot(p,6);
+      ctx.stroke();
+      ctx.beginPath();
+      dot(p,2);
+      ctx.fillStyle=tint;
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+  const previous = splitFilm ? programme[sittingFilm(id).first].survey : null;
+  const pick = previous?.labels.indexOf(data.labels[selected]);
+  const divide = splitFilm ? w * wipe.valueAsNumber/100 : 0;
+  plot(previous, pick, 0, divide, "#b2ebf3");
+  plot(data, selected, divide, w, "#ffe0a2");
+  const here = data.samples[n][selected], there = previous?.samples[n]?.[pick];
+  const diff = x => (x>0 ? "+" : "") + x.toFixed(1);
+  let reading = "Outside frame";
+  if (here && there) {
+    reading = "Δx " + diff(here[0]-there[0]) + "  Δy " + diff(here[1]-there[1]) + " px";
+  } else if (here) {
+    reading = "x " + here[0].toFixed(1) + "  y " + here[1].toFixed(1) + " px";
+    if (here.length > 2) reading += " · " + here[2].toFixed(2) + " mm";
+  }
+  coordinates.textContent=reading;
+  coordinates.title = splitFilm ? "Right take minus left take, in camera pixels"
+    : "From the upper left of the film frame. Sole and heel heights are relative to the floor.";
+}
+chart.onclick = () => showMarks(!marked);
+byId("clearMarks").onclick = () => { showMarks(false); panel.focus({preventScroll:true}); };
+point.onchange = () => {
+  aim = null;
+  alignCrop();
+};
+
 function focusPoint() {
   // Use the same registered crop for both sculpts, even in split view.
-  const measured = programme[sittingFilm(id)?.last]?.centres ?? entry.centres;
-  return aim || measured?.[positions[id] - 1] || [.5,.42];
+  if (aim) return aim;
+  const source = programme[sittingFilm(id)?.last] ?? entry;
+  const i = positions[id] - 1;
+  if (marked) {
+    const data = source.survey ?? entry.survey;
+    const target = data.labels.indexOf(entry.survey.labels[point.selectedIndex]);
+    const p = data.samples[i]?.[target] ?? entry.survey.samples[i]?.[point.selectedIndex];
+    if (p) return [p[0]/entry.size[0],p[1]/entry.size[1]];
+  }
+  return source.centres?.[i] || [.5,.42];
 }
 function sourceAt(work, i) {
   return (zoomed && work.movie && work.stills?.[i + 1]) || work.frames[i];
 }
 function alignCrop() {
-  if (!zoomed) return;
+  if (!zoomed) return drawMarks();
   const box = panel.getBoundingClientRect();
   if (!box.width) return;
   const n = positions[id];
@@ -943,6 +1099,7 @@ function alignCrop() {
   const thumb = field.firstElementChild;
   const src = entry.exposures && mode === "filmed" ? partnerAt(n - 1) : sourceAt(entry, n - 1);
   if (thumb.getAttribute("src") !== src) thumb.src = src;
+  drawMarks();
 }
 function inspectPrint(active) {
   zoomed = active;
@@ -1077,6 +1234,7 @@ function count(n) {
   positions[id] = Math.min(entry.frames.length, Math.max(1, n));
   const frame = positions[id];
   seek.value = frame;
+  if (running && marked) drawMarks();
   const label = entry.exposures ? "Print " : entry.spreads ? "Pair " : posters.has(id) ? "Poster, frame " : "Frame ";
   seek.setAttribute("aria-valuetext", label + frame + " of " + entry.frames.length);
   const progress = posters.has(id) ? 0 : (frame - 1) / Math.max(1, entry.frames.length - 1);
@@ -1469,6 +1627,7 @@ function select() {
   id = next;
   entry = programme[id];
   glass.hidden = !entry.frames || !!entry.mate;
+  choosePoint(samePair);
   if (pinned) {
     positions[id] = at;
     posters.delete(id);
@@ -1662,9 +1821,18 @@ archive.onclick = event => {
       event.clientY < box.top || event.clientY > box.bottom) archive.close();
 };
 document.addEventListener("keydown", event => {
+  if (event.target === point && event.key.toLowerCase() !== "j") return;
   if (event.target === wipe && /^(Arrow|Home|End|Page)/.test(event.key)) return;
   if (event.target === pairing || event.target === edition || archive.open || event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey) return;
   const key = event.key.toLowerCase();
+  if (key === "j" && !chart.hidden) {
+    event.preventDefault();
+    if (!event.repeat) {
+      chart.click();
+      if (!marked && event.target === point) panel.focus({preventScroll:true});
+    }
+    return;
+  }
   if ((key === "z" || (key === "escape" && zoomed)) && !glass.hidden) {
     event.preventDefault();
     if (!event.repeat) glass.click();

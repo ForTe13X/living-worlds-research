@@ -28,11 +28,12 @@ from urllib.parse import quote
 from PIL import Image
 
 if __package__:
-    from . import muse_cut
+    from . import muse_cut, muse_marks
     from .muse_viewer import walk_file
     from .showcase_media import FPS, encode_plates, file_digest, inspect_master, write_report
 else:
     import muse_cut
+    import muse_marks
     from muse_viewer import walk_file
     from showcase_media import FPS, encode_plates, file_digest, inspect_master, write_report
 
@@ -1024,6 +1025,14 @@ class Programme:
                 for e, fraction in zip(schedule, (0.53, 0.53, 0.49, 0.49, 0.53, 0.91), strict=True)
             ],
         )
+        if info.get("blocking") or shot.get("blocking") or "Blocking.json" in info["files"]:
+            if info.get("blocking") != "Blocking.json" or shot.get("blocking") != info["blocking"]:
+                raise ValueError("Missing blocking survey for Le relais")
+            survey = self.asset(archive, info, "Blocking.json")
+            if shot.get("inputs", {}).get("Blocking.json") != info["files"]["Blocking.json"]:
+                raise ValueError("The blocking survey changed after exposure")
+            work["survey"] = muse_marks.relay(json.loads(survey.read_bytes()), info)
+            work["files"].append(["Joint and shoe tracks · JSON", self.url(survey)])
         work["files"].extend(company["files"])
         if not info.get("sound", {}).get("source_sha256"):
             work["foleyOnly"] = True
@@ -1552,6 +1561,8 @@ class Programme:
                 raise ValueError("Gesture differs from the insert")
             files.append(["Gesture and café table · GLB", self.url(self.asset(rehearsal, record, name))])
         entry["centres"] = muse_cut.detail_path(data.get("study"), shot)
+        if survey := muse_marks.survey(data.get("study"), shot):
+            entry["survey"] = survey
         entry["rehearsal"] = self.url(self.asset(rehearsal, record, record["page"]))
         files.extend(
             [
