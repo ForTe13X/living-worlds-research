@@ -89,6 +89,28 @@ def arguments(argv=None):
     pair = studies.add_parser("pair", help="Export Le sourire with both animated characters in one GLB")
     pair.add_argument("--smile", type=Path, required=True, help="Sealed Le sourire shot or delivery")
     pair.add_argument("--stage", action="store_true", help="Use the lighter Stage bodies and 2K skin maps")
+    players = studies.add_parser("cast", help="Fit a v3 role sheet to one portable Studio ensemble")
+    players.add_argument(
+        "--component", type=Path, required=True, help="Tailored component with the fitted silk"
+    )
+    draw = players.add_mutually_exclusive_group(required=True)
+    draw.add_argument("--roles", type=Path, help="Visual role sheet or v3 generator JSON")
+    draw.add_argument("--generate", type=int, metavar="N", help="Draw N new fictional players")
+    players.add_argument("--select", nargs="+", metavar="ID", help="Fit just these role IDs, in order")
+    players.add_argument("--seed", type=int, help="Reproduce a generated company (default 1974)")
+    players.add_argument(
+        "--glb",
+        choices=("Stage", "Hero", "none"),
+        default="Stage",
+        help="Standalone walking character for each player",
+    )
+    players.add_argument(
+        "--skin-size",
+        type=int,
+        choices=(2048, 4096, 8192),
+        default=2048,
+        help="Square complexion atlas for each glTF",
+    )
     retake = studies.add_parser("retake", help="Direct the packaged actor on the original 360-frame set")
     retake.add_argument(
         "--component", type=Path, required=True, help="Close-up component with La-Doublure.usdc"
@@ -374,11 +396,39 @@ def arguments(argv=None):
         args.modules = args.modules.resolve()
         if not all((args.modules / k / "package.json").is_file() for k in ("three", "esbuild")):
             root.error("The viewer requires three and esbuild in --modules")
-    if args.study in ("sculpture", "repertoire", "ensemble", "component", "retake", "pair", "passage"):
+    if args.study in (
+        "sculpture",
+        "repertoire",
+        "ensemble",
+        "component",
+        "retake",
+        "pair",
+        "passage",
+        "cast",
+    ):
+        if args.study == "cast":
+            from atelier import role_book, role_sheet
+
+            args.sheet_sha = None
+            try:
+                if args.roles:
+                    if args.seed is not None:
+                        root.error("--seed applies to --generate")
+                    args.roles = args.roles.resolve()
+                    args.players = role_sheet.read(args.roles, args.select)
+                    args.sheet_sha = take.digest(args.roles)
+                else:
+                    if args.select:
+                        root.error("--select applies to --roles")
+                    args.seed = 1974 if args.seed is None else args.seed
+                    args.players = list(role_book.players(args.generate, args.seed))
+            except (ValueError, TypeError, OSError) as exc:
+                root.error(str(exc))
         if args.study == "ensemble" and bool(args.avatar) != bool(args.repertoire):
             root.error("Supply --component alone or --avatar and --repertoire together")
         inputs = {
             "retake": ("component",),
+            "cast": ("component",),
             "pair": ("smile",),
             "passage": ("bleue",),
             "sculpture": ("avatar", "figure", "hair")
@@ -1102,6 +1152,7 @@ def main():
             "ensemble",
             "component",
             "retake",
+            "cast",
             "pair",
             "passage",
         ) or getattr(args, "modules", None):
@@ -1172,6 +1223,11 @@ def main():
 
         folder = unique_folder(args.out_dir)
         record(folder, muse_pair.publish(folder, args.smile, args.stage))
+    elif args.study == "cast":
+        from atelier import role_cast
+
+        folder = unique_folder(args.out_dir)
+        record(folder, role_cast.publish(folder, args))
     elif args.study == "retake":
         from atelier import muse_retake
 

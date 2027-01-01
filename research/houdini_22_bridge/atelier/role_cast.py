@@ -1,0 +1,349 @@
+# SPDX-License-Identifier: MIT
+"""Recast the same dressed performance on both working and print meshes."""
+
+from __future__ import annotations
+
+import os
+from contextlib import contextmanager
+from pathlib import Path
+
+import numpy as np
+
+from . import role_colour, role_form
+
+
+def reshape(prim, field):
+    """Pull each sculpt through the field, including sparse normal corrections."""
+    from pxr import UsdGeom, UsdSkel
+
+    from .stage import _vec
+
+    if not len(field.c):
+        return
+    attr = prim.GetAttribute("points")
+    points = np.asarray(attr.Get(), dtype=float)
+    direction = prim.GetAttribute("normals")
+    normals = np.asarray(direction.Get(), dtype=float) if direction and direction.HasValue() else None
+    moved, normal = field.apply(points, normals)
+    bind = UsdSkel.BindingAPI(prim)
+    paths = bind.GetBlendShapeTargetsRel().GetTargets()
+    keys = bind.GetBlendShapesAttr().Get() or ()
+    shapes = {
+        key: UsdSkel.BlendShape.Get(prim.GetStage(), path) for key, path in zip(keys, paths, strict=True)
+    }
+    # Lip contact is applied on top of the half smile. Its local origin
+    # moves with the bite. Read the original pose before replacing it.
+    if "LipPressure" in shapes:
+        half = shapes["HalfSmile"]
+        ids = half.GetPointIndicesAttr().Get()
+        smile = points.copy()
+        smile[slice(None) if ids is None else np.asarray(ids)] += np.asarray(half.GetOffsetsAttr().Get())
+    for key, shape in shapes.items():
+        ids = shape.GetPointIndicesAttr().Get()
+        select = slice(None) if ids is None else np.asarray(ids)
+        at = points[select]
+        base = moved[select]
+        if key == "LipPressure":
+            at = smile[select]
+            base = field.apply(at)[0]
+        offsets = shape.GetOffsetsAttr()
+        tilt = shape.GetNormalOffsetsAttr()
+        n = normals[select] + np.asarray(tilt.Get()) if tilt.HasValue() else None
+        posed, tilted = field.apply(at + np.asarray(offsets.Get()), n)
+        offsets.Set(_vec(posed - base))
+        if tilted is not None:
+            tilt.Set(_vec(tilted - normal[select]))
+    if np.array_equal(points.astype("f4"), moved.astype("f4")) and normal is None:
+        return
+    attr.Set(_vec(moved))
+    if normal is not None:
+        direction.Set(_vec(normal))
+    extent = prim.GetAttribute("extent")
+    margin = 0.5 * max(prim.GetAttribute("widths").Get()) if prim.IsA(UsdGeom.BasisCurves) else 0.0
+    extent.Set(_vec([moved.min(0) - margin, moved.max(0) + margin]))
+
+
+@contextmanager
+def choice(actor, menu, key):
+    """Author in a nested variant and restore its selection on exit."""
+    from pxr import Usd
+
+    stage = actor.GetStage()
+    v = actor.GetVariantSets().AddVariantSet(menu, Usd.ListPositionFrontOfPrependList)
+    if key not in v.GetVariantNames():
+        raise ValueError(f"Missing {menu}={key}")
+    v.AddVariant(key)
+    with Usd.EditContext(stage, stage.GetSessionLayer()):
+        spec = stage.GetSessionLayer().GetPrimAtPath(actor.GetPath())
+        old = spec.variantSelections.get(menu) if spec else None
+        v.SetVariantSelection(key)
+    try:
+        with v.GetVariantEditContext():
+            yield
+    finally:
+        with Usd.EditContext(stage, stage.GetSessionLayer()):
+            if old is None:
+                v.ClearVariantSelection()
+            else:
+                v.SetVariantSelection(old)
+
+
+def design(actor, role, level, pivot, scale):
+    from pxr import UsdGeom
+
+    from . import muse_closeup, muse_hairline, role_crop, role_skin, role_spectacles
+
+    head = role_form.Field(pivot, scale * 0.001, role_form.portrait(role.face, role.age, role.build.frame))
+    body = role_form.Field((0, 0, 0), 1.0, role_form.body(role.build))
+    face = actor.GetChild("Face")
+
+    def geometry(tag):
+        return [p for p in actor.GetChild(tag).GetChildren() if p.IsA(UsdGeom.PointBased)]
+
+    for obj in geometry("Face"):
+        role_colour.colour(obj, role)
+        reshape(obj, head)
+    if level == "Stage":
+        muse_closeup.check_cheeks(face)
+    role_skin.style(actor, role, level)
+    if role.glasses != "none":
+        role_spectacles.fit(actor, role.glasses, pivot, scale)
+    silk = []
+    for obj in geometry("Wardrobe"):
+        if obj.GetName().startswith(("SilkBand", "FourInHand")):
+            silk.append(obj)
+            continue
+        role_colour.colour(obj, role)
+        reshape(obj, head if obj.GetName() == "Neck" else body)
+
+    # Hair and silk have independent topologies on either side of the
+    # styling switch. Never author a loose mesh outside its own variant.
+    if len(body.c):
+        for knot in ("Fitted", "Raised"):
+            with choice(actor, "tieFit", knot):
+                for obj in silk:
+                    reshape(obj, body)
+    for look in ("Loose", "Fedora"):
+        held = look == "Fedora"
+        with choice(actor, "styling", look):
+            if role.hair in role_crop.SHORT:
+                role_crop.cut(actor, role, level, pivot, scale, held)
+            else:
+                hair = role_form.Field(pivot, scale * 0.001, role_form.coiffure(role.hair, held))
+                for obj in geometry("Hair"):
+                    role_colour.colour(obj, role)
+                    reshape(obj, hair)
+                if not held:
+                    roots = muse_hairline.part(actor, 168 if level == "Hero" else 68)
+                    role_colour.colour(roots, role)
+            if len(body.c):
+                for knot in ("Fitted", "Raised"):
+                    with choice(actor, "tieFit", knot):
+                        for obj in geometry("Necktie"):
+                            reshape(obj, body)
+
+
+def stature(actor, role):
+    """Scale at the floor. The insert and three-person set also have stage marks."""
+    from pxr import Gf, Usd, UsdGeom, UsdSkel, Vt
+
+    from . import muse_closeup, muse_performance, muse_retake
+
+    v = actor.GetVariantSets()
+    mask = actor.GetChild("Face").GetChild("Mask")
+    crown = np.max(np.asarray(mask.GetAttribute("points").Get())[:, 1])
+    factor = role.height_cm / (100.0 * float(crown))
+    actor.SetCustomDataByKey("casting:height", role.height_cm)
+    moves = v.AddVariantSet("performance", Usd.ListPositionFrontOfPrependList)
+    for name in moves.GetVariantNames():
+        moves.AddVariant(name)
+        moves.SetVariantSelection(name)
+        with moves.GetVariantEditContext():
+            scale = UsdGeom.Xformable(actor).AddScaleOp(opSuffix="stature")
+            scale.Set(Gf.Vec3f(factor))
+            # The insert is a single isolated hand. Local groom and
+            # spectacles would otherwise be the only named head geometry.
+            if name == "Bookmark":
+                for group in ("Hair", "Coiffure", "Spectacles", "Face", "Necktie"):
+                    extra = actor.GetChild(group)
+                    if extra:
+                        extra.SetActive(False)
+            # Give the actor an attitude at rest. Ease out of this adjustment
+            # as they reach a fully authored expression. Keep closed and
+            # open-mouth blink correctives together, plus the separate gaze.
+            if name in ("Rest", "Bookmark") or not (role.smile or role.brow):
+                continue
+            rig = actor.GetChild("Rig")
+            (path,) = UsdSkel.BindingAPI(rig).GetAnimationSourceRel().GetTargets()
+            stage = actor.GetStage()
+            anim = UsdSkel.Animation.Get(stage, path)
+            channels = list(anim.GetBlendShapesAttr().Get())
+            weights = anim.GetBlendShapeWeightsAttr()
+            samples = [(t, weights.Get(t)) for t in weights.GetTimeSamples()]
+            if not samples:
+                raise ValueError("Missing expression curves for " + name)
+            tint = muse_performance.tint_driver(stage, actor.GetPath(), channels)
+            for time, sample in samples:
+                rest = 1.0 - muse_closeup.smile_weight(channels, sample)
+                pose = muse_retake.expression(
+                    channels, sample, smile=role.smile * 0.32 * rest**2, brow=0.43 * role.brow
+                )
+                weights.Set(Vt.FloatArray.FromNumpy(pose), time)
+                tint(pose, time)
+    moves.SetVariantSelection("Promenade")
+    return factor
+
+
+def glb(source, path, role, level, skin_size):
+    """The skinned mesh nodes stay at scene root. Scale only the armature."""
+    from pxr import Usd, UsdGeom
+
+    from . import muse_gltf
+
+    actor = Usd.Stage.Open(source.as_posix())
+    model = actor.GetDefaultPrim()
+    factor = UsdGeom.Xformable(model).GetLocalTransformation()[0][0]
+    style = model.GetVariantSet("styling").GetVariantSelection()
+    scene = muse_gltf.walker(source, style, level, skin_size=skin_size)
+    tree = scene.doc["scenes"][0]
+    tree["name"] = role.name
+    pivot = scene.doc["skins"][0]["skeleton"]
+    parent = scene.add("nodes", {"name": role.key, "children": [pivot], "scale": [factor] * 3})
+    tree["nodes"][tree["nodes"].index(pivot)] = parent
+    scene.write(path)
+    return {
+        "file": path.name,
+        "joints": len(scene.doc["skins"][0]["joints"]),
+        "meshes": len(scene.doc["meshes"]),
+        "detail": level,
+        "skin_size": skin_size,
+    }
+
+
+def build(path, component, role, levels=("Stage", "Hero")):
+    from pxr import Usd, UsdGeom
+
+    from . import muse_blocking
+
+    if not levels or len(set(levels)) != len(levels) or set(levels) - {"Stage", "Hero"}:
+        raise ValueError("Expected Stage and/or Hero mesh")
+    relative = Path(os.path.relpath(component, path.parent)).as_posix()
+    stage = Usd.Stage.CreateNew(path.as_posix())
+    UsdGeom.SetStageUpAxis(stage, UsdGeom.Tokens.y)
+    UsdGeom.SetStageMetersPerUnit(stage, 1.0)
+    stage.SetFramesPerSecond(24)
+    stage.SetTimeCodesPerSecond(24)
+    stage.SetStartTimeCode(1)
+    stage.SetEndTimeCode(144)
+    actor = stage.DefinePrim("/Muse")
+    stage.SetDefaultPrim(actor)
+    actor.GetReferences().AddReference(relative)
+    actor.SetDisplayName(role.name)
+    v = actor.GetVariantSets()
+    # Keep the entire animation library below this fitting layer.
+    for k, val in (
+        ("performance", "Promenade"),
+        ("cut", "Studio"),
+        ("finish", "CloseUp"),
+        ("styling", "Fedora" if role.hat == "fedora" else "Loose"),
+        ("tieFit", "Fitted"),
+    ):
+        if val not in v.GetVariantSet(k).GetVariantNames() or not v.SetSelection(k, val):
+            raise ValueError(f"Missing {k}={val} on the selected actor")
+    details = v.AddVariantSet("detail", Usd.ListPositionFrontOfPrependList)
+    for level in levels:
+        details.AddVariant(level)
+        details.SetVariantSelection(level)
+        print(f"Fitting {role.name}  {level}", flush=True)
+        with Usd.EditContext(stage, stage.GetSessionLayer()):
+            pivot, scale = muse_blocking.face_frame(actor)
+        with details.GetVariantEditContext():
+            design(actor, role, level, pivot, scale)
+    details.SetVariantSelection(levels[0])
+    stature(actor, role)
+    if stage.GetCompositionErrors():
+        raise ValueError(stage.GetCompositionErrors())
+    stage.GetRootLayer().Save()
+    return stage
+
+
+def menu(folder, roles):
+    """Make one reference switch without flattening any of the shared animation."""
+    from pxr import Usd, UsdGeom, UsdSkel
+
+    path = folder / "Cast.usda"
+    stage = Usd.Stage.CreateNew(path.as_posix())
+    UsdGeom.SetStageUpAxis(stage, "Y")
+    UsdGeom.SetStageMetersPerUnit(stage, 1.0)
+    stage.SetFramesPerSecond(24)
+    stage.SetTimeCodesPerSecond(24)
+    stage.SetStartTimeCode(1)
+    stage.SetEndTimeCode(144)
+    actor = stage.DefinePrim("/Muse")
+    stage.SetDefaultPrim(actor)
+    choices = actor.GetVariantSets().AddVariantSet("player")
+    for r in roles:
+        choices.AddVariant(r.key)
+        choices.SetVariantSelection(r.key)
+        with choices.GetVariantEditContext():
+            actor.GetReferences().AddReference(f"./Players/Actor-{r.key}.usdc")
+        if not actor.IsA(UsdSkel.Root) or actor.GetDisplayName() != r.name or stage.GetCompositionErrors():
+            raise ValueError(f"Failed to compose {r.key}")
+        if actor.GetVariantSet("performance").GetVariantSelection() != "Promenade":
+            raise ValueError("Expected Promenade as the entry point")
+        for detail in ("Stage", "Hero"):
+            with Usd.EditContext(stage, stage.GetSessionLayer()):
+                size = actor.GetVariantSet("detail")
+                size.SetVariantSelection(detail)
+                mask = actor.GetChild("Face").GetChild("Mask")
+                crown = np.max(np.asarray(mask.GetAttribute("points").Get())[:, 1])
+                ratio = UsdGeom.Xformable(actor).GetLocalTransformation()[0][0]
+                if abs(crown * ratio * 100 - r.height_cm) > 0.08:
+                    raise ValueError("Unexpected floor to crown measurement for " + r.key)
+                size.ClearVariantSelection()
+    choices.SetVariantSelection(roles[0].key)
+    stage.GetRootLayer().Save()
+    return path
+
+
+def publish(folder, args):
+    import shutil
+
+    from . import muse_component, role_book, role_live, take
+
+    roster = args.players
+    model, notices, digest = muse_component.read(args.component, folder, copy=True)
+    if model.get("finish") != "CloseUp" or model.get("tieFit") != "Fitted":
+        raise ValueError("Supply a fitted Studio component with the close-up finish")
+    (folder / "LICENSE").write_text(notices["LICENSE"], encoding="utf8")
+    company = folder / "Company" / muse_component.FILE
+    output = folder / "Players"
+    output.mkdir()
+    # Store only the visual parameters needed for another fitting.
+    shutil.copyfile(Path(__file__).with_name("Casting.md"), folder / "Notes.md")
+    take.write(folder / "Measurements.json", [role_book.record(r) for r in roster])
+    players = {}
+    for role in roster:
+        path = output / f"Actor-{role.key}.usdc"
+        build(path, company, role)
+        info = {
+            "name": role.name,
+            "layer": path.relative_to(folder).as_posix(),
+            "unmade": list(role.unmade),
+        }
+        if args.glb != "none":
+            info["glb"] = glb(path, path.with_suffix(".glb"), role, args.glb, args.skin_size)
+        players[role.key] = info
+    entry = menu(folder, roster)
+    scene = role_live.graph(folder, roster, model["performances"])
+    return {
+        "study": "cast",
+        "asset": entry.name,
+        "scene": scene.name,
+        "players": players,
+        "component_sha256": digest,
+        "measurements": "Measurements.json",
+        "source_sha256": args.sheet_sha,
+        "seed": args.seed,
+        "performances": model["performances"],
+    }

@@ -63,7 +63,7 @@ class Field:
 
 def portrait(face, age, frame=0):
     """Millimetres about the optical centre of the head."""
-    mature = max(0.0, (age - 32) / 56.0)
+    mature = max(0.0, (age - 32) / 54.0)
     for sign in (-1, 1):
 
         def pair(x, y, z, rx, ry, rz, dx=0, dy=0, dz=0, side=sign):
@@ -77,15 +77,20 @@ def portrait(face, age, frame=0):
             29,
             37,
             59,
-            7.9 * face.jaw_square + 5.97 * frame,
+            7.9 * face.jaw_square + 4.9 * frame,
             -2.5 * face.jaw_square - 3.36 * frame,
         )
-        yield pair(22, -98, 2, 20, 22, 38, 3.5 * face.jaw_square + 3.78 * frame)
+        yield pair(22, -98, 2, 20, 22, 38, 3.5 * face.jaw_square + 3.12 * frame)
         yield pair(55, 1, -37, 42, 81, 73, 5.5 * face.face_width + 3.54 * frame)
         yield pair(37, -42, -3, 29, 30, 31, 3.64 * face.cheek_full, -2.7 * mature, 5.1 * face.cheek_full)
         yield pair(
             45, -20, -7, 29, 18, 30, 2.72 * face.cheek_bone, 2.26 * face.cheek_bone, 4.7 * face.cheek_bone
         )
+        # Redistribute the cheek pad, lower face and the outer brow together.
+        yield pair(43, -69, -6, 18, 19, 30, 2.3 * mature, -5.1 * mature, 1.9 * mature)
+        yield pair(43, -34, -3, 22, 19, 18, 0.0, 0.0, -2.27 * mature - 1.64 * frame)
+        yield pair(50, 14, -7, 19, 15, 26, -0.91 * mature, -2.63 * mature, -1.79 * mature)
+        yield pair(18, 13, 4, 12, 11, 19, 0.0, -1.96 * frame, 3.9 * frame)
         # Both lids, the globe and the tear meniscus occupy the same field.
         yield pair(32, 1, -3, 24, 20, 29, 3.75 * face.eye_spacing)
         yield pair(48, 0, -3, 13, 13, 21, 1.73 * face.eye_size, 3.0 * face.eye_tilt)
@@ -115,7 +120,7 @@ def portrait(face, age, frame=0):
             1.36 * mature + 1.69 * face.eye_bag,
         )
         # Keep the nostril openings and the lining inside the moving wings.
-        yield pair(12, -39, 18, 11, 14, 19, 3.56 * face.nose_width + 1.65 * frame)
+        yield pair(12, -39, 18, 11, 14, 19, 3.56 * face.nose_width + 2.58 * frame)
         yield pair(
             26,
             -67,
@@ -123,17 +128,17 @@ def portrait(face, age, frame=0):
             17,
             17,
             36,
-            4.66 * face.lip_span,
-            2.68 * face.lip_turn + 1.91 * sign * face.asymmetry,
+            4.66 * face.lip_span + 1.71 * frame,
+            2.68 * face.lip_turn + 1.91 * sign * face.asymmetry - 2.6 * mature,
         )
         yield pair(5, -57, 14, 4.2, 5, 8, 0, 1.39 * face.cupids_bow, 0.44 * face.cupids_bow)
     yield (0, -95, 8), (3.18, 7, 11), (0, 0, -1.21 * face.cleft - 0.85 * frame)
     yield (
         (0, -96, 4),
         (49, 34, 47),
-        (0, -5.72 * face.chin_length - 2.11 * frame, 5.38 * face.chin_depth + 4.38 * frame),
+        (0, -5.72 * face.chin_length - 2.87 * frame, 5.38 * face.chin_depth + 4.38 * frame),
     )
-    yield (0, -24, 14), (10.8, 24, 17), (0, 0, 4.37 * face.bridge + 4.42 * frame)
+    yield (0, -24, 14), (10.8, 24, 17), (0, 0, 4.37 * face.bridge + 5.31 * frame)
     yield (
         (0, -37, 25),
         (17, 20, 23),
@@ -186,9 +191,6 @@ def coiffure(style, held):
     roll, fall, side = {
         "swept_bob": (0.0, 0.0, 0.0),
         "long_layered": (-0.26, 1.0, 0.42),
-        "neat_part": (-0.72, -0.56, -0.19),
-        "short_textured": (-0.55, -0.82, 0.12),
-        "curly_crop": (0.35, -1.0, -0.23),
         "pageboy": (-0.74, -0.48, 0.04),
         "soft_waves": (0.63, 0.35, 0.59),
     }[style]

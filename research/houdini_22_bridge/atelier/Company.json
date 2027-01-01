@@ -1,0 +1,247 @@
+[
+  {
+    "role_id": "Muse",
+    "identity": {
+      "full_name": "Rebel Muse",
+      "age": 30
+    },
+    "biometrics": {
+      "height_cm": 177.97
+    },
+    "grooming": {
+      "hair_style": "swept_bob",
+      "eye_color": "Amber-Hazel"
+    }
+  },
+  {
+    "role_id": "Anais",
+    "identity": {
+      "full_name": "Anaïs",
+      "age": 27
+    },
+    "biometrics": {
+      "height_cm": 163,
+      "face_dna": {
+        "jaw_square": -0.71,
+        "cheek_full": 0.48,
+        "cheek_bone": 0.18,
+        "chin_length": -0.59,
+        "chin_depth": -0.33,
+        "face_width": 0.24,
+        "eye_size": 0.54,
+        "eye_spacing": 0.35,
+        "eye_tilt": -0.44,
+        "brow_arch": -0.32,
+        "lip_full": 0.39,
+        "lip_span": -0.55,
+        "lip_turn": 0.48,
+        "nose_width": -0.51,
+        "nose_length": -0.52,
+        "bridge": -0.45,
+        "nose_tip": 0.49,
+        "cupids_bow": 0.37,
+        "asymmetry": 0.28
+      },
+      "skin_melanin": 0.16,
+      "figure": {
+        "chest": 0.07,
+        "waist": -0.38,
+        "seat": 0.33,
+        "shoulder": -0.24
+      }
+    },
+    "grooming": {
+      "hair_style": "pageboy",
+      "hair_melanin": 0.45,
+      "hair_redness": 0.82,
+      "eye_color": "Hazel-Green"
+    },
+    "wardrobe": {
+      "outer_rgb": [0.012, 0.064, 0.051],
+      "inner_rgb": [0.792, 0.734, 0.617],
+      "trouser_rgb": [0.034, 0.047, 0.04],
+      "accessories": {
+        "glasses": "tortoiseshell_round"
+      }
+    },
+    "animation_profile": {
+      "resting_facs": {
+        "Smile": 0.44,
+        "BrowRaise": 0.18
+      }
+    }
+  },
+  {
+    "role_id": "Maurice",
+    "identity": {
+      "full_name": "Maurice",
+      "age": 53
+    },
+    "biometrics": {
+      "height_cm": 181.6,
+      "face_dna": {
+        "jaw_square": 0.28,
+        "cheek_full": 0.24,
+        "cheek_bone": 0.61,
+        "chin_length": 0.28,
+        "chin_depth": -0.23,
+        "face_width": 0.27,
+        "eye_spacing": -0.41,
+        "eye_bag": 0.52,
+        "eye_tilt": -0.47,
+        "brow_arch": 0.37,
+        "eye_size": -0.15,
+        "lip_full": -0.61,
+        "lip_span": 0.27,
+        "lip_turn": -0.44,
+        "nose_width": 0.37,
+        "nose_length": 0.49,
+        "nose_tip": -0.31,
+        "bridge": 0.3,
+        "asymmetry": 0.42,
+        "cleft": 0.41
+      },
+      "skin_melanin": 0.31,
+      "figure": {
+        "frame": 1,
+        "chest": 0.61,
+        "waist": 0.56,
+        "seat": 0.29,
+        "shoulder": 0.45
+      }
+    },
+    "grooming": {
+      "hair_style": "curly_crop",
+      "hair_melanin": 0.85,
+      "hair_redness": 0.29,
+      "gray_mix": 0.44,
+      "stubble_density": 0.89,
+      "eye_color": "Grey-Green"
+    },
+    "wardrobe": {
+      "outer_rgb": [0.018, 0.027, 0.047],
+      "inner_rgb": [0.576, 0.583, 0.574],
+      "trouser_rgb": [0.028, 0.031, 0.049]
+    },
+    "animation_profile": {
+      "resting_facs": {
+        "Smile": 0.11,
+        "BrowRaise": 0.32
+      }
+    }
+  },
+  {
+    "role_id": "Esther",
+    "identity": {
+      "full_name": "Esther",
+      "age": 64
+    },
+    "biometrics": {
+      "height_cm": 169.4,
+      "face_dna": {
+        "jaw_square": 0.57,
+        "cheek_full": -0.19,
+        "cheek_bone": 0.62,
+        "chin_length": 0.47,
+        "chin_depth": 0.22,
+        "face_width": -0.19,
+        "eye_spacing": 0.51,
+        "eye_tilt": 0.58,
+        "eye_size": -0.24,
+        "eye_bag": 0.74,
+        "brow_arch": 0.49,
+        "nose_width": 0.79,
+        "nose_length": -0.18,
+        "bridge": -0.38,
+        "lip_span": 0.57,
+        "lip_full": 0.42,
+        "lip_turn": 0.41,
+        "cupids_bow": 0.12,
+        "asymmetry": -0.29
+      },
+      "skin_melanin": 0.757,
+      "figure": {
+        "shoulder": 0.38,
+        "waist": 0.64,
+        "chest": 0.51,
+        "seat": 0.57
+      }
+    },
+    "grooming": {
+      "hair_style": "long_layered",
+      "hair_melanin": 0.79,
+      "hair_redness": 0.16,
+      "gray_mix": 0.81,
+      "eye_color": "Warm-Brown"
+    },
+    "wardrobe": {
+      "outer_rgb": [0.119, 0.026, 0.021],
+      "inner_rgb": [0.729, 0.522, 0.301],
+      "trouser_rgb": [0.069, 0.035, 0.031],
+      "accessories": {
+        "glasses": "thin_metal_rect"
+      }
+    },
+    "animation_profile": {
+      "resting_facs": {
+        "Smile": 0.63
+      }
+    }
+  },
+  {
+    "role_id": "Lou",
+    "identity": {
+      "full_name": "Lou",
+      "age": 31
+    },
+    "biometrics": {
+      "height_cm": 173.6,
+      "face_dna": {
+        "jaw_square": 0.61,
+        "cheek_bone": 0.59,
+        "cheek_full": -0.68,
+        "chin_length": 0.23,
+        "chin_depth": 0.16,
+        "face_width": -0.31,
+        "eye_spacing": -0.32,
+        "eye_tilt": 0.59,
+        "eye_size": 0.16,
+        "lip_full": -0.39,
+        "lip_span": 0.17,
+        "lip_turn": -0.26,
+        "nose_width": -0.42,
+        "nose_length": 0.12,
+        "bridge": 0.67,
+        "asymmetry": 0.43,
+        "cleft": 0.48
+      },
+      "skin_melanin": 0.25,
+      "figure": {
+        "frame": 0.04,
+        "shoulder": 0.45,
+        "waist": 0.12,
+        "seat": -0.49,
+        "chest": -0.23
+      }
+    },
+    "grooming": {
+      "hair_style": "neat_part",
+      "hair_melanin": 0.33,
+      "hair_redness": 0.27,
+      "eye_color": "Steel-Blue"
+    },
+    "wardrobe": {
+      "outer_rgb": [0.076, 0.054, 0.043],
+      "inner_rgb": [0.31, 0.398, 0.465],
+      "trouser_rgb": [0.031, 0.026, 0.024],
+      "accessories": {
+        "headwear": "fedora"
+      }
+    },
+    "animation_profile": {
+      "resting_facs": {
+        "BrowRaise": 0.48
+      }
+    }
+  }
+]

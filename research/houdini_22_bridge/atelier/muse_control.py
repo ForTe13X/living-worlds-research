@@ -201,6 +201,12 @@ def studio(stage, p):
     query = cache.GetSkelQuery(rig)
     names = list(rig.GetJointNamesAttr().Get())
     pose = np.asarray(query.ComputeJointWorldTransforms(UsdGeom.XformCache(float(p.frame))))
+    # Compute the studio gate in pattern coordinates. KineFX and the
+    # skinned surfaces retain their common scale about the floor mark.
+    stature = getattr(p, "stature", 1.0)
+    if stature != 1.0:
+        pose = pose.copy()
+        pose[:, 3, :3] /= stature
     focus = pose[0, 3, :3].copy()
     focus[1] = 0.918
     if p.close:
@@ -213,7 +219,8 @@ def studio(stage, p):
     if getattr(p, "fingers", False):
         focus = pose[names.index("finger2-2.R"), 3, :3]
         distance = 0.94 / p.size
-    eye = focus + axes @ [0.0, p.lift, distance]
+    focus *= stature
+    eye = focus + axes @ [0.0, p.lift, distance * stature]
     lens = camera(
         stage,
         "Fitting",

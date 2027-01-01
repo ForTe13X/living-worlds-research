@@ -133,6 +133,10 @@ class Scene:
                         "sheenRoughnessFactor": src.GetInput("fuzz_roughness").Get(),
                     },
                 )
+            if path.name == "CrownGlass":
+                # Keep the eyes legible on readers without refraction.
+                mat["alphaMode"] = "BLEND"
+                mat["pbrMetallicRoughness"]["baseColorFactor"] = [1.0, 1.0, 1.0, 0.048]
             if path.name in ("Chestnut", "ChestnutComb"):
                 extension("KHR_materials_specular", {"specularFactor": 0.26})
                 mat["pbrMetallicRoughness"]["roughnessFactor"] = 0.705
@@ -180,6 +184,20 @@ class Scene:
             f.write(self.blob)
 
 
+def inverse_bind(transforms):
+    """Preserve exact homogeneous entries, independent of the LAPACK build."""
+    world = np.asarray(transforms, dtype=np.float64)
+    if world.shape[1:] != (4, 4) or not np.allclose(world[:, :, 3], (0, 0, 0, 1), rtol=0, atol=1.0e-10):
+        raise ValueError("Expected affine bind transforms in USD row-vector order")
+    # A general 4x4 factorization can leave tiny nonzero perspective
+    # terms. glTF requires these three elements to be exactly zero.
+    result = np.zeros_like(world)
+    result[:, :3, :3] = np.linalg.inv(world[:, :3, :3])
+    result[:, 3:4, :3] = -world[:, 3:4, :3] @ result[:, :3, :3]
+    result[:, 3, 3] = 1.0
+    return result
+
+
 def rig(
     scene,
     stage,
@@ -223,7 +241,7 @@ def rig(
         bones.append(joint)
     # Gf uses row-vector matrices. The flattened row-major storage is
     # already the required column-major transpose.
-    matrices = np.linalg.inv(np.asarray(skeleton.GetBindTransformsAttr().Get()))
+    matrices = inverse_bind(skeleton.GetBindTransformsAttr().Get())
     if mirror_z:
         matrices[:, 2, :] *= -1
         matrices[:, :, 2] *= -1

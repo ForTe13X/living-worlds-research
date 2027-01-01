@@ -11,7 +11,18 @@ import numpy as np
 import showcases.tests  # noqa: F401
 
 # isort: split
-from atelier import muse_hairline, role_colour, role_form, role_sheet, role_spectacles
+import render_atelier
+from atelier import (
+    muse_gltf,
+    muse_hairline,
+    role_book,
+    role_colour,
+    role_crop,
+    role_form,
+    role_sheet,
+    role_skin,
+    role_spectacles,
+)
 
 
 class CastSheet(unittest.TestCase):
@@ -125,3 +136,55 @@ class CastSheet(unittest.TestCase):
         self.assertTrue(np.all(tips[:2, 2] - fitted[:2, 2] > 0.002))
         skin = np.vstack((tips, tips[0] * [1, 1, -1]))
         np.testing.assert_array_equal(muse_hairline.follicles(skin, tips[:2, :2]), [0, 1])
+
+    def test_one_cast_sheet_can_be_fitted_twice(self):
+        actors = list(role_book.players(7, 1974))
+        self.assertEqual(actors[:3], list(role_book.players(3, 1974)))
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            (base / "source").mkdir()
+            (base / "source" / "manifest.json").write_text("{}", encoding="utf8")
+            source = base / "sheet.json"
+            source.write_text(json.dumps([role_book.record(r) for r in actors]), encoding="utf8")
+            args = ["--out-dir", str(base / "edit"), "cast", "--component", str(base / "source")]
+            same = render_atelier.arguments(args + ["--roles", str(source)]).players
+            self.assertEqual(same, actors)
+            again = render_atelier.arguments(args + ["--generate", "7", "--seed", "1974"]).players
+            self.assertEqual(again, same)
+            self.assertEqual(role_sheet.read(source, [actors[5].key]), [actors[5]])
+        self.assertNotEqual(actors[0].face, actors[1].face)
+
+    def test_inverse_bind_is_exactly_affine_even_with_a_large_translation(self):
+        rng = np.random.default_rng(9435)
+        pose = np.broadcast_to(np.eye(4), (104, 4, 4)).copy()
+        pose[:, :3, :3] = np.linalg.qr(rng.normal(size=(104, 3, 3)))[0]
+        pose[:, 3, :3] = rng.normal(size=(104, 3)) * 2.47
+        result = muse_gltf.inverse_bind(pose)
+        np.testing.assert_array_equal(result[:, :, 3], pose[:, :, 3])
+        np.testing.assert_allclose(pose @ result, np.broadcast_to(np.eye(4), pose.shape), atol=1.0e-12)
+        pose[3, 1, 3] = 0.008
+        with self.assertRaises(ValueError):
+            muse_gltf.inverse_bind(pose)
+
+    def test_shaving_shadow_stays_off_the_upper_lip(self):
+        q = np.array([[0.0, -56.0, 17.0], [0.0, -61.0, 17.0], [9.0, -63.0, 17.0], [8.0, -52.0, 12.0]])
+        role = role_sheet.role({"role_id": "One", "identity": {"sex": "male"}})
+        dye = role_skin.character(q, role, np.array([0.008, 0.077, 0.08, 0.011]))
+        dry = role_skin.character(q, role, np.zeros(len(q)))
+        np.testing.assert_array_equal(dye[[0, 3]], dry[[0, 3]])
+        self.assertGreater(dye[1, 1], 1.1)
+        np.testing.assert_array_equal(role_skin.beard(q)[1:3], 0.0)
+
+    def test_short_hair_tracks_the_actual_ring_positions(self):
+        a, y = np.meshgrid(np.linspace(-np.pi, np.pi, 143, endpoint=False), np.linspace(-70.0, 110.0, 90))
+        normals = role_form.unit(np.stack([np.sin(a), 0.005 * y, np.cos(a)], axis=-1))
+        surface = np.stack([65 * np.sin(a), y, 83 * np.cos(a) - 77], axis=-1)
+        skull = role_crop.Scalp(surface, normals)
+        displacement = np.array([1.0, 0.0, -2.0])
+        shifted = role_crop.Scalp(surface + displacement, normals)
+        for style in role_crop.SHORT:
+            q, w, c, d = role_crop.locks(skull, style, False, 34, 8, 12)
+            self.assertTrue(np.isfinite(c).all() and np.isfinite(d).all() and np.min(w) > 0.0)
+            np.testing.assert_allclose(
+                role_crop.locks(shifted, style, False, 34, 8, 12)[0], q + displacement, atol=1.0e-9
+            )

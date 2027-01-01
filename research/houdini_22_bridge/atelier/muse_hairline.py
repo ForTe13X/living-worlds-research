@@ -114,12 +114,10 @@ def tuck(q, locks):
 
 
 def part(actor, count=168):
-    from pxr import UsdGeom, UsdShade, UsdSkel, Vt
-
-    from . import muse_binding, muse_swatches
-    from .stage import _integers, _vec
-
     """Seat the undercoat and fit one moving hairline to both sides of the part."""
+    from . import muse_swatches
+    from .stage import _vec
+
     mask = actor.GetChild("Face").GetChild("Mask")
     skin = np.asarray(mask.GetAttribute("points").Get(), dtype=float)
     hair = actor.GetChild("Hair")
@@ -137,26 +135,49 @@ def part(actor, count=168):
         return
     guides = [root_fan(lock, skin, side, count) for side, lock in zip((-1, 1), locks, strict=True)]
     points, w, color, idx, influence = [np.concatenate(parts) for parts in zip(*guides, strict=True)]
-    strands = UsdGeom.BasisCurves.Define(actor.GetStage(), hair.GetPath().AppendChild("Hairline"))
-    strands.CreateTypeAttr("linear")
-    strands.CreateCurveVertexCountsAttr(_integers(np.full(len(w), w.shape[1])))
-    strands.CreatePointsAttr(_vec(points.reshape(-1, 3)))
-    strands.CreateWidthsAttr(Vt.FloatArray.FromNumpy(w.ravel().astype("f4")))
-    strands.SetWidthsInterpolation(UsdGeom.Tokens.vertex)
-    strands.CreateExtentAttr(_vec([points.min((0, 1)) - 0.0001, points.max((0, 1)) + 0.0001]))
-    strands.CreateDisplayColorPrimvar("vertex").Set(_vec(color.reshape(-1, 3)))
-    out = strands.GetPrim()
-    original = hair.GetChild("Brushwork")
-    material = UsdShade.MaterialBindingAPI(original).ComputeBoundMaterial()[0]
-    UsdShade.MaterialBindingAPI.Apply(out).Bind(material)
-    joint = original.GetAttribute("primvars:skel:jointIndices").Get()
-    muse_binding.skin(out, joint[0])
+    out = fibres(actor, hair, "Hairline", points, w, color)
+    tether(mask, out, idx, influence)
+    return out
+
+
+def fibres(actor, parent, name, points, widths, colour, material="Chestnut"):
+    """Keep all ribbons on the head bone. The root points are in bind space."""
+    from pxr import UsdGeom, UsdShade, Vt
+
+    from . import muse_binding
+    from .stage import _integers, _vec, bind
+
+    shape = points.shape[:2]
+    hair = UsdGeom.BasisCurves.Define(actor.GetStage(), parent.GetPath().AppendChild(name))
+    hair.CreateTypeAttr("linear")
+    hair.CreateCurveVertexCountsAttr(_integers(np.full(shape[0], shape[1])))
+    hair.CreatePointsAttr(_vec(points))
+    w = np.broadcast_to(widths, shape).ravel().astype("f4")
+    hair.CreateWidthsAttr(Vt.FloatArray.FromNumpy(w))
+    hair.SetWidthsInterpolation("vertex")
+    radius = 0.5 * w.max()
+    hair.CreateExtentAttr(_vec([points.min((0, 1)) - radius, points.max((0, 1)) + radius]))
+    hair.CreateDisplayColorPrimvar("vertex").Set(_vec(np.broadcast_to(colour, points.shape)))
+    out = hair.GetPrim()
+    bind(out, UsdShade.Material(actor.GetChild("Looks").GetChild(material)))
+    head = actor.GetChild("Face").GetChild("Mask").GetAttribute("primvars:skel:jointIndices").Get()
+    muse_binding.skin(out, head[0])
+    return out
+
+
+def tether(mask, out, idx, influence):
+    """Transport the roots and taper the skin displacement along each fibre."""
+    from pxr import UsdSkel
+
+    from . import muse_binding
+
+    n = len(mask.GetAttribute("points").Get())
     for shape in mask.GetChildren():
         if not shape.IsA(UsdSkel.BlendShape):
             continue
         d = UsdSkel.BlendShape(shape)
         ids = d.GetPointIndicesAttr().Get()
-        shifts = np.zeros_like(skin)
+        shifts = np.zeros((n, 3))
         shifts[np.asarray(ids) if ids is not None else slice(None)] = np.asarray(d.GetOffsetsAttr().Get())
         span = np.linalg.norm(shifts[idx], axis=-1).max()
         if span > 2e-8:

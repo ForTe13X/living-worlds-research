@@ -56,6 +56,46 @@ def horn(grid, side):
     return v3(0.028 + 0.21 * honey, 0.012 + 0.062 * honey, 0.006 + 0.010 * honey)
 
 
+def optics(actor):
+    """A single thin optical surface. Preview hosts use a faint, clear wash."""
+    from pxr import Sdf, UsdShade
+
+    stage = actor.GetStage()
+    path = actor.GetChild("Looks").GetPath().AppendChild("CrownGlass")
+    material = UsdShade.Material.Define(stage, path)
+    shader = UsdShade.Shader.Define(stage, path.AppendChild("surface"))
+    shader.CreateIdAttr("ND_open_pbr_surface_surfaceshader")
+    types = Sdf.ValueTypeNames
+    for key, value in (
+        ("base_metalness", 0.0),
+        ("transmission_weight", 1.0),
+        ("specular_weight", 0.84),
+        ("specular_ior", 1.38),
+        ("specular_roughness", 0.068),
+    ):
+        shader.CreateInput(key, types.Float).Set(value)
+    shader.CreateInput("geometry_thin_walled", types.Bool).Set(True)
+    shader.CreateOutput("out", types.Token)
+    material.CreateSurfaceOutput("mtlx").ConnectToSource(shader.ConnectableAPI(), "out")
+    preview = UsdShade.Shader.Define(stage, path.AppendChild("Preview"))
+    preview.CreateIdAttr("UsdPreviewSurface")
+    preview.CreateInput("opacity", types.Float).Set(0.052)
+    preview.CreateInput("roughness", types.Float).Set(0.09)
+    preview.CreateOutput("surface", types.Token)
+    material.CreateSurfaceOutput().ConnectToSource(preview.ConnectableAPI(), "surface")
+    return material
+
+
+def blank(rim, cx, cy):
+    """Carry the curvature of the frame right out to the inner bevel."""
+    from .forms import gradient_normals
+
+    r = np.linspace(0.0001, 0.992, 16)[:, None, None]
+    points = (1.0 - r) * frame(cx, cy) + r * rim[None]
+    points[..., 2] += (1.0 - r[..., 0] ** 2) * 1.08
+    return points, -gradient_normals(points, True)
+
+
 def fit(actor, style, pivot, scale):
     """Build one removable assembly. All pieces are rigid on the head joint."""
     from pxr import UsdGeom, UsdShade
@@ -77,10 +117,9 @@ def fit(actor, style, pivot, scale):
         p = np.asarray(skin.GetChild(name).GetAttribute("points").Get())
         return (p - pivot) * 1000.0 / scale
 
-    def piece(tag, q, rx, ry=None, material=brass, *, loop=False, side=0):
-        points, normals = bead(q, rx, ry, loop=loop)
-        shape = points.shape[:2]
-        f = quad_grid((shape[0] + int(loop), shape[1]), True) % np.prod(shape)
+    glass = optics(actor)
+
+    def surface_mesh(tag, points, normals, f, c, mat):
         obj = UsdGeom.Mesh.Define(stage, root.AppendChild(tag))
         obj.CreateSubdivisionSchemeAttr("none")
         obj.CreateFaceVertexCountsAttr(_integers(np.full(len(f), 4)))
@@ -90,11 +129,19 @@ def fit(actor, style, pivot, scale):
         obj.CreateExtentAttr(_vec([p.min(0), p.max(0)]))
         obj.CreateNormalsAttr(_vec(normals))
         obj.SetNormalsInterpolation("vertex")
-        c = gold if material == brass else horn(points, side)
         obj.CreateDisplayColorPrimvar("constant" if c.ndim == 1 else "vertex").Set(_vec(c))
-        mat = UsdShade.Material(actor.GetChild("Looks").GetChild(material))
         bind(obj.GetPrim(), mat)
         muse_binding.skin(obj.GetPrim(), joint)
+
+    def piece(tag, q, rx, ry=None, material=brass, *, loop=False, side=0):
+        points, normals = bead(q, rx, ry, loop=loop)
+        shape = points.shape[:2]
+        f = quad_grid((shape[0] + int(loop), shape[1]), True) % np.prod(shape)
+        c = gold if material == brass else horn(points, side)
+        if tag.endswith("Pad"):
+            c = np.array([0.38, 0.224, 0.121])
+        mat = UsdShade.Material(actor.GetChild("Looks").GetChild(material))
+        surface_mesh(tag, points, normals, f, c, mat)
 
     sides = ((-1, "Left"), (1, "Right"))
     eyes = []
@@ -115,6 +162,15 @@ def fit(actor, style, pivot, scale):
             surface,
             loop=True,
             side=side,
+        )
+        lens, normals = blank(rim, cx, cy)
+        surface_mesh(
+            name + "Lens",
+            lens,
+            normals,
+            quad_grid(lens.shape[:2], True)[:, ::-1],
+            np.array([0.92, 0.966, 1.0]),
+            glass,
         )
         hinge = frame(cx + side * (24.0 if wire else 23.3), cy + 5.9)
         tip = hinge + np.array([7.2 * side, 1.45, -0.84])
@@ -154,12 +210,15 @@ def fit(actor, style, pivot, scale):
         q = survey("Mask")
         x0 = side * 8.3
         local = q[(np.abs(q[:, 0] - x0) < 1.8) & (np.abs(q[:, 1] + 9.0) < 1.2)]
-        end = np.array([x0, -9.0, np.max(local[:, 2]) + 1.42])
+        if len(local) == 0:
+            near = ((q[:, 0] - x0) ** 2 + (q[:, 1] + 9.0) ** 2) + 1.0e4 * (q[:, 2] < -15.0)
+            local = q[np.argsort(near)[:5]]
+        end = np.array([x0, -9.0, np.max(local[:, 2]) + 1.15])
         piece(name + "PadArm", np.linspace(pad, end, 20), 0.57)
         piece(
             name + "Pad",
             np.linspace(end - [1.2 * side, -3.0, -1.45], end + [1.2 * side, -3.0, -1.45], 26),
-            0.22 + 1.47 * np.sin(np.linspace(0, np.pi, 26)) ** 0.53,
+            0.14 + 1.03 * np.sin(np.linspace(0, np.pi, 26)) ** 0.53,
             material="Garnet",
         )
     piece("Bridge", bridge(np.asarray(eyes), wire), 0.92 if wire else 1.88, 1.09 if wire else 1.72, surface)

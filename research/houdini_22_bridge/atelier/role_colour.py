@@ -55,7 +55,7 @@ def cotton(c, swatch, base):
 def shade(c, prim, role):
     group = prim.GetParent().GetName()
     name = prim.GetName()
-    if group == "Hair":
+    if group in ("Hair", "Coiffure"):
         if role.silver == 0 and role.red == 0.42 and role.depth == 0.63:
             return None
         return dye(c, role, silver(prim, role.silver))

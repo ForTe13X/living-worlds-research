@@ -6,6 +6,14 @@ Cleanroom, 100% MIT-licensed headless `hython` / `husk` bridge adapting **Houdin
 
 Begin with the [fitted character](atelier/Muse.md). Use the same Hero component for [the garden](atelier/Poste.md), [the bookmark](atelier/Signet.md), [the walk](atelier/Passante.md) and [the looking glass](atelier/Miroir.md). The [performance library](atelier/Muse.md#reuse-the-filmed-gestures) lifts the six roles from their original sets. [Le sourire](atelier/Smile.md) passes one smile between two women over four seconds. The [paired GLB](atelier/Pair.md) keeps their two rigs and the opening lens in one scene. [Direct a retake](atelier/Retake.md) to edit the close-up character in KineFX and compare the isolated actor with the cast on the same film frame. [La doublure](atelier/Doublure.md) brings them together in a new studio, with an editable lens, light and synchronized footsteps. [La dame de cœur](atelier/Montage.md) assembles the original shots.
 
+## Cast the same performances
+
+[The casting room](atelier/Casting.md) fits new actors to the Studio component. Start with [five original players](atelier/Company.json), read the earlier v3 generator’s role JSON, or draw a seeded company. Choose any performer on the same frame in Solaris, edit the 104-joint KineFX pose and take the walking model into a separate scene.
+
+```powershell
+python -B research/houdini_22_bridge/render_atelier.py --out-dir "$work/Company" cast --component "$work/Tailored" --roles research/houdini_22_bridge/atelier/Company.json
+```
+
 ## A tracking shot with the tailored Muse
 
 [L’heure bleue](atelier/Bleue.md) follows the full figure into a close-up under a row of lamps. Use the [Tailored component](atelier/Component.md), a new output directory for each step and a local Three.js and esbuild installation. The shot, two exchange models and rehearsal share one performance. Keep the original numbered prints to resume it.
