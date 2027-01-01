@@ -12,7 +12,7 @@ const el=(kind,text='')=>Object.assign(document.createElement(kind),{textContent
 const code=i=>String(i+1).padStart(2,'0');
 const sheet=['portrait','figure','tailor'];
 const ruler= Math.max(1.94,...cast.map(r=>(r.height+(r.hat==='fedora'?11:5))/100));
-const state={current:0,pin:null,frame:61.5,mode:'portrait',yaw:0,pitch:0,zoom:1,rig:false,clay:false,eyewear:false};
+const state={current:0,pin:null,frame:61.5,mode:'portrait',yaw:0,pitch:0,zoom:1,rig:false,clay:false,eyewear:false,lighting:false};
 const members=[],lights=new Map();
 let speed=1;
 let renderer,ready=false,pending=false,loading=false,playing=false,last=0;
@@ -22,11 +22,14 @@ function selections(){
 }
 function share(){
   const t=Math.min(144,Math.round(state.frame*4)/4);
-  const hash='#'+cast[state.current].key+'/'+state.mode+'/'+t+(state.pin===null?'':'/'+cast[state.pin].key);
+  const pin=state.pin===null?'':cast[state.pin].key;
+  const hash='#'+cast[state.current].key+'/'+state.mode+'/'+t+
+    (pin||state.lighting?'/'+pin:'')+(state.lighting?'/stage':'');
   if(hash!==location.hash)history.replaceState(null,'',hash);
 }
 function route(){
-  const [actor,mode,time,reference]=location.hash.slice(1).split('/');
+  const [actor,mode,time,reference,cue]=location.hash.slice(1).split('/');
+  state.lighting=cue==='stage';
   const index=name=>cast.findIndex(r=>r.key===name);
   state.current=Math.max(0,index(actor));
   state.pin=index(reference);
@@ -39,11 +42,11 @@ function route(){
 async function* pages(i){
   for(let at=1;at<=cast[i].pages;at++){
     const script=el('script');
-    script.src='Cards/'+(i+1)+'/'+at+'.js';
+    script.src=(cast[i].index || 'Cards/'+(i+1)+'/')+at+'.js';
     try{
       await new Promise((resolve,reject)=>{
         script.onload=resolve;
-        script.onerror=()=>reject(Error('Keep the Cards folder beside Casting.html'));
+        script.onerror=()=>reject(Error(cast[i].index ? 'Keep the cast folders beside Casting.html' : 'Keep the Cards folder beside Casting.html'));
         document.head.appendChild(script);
       });
     }finally{script.remove();}
@@ -201,7 +204,7 @@ function labels(){
   $('eyewear').hidden=!show;
   if(!show)state.eyewear=false;
   const active=cast[state.current];
-  $('download').href='Players/Actor-'+active.key+'.glb';
+  $('download').href=active.download || 'Players/Actor-'+active.key+'.glb';
   $('download').title='Download '+active.name+' · '+Math.round(active.size/1e6)+' MB';
 }
 
@@ -283,7 +286,7 @@ function camera(player,row,aspect,height){
   }
   camera.position.setFromSphericalCoords(distance,Math.PI/2-pitch,yaw).add(focus);
   camera.lookAt(focus);camera.updateProjectionMatrix();
-  illuminate(yaw,!full,tailor?'spine01':'head');
+  illuminate(yaw,!full,tailor?'spine01':'head',state.lighting);
   return camera;
 }
 
@@ -324,6 +327,12 @@ function paint(){
     renderer.setSize(w,h);
     view.dataset.dimensions=w+'x'+h;
   }
+  const exposure=state.lighting?T.AgXToneMapping:T.NoToneMapping;
+  if(renderer.toneMapping!==exposure){
+    renderer.toneMapping=exposure;
+    renderer.toneMappingExposure=state.lighting?1.195:.95;
+    view.parentElement.classList.toggle('evening',state.lighting);
+  }
   renderer.setScissorTest(true);
   for(const [slot,i] of chosen.entries()){
     const player=lights.get(i);
@@ -338,7 +347,7 @@ function paint(){
     if(!slot)measure(player,width,h);
   }
   clock();
-  for(const id of ['clay','rig','eyewear'])mark($(id),state[id]);
+  for(const id of ['clay','lighting','rig','eyewear'])mark($(id),state[id]);
   view.dataset.mode=state.mode;
   view.dataset.active=chosen.map(i=>cast[i].key).join('/');
   for(const link of $('framing').children)mark(link,link.dataset.mode===state.mode);
@@ -378,7 +387,9 @@ function reset(){
 }
 function toggle(id){
   if($(id).hidden)return;
-  state[id]=!state[id];invalidate();
+  state[id]=!state[id];
+  if(id==='lighting')share();
+  invalidate();
 }
 function zoom(by){state.zoom=clamp(state.zoom*by,.6,2.9);invalidate();}
 
@@ -401,7 +412,7 @@ function start(){
   $('pair').onclick=compare;
   $('choose').onchange=e=>choose(Number(e.target.value));
   $('reset').onclick=reset;
-  for(const id of ['clay','rig','eyewear'])$(id).onclick=()=>toggle(id);
+  for(const id of ['clay','lighting','rig','eyewear'])$(id).onclick=()=>toggle(id);
   $('previous').onclick=()=>skip(-1);
   $('next').onclick=()=>skip(1);
   $('play').onclick=()=>play(!playing);
@@ -434,6 +445,7 @@ function start(){
       case 's':slow();break;
       case ' ':play(!playing);break;
       case 'g':toggle('clay');break;
+      case 'l':toggle('lighting');break;
       case 'j':toggle('rig');break;
       case 'e':toggle('eyewear');break;
       case 'r':reset();break;

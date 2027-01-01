@@ -2,7 +2,7 @@
 """Build the offline companion to the completed Houdini studies.
 
     python -B showcases/houdini_premiere.py <review-dir>
-    python -B showcases/houdini_premiere.py <character-dir> --character
+    python -B showcases/houdini_premiere.py <character-dir> --character [--cast-modules <node_modules>]
 
 La dame de cœur leads the programme when the cut and all its sources are present.
 The character programme opens on À ton tour when the complete edit is available.
@@ -913,7 +913,9 @@ class Programme:
         cards = json.loads(text.partition(header)[2].partition("</script>")[0])
         roster = json.loads(assets["Measurements.json"].read_bytes())
         if (
-            [c["key"] for c in cards] != list(data["players"])
+            not isinstance(cards, list)
+            or any(not isinstance(c, dict) or "index" in c or "download" in c for c in cards)
+            or [c.get("key") for c in cards] != list(data["players"])
             or [r.get("role_id") for r in roster] != list(data["players"])
             or data["structure"] not in records
         ):
@@ -925,7 +927,9 @@ class Programme:
             stem = f"Actor-{key}"
             glb = f"Players/{stem}.glb"
             if (
-                actor["layer"] != f"Players/{stem}.usdc"
+                not key.isascii()
+                or not key.replace("-", "").replace("_", "").isalnum()
+                or actor["layer"] != f"Players/{stem}.usdc"
                 or actor["layer"] not in records
                 or model["file"] != stem + ".glb"
                 or model["joints"] != 104
@@ -950,6 +954,7 @@ class Programme:
         ]
         return {
             "url": self.url(page),
+            "cards": cards,
             "files": files,
             "data": data,
             "receipt": file_digest(folder / "manifest.json"),
@@ -1630,6 +1635,7 @@ def build(
     poste: Path | None = None,
     without_poste=False,
     character=False,
+    cast_modules: Path | None = None,
     passante: Path | None = None,
     signet: Path | None = None,
     miroir: Path | None = None,
@@ -1644,6 +1650,9 @@ def build(
     ffprobe="ffprobe",
 ) -> Path:
     programme = Programme(root, ffprobe, batch_links=True)
+    if cast_modules and not character:
+        raise ValueError("Use --character with --cast-modules")
+    roster = []
     entries = {}
     first = poste or Path("Poste-Restante")
     cast = avatar or Path("Rebel-Muse-Avatar")
@@ -1719,6 +1728,14 @@ def build(
                 screenings["sourire"] = programme.short(alternate, "smile")
             company = programme.casting("La-Compagnie")
             spectrum = programme.casting("Spectrum")
+            if cast_modules and company:
+                if __package__:
+                    from . import casting_room
+                else:
+                    import casting_room
+                roster = casting_room.combine([company, spectrum] if spectrum else [company])
+                company["url"] = "Casting.html"
+                company["files"].insert(0, ["Combined cast · 3D", company["url"]])
             if company:
                 muse["files"].extend(company["files"])
                 muse["casting"] = company["url"]
@@ -1806,6 +1823,9 @@ def build(
     with tempfile.TemporaryDirectory(dir=root) as scratch:
         tmp = Path(scratch) / PAGE
         tmp.write_text(page, encoding="utf8", newline="\n")
+        if roster:
+            viewer = casting_room.write_page(Path(scratch), roster, cast_modules)
+            (Path(scratch) / viewer).replace(root / viewer)
         tmp.replace(destination)
     return destination
 
@@ -1817,6 +1837,11 @@ def main() -> None:
         "--character",
         action="store_true",
         help="Build Rebel-Muse.html with the Studio cast, fittings, completed films and paired rotations",
+    )
+    parser.add_argument(
+        "--cast-modules",
+        type=Path,
+        help="Bundle one Casting.html over the verified rosters with Three.js and esbuild",
     )
     feature = parser.add_mutually_exclusive_group()
     feature.add_argument(

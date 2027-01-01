@@ -8,7 +8,10 @@ import hashlib
 import json
 from pathlib import Path
 
-from . import muse_viewer
+if __package__:
+    from . import muse_viewer
+else:
+    import muse_viewer
 
 HERE = Path(__file__).resolve().parent
 
@@ -68,6 +71,31 @@ def build(folder, players, modules):
             }
         )
     return write_page(folder, items, modules)
+
+
+def combine(companies):
+    """Share sealed model pages across rosters. Keep the lead's shot links stable."""
+    items = []
+    keys = set()
+    for company in companies:
+        prefix = company["url"].removesuffix("Casting.html")
+        for slot, player in enumerate(company["cards"], 1):
+            key = player["key"]
+            stem = key
+            n = 1
+            while key in keys:
+                n += 1
+                key = f"{stem}-{n}"
+            keys.add(key)
+            items.append(
+                {
+                    **player,
+                    "key": key,
+                    "index": f"{prefix}Cards/{slot}/",
+                    "download": f"{prefix}Players/Actor-{stem}.glb",
+                }
+            )
+    return items
 
 
 def write_page(folder, items, modules):

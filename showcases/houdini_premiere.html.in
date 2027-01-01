@@ -1821,7 +1821,7 @@ archive.onclick = event => {
       event.clientY < box.top || event.clientY > box.bottom) archive.close();
 };
 document.addEventListener("keydown", event => {
-  if (event.target === point && event.key.toLowerCase() !== "j") return;
+  if (event.target === point && !/^[jz]$/i.test(event.key)) return;
   if (event.target === wipe && /^(Arrow|Home|End|Page)/.test(event.key)) return;
   if (event.target === pairing || event.target === edition || archive.open || event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey) return;
   const key = event.key.toLowerCase();

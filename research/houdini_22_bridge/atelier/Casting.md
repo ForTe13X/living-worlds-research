@@ -19,7 +19,10 @@ The address records the player, framing, frame and optional reference. Open `Cas
 | Space | Play or pause |
 | Comma or period | Step by a frame |
 | G, J, E | Toggle clay, joints or eyewear |
+| L | Switch between the fitting room and the evening stage |
 | +, −, R | Zoom in, zoom out or reset the camera |
+
+For a single audition across the two companies, run `python -B showcases/houdini_premiere.py <edition> --character --cast-modules <node_modules>`. The new `Casting.html` at the top of the edition reads each company's original model pages on demand. Keep the two folders in place. Open `Casting.html#RES3-07218/portrait/58/Muse/stage` for an evening comparison with Zara. The moon button changes the light on both players. The address remembers the light when you pause.
 
 ## Inspect a fit before directing a close-up
 

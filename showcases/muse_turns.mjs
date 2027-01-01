@@ -67,11 +67,101 @@ export function studioMaterials(parts){
   };
 }
 
+// The shadowing light sees the lip and lid geometry. The unshadowed
+// hair lights do not. Flag them out of the sockets and the mouth, and
+// give skin a broader red terminator in close-up. Keep the original
+// material response on Three builds without this physical shader hook.
+function castingMaterials(parts){
+  const chunk=T.ShaderChunk.lights_physical_pars_fragment;
+  const line='vec3 irradiance = dotNL * directLight.color;';
+  const inner=new Set(['Enamel','Mucosa','Gum','Vestibule','TearFilm','DryBrush','Velvet']);
+  const cues=[];
+  for(const m of new Set(parts.map(p=>p.material))){
+    const skin=m.name.startsWith('Skin');
+    if(m.name==='TearFilm'){
+      m.color.setRGB(.679,.672,.683);
+      m.roughness=.48;
+    }
+    if(m.name.startsWith('Chestnut')){
+      cues.push(evening=>{m.roughness=evening?.567:.644;});
+    }
+    if(skin){
+      const face=m.name==='Skin_Mask';
+      const day={tint:m.color.clone(),emission:m.emissive.clone(),roughness:m.roughness};
+      cues.push(evening=>{
+        if(evening){
+          m.color.setRGB(.88,.859,.856);
+          if(face)m.emissive.setRGB(.105,.078,.068);
+          m.roughness=face?.505:.64;
+        }else{
+          m.color.copy(day.tint);
+          m.emissive.copy(day.emission);
+          m.roughness=day.roughness;
+        }
+      });
+    }
+    if(!skin&&!inner.has(m.name)&&!m.name.startsWith('Cornea'))continue;
+    if(!chunk?.includes(line))continue;
+    const light=skin?`
+      float mu=dot(geometryNormal,directLight.direction);
+      vec3 wrap=vec3(0.23,0.126,0.09);
+      vec3 scatter=max((vec3(mu)+wrap)/(1.0+wrap),vec3(0.0));
+      float front=smoothstep(-.65,.12,dot(directLight.direction,geometryViewDir));
+      vec3 irradiance=mix(vec3(dotNL),scatter,.59*front)*directLight.color*mix(.23,1.0,front);
+    `:`
+      float front=smoothstep(.01,.37,dot(directLight.direction,geometryViewDir));
+      vec3 irradiance=dotNL * directLight.color * front;
+    `;
+    m.customProgramCacheKey=()=>skin?'scatter':'shelter';
+    m.onBeforeCompile=shader=>{
+      shader.fragmentShader=shader.fragmentShader.replace('#include <lights_physical_pars_fragment>',chunk.replace(line,light));
+    };
+  }
+  return evening=>{for(const cue of cues)cue(evening);};
+}
+
+// Switch the same five lights on the mark. Retain the live shadow map,
+// camera and studio settings even if the other player loads mid-cue.
+function stageCue(lights,bounce,parts){
+  const wardrobe=castingMaterials(parts);
+  const daylight=lights.map(([lamp,home])=>[lamp.color.clone(),home.clone()]);
+  const sky=bounce.color.clone(),floor=bounce.groundColor.clone(),ambient=bounce.intensity;
+  const stage=[
+    [0xffe4c9,-4.18,4.05,4.15], [0xdaebff,1.31,2.05,4.42],
+    [0xc4dbff,4.1,1.83,-3.6], [0xffcf80,-2.1,2.7,-4.53], [0xffe2ba,.22,3.9,-4.1]
+  ];
+  let current=false;
+  return evening=>{
+    if(current===evening)return;
+    current=evening;
+    wardrobe(evening);
+    if(evening){
+      bounce.color.setRGB(.71,.83,1.05);
+      bounce.groundColor.setRGB(.838,.456,.232);
+      bounce.intensity=.426;
+    }else{
+      bounce.color.copy(sky);
+      bounce.groundColor.copy(floor);
+      bounce.intensity=ambient;
+    }
+    lights.forEach(([lamp,home],i)=>{
+      if(evening){
+        const [colour,x,y,z]=stage[i];
+        lamp.color.setHex(colour);
+        home.set(x,y,z);
+      }else{
+        lamp.color.copy(daylight[i][0]);
+        home.copy(daylight[i][1]);
+      }
+    });
+  };
+}
+
 export function studioLighting({renderer,scene,nodes,position,parts},turns=true,casting=false){
   const vec=(...a)=>new T.Vector3(...a);
+  const bounce=scene.children.find(o=>o.isHemisphereLight);
   if(turns){
     renderer.shadowMap.type=renderer.extensions.has('EXT_color_buffer_float') ? T.VSMShadowMap : T.PCFShadowMap;
-    const bounce=scene.children.find(o=>o.isHemisphereLight);
     if(bounce)bounce.intensity=casting ? .771 : 1.02;
     if(casting){
       // Open the eye sockets with the cool return, leaving the far cheek in
@@ -114,7 +204,8 @@ export function studioLighting({renderer,scene,nodes,position,parts},turns=true,
   const upAxis=vec(0,1,0);
   const centre=vec(0,.94,0);
   const key=lights.find(([lamp])=>lamp.castShadow)?.[0];
-  function illuminate(yaw,face,tracking='head'){
+  const cue=turns&&casting?stageCue(lights,bounce,parts):null;
+  function illuminate(yaw,face,tracking='head',evening=false){
     if(!turns){
       for(const [lamp,home] of lights)lamp.position.copy(home).applyAxisAngle(upAxis,yaw);
       return;
@@ -122,7 +213,10 @@ export function studioLighting({renderer,scene,nodes,position,parts},turns=true,
     // The 2K shadow map normally covers a whole figure. In close-up give
     // those samples to the lashes, the enamel and the edge of the hat.
     const pivot=face?position(tracking):centre;
-    const intensities=casting
+    cue?.(evening);
+    const intensities=evening
+      ? (face?[3.95,.45,1.34,9.3,1.84]:[3.54,.55,1.44,7.8,1.49])
+      : casting
       ? (face?[2.53,.732,.24,2.07,.94]:[2.24,.76,.48,2.68,1.1])
       : (face?[2.06,.76,.43,3.14,1.08]:[1.94,.82,.47,3.28,1.16]);
     lights.forEach(([lamp],i)=>{lamp.intensity=intensities[i]??lamp.intensity;});
@@ -132,7 +226,7 @@ export function studioLighting({renderer,scene,nodes,position,parts},turns=true,
     }
     if(key){
       const soft=renderer.shadowMap.type===T.VSMShadowMap;
-      key.shadow.intensity=face ? .665 : .65;
+      key.shadow.intensity=evening?(face?.63:.702):(face?.665:.65);
       key.shadow.radius=soft ? (face ? 16 : 11) : 3.5;
       key.shadow.blurSamples=11;
       const span=face ? .34 : 1.64;

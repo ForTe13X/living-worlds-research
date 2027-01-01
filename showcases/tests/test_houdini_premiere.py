@@ -13,6 +13,7 @@ from urllib.parse import unquote
 
 from PIL import Image
 
+from showcases import casting_room
 from showcases import houdini_premiere as premiere
 from showcases.tests import review
 
@@ -888,6 +889,16 @@ class PremiereTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "source frame"):
             project()
 
+    def test_combined_roster_preserves_each_recording_and_local_card_number(self):
+        first = {"url": "La-Compagnie/Casting.html", "cards": [{"key": "Muse"}, {"key": "Anais"}]}
+        second = {"url": "Spectrum/Casting.html", "cards": [{"key": "Muse"}, {"key": "Lou"}]}
+        joint = casting_room.combine([first, second])
+        self.assertEqual([p["key"] for p in joint], ["Muse", "Anais", "Muse-2", "Lou"])
+        self.assertEqual(joint[2]["index"], "Spectrum/Cards/1/")
+        self.assertEqual(joint[2]["download"], "Spectrum/Players/Actor-Muse.glb")
+        self.assertEqual(joint[1]["index"], "La-Compagnie/Cards/2/")
+        self.assertEqual(second["cards"][0], {"key": "Muse"})
+
     def test_landmarks_follow_visible_roles_and_the_numbered_camera_gate(self):
         camera = {
             "size": [320, 180],
@@ -1040,6 +1051,12 @@ class PremiereTests(unittest.TestCase):
         record(archive, recorded, **data)
         with self.assertRaisesRegex(ValueError, "different fitting"):
             self.programme.relay(company)
+        for field in ("index", "download"):
+            cards[0][field] = "../mismatch/"
+            prepare()
+            with self.assertRaisesRegex(ValueError, "player menu"):
+                self.programme.casting(name)
+            del cards[0][field]
         cards[-1]["sha256"] = cards[0]["sha256"]
         prepare()
         with self.assertRaisesRegex(ValueError, "mismatched fitting"):
