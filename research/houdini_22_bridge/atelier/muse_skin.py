@@ -339,12 +339,19 @@ def fold(prim, rgb):
     return result
 
 
-def iris(paint, side, width):
-    """A fine radial layer on the same chart as the travelling catchlights."""
+def iris_chart(side, t, f):
+    """Resolve the same pupil and limbus on the mesh and the texture atlas."""
     from . import face, muse_features, sitting
 
     e = sitting.expression(muse_features.pose(1.0))
     gx, gy = face.iris_xy(side, e)
+    x = (side * 30.5 + 32.0 * t - 16.0 - float(gx))[None, :]
+    y = (17.2 * f - 8.4 - float(gy))[:, None]
+    return x, y, face.limbus(x, y, side, e)
+
+
+def iris(paint, side, width):
+    """A fine radial layer on the same chart as the travelling catchlights."""
     h, w, _ = paint.shape
     # The optical cap spans 32 by 17.2 mm. Its pigment stays behind the
     # lids, even when only a sliver of the cornea can be seen.
@@ -355,11 +362,9 @@ def iris(paint, side, width):
     j = np.minimum(h - 2, rows.astype(int))
     u = ((cols - i).astype(np.float32))[None, :, None]
     v = ((rows - j).astype(np.float32))[:, None, None]
-    x = (side * 30.5 + 32.0 * t - 16.0 - float(gx))[None, :]
-    y = (17.2 * f - 8.4 - float(gy))[:, None]
+    x, y, r = iris_chart(side, t, f)
     base = paint[:, i] * (1 - u) + paint[:, i + 1] * u
     pigment = base[j] * (1 - v) + base[j + 1] * v
-    r = face.limbus(x, y, side, e)
     inside = fade(1.82, 2.68, r) * fade(5.56, 4.82, r)
     # Wrap once around the noise table so the radial fibres meet on both
     # sides of the polar cut. Let them divide beyond the collarette.

@@ -110,9 +110,14 @@ class CastSheet(unittest.TestCase):
 
     def test_irises_and_rims(self):
         pigment = np.array([[0.005, 0.005, 0.005], [0.105, 0.057, 0.017], [0.54, 0.45, 0.4]])
-        result = role_colour.eyes(pigment, "Steel-Blue")
+        result = role_colour.eyes(pigment, "Steel-Blue", np.array([3.4, 3.4, 3.4]))
         np.testing.assert_array_equal(result[[0, 2]], pigment[[0, 2]])
         self.assertGreater(result[1, 2], result[1, 0])
+        # A shadowed white can have exactly the same initial colour as the iris.
+        identical = np.tile(pigment[1], (5, 1))
+        changed = role_colour.eyes(identical, "Steel-Blue", np.array([0.5, 1.97, 3.4, 5.39, 9.0]))
+        np.testing.assert_array_equal(changed[[0, 1, 3, 4]], identical[[0, 1, 3, 4]])
+        np.testing.assert_allclose(changed[2], result[1])
         for wire in (True, False):
             phase = np.arange(160) * np.pi / 80.0
             x, y = role_spectacles.bezel(phase, wire)

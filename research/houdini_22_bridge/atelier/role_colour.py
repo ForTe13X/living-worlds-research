@@ -9,10 +9,13 @@ from .forms import fade
 from .role_sheet import IRISES
 
 
-def eyes(c, hue):
+def eyes(c, hue, radius):
     """Preserve dark pupils, the sclera and catchlights through both gaze targets."""
     r, g, b = c.T
     mask = fade(0.009, 0.044, r) * fade(0.44, 0.24, r) * fade(0.005, 0.037, r - b)
+    # Deep shadow on the sclera can be as warm as the brown iris.
+    # Pigment travels with the corneal chart through all gaze samples.
+    mask *= fade(1.98, 2.73, radius) * fade(5.38, 4.92, radius)
     target = np.array(IRISES[hue])
     fibre = 0.66 * r + 0.23 * g + 0.11 * b
     adjusted = target * np.minimum(3.4, fibre / 0.096)[:, None]
@@ -62,7 +65,12 @@ def shade(c, prim, role):
     if name in ("LeftEye", "RightEye"):
         if role.eyes == "Amber-Hazel":
             return None
-        return eyes(c, role.eyes)
+        from . import muse_skin, muse_swatches
+
+        rows, cols, *_ = muse_swatches.layout(prim)
+        side = 1 if name == "RightEye" else -1
+        _, _, radius = muse_skin.iris_chart(side, np.linspace(0, 1, cols), np.linspace(0, 1, rows))
+        return eyes(c, role.eyes, radius.ravel())
     if name == "Brows":
         return 0.38 * c + 0.62 * dye(c, role, role.silver * 0.34)
     targets = prim.GetRelationship("material:binding").GetTargets()
