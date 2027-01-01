@@ -1098,6 +1098,10 @@ class Programme:
         """Bind the dolly and every entrance to the photographed company."""
         folder = Path("La-Verriere" if solo else "Le-Relais")
         study = "verriere" if solo else "relais"
+        if solo:
+            # A later company can lead the interactive room. The film
+            # still opens its own recorded fitting, including the bit parts.
+            company = self.casting("La-Verriere-Cast/Studio", independent=True) or company
         archive = take_folder(self.root / folder)
         info = manifest(archive / "manifest.json")
         if not company or (

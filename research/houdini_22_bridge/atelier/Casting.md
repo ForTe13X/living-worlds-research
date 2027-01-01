@@ -67,6 +67,8 @@ python -B $run --out-dir "$edition/La-Verriere" deliver --take "$work/Glass"
 
 Choose any player key with `--lead`. The first player takes the part by default. For a scored take, supply `--score` with a six-second 48 kHz stereo PCM16 WAV on the first command. Resume keeps the original company, lens track and sound.
 
+When refitting after a shoot, keep the original Promenade folder beside the film as `La-Verriere-Cast`. Build the new company in `Promenade`. The interactive room follows the new players. The film still opens its own performers and checks the checksum of every fitted layer, including players who only appear in the Houdini menu.
+
 ## Inspect a fit before directing a close-up
 
 `Company/Anatomy.usdc` references the packaged actor. It holds the shared head at both resolutions. Each `Players/Actor-*.usdc` then fits one individual to that foundation. Keep both layers with the original USDZ. The original package is unchanged.

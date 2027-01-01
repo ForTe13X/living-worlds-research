@@ -1183,6 +1183,16 @@ class PremiereTests(unittest.TestCase):
         self.assertEqual(solo_film["survey"]["samples"][143][2], [21.2, 8.2, 1.2])
         with self.assertRaisesRegex(ValueError, "cast does not belong"):
             self.programme.relay(dict(company, receipt="later cast"), solo=True)
+        current = dict(company, receipt="later cast", url="Casting.html")
+        with patch.object(self.programme, "casting", return_value=company) as fitting:
+            replay = self.programme.relay(current, solo=True)
+            fitting.assert_called_once_with("La-Verriere-Cast/Studio", independent=True)
+            self.assertEqual(replay["casting"], company["url"])
+        with (
+            patch.object(self.programme, "casting", return_value=current),
+            self.assertRaisesRegex(ValueError, "cast does not belong"),
+        ):
+            self.programme.relay(company, solo=True)
         with (
             patch.dict(survey["frames"][24], player=keys[0]),
             self.assertRaisesRegex(ValueError, "frame 25"),
