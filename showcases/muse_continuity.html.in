@@ -191,6 +191,9 @@ select{border:0;background:#292926;border-radius:4px;padding:6px;max-width:46vw;
   <div class="numbers"><output id="frame" for="scrub">@@POSTER@@</output><span>/ @@COUNTER@@</span></div>
 </div>
 <div class="readout">
+  <select id="study" hidden aria-label="Open a role in 3D" title="Jump to a performance and orbit the actor">
+    <option value="">Role close-ups</option>
+  </select>
   <div class="reading">
     <button id="showRig" aria-pressed="false">@@INSPECT@@</button>
     <select id="joint" aria-label="Tracking point"></select>

@@ -219,12 +219,13 @@ def turntable(folder, source, view, width, samples):
 
 def repertoire(folder):
     """One native variant switch. Keep the studio downstream from the usable character."""
-    from .muse_repertoire import ROLES
+    from .muse_repertoire import BY_NAME
 
     path = folder / "Repertoire.hiplc"
     live.package_sources(folder, LIVE_MODULES)
     net = live.begin(path, 144)
-    rows = {r.name: (r.last - r.first + 1, r.cue - r.first + 1) for group in ROLES.values() for r in group}
+    rows = {r.name: (r.last - r.first + 1, r.cue - r.first + 1) for r in BY_NAME.values()}
+    angles = {r.name: r.orbit for r in BY_NAME.values()}
     ref = net.createNode("reference", "Repertoire")
     ref.setParms({"filepath1": "$HIP/Repertoire.usda", "primpath1": "/World/Muse"})
     pick = net.createNode("setvariant", "Performance")
@@ -264,10 +265,10 @@ def repertoire(folder):
     studio.setInput(0, out)
     studio.parm("python").set(
         live.local_imports()
-        + """
+        + f"""
 panel=node.parent().node('Camera')
 role=node.parent().node('Performance').evalParm('variantname1')
-angle={'Salute':-32,'Reader':-5,'Conjuror':4,'Bookmark':-133,'Visitor':-56,'Answer':10}[role]
+angle={angles!r}[role]
 view=panel.parm('view').evalAsString()
 hand = view=='hand' or role=='Bookmark'
 params=SimpleNamespace(frame=hou.frame(), turntable=False, close=view!='body', fingers=hand,

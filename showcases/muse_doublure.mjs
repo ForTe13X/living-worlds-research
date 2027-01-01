@@ -81,11 +81,12 @@ export async function openStudio(stage,names,roles){
   const rig=overlay(scene,marks.length);
   const dots=rig.geometry.getAttribute('position');
   const target=vec(),root=vec();
-  let insert=false,pair=false,meeting=false;
+  let insert=false,pair=false,meeting=false,active=[],total=0;
   function pose(row,n){
     for(const item of Object.values(company))item.model.visible=false;
     for(const mark of marks)mark.visible=mark.userData.draw=false;
-    let count=0;
+    active=row.active;
+    total=0;
     root.set(0,0,0);
     for(const name of row.active){
       const role=roles[name],item=company[role.part];
@@ -94,19 +95,35 @@ export async function openStudio(stage,names,roles){
         const mark=marks[role.first+i];
         const p=mark.position.setFromMatrixPosition(item.joints.get(key).matrixWorld);
         mark.visible=mark.userData.draw=true;
+        mark.userData.role=name;
+        mark.userData.head=key==='head';
+        mark.userData.index=total;
         mark.updateMatrixWorld();
-        dots.setXYZ(count++,p.x,p.y,p.z);
+        dots.setXYZ(total++,p.x,p.y,p.z);
       });
       root.add(marks[role.first].position);
     }
-    rig.geometry.setDrawRange(0,count);dots.needsUpdate=true;
+    dots.needsUpdate=true;
     root.divideScalar(row.active.length);
     pair=row.active.length===2;
     meeting=row.active.includes('Answer');
     desk.visible=insert=row.active.includes('Bookmark');
     return roles[row.active[0]].first+(insert?1:0);
   }
-  function viewFrom(shot,mode){
+  function viewFrom(shot,mode,point){
+    // A close orbit through the reverse angle would put the lens inside
+    // the other performer. Isolate only the head study. Keep both hands
+    // present for contact and measure both rigs on the unaltered camera.
+    const solo=point?.userData.head?point.userData.role:null;
+    for(const name of active){
+      const player=company[roles[name].part].model;
+      const show=!solo||solo===name;
+      if(player.visible!==show)renderer.shadowMap.needsUpdate=true;
+      player.visible=show;
+    }
+    if(solo)rig.geometry.setDrawRange(point.userData.index,roles[solo].joints.length);
+    else rig.geometry.setDrawRange(0,total);
+    stage.dataset.solo=solo||'';
     const wide=mode==='outside';
     target.copy(root);
     if(insert){

@@ -19,22 +19,25 @@ class Role(NamedTuple):
     first: int
     last: int
     cue: int
+    orbit: int
 
 
 # Preserve the exposure clock in the individual files. The collection
 # uses a layer offset to put the first exposure of every role on frame 1.
 ROLES = {
-    "passante": (Role("Salute", passante.ACTOR, "Salute", "Fedora", 1, 144, 120),),
+    "passante": (Role("Salute", passante.ACTOR, "Salute", "Fedora", 1, 144, 120, -32),),
     "poste": (
-        Role("Reader", "/World/Reader", "Garden", "Loose", 49, 132, 55),
-        Role("Conjuror", "/World/Conjuror", "Garden", "Fedora", 133, 216, 179),
+        Role("Reader", "/World/Reader", "Garden", "Loose", 49, 132, 55, -5),
+        Role("Conjuror", "/World/Conjuror", "Garden", "Fedora", 133, 216, 179, 4),
     ),
-    "signet": (Role("Bookmark", passante.ACTOR, "Bookmark", "Fedora", 1, 72, 35),),
+    "signet": (Role("Bookmark", passante.ACTOR, "Bookmark", "Fedora", 1, 72, 35, -133),),
     "miroir": (
-        Role("Visitor", passante.ACTOR, "Touch", "Fedora", 1, 120, 52),
-        Role("Answer", "/World/Cast/Answer", "Touch", "Loose", 1, 120, 85),
+        Role("Visitor", passante.ACTOR, "Touch", "Fedora", 1, 120, 52, -56),
+        Role("Answer", "/World/Cast/Answer", "Touch", "Loose", 1, 120, 85, 10),
     ),
 }
+
+BY_NAME = {role.name: role for group in ROLES.values() for role in group}
 
 
 def inputs(path, study, receipt):

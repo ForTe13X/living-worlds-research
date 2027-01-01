@@ -73,6 +73,7 @@ def measurements(stage, info):
     for data in info["cast"]:
         mark = doublure.Mark(**data)
         name = mark.name
+        role = muse_repertoire.BY_NAME[name]
         group = stage.GetPrimAtPath("/World/" + name)
         path = group.GetPath().AppendChild("Player")
         lead = stage.GetPrimAtPath(path)
@@ -89,6 +90,8 @@ def measurements(stage, info):
             "start": mark.start,
             "end": mark.end,
             "source": mark.source,
+            "cue": mark.frame(role.cue),
+            "orbit": mark.yaw + role.orbit,
             "matrix": np.asarray(matrix).ravel().tolist(),
             "joints": joints,
             "first": offset,

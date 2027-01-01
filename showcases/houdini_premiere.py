@@ -431,6 +431,40 @@ class Programme:
                 self.asset(actor["folder"], original, name)
         return cast
 
+    def closeups(self, performances: dict) -> dict:
+        """Match the numbered studio exposure of each role to its printed pose."""
+        layout = self.root / "Studio-Layout"
+        if (layout / "manifest.json").is_file():
+            folder, page = layout, "Layout.html"
+        else:
+            folder, page = self.root / "La-Doublure" / "Rehearsal", "On-Set.html"
+        if not (folder / "manifest.json").is_file():
+            return {}
+        record = manifest(folder / "manifest.json")
+        camera = json.loads(self.asset(folder, record, "Camera.json").read_bytes())
+        roles = camera.get("studio", {})
+        # Releases before the role picker still link directly to the PNGs.
+        if not any("cue" in r for r in roles.values()):
+            return {}
+        ensemble = self.root / "Ensemble" / "manifest.json"
+        if (
+            record.get("page") != page
+            or record.get("ensemble_sha256") != file_digest(ensemble)
+            or roles.keys() != performances.keys()
+        ):
+            raise ValueError("The 3D close-ups need the same studio cast")
+        for name, part in roles.items():
+            cue = part.get("cue")
+            if (
+                not isinstance(cue, int)
+                or not 1 <= part["start"] <= cue <= part["end"] <= len(camera["frames"])
+                or name not in camera["frames"][cue - 1]["active"]
+                or part["source"] + cue - part["start"] != performances[name]["cue"]
+            ):
+                raise ValueError(f"Different 3D cue for {name}")
+        path = self.asset(folder, record, page)
+        return {"player": self.url(path), "playerMB": round(path.stat().st_size / 1e6)}
+
     def repertoire(self, actor: dict, released: dict) -> dict:
         """Match the acting to the dressed character and to every available film."""
         folder = self.root / "Repertoire"
@@ -490,6 +524,8 @@ class Programme:
         files.append(["Performance manifest", self.url(index)])
         result = {"files": files, "scene": scene}
         if pictures:
+            if (ensemble / "manifest.json").is_file():
+                result.update(self.closeups(record["performances"]))
             result.update(
                 size=(2 * record["prints"]["width"], record["prints"]["height"]),
                 spreads=plays,

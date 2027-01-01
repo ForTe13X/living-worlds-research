@@ -12,7 +12,8 @@ const clamp=T.MathUtils.clamp,vec=()=>new T.Vector3();
 const clip=(n,a,b)=>Number.isInteger(n)&&n>=a&&n<=b;
 const source=n=>take+'frames/shot.'+String(n).padStart(4,'0')+'.png';
 const q=new URLSearchParams(location.hash.slice(1));
-const requested=Number(q.get('frame'));
+const role=studio&&Object.hasOwn(studio,q.get('role'))?studio[q.get('role')]:null;
+const requested=Number(q.get('frame')??role?.cue);
 const insert=!!table,company=!!(roles||studio),ensemble=company||!!mirror;
 const initial=clip(requested,1,frames.length)?requested:Number($('scrub').value);
 const home=box.dataset.mode;
@@ -92,11 +93,11 @@ async function start(){
 
   function render(){
     if(!extent)return;
-    const framing=ensemble?world.viewFrom(shot,mode,following?selected():null):null;
     if(company){
       for(const option of joint.options)option.disabled=!marks[Number(option.value)].userData.draw;
       if(!selected()?.userData.draw)joint.value=String(focus);
     }
+    const framing=ensemble?world.viewFrom(shot,mode,following?selected():null):null;
     if(free()){
       // Follow actual skinned geometry in world space. The film camera and
       // all film-space measurements remain tied to the exposed USD sample.
@@ -120,7 +121,10 @@ async function start(){
       const last=focus;
       focus=world.pose(row,n);
       if(!following&&last!==focus&&(!mirror||!inspect))joint.value=String(focus);
-      if(company&&mode==='orbit'&&(following ? !selected().visible : last!==focus))resetOrbit();
+      if(company&&mode==='orbit'&&(following ? !selected().visible : last!==focus)){
+        joint.value=String(focus);
+        resetOrbit();
+      }
     }else{
       // Move the camera and rig together to keep the lights on the actor.
       model.position.set(0,0,0);
@@ -166,7 +170,8 @@ async function start(){
       blend:'Move the slider to check alignment',
       orbit:mirror?'The dotted line marks the glass · Drag to turn':'Drag to turn · Scroll to zoom · Double-click to reset',
     };
-    $('hint').textContent=following?'Following in 3D · Drag to turn · Scroll to zoom':mode==='split'&&!insert&&!ensemble&&n<20?'She enters from the right.':note[mode];
+    const solo=studio&&following&&selected().userData.head;
+    $('hint').textContent=solo?selected().userData.role+' solo · Drag to turn · Orbit 3D for the full shot':following?'Following in 3D · Drag to turn · Scroll to zoom':mode==='split'&&!insert&&!ensemble&&n<20?'She enters from the right.':note[mode];
   }
   function mix(){
     // Start at the actor, even on a narrow crop. Leave the divider
@@ -183,6 +188,8 @@ async function start(){
   // Camera distances in metres for the fixed 26° field of view.
   function closeDistance(){
     if(roles)return selected().userData.card ? .34 : .56;
+    if(studio&&world.atBench())return .64;
+    if(studio&&selected().userData.head)return 1.18;
     const name=names[Number(joint.value)];
     if(insert||/Index pad|Ring|finger|metacarpal/.test(name))return .43;
     if(/iris/.test(name))return .54;
@@ -192,7 +199,9 @@ async function start(){
   function resetOrbit(key=mode){
     if(studio){
       const desk=world.atBench(),wide=key==='outside';
-      yaw=desk?-130:wide?-39:8;pitch=desk?42:wide?15:4;zoom=1;
+      const point=selected().userData;
+      const angle=following&&(point.head||desk)?studio[point.role]?.orbit:null;
+      yaw=angle??(desk?-130:wide?-39:8);pitch=desk?36:wide?15:4;zoom=1;
       return;
     }
     if(mirror){
@@ -265,7 +274,7 @@ async function start(){
   follow.disabled=false;
   follow.onclick=()=>select('orbit',!following);
   joint.onchange=()=>{
-    if(following){resetOrbit();render();}
+    if(following){resetOrbit();hint();render();}
     else showRig(true);
   };
   $('blend').oninput=mix;
@@ -380,9 +389,30 @@ async function start(){
   };
   canvas.onwheel=e=>{e.preventDefault();zoom=clamp(zoom*Math.exp(-.001*e.deltaY),.5,ensemble?4.7:insert?3.8:2.2);turn()};
   canvas.ondblclick=()=>{resetOrbit();render()};
+  function study(part){
+    joint.value=String(part.first+(part.part==='Insert'?1:0));
+    // Moving directly between two close-ups also needs a fresh angle.
+    if(following)resetOrbit('orbit');
+    select('orbit',true);
+  }
+  if(studio){
+    const menu=$('study');
+    for(const [name,part] of Object.entries(studio)){
+      if(clip(part.cue,1,frames.length))menu.add(new Option(name,name));
+    }
+    menu.hidden=menu.options.length<2;
+    menu.onchange=()=>{
+      const part=studio[menu.value];
+      if(!part)return;
+      menu.selectedIndex=0;
+      hold(part.cue);
+      study(part);
+    };
+  }
   pose(initial);
   const entry=q.get('mode');
-  select(buttons.some(b=>b.dataset.mode===entry)?entry:home);
+  if(role&&!entry&&frames[initial-1].active.includes(q.get('role')))study(role);
+  else select(buttons.some(b=>b.dataset.mode===entry)?entry:home);
   size();
   const layout=new ResizeObserver(size);
   layout.observe(box);layout.observe(stage);

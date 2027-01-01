@@ -794,10 +794,12 @@ function count(n) {
   }
   if (entry.spreads) {
     const [left, right] = entry.spreads[frame - 1];
-    byId("openFigure").href = entry.frames[frame - 1];
-    byId("openModel").href = entry.mate[frame - 1];
-    byId("openFigure").querySelector("span").textContent = left + " · PNG";
-    byId("openModel").querySelector("span").textContent = right + " · PNG";
+    function roleLink(link, name, image) {
+      link.href = entry.player ? entry.player + "#role=" + encodeURIComponent(name) : image;
+      link.querySelector("span").textContent = name + (entry.player ? " · 3D" : " · PNG");
+    }
+    roleLink(byId("openFigure"), left, entry.frames[frame - 1]);
+    roleLink(byId("openModel"), right, entry.mate[frame - 1]);
     byId("screen").setAttribute("aria-label", left + " and " + right + ". Show next pair");
   }
   if (entry.mate && entry.sculpture) {
@@ -1141,7 +1143,9 @@ function select() {
   byId("openFigure").removeAttribute("href");
   byId("openModel").hidden = !entry.mate;
   byId("openModel").querySelector("span").textContent = entry.sculpture ? "Hair in 3D" : "Explore the model in 3D";
-  if (entry.mate && entry.sculpture) byId("format").textContent += "  ·  3D " + entry.sculptureMB + " MB";
+  if (entry.mate && (entry.sculpture || entry.player)) {
+    byId("format").textContent += "  ·  3D " + (entry.playerMB ?? entry.sculptureMB) + " MB";
+  }
   if (entry.mate && entry.avatar) byId("openModel").href = entry.avatar;
   else byId("openModel").removeAttribute("href");
   byId("fitting").hidden = !entry.avatar;

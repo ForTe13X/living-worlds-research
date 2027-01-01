@@ -56,20 +56,22 @@ Open `Repertoire.hiplc`. Choose **Variant Name** on **/stage/Performance**, then
 
 You can also reference `Repertoire.usda` directly. Select the `performance` variant on the character. Each performance starts at frame 1 at 24 fps and holds at its end. The separate layers in `Acting` keep the original shot clock. Keep `Cast` with them when moving the folder.
 
-| Variant | Shot | Source frames | Cue in the collection |
-| --- | --- | --- | --- |
-| Reader | Poste restante | 49–132 | 7 |
-| Conjuror | Poste restante | 133–216 | 47 |
-| Bookmark | Le signet | 1–72 | 35 |
-| Salute | La passante | 1–144 | 120 |
-| Visitor | Le miroir | 1–120 | 52 |
-| Answer | Le miroir | 1–120 | 85 |
+| Variant | Shot | Source frames | Cue in the collection | Frame in La doublure |
+| --- | --- | --- | --- | --- |
+| Reader | Poste restante | 49–132 | 7 | 7 |
+| Conjuror | Poste restante | 133–216 | 47 | 40 |
+| Bookmark | Le signet | 1–72 | 35 | 101 |
+| Salute | La passante | 1–144 | 120 | 240 |
+| Visitor | Le miroir | 1–120 | 52 | 304 |
+| Answer | Le miroir | 1–120 | 85 | 337 |
 
 Both garden performances stand on the floor in metres. **Answer** faces out of the glass without the set's reflection transform. **Bookmark** is the isolated right sleeve, signet hand and card. The same 104 joints drive all six actions, including the insert. Eye aim, expression, cloth corrections and the original shutter samples travel with the acting.
 
 For a game engine or glTF viewer, [export the animated models](Ensemble.md). The two full figures retain the 8K maps and now carry the filmed gestures alongside Promenade. The hand and card travel in their own smaller file.
 
-[La doublure](Doublure.md) brings all six performances into a single photographic studio. Open the film at frame 306 to inspect the contact of the two index fingers.
+The [La doublure rehearsal](Doublure.md#rehearse-and-deliver) also doubles as a close-up viewer. Open **Repertoire** in `Rebel-Muse.html` and choose either role below the prints. Its 3D link opens the same gesture at the studio frame in the last column. **Source files** keeps both full-size PNGs. The studio and collection clocks start on different exposures.
+
+Inside the viewer, use **Role close-ups** to switch performances without loading the model again. Drag to turn, scroll to zoom and double-click to return to the original angle. Following the head isolates one actor so the other one cannot block the lens. **Orbit 3D** puts both women back on their marks. At frame 306, follow either index finger to inspect the touch. For a direct link, use `Layout.html#role=Conjuror` or `On-Set.html#role=Conjuror`.
 
 ## Direct the shot
 

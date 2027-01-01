@@ -836,9 +836,10 @@ class PremiereTests(unittest.TestCase):
                 self.programme.repertoire(actor, {})
 
     def test_studio_rehearsal_follows_each_cut_and_the_issued_card(self):
-        from atelier import doublure
+        from atelier import doublure, muse_repertoire
 
         package = self.root / "La-Doublure"
+        cues = {name: {"cue": part.cue} for name, part in muse_repertoire.BY_NAME.items()}
         cast = [m._asdict() for m in doublure.CAST]
         movie = "La-Doublure.mp4"
         archive = package / "Houdini"
@@ -850,7 +851,7 @@ class PremiereTests(unittest.TestCase):
             "styling": "Loose / Fedora",
             "size": [2160, 1200],
             "names": [str(i) for i in range(44)],
-            "studio": {m["name"]: m for m in cast},
+            "studio": {m.name: {**m._asdict(), "cue": m.frame(cues[m.name]["cue"])} for m in doublure.CAST},
             "frames": [
                 {"active": [m.name for m in doublure.CAST if m.start <= f <= m.end], "marks": [0.0] * 132}
                 for f in range(1, 361)
@@ -879,7 +880,14 @@ class PremiereTests(unittest.TestCase):
             self.programme.rehearsal(package, entry, premiere.manifest(archive / "manifest.json"))
             return entry["rehearsal"]
 
-        self.assertTrue(screen().endswith("On-Set.html"))
+        page = screen()
+        self.assertTrue(page.endswith("On-Set.html"))
+        self.assertEqual(self.programme.closeups(cues)["player"], page)
+        # The smile is printed at source 179. The studio edit enters on 140.
+        self.assertEqual(shot["studio"]["Conjuror"]["cue"], 40)
+        cues["Conjuror"]["cue"] -= 1
+        with self.assertRaisesRegex(ValueError, "cue for Conjuror"):
+            self.programme.closeups(cues)
         shot["frames"][72]["active"] = ["Reader"]
         with self.assertRaisesRegex(ValueError, "frame 73"):
             screen()
