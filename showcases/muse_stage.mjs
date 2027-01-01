@@ -12,16 +12,13 @@ function unpack(text){
   return data;
 }
 
-async function modelBytes(id,progress){
-  const el=document.getElementById(id),blocks=el.content;
-  el.remove();
-  const raw=new Uint8Array(Number(el.dataset.size));
+export async function unpackModel(size,block,progress){
+  const raw=new Uint8Array(size);
   const zipped=new ReadableStream({
-    pull(controller){
-      const block=blocks.firstElementChild;
-      if(!block){controller.close();return;}
-      block.remove();
-      controller.enqueue(unpack(block.textContent));
+    async pull(controller){
+      const text=await block();
+      if(text==null){controller.close();return;}
+      controller.enqueue(unpack(text));
     }
   });
   // Both the fitting room and the rehearsal declare the original GLB size.
@@ -40,11 +37,18 @@ async function modelBytes(id,progress){
   }
   if(offset!==raw.byteLength)throw Error('Incomplete 3D model');
   if(progress)progress(100);
-  return raw.buffer;
+  return new GLTFLoader().parseAsync(raw.buffer,'');
 }
 
 export async function readModel(id='model',progress=null){
-  return new GLTFLoader().parseAsync(await modelBytes(id,progress),'');
+  const el=document.getElementById(id),blocks=el.content;
+  el.remove();
+  return unpackModel(Number(el.dataset.size),()=>{
+    const block=blocks.firstElementChild;
+    if(!block)return null;
+    block.remove();
+    return block.textContent;
+  },progress);
 }
 
 function illumination(world,insert=false){
@@ -148,11 +152,10 @@ export function stageRenderer(view){
   return renderer;
 }
 
-export async function openStage(view,{insert=false,progress=null,studio=false}={}){
+export async function openStage(view,{insert=false,progress=null,studio=false,renderer=stageRenderer(view),file=null}={}){
   const scene=new T.Scene();
-  const renderer=stageRenderer(view);
   const floor=studio?null:illumination(scene,insert);
-  const file=await readModel('model',progress);
+  file??=await readModel('model',progress);
   const model=file.scene;
   scene.add(model);
   if(!studio&&file.animations.length!==1)throw new Error("Can't find the performance");
@@ -166,6 +169,10 @@ export async function openStage(view,{insert=false,progress=null,studio=false}={
     o.castShadow=o.receiveShadow=true;
     if(o.morphTargetDictionary)shapes.push(o);
     const m=o.material;
+    if(m.name==='CrownGlass'){
+      o.castShadow=false;o.receiveShadow=false;
+      m.depthWrite=false;m.side=T.FrontSide;
+    }
     if(dressed.has(m))return;
     dressed.add(m);
     if(m.name.startsWith('Chestnut')){

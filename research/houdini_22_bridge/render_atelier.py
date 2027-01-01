@@ -96,6 +96,10 @@ def arguments(argv=None):
     draw = players.add_mutually_exclusive_group(required=True)
     draw.add_argument("--roles", type=Path, help="Visual role sheet or v3 generator JSON")
     draw.add_argument("--generate", type=int, metavar="N", help="Draw N new fictional players")
+    players.add_argument(
+        "--modules", type=Path, help="Package an offline casting room with Three and esbuild"
+    )
+    players.add_argument("--reuse", type=Path, help="Reuse unchanged fittings from a published cast")
     players.add_argument("--select", nargs="+", metavar="ID", help="Fit just these role IDs, in order")
     players.add_argument("--seed", type=int, help="Reproduce a generated company (default 1974)")
     players.add_argument(
@@ -409,6 +413,12 @@ def arguments(argv=None):
         if args.study == "cast":
             from atelier import role_book, role_sheet
 
+            if args.modules and args.glb == "none":
+                root.error("The browser casting room needs a GLB per player")
+            if args.reuse:
+                args.reuse = args.reuse.resolve()
+                if args.out_dir.is_relative_to(args.reuse) or not (args.reuse / "manifest.json").is_file():
+                    root.error("Supply a published cast at --reuse and a separate new output")
             args.sheet_sha = None
             try:
                 if args.roles:

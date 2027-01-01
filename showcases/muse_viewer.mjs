@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import * as T from 'three';
 import { openStage } from './muse_stage.mjs';
-import { studioMaterials, studioTurns } from './muse_turns.mjs';
+import { studioMaterials, studioTurns, studioLighting } from './muse_turns.mjs';
 
 const $=id=>document.getElementById(id);
 const view=$('stage'), status=$('status');
@@ -30,50 +30,7 @@ async function start(){
   const enamel=turns?studioMaterials(parts):null;
   const knot=parts.find(o=>o.userData.tieFit==='Fitted'&&o.userData.sourcePath.endsWith('/FourInHand'));
   $('raised').hidden=document.querySelector('[data-preset=tie]').hidden=!knot;
-  if(turns){
-    renderer.shadowMap.type=renderer.extensions.has('EXT_color_buffer_float') ? T.VSMShadowMap : T.PCFShadowMap;
-    const bounce=scene.children.find(o=>o.isHemisphereLight);
-    if(bounce)bounce.intensity=1.02;
-  }
-  // Keep the bounced studio lights in camera space for a portrait.
-  // Film registration and the other camera positions use world space.
-  const lights=scene.children.filter(o=>o.isDirectionalLight).map(l=>[l,l.position.clone()]);
-  const upAxis=vec(0,1,0);
-  const centre=vec(0,.94,0);
-  const key=lights.find(([lamp])=>lamp.castShadow)?.[0];
-  function studioLight(yaw,face){
-    // The 2K shadow map normally covers a whole figure. In close-up give
-    // those samples to the lashes, the enamel and the edge of the hat.
-    const pivot=face?position(!state.orbit&&state.preset==='tie'?'spine01':'head'):centre;
-    if(turns){
-      const intensities=face?[2.06,.76,.43,3.14,1.08]:[1.94,.82,.47,3.28,1.16];
-      lights.forEach(([lamp],i)=>{lamp.intensity=intensities[i]??lamp.intensity;});
-    }
-    for(const [lamp,home] of lights){
-      lamp.target.position.copy(pivot);
-      lamp.position.copy(home).sub(centre).applyAxisAngle(upAxis,yaw).add(pivot);
-    }
-    if(key){
-      const soft=renderer.shadowMap.type===T.VSMShadowMap;
-      key.shadow.intensity=face ? .74 : .65;
-      key.shadow.radius=soft ? (face ? 16 : 11) : 3.5;
-      key.shadow.blurSamples=11;
-      const span=face ? .34 : 1.64;
-      Object.assign(key.shadow.camera,{left:-span,right:span,top:span,bottom:-span});
-      key.shadow.camera.updateProjectionMatrix();
-      key.shadow.bias=face?-.000053:-.00023;
-      key.shadow.normalBias=face ? .0003 : .00142;
-    }
-  }
-  // Frame the face relative to the performing head. Its bind orientation
-  // includes the bone's own axes, so remove them before measuring yaw.
-  const head=nodes.get('head'), neck=new T.Matrix4();
-  const skin=parts.find(p=>p.skeleton?.bones.includes(head)).skeleton;
-  function heading(bone){
-    const bind=skin.boneInverses[skin.bones.indexOf(bone)];
-    const forward=vec(0,0,1).transformDirection(neck.multiplyMatrices(bone.matrixWorld,bind));
-    return Math.atan2(forward.x,forward.z);
-  }
+  const {illuminate,heading,head}=studioLighting({renderer,scene,nodes,position,parts},turns);
   const weight=key=>{
     const o=shapes.find(g=>Object.hasOwn(g.morphTargetDictionary,key));
     return o?o.morphTargetInfluences[o.morphTargetDictionary[key]]:0;
@@ -302,8 +259,7 @@ async function start(){
     main.classList.toggle('detail',!state.orbit&&!review.open&&(state.preset!=='full'||state.zoom>1.18));
     const direction=vec(0,0,1).applyQuaternion(active.quaternion);
     const lightYaw=state.orbit?Math.atan2(direction.x,direction.z):close?azimuth:0;
-    if(turns)studioLight(lightYaw,close);
-    else for(const [lamp,home] of lights)lamp.position.copy(home).applyAxisAngle(upAxis,lightYaw);
+    illuminate(lightYaw,close,!state.orbit&&state.preset==='tie'?'spine01':'head');
     renderer.render(scene,active);
     if(state.orbit)view.dataset.angle=String(state.angle);
     else delete view.dataset.angle;

@@ -309,7 +309,9 @@ def menu(folder, roles):
 def publish(folder, args):
     import shutil
 
-    from . import muse_component, role_book, role_live, take
+    import hou
+
+    from . import muse_component, role_book, role_live, role_reuse, take
 
     roster = args.players
     model, notices, digest = muse_component.read(args.component, folder, copy=True)
@@ -322,26 +324,38 @@ def publish(folder, args):
     # Store only the visual parameters needed for another fitting.
     shutil.copyfile(Path(__file__).with_name("Casting.md"), folder / "Notes.md")
     take.write(folder / "Measurements.json", [role_book.record(r) for r in roster])
+    stamp = role_reuse.recipe()
+    old = role_reuse.previous(args.reuse, folder, digest, stamp, hou.applicationVersionString())
     players = {}
     for role in roster:
         path = output / f"Actor-{role.key}.usdc"
-        build(path, company, role)
         info = {
+            "fit_sha256": role_reuse.fitting(role),
             "name": role.name,
             "layer": path.relative_to(folder).as_posix(),
             "unmade": list(role.unmade),
         }
-        if args.glb != "none":
+        role_reuse.restore(old, args.reuse, folder, role, args.glb, args.skin_size, info)
+        if "reused" not in info:
+            build(path, company, role)
+        if args.glb != "none" and "glb" not in info:
             info["glb"] = glb(path, path.with_suffix(".glb"), role, args.glb, args.skin_size)
         players[role.key] = info
     entry = menu(folder, roster)
     scene = role_live.graph(folder, roster, model["performances"])
+    page = None
+    if args.modules:
+        from showcases import casting_room
+
+        page = casting_room.build(folder, roster, args.modules)
     return {
         "study": "cast",
+        "viewer": page,
         "asset": entry.name,
         "scene": scene.name,
         "players": players,
         "component_sha256": digest,
+        "recipe_sha256": stamp,
         "measurements": "Measurements.json",
         "source_sha256": args.sheet_sha,
         "seed": args.seed,

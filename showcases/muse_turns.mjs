@@ -58,3 +58,54 @@ export function studioMaterials(parts){
     }
   };
 }
+
+export function studioLighting({renderer,scene,nodes,position,parts},turns=true){
+  const vec=(...a)=>new T.Vector3(...a);
+  if(turns){
+    renderer.shadowMap.type=renderer.extensions.has('EXT_color_buffer_float') ? T.VSMShadowMap : T.PCFShadowMap;
+    const bounce=scene.children.find(o=>o.isHemisphereLight);
+    if(bounce)bounce.intensity=1.02;
+  }
+  // Keep the bounced studio lights in camera space for a portrait.
+  // Film registration and the other camera positions use world space.
+  const lights=scene.children.filter(o=>o.isDirectionalLight).map(l=>[l,l.position.clone()]);
+  const upAxis=vec(0,1,0);
+  const centre=vec(0,.94,0);
+  const key=lights.find(([lamp])=>lamp.castShadow)?.[0];
+  function illuminate(yaw,face,tracking='head'){
+    if(!turns){
+      for(const [lamp,home] of lights)lamp.position.copy(home).applyAxisAngle(upAxis,yaw);
+      return;
+    }
+    // The 2K shadow map normally covers a whole figure. In close-up give
+    // those samples to the lashes, the enamel and the edge of the hat.
+    const pivot=face?position(tracking):centre;
+    const intensities=face?[2.06,.76,.43,3.14,1.08]:[1.94,.82,.47,3.28,1.16];
+    lights.forEach(([lamp],i)=>{lamp.intensity=intensities[i]??lamp.intensity;});
+    for(const [lamp,home] of lights){
+      lamp.target.position.copy(pivot);
+      lamp.position.copy(home).sub(centre).applyAxisAngle(upAxis,yaw).add(pivot);
+    }
+    if(key){
+      const soft=renderer.shadowMap.type===T.VSMShadowMap;
+      key.shadow.intensity=face ? .74 : .65;
+      key.shadow.radius=soft ? (face ? 16 : 11) : 3.5;
+      key.shadow.blurSamples=11;
+      const span=face ? .34 : 1.64;
+      Object.assign(key.shadow.camera,{left:-span,right:span,top:span,bottom:-span});
+      key.shadow.camera.updateProjectionMatrix();
+      key.shadow.bias=face?-.000053:-.00023;
+      key.shadow.normalBias=face ? .0003 : .00142;
+    }
+  }
+  // Frame the face relative to the performing head. Its bind orientation
+  // includes the bone's own axes, so remove them before measuring yaw.
+  const head=nodes.get('head'), neck=new T.Matrix4();
+  const skin=parts.find(p=>p.skeleton?.bones.includes(head)).skeleton;
+  function heading(bone){
+    const bind=skin.boneInverses[skin.bones.indexOf(bone)];
+    const forward=vec(0,0,1).transformDirection(neck.multiplyMatrices(bone.matrixWorld,bind));
+    return Math.atan2(forward.x,forward.z);
+  }
+  return {illuminate,heading,head};
+}

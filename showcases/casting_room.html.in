@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>La compagnie · Rebel Muse</title>
+<style>
+:root{--paper:#f6f0e4;--ink:#2a211b;--soft:#6b5a4c;--red:#933e2c;--line:#38231130;--serif:Georgia,'Times New Roman',serif;--rail:clamp(230px,22vw,324px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:14px 'Segoe UI',Arial,sans-serif}
+button,select,input{font:inherit;color:inherit}
+button,select{background:none;border:0;cursor:pointer;min-height:36px;line-height:1.15}
+button:hover{color:var(--red)}
+button:disabled{opacity:.38;cursor:default}
+:focus-visible{outline:2px solid var(--red);outline-offset:3px}
+[hidden]{display:none!important}
+button,header,.tools,.cast{-webkit-user-select:none;user-select:none}
+button{display:inline-flex;align-items:center;justify-content:center;gap:.55em;padding:0 11px}
+svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.micro{font:600 11px/1.45 'Segoe UI',Arial,sans-serif;letter-spacing:.17em;text-transform:uppercase}
+.mono{font:12px/1.4 Consolas,'Courier New',monospace;letter-spacing:.06em}
+.shell{height:100vh;height:100dvh;min-height:440px;display:grid;grid-template-columns:var(--rail) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto}
+header{grid-row:1;grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 28px;border-bottom:1px solid var(--line);z-index:1}
+.brand{display:flex;align-items:center;gap:12px;white-space:nowrap}
+.brand svg{width:30px;height:30px;stroke:none;fill:var(--red)}
+.brand strong{font:normal 27px/1 var(--serif);letter-spacing:-.04em}
+.brand span{font-weight:500;color:var(--soft);border-left:1px solid var(--line);padding-left:15px;margin-left:4px}
+.tools{display:flex;align-items:center;gap:10px}
+#pair{border:1px solid #8c5944;border-radius:3px;min-height:36px;color:#773720;padding:0 14px}
+#pair[aria-pressed=true]{color:var(--paper);background:var(--red)}
+#framing{display:flex;gap:2px;margin-right:12px}
+#framing button{position:relative;color:var(--soft)}
+#framing button[aria-pressed=true]{color:var(--red);font-weight:600}
+#framing button[aria-pressed=true]:after{content:"";position:absolute;left:11px;right:11px;bottom:2px;height:2px;background:currentColor}
+aside{grid-column:1;grid-row:2;display:flex;flex-direction:column;padding:clamp(22px,5vh,56px) clamp(20px,2vw,34px) 22px;border-right:1px solid var(--line);min-height:0;gap:clamp(18px,4vh,40px)}
+aside>.micro{color:var(--red)}
+h1{font:normal clamp(34px,3.9vw,60px)/.98 var(--serif);letter-spacing:-.065em;margin:-6px 0 0}
+h1 em{font-weight:normal}
+#list{border-top:1px solid var(--line);overflow-y:auto;min-height:60px;scrollbar-width:thin;flex:1}
+.member{display:grid;grid-template-columns:20px 1fr 24px;min-height:54px;width:100%;gap:12px;padding:clamp(10px,1.9vh,21px) 4px clamp(10px,1.9vh,21px) 0;border-bottom:1px solid var(--line);align-items:center;text-align:left;position:relative}
+.member strong{font:normal clamp(18px,1.76vw,25px)/1.08 var(--serif);letter-spacing:-.035em;overflow-wrap:anywhere}
+.member small{color:var(--soft);font-size:11px;align-self:center}
+.member i{width:22px;height:22px;box-shadow:inset 0 0 0 .5px #34211255;transform:rotate(-6deg);background:repeating-linear-gradient(40deg,#fff1 0 1px,#0001 1px 3px),linear-gradient(144deg,var(--coat) 62%,var(--linen) 63%);justify-self:end}
+.member:focus-visible{outline-offset:-2px}
+.member[aria-pressed=true] strong,.member[aria-pressed=true] small{color:var(--red)}
+.member[aria-pressed=true]{border-bottom-color:var(--red)}
+.member[aria-pressed=true] strong{font-style:italic}
+.member.pinned i{outline:1px solid var(--soft);outline-offset:2px}
+#help{margin:auto 0 0;color:var(--soft);font-size:12px;line-height:1.75}
+main{grid-row:2;grid-column:2;min-width:0;position:relative;isolation:isolate;overflow:hidden;background:radial-gradient(ellipse at 43% 36%,#f1e6d6 0%,#e1d2bc 47%,#c8b496 100%)}
+main:before{content:"";position:absolute;inset:0;opacity:.35;background:linear-gradient(108deg,#61472a33 4%,transparent 30% 72%,#58422e44),linear-gradient(#f8f1e000 77%,#fff5ec66)}
+#stage,#labels,#seam{position:absolute;inset:0}
+#stage{touch-action:none;cursor:grab;outline-offset:-5px}
+#stage:active{cursor:grabbing}
+#stage canvas{display:block}
+#labels{display:flex;text-align:center;pointer-events:none;justify-content:space-between;z-index:2}
+#labels div{width:100%;display:flex;align-items:center;flex-direction:column;justify-content:flex-end;min-width:0;gap:5px;padding:0 10px 17px}
+#labels b{font:italic 22px/1 var(--serif);letter-spacing:-.02em}
+#labels b,#labels small{display:block;text-overflow:ellipsis;white-space:nowrap;overflow:hidden;max-width:100%}
+#labels small{letter-spacing:.12em;font-size:10px}
+#seam{pointer-events:none;left:50%;right:auto;width:1px;background:#65452d47}
+
+#actions{position:absolute;left:16px;top:14px;display:flex;gap:2px;z-index:3}
+#actions button{height:38px;min-width:38px;padding:0 8px;border-radius:3px}
+#actions button:hover,#actions button[aria-pressed=true]{background:#fffaf195;color:#743728}
+#status{position:absolute;left:50%;transform:translateX(-50%);bottom:78px;background:#2d2019ea;color:var(--paper);padding:10px 18px;font-size:13px;max-width:85%;text-align:center;width:max-content;border-radius:2px;z-index:4;line-height:1.5}
+#status button{color:inherit;text-decoration:underline}
+#download{display:inline-flex;align-items:center;gap:7px;color:inherit;text-decoration:none;position:absolute;right:22px;top:21px;padding:3px 0;border-bottom:1px solid #5b382764;z-index:3}
+#download:hover{color:var(--red)}
+#stage[data-mode=portrait]~#labels div,#stage[data-mode=tailor]~#labels div{padding-bottom:22px;color:var(--paper);text-shadow:0 1px 8px #35211498;background:linear-gradient(transparent calc(100% - 120px),#2e1d11aa)}
+#stage[data-mode=portrait]~#labels b{font-size:26px}
+#ticks{position:absolute;top:0;bottom:0;right:18px;width:44px;color:#422c1ca8;font-size:10px;pointer-events:none}
+#ticks span{position:absolute;right:0;white-space:nowrap;display:flex;align-items:center;gap:5px;transform:translateY(50%)}
+#ticks span:after{content:'';height:1px;width:10px;background:#50331969}
+#ticks span.minor:after{width:5px}
+footer{grid-row:3;grid-column:1/-1;display:flex;gap:22px;align-items:center;padding:15px 28px;border-top:1px solid var(--line)}
+.controls{display:flex;align-items:center;gap:6px}
+.controls button{padding:0;width:36px;border-radius:50%}
+#play{background:var(--ink);color:var(--paper);width:42px;height:42px}
+#play:hover{background:var(--red)}
+#play svg{fill:currentColor;stroke:none}
+#play[aria-pressed=true] .start,#play[aria-pressed=false] .stop{display:none}
+#scrub{appearance:none;background:linear-gradient(to right,var(--red) var(--progress),#39231334 var(--progress)) center/100% 2px no-repeat;min-width:0;flex:1;height:32px;cursor:pointer}
+#scrub::-webkit-slider-thumb{appearance:none;background:var(--red);width:11px;height:11px;transform:rotate(45deg)}
+#frame{white-space:nowrap;font-size:13px;font-weight:600}
+#frame span{opacity:.61;font-weight:400}
+#mobile{display:none}
+@media(max-height:660px){aside{gap:12px;padding-top:16px;padding-bottom:12px}h1{font-size:34px}#help{display:none}.member{min-height:42px;padding:9px 3px}header{padding-block:8px}footer{padding-block:7px}}
+@media(max-width:879px){
+.shell{grid-template-columns:1fr;grid-template-rows:auto auto minmax(0,1fr) auto;min-height:415px}
+header{padding:11px 15px}.brand{gap:6px}.brand span{display:none}.brand strong{font-size:23px}.brand svg{width:24px;height:24px}
+aside{display:none}
+main{grid-row:3;grid-column:1}
+#mobile{display:flex;justify-content:space-between;align-items:center;grid-row:2;min-width:0;padding:2px 13px 4px;border-bottom:1px solid var(--line)}
+#mobile select{font:italic 20px var(--serif);max-width:100%;min-width:0}
+#mobile span{font-size:10px;color:var(--red);white-space:nowrap}
+#framing{margin:0}.tools{gap:4px}
+#framing button{padding:0 8px;font-size:13px}
+footer{grid-row:4;padding:10px 14px calc(10px + env(safe-area-inset-bottom));gap:10px}
+#rate{display:none}.controls{gap:0}
+#actions{left:8px;top:7px}#download{right:16px;top:13px}
+}
+@media(max-width:540px){
+.brand strong{font-size:19px}.brand svg{width:18px;height:18px}.brand{gap:4px}
+header{padding:7px 10px;gap:6px}.tools{gap:1px}
+#pair{width:34px;padding:0;min-height:32px}
+#pair span{display:none}
+#framing button{padding:0 7px}
+#framing button[aria-pressed=true]:after{left:7px;right:7px}
+.controls button{width:26px}#play{width:34px;height:34px}#frame{font-size:11px}
+#labels b,#stage[data-mode=portrait]~#labels b{font-size:19px}#labels small{font-size:9px;letter-spacing:.04em}#labels div{padding-bottom:15px}
+#ticks{right:7px}
+}
+@media(max-width:355px){.brand strong{font-size:17px}.brand svg{display:none}#framing button{font-size:12px;padding:0 5px}}
+</style>
+</head>
+<body>
+<div class="shell">
+<header>
+<div class="brand">
+<svg viewBox="0 0 36 36" aria-hidden="true"><path d="M18 0c1 11 0 16 18 18C18 20 19 25 18 36 16 24 17 20 0 18 17 16 16 12 18 0M5 5l11 8-3 3Zm26 26-11-8 3-3ZM31 5 20 13l3 3ZM5 31l11-8-3-3Z"/></svg>
+<strong>Rebel Muse</strong><span class="micro">Casting room</span></div>
+<div class="tools"><nav id="framing" aria-label="Framing"><button data-mode="portrait">Portrait</button><button data-mode="figure">Figure</button><button data-mode="tailor">Tailoring</button></nav>
+<button id="pair" aria-label="Compare performers" title="Compare two performers (C)" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M9 4H3v16h6zm6 0h6v16h-6z"/></svg><span>Compare</span></button></div>
+</header>
+<aside>
+<div class="micro" id="volume"></div>
+<h1 lang="fr">La<br><em>compagnie</em></h1>
+<nav id="list" aria-label="Performers"></nav>
+<p id="help">Drag to turn. Scroll to move closer.<br>Use the arrow keys to change players.</p>
+</aside>
+<label id="mobile"><span class="micro">La compagnie</span><select id="choose" aria-label="Performer"></select></label>
+<main>
+<div tabindex="0" id="stage" role="img" aria-label="Animated 3D model. Drag to turn."></div>
+<div id="seam" hidden></div><div id="ticks" class="mono" hidden></div><div id="labels" aria-live="polite"></div>
+<div id="actions">
+<button id="clay" aria-label="Clay study" title="Clay study (G)" aria-pressed="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3c-6 3-6 15 0 18M12 3c6 3 6 15 0 18M3 12h18"/></svg></button>
+<button id="rig" aria-label="Joints" title="Show the skeleton (J)" aria-pressed="false"><svg viewBox="0 0 24 24"><circle cx="5" cy="6" r="2.5"/><circle cx="19" cy="7" r="2.5"/><circle cx="11" cy="18" r="2.5"/><path d="M6 8 10 16M17.5 9l-5 7M8 6l8 .8"/></svg></button>
+<button id="eyewear" aria-label="Remove eyewear" title="Remove eyewear (E)" aria-pressed="false" hidden><svg viewBox="0 0 24 24"><circle cx="6" cy="13" r="4.4"/><circle cx="18" cy="13" r="4.4"/><path d="M10.4 13q1.6-2 3.2 0M1.6 13l1-6M22.4 13l-1-6"/></svg></button>
+<button id="reset" aria-label="Reset camera" title="Reset camera (R)"><svg viewBox="0 0 24 24"><path d="M4 4v6h6M4 10a8.2 8.2 0 1 1 1.7 8"/></svg></button>
+</div>
+<a id="download" class="mono" download><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg> GLB</a>
+<div id="status" role="status">Preparing the first fitting…</div>
+</main>
+<footer>
+<div class="controls">
+<button id="previous" aria-label="Previous frame" title="Previous frame (,)"><svg viewBox="0 0 24 24"><path d="M5 5v14M18 5 8 12l10 7Z"/></svg></button>
+<button id="play" aria-label="Play" title="Play or pause (Space)" aria-pressed="false" disabled><svg viewBox="0 0 24 24"><path class="start" d="M6 3v18l15-9Z"/><path class="stop" d="M5 4h5v16H5zm9 0h5v16h-5z"/></svg></button>
+<button id="next" aria-label="Next frame" title="Next frame (.)"><svg viewBox="0 0 24 24"><path d="M19 5v14M6 5l10 7-10 7Z"/></svg></button>
+</div>
+<input id="scrub" aria-label="Frame in the walk" type="range" min="1" max="144" step=".25" value="61.5">
+<output id="frame" class="mono" for="scrub"></output><span class="micro" id="rate">24 fps</span>
+</footer>
+</div>
+<script type="application/json" id="players">@@PLAYERS@@</script>
+<script>@@SCRIPT@@</script>
+</body></html>

@@ -4,6 +4,23 @@ Open `Casting.hiplc` in Houdini Indie. On `/stage/Director`, choose a **Performe
 
 The scene opens on the lighter Stage mesh. Switch **Hero detail** on for a close shot. Change the hat independently of the fitted frames, lift the knot, adjust gaze or play a different smile. For a body edit, turn on **Apply KineFX pose** and adjust `/obj/KineFX/Pose`. `/stage/OUT_CHARACTER` is the dressed player before the studio and camera. The insert isolates the hand and card.
 
+## Open an audition offline
+
+For a browser copy, add `--modules "$work/node_modules"` to a cast that exports GLBs. Point it at an installation of Three.js and esbuild. Keep `Casting.html`, `Cards` and `Players` together. Open the page directly in a WebGL 2 browser with hardware acceleration. The page loads the selected models on demand. No server is required.
+
+**Compare** pins the current player on the left. Choose another player for the right side. **Figure** uses the same orthographic camera and ground plane for every player. The ruler measures the posed figure. The caption gives the unadorned height at rest. **Portrait** follows the head and adjusts the camera distance for height. Drag to turn, use the wheel to zoom and double-click to reframe. The GLB link always follows the selected player.
+
+The address records the player, framing, frame and optional reference. Open `Casting.html#Anais/figure/61.5/Muse` in the sample company to compare Anaïs with the Muse at the turn. Copy the address while paused to return to the same instant.
+
+| Key | Action |
+| --- | --- |
+| Left or right arrow | Previous or next player |
+| C | Start or end a comparison |
+| Space | Play or pause |
+| Comma or period | Step by a frame |
+| G, J, E | Toggle clay, joints or eyewear |
+| +, −, R | Zoom in, zoom out or reset the camera |
+
 ## Reuse a player
 
 Keep `Company`, `Players`, `source`, `Cast.usda` and the HIP together. One copy of the character library supplies the mesh topology, materials, skeleton and performances. Each player layer supplies its own changes to that library. You can reference `Cast.usda` twice and select different players and performances on the two references.
@@ -32,6 +49,18 @@ python -B $run --out-dir "$work/Newcomers" cast --component $component --generat
 ```
 
 `--glb none` skips game exports and keeps both USD levels. Choose `--glb Hero --skin-size 8192` for large exchange models. Stage and 2048 are the defaults. A seed identifies a company. Increasing the count keeps the original players.
+
+### Refitting a company
+
+Change a copy of `Measurements.json`, keep the same IDs and write to a fresh folder. Pass the previous delivery at `--reuse` to avoid rebuilding the other players.
+
+```powershell
+python -B $run --out-dir "$work/Second" cast --component $component --roles "$work/Changes.json" --reuse "$work/Company" --modules "$work/node_modules"
+```
+
+A matching component, Houdini build, fitting code, survey tables and resolved measurements allow the corresponding USD layer to be copied with its checksum verified. A change to the requested GLB resolution or mesh rebuilds the GLB from the fitted USD. The browser cards, player menu and director are always fresh. See `players` in `manifest.json` for the files reused. The original and new deliveries have independent files.
+
+## Measurements
 
 Edit a copy of `Measurements.json` and pass it as `--roles`. The same reader accepts an array or a single v3 role. Only `role_id` is required. Use an ASCII letter followed by up to 39 letters, digits, underscores or hyphens.
 

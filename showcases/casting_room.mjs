@@ -1,0 +1,380 @@
+// SPDX-License-Identifier: MIT
+// One renderer, two registered cameras, no dependency on a local server.
+import * as T from 'three';
+import {openStage,stageRenderer,unpackModel} from './muse_stage.mjs';
+import {studioLighting,studioMaterials} from './muse_turns.mjs';
+
+const $=id=>document.getElementById(id),view=$('stage'),message=$('status');
+const cast=JSON.parse($('players').textContent);
+const {clamp,degToRad:rad}=T.MathUtils;
+const mark=(button,value)=>button.setAttribute('aria-pressed',String(value));
+const el=(kind,text='')=>Object.assign(document.createElement(kind),{textContent:text});
+const code=i=>String(i+1).padStart(2,'0');
+const sheet=['portrait','figure','tailor'];
+const ruler= Math.max(1.94,...cast.map(r=>(r.height+(r.hat==='fedora'?11:5))/100));
+const state={current:0,pin:null,frame:61.5,mode:'portrait',yaw:0,pitch:0,zoom:1,rig:false,clay:false,eyewear:false};
+const members=[],lights=new Map();
+let renderer,ready=false,pending=false,loading=false,playing=false,last=0;
+
+function selections(){
+  return state.pin===null?[state.current]:[state.pin,state.current];
+}
+function share(){
+  const t=Math.min(144,Math.round(state.frame*4)/4);
+  const hash='#'+cast[state.current].key+'/'+state.mode+'/'+t+(state.pin===null?'':'/'+cast[state.pin].key);
+  if(hash!==location.hash)history.replaceState(null,'',hash);
+}
+function route(){
+  const [actor,mode,time,reference]=location.hash.slice(1).split('/');
+  const index=name=>cast.findIndex(r=>r.key===name);
+  state.current=Math.max(0,index(actor));
+  state.pin=index(reference);
+  if(state.pin<0||state.pin===state.current)state.pin=null;
+  state.mode=sheet.includes(mode)?mode:'portrait';
+  state.frame=clamp(Math.round((Number(time)||61.5)*4)/4,1,144);
+  reset();choose(state.current);
+}
+
+async function* pages(i){
+  for(let at=1;at<=cast[i].pages;at++){
+    const script=el('script');
+    script.src='Cards/'+(i+1)+'/'+at+'.js';
+    try{
+      await new Promise((resolve,reject)=>{
+        script.onload=resolve;
+        script.onerror=()=>reject(Error('Keep the Cards folder beside Casting.html'));
+        document.head.appendChild(script);
+      });
+    }finally{script.remove();}
+    const parts=script.blocks;
+    delete script.blocks;
+    for(let k=0;k<parts.length;k++){
+      yield parts[k];
+      parts[k]=null;
+    }
+  }
+}
+
+async function load(i){
+  const row=cast[i],source=pages(i);
+  const report=text=>{if(selections().includes(i))message.textContent=row.name+' · '+text;};
+  report('Opening model…');
+  const next=async()=>(await source.next()).value;
+  const file=await unpackModel(row.size,next,p=>report(p===100?'Setting the light…':p+'%'));
+  const stage=await openStage(view,{renderer,file});
+  const studio=studioLighting(stage);
+  const enamel=studioMaterials(stage.parts);
+  const clay=new T.MeshStandardMaterial({color:0xc49674,roughness:.82,side:T.DoubleSide});
+  // The rig animates its complexion along with the lip and eye shapes.
+  // Clay still needs those positions and normals but has no colour varying.
+  clay.onBeforeCompile=shader=>{
+    shader.vertexShader=shader.vertexShader.replace('#include <morphcolor_vertex>','');
+  };
+  const contact=stage.scene.children.filter(o=>o.name.startsWith('Contact_'));
+  const wardrobe=stage.parts.map(mesh=>({
+    mesh,fabric:mesh.material,frame:mesh.userData.sourcePath.includes('/Spectacles/')
+  }));
+  const smile=stage.shapes.find(o=>'Smile' in o.morphTargetDictionary);
+  const value=key=>smile?.morphTargetInfluences[smile.morphTargetDictionary[key]]||0;
+  return {stage,studio,wardrobe,clay,contact,flex(){
+    enamel(value('Smile')+value('BlinkSmile')+.5*(value('HalfSmile')+value('BlinkHalf')));
+  },wide:new T.OrthographicCamera(),close:new T.PerspectiveCamera(23,1,.012,20)};
+}
+
+function retire(i){
+  const {stage,wardrobe,clay}=lights.get(i);
+  stage.mixer.stopAllAction();
+  stage.mixer.uncacheRoot(stage.model);
+  const objects=new Set([clay,...wardrobe.map(w=>w.fabric)]);
+  stage.scene.traverse(o=>{
+    for(const object of [o.geometry,o.skeleton,o.shadow,o.material])if(object)objects.add(object);
+  });
+  for(const item of objects){
+    if(item.isMaterial)for(const v of Object.values(item))if(v?.isTexture)objects.add(v);
+    if(item.isTexture)item.image?.close?.();
+    item.dispose();
+  }
+  lights.delete(i);
+}
+
+// Serial loading bounds both peak decode memory and retained rigs. A rapid
+// sequence of new choices skips any intervening players still waiting to load.
+async function prepare(){
+  if(loading)return;
+  loading=true;
+  try{
+    for(;;){
+      const chosen=selections();
+      const i=chosen.find(k=>!lights.has(k));
+      if(i===undefined)break;
+      if(lights.size>=2)retire([...lights.keys()].find(k=>!chosen.includes(k)));
+      try{lights.set(i,await load(i));}
+      catch(error){if(selections().includes(i))throw error;}
+    }
+    ready=true;
+    $('play').disabled=false;
+    message.hidden=true;
+    labels();
+    paint();
+  }catch(error){
+    console.error(error);
+    const retry=el('button','Try again');
+    retry.onclick=()=>{message.replaceChildren();prepare();};
+    message.replaceChildren(el('span',error.message),retry);
+    message.hidden=false;
+  }finally{loading=false;}
+}
+
+function labels(){
+  const names=selections().map(i=>{
+    const {name,age,height}=cast[i],label=el('div');
+    label.append(el('b',name),el('small',age+' YEARS  ·  '+Number(height.toFixed(1))+' CM'));
+    return label;
+  });
+  $('labels').replaceChildren(...names);
+  $('seam').hidden=names.length===1;
+  const show=selections().some(i=>cast[i].glasses!=='none');
+  $('eyewear').hidden=!show;
+  if(!show)state.eyewear=false;
+  const active=cast[state.current];
+  $('download').href='Players/Actor-'+active.key+'.glb';
+  $('download').title='Download '+active.name+' · '+Math.round(active.size/1e6)+' MB';
+}
+
+function choose(i){
+  play(false);
+  if(i===state.pin)state.pin=state.current;
+  state.current=i;
+  members.forEach((button,k)=>{
+    mark(button,i===k);
+    button.classList.toggle('pinned',k===state.pin);
+  });
+  if(members[i].offsetParent)members[i].scrollIntoView({block:'nearest'});
+  $('volume').textContent='Player '+code(i)+' / '+code(cast.length-1);
+  $('choose').value=i;
+  mark($('pair'),state.pin!==null);
+  message.hidden=false;
+  $('play').disabled=true;
+  ready=false;
+  share();prepare();
+}
+function step(delta){
+  choose((state.current+delta+cast.length)%cast.length);
+}
+function compare(){
+  if(cast.length<2)return;
+  if(state.pin===null){state.pin=state.current;step(1);}
+  else{state.pin=null;choose(state.current);}
+}
+
+function pose(player){
+  const {stage,wardrobe,clay,flex}=player;
+  const {model,action,mixer,position,contacts,rig}=stage;
+  model.position.set(0,0,0);
+  action.reset().play();
+  mixer.setTime((state.frame-1)/24);
+  model.updateMatrixWorld(true);
+  const root=position('root');
+  model.position.set(-root.x,0,-root.z);
+  model.updateMatrixWorld(true);
+  rig.visible=state.rig;
+  for(const {mesh,fabric,frame} of wardrobe){
+    mesh.visible=!(frame&&state.eyewear);
+    mesh.material=state.clay&&!frame?clay:fabric;
+  }
+  flex();contacts();
+}
+
+function camera(player,row,aspect,height){
+  const {wide,close,stage:{position,nodes},studio:{heading,head,illuminate}}=player;
+  const full=state.mode==='figure',tailor=state.mode==='tailor';
+  const focus=full?new T.Vector3(0,ruler/2,0):position(tailor?'spine01':'head');
+  const axis=tailor?nodes.get('spine01'):head;
+  const yaw=rad(state.yaw)+(full?rad(-61):heading(axis)+rad(tailor?-28:-14));
+  const pitch=rad(state.pitch+(tailor?4:0));
+  const camera=full?wide:close;
+  // In level orthographic elevation the floor plane is edge-on. Lay the
+  // contact patches along the measured baseline under each loaded boot.
+  for(const patch of player.contact){
+    const elevation=full&&pitch===0;
+    const spread=Math.abs(Math.sin(patch.rotation.y-yaw));
+    patch.rotation.x=elevation?0:-Math.PI/2;
+    if(elevation)patch.rotation.y=yaw;
+    patch.scale.set(elevation?1+.67*spread:1,elevation?.052:1,1);
+  }
+  let distance;
+  if(full){
+    // The same orthographic projection and ground plane for every player.
+    const margin=Math.min(.4,140/height);
+    const span=Math.max((ruler+.06)/(1-margin),.99/aspect)/state.zoom;
+    const offset=Math.min(.055,25/height)*span;
+    Object.assign(wide,{left:-span*aspect/2,right:span*aspect/2,top:span/2-offset,bottom:-span/2-offset,near:.1,far:16});
+    distance=5;
+  }else{
+    const scale=row.height/177.97;
+    focus.y+=scale*(tailor?-.097:row.hat==='fedora'?.048:.028);
+    const span=scale*Math.max(tailor?.815:row.hat==='fedora'?.56:.441,(tailor?.47:.34)/aspect)/state.zoom;
+    close.aspect=aspect;
+    distance=span/(2*Math.tan(rad(close.fov/2)));
+  }
+  camera.position.setFromSphericalCoords(distance,Math.PI/2-pitch,yaw).add(focus);
+  camera.lookAt(focus);camera.updateProjectionMatrix();
+  illuminate(yaw,!full,tailor?'spine01':'head');
+  return camera;
+}
+
+function measure(player,width,height){
+  const scale=$('ticks');
+  scale.hidden=state.mode!=='figure'||Math.abs(state.pitch)>.01||width<360;
+  if(scale.hidden)return;
+  const lens=player.wide;
+  const lower=ruler/2+lens.bottom,span=lens.top-lens.bottom;
+  const hash=[lower,span,height].join('/');
+  if(scale.dataset.projection===hash)return;
+  scale.dataset.projection=hash;
+  const ticks=[];
+  for(let cm=0;cm<=220;cm+=10){
+    const y=height*(cm/100-lower)/span;
+    if(y<8||y>height-52)continue;
+    const major=!(cm%(height>500?50:100));
+    const tick=el('span',major?cm+(cm===0?' cm':''):'');
+    tick.classList.toggle('minor',!major);
+    tick.style.bottom=y+'px';
+    ticks.push(tick);
+  }
+  scale.replaceChildren(...ticks);
+}
+
+function clock(){
+  const value=String(Math.min(144,Math.round(state.frame*4)/4));
+  $('frame').textContent=value.padStart(3+(value.includes('.')?value.split('.')[1].length+1:0),'0');
+  $('scrub').value=value;
+  $('scrub').style.setProperty('--progress',(state.frame-1)/143*100+'%');
+}
+function paint(){
+  if(!ready)return;
+  const chosen=selections(),w=view.clientWidth,h=view.clientHeight;
+  if(!w||!h)return;
+  const width=w/chosen.length;
+  if(view.dataset.dimensions!==w+'x'+h){
+    renderer.setSize(w,h);
+    view.dataset.dimensions=w+'x'+h;
+  }
+  renderer.setScissorTest(true);
+  for(const [slot,i] of chosen.entries()){
+    const player=lights.get(i);
+    pose(player);
+    const lens=camera(player,cast[i],width/h,h);
+    renderer.setViewport(slot*width,0,width,h);
+    renderer.setScissor(slot*width,0,width,h);
+    renderer.render(player.stage.scene,lens);
+    if(!slot)measure(player,width,h);
+  }
+  clock();
+  for(const id of ['clay','rig','eyewear'])mark($(id),state[id]);
+  view.dataset.mode=state.mode;
+  view.dataset.active=chosen.map(i=>cast[i].key).join('/');
+  for(const link of $('framing').children)mark(link,link.dataset.mode===state.mode);
+}
+function invalidate(){
+  if(pending)return;
+  pending=true;
+  requestAnimationFrame(now=>{
+    pending=false;
+    if(playing){
+      if(last)state.frame=1+((state.frame-1+Math.min(150,now-last)*.024)%144);
+      last=now;
+      invalidate();
+    }
+    paint();
+  });
+}
+function play(value){
+  playing=value&&ready;last=0;
+  $('play').setAttribute('aria-label',playing?'Pause':'Play');
+  mark($('play'),playing);
+  if(!playing)share();
+  invalidate();
+}
+function seek(t){
+  state.frame=t;play(false);
+}
+function skip(step){seek(1+(Math.floor(state.frame)-1+step+144)%144);}
+function reset(){
+  state.yaw=state.pitch=0;state.zoom=1;invalidate();
+}
+function toggle(id){
+  if($(id).hidden)return;
+  state[id]=!state[id];invalidate();
+}
+function zoom(by){state.zoom=clamp(state.zoom*by,.6,2.9);invalidate();}
+
+function start(){
+  renderer=stageRenderer(view);
+  renderer.setPixelRatio(clamp(devicePixelRatio,1.54,1.9));
+  const dye=rgb=>'#'+new T.Color(...rgb).getHexString();
+  for(const [i,r] of cast.entries()){
+    const button=el('button'),sample=el('i');
+    button.className='member';
+    sample.style.setProperty('--coat',dye(r.vest));
+    sample.style.setProperty('--linen',dye(r.shirt));
+    button.append(el('small',code(i)),el('strong',r.name),sample);
+    button.onclick=()=>choose(i);
+    $('list').append(button);
+    members.push(button);
+    $('choose').add(new Option(code(i)+'   '+r.name,i));
+  }
+  $('pair').hidden=cast.length<2;
+  $('pair').onclick=compare;
+  $('choose').onchange=e=>choose(Number(e.target.value));
+  $('reset').onclick=reset;
+  for(const id of ['clay','rig','eyewear'])$(id).onclick=()=>toggle(id);
+  $('previous').onclick=()=>skip(-1);
+  $('next').onclick=()=>skip(1);
+  $('play').onclick=()=>play(!playing);
+  $('scrub').oninput=e=>seek(Number(e.target.value));
+  for(const b of $('framing').children)b.onclick=()=>{state.mode=b.dataset.mode;reset();share();};
+  let drag;
+  view.onpointerdown=e=>{
+    view.setPointerCapture(e.pointerId);
+    drag=[e.clientX,e.clientY,state.yaw,state.pitch];
+  };
+  view.onpointermove=e=>{
+    if(!drag||!view.hasPointerCapture(e.pointerId))return;
+    state.yaw=drag[2]-(e.clientX-drag[0])*.45;
+    state.pitch=clamp(drag[3]+(e.clientY-drag[1])*.31,-47,60);
+    invalidate();
+  };
+  view.onlostpointercapture=()=>{drag=null;};
+  view.onwheel=e=>{e.preventDefault();zoom(Math.exp(-.001*e.deltaY));};
+  view.ondblclick=reset;
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)play(false);});
+  document.addEventListener('keydown',e=>{
+    if(e.ctrlKey||e.altKey||e.metaKey||e.target.matches('select'))return;
+    if(e.target.matches('input')&&e.key.startsWith('Arrow'))return;
+    if(e.key===' '&&e.target.matches('button')&&e.target.matches(':focus-visible'))return;
+    switch(e.key.toLowerCase()){
+      case 'arrowleft':step(-1);break;
+      case 'arrowright':step(1);break;
+      case 'c':compare();break;
+      case ' ':play(!playing);break;
+      case 'g':toggle('clay');break;
+      case 'j':toggle('rig');break;
+      case 'e':toggle('eyewear');break;
+      case 'r':reset();break;
+      case '+':case '=':zoom(1.1);break;
+      case '-':zoom(1/1.1);break;
+      case ',':skip(-1);break;
+      case '.':skip(1);break;
+      default:return;
+    }
+    e.preventDefault();
+  });
+  window.addEventListener('hashchange',route);
+  new ResizeObserver(invalidate).observe(view);
+  route();
+}
+try{start();}catch(error){
+  message.textContent='Open this folder in a browser with WebGL 2 and hardware acceleration.';
+  console.error(error);
+}
