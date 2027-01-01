@@ -13,12 +13,26 @@ HERE = Path(__file__).resolve().parent
 MEDIA = HERE.parent / "docs" / "media" / "screenings"
 
 # Cues use 1-based indices in the edited gallery WebPs, not source frame numbers.
+STUDIO = [
+    {
+        "name": "In the round",
+        "short": "In the round",
+        "key": "M",
+        "edition": "Rebel Muse   /   Studio",
+        "preview": "rebel-muse-turns",
+        "plate": "rebel-muse-studio-plate",
+        "notes": "Two cameras circle different moments of the same walk. Watch the lifted heel, then follow the curls around the nape as they turn into the light.",
+        "cues": [(1, "The gaze"), (23, "Profile"), (46, "The nape")],
+    },
+]
+
 PROGRAMME = [
     {
         "name": "Annie Hall",
         "short": "Annie Hall",
         "edition": "Performance   /   v14",
         "preview": "keaton-v14-hg",
+        "poster": 1,
         "plate": "keaton-v14-gait-comparison",
         "notes": "Watch the change in scale from a full stride to the fingertips on the brim. The return to the path brings the shoulders back into view.",
         "cues": [(9, "Park walk"), (38, "Brim contact"), (63, "Return to stride")],
@@ -102,7 +116,8 @@ def inspect_preview(path: Path, size=(640, 360), limit=1_400_000) -> list[int]:
 
 def programme() -> dict:
     films = []
-    for item in PROGRAMME:
+    archive = [dict(item, key=str(n)) for n, item in enumerate(PROGRAMME, 1)]
+    for item in [*STUDIO, *archive]:
         times = inspect_preview(MEDIA / (item["preview"] + ".webp"))
         if not all(1 <= cue <= len(times) for cue, _ in item["cues"]):
             raise ValueError(f"Invalid preview cue in {item['name']}")

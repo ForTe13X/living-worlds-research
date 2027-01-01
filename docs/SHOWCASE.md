@@ -28,7 +28,7 @@
   <a href="#cleanroom-prototype-reels">Cleanroom</a>
 </p>
 
-Twelve silent frontier previews and sixteen comparison/proof plates headline the gallery (the [offline screening room](../showcases/README.md#offline-screening-room) packages the six December 27 featured previews, 18 marked moments, and ten comparison plates for frame-by-frame local playback). The archive includes 44 earlier films, two comparison sheets and three prototype reels.
+The [offline screening room](../showcases/README.md#offline-screening-room) opens on Rebel Muse. Select a marked moment to inspect a frame, or follow each film through to its plate. The archive includes 44 earlier films, two comparison sheets and three prototype reels.
 
 ### Where to start
 
@@ -57,6 +57,14 @@ The films are computer-rendered studies. Names identify artistic references for 
 
 The title plate uses the [Karma camera](../research/houdini_22_bridge/atelier/Doublure.md) at frame 72. Look at the sliver of skin below the eye as the cheek lifts. The close-up sculpt carries the lip contact, freckles and fine hair through each turn. The [USDZ character](../research/houdini_22_bridge/atelier/Component.md) lets you switch back to the earlier sculpt on the same gesture.
 
+### In the round
+
+[![Two cameras circle the full figure in a fedora and the loose bob in close-up](media/screenings/rebel-muse-turns.webp)](media/screenings/rebel-muse-studio-plate.jpg)
+
+The left camera holds the stride at frame 61½. The right camera circles the uncovered head at frame 118. Pause at the back of the turn to see where the hair clears the collar. Both views use the Studio model before the close-up sculpt.
+
+The two six-second Karma takes share 144 camera angles. The [offline preview](../showcases/README.md#offline-screening-room) plays 90 frames at 15 fps. Press **M** to return to it.
+
 ### Direct the character
 
 In [Retake](../research/houdini_22_bridge/atelier/Retake.md), cue **Conjuror** at frame 40, then switch from the solo camera to the film set. A smile adjustment changes her expression while the Reader holds her own pose. The KineFX rig exposes all 104 joints for each of the six roles.
@@ -71,7 +79,7 @@ The [Houdini character](../research/houdini_22_bridge/atelier/Muse.md) carries a
 | Repertoire | The Reader and Conjuror use separate eye directions. The two women at the mirror let go at different times. | [Six USD performances](../research/houdini_22_bridge/atelier/Muse.md#reuse-the-filmed-gestures) |
 | Animation export | The sleeve changes shape for a salute and again for the reach. The insert keeps the ring, hand and card together. | [Three glTF files](../research/houdini_22_bridge/atelier/Ensemble.md) |
 
-The export keeps the original geometry and 8K skin maps. A local comparison checked the 104 joint tracks at 2,013 sampled times against the USD performances. All three GLBs passed the Khronos validator with zero errors and warnings. The two display plates are included here. The working models and the source painting stay outside Git.
+The export keeps the original geometry and 8K skin maps. A local comparison checked the 104 joint tracks at 2,013 sampled times against the USD performances. All three GLBs passed the Khronos validator with zero errors and warnings. The **Tailored** model adds a combed finish to the hair. Its silk pattern follows the knot, blades and linings through the wind poses. The USDZ and glTF share a single print. The working models and the source painting stay outside Git.
 
 ---
 

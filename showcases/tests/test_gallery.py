@@ -56,9 +56,13 @@ class GalleryTests(unittest.TestCase):
             room.build(path)
             html = path.read_text(encoding="utf-8")
             data = json.loads(html.split('id="data">', 1)[1].split("</script>", 1)[0])
-        self.assertEqual(len(data["films"]), 6)
-        self.assertEqual(len(data["assets"]), 16)
+        keys = [film["key"] for film in data["films"]]
+        self.assertEqual(keys[-6:], list("123456"))
+        self.assertEqual(len(keys), len(set(keys)))
+        self.assertNotIn("F", keys)  # Full screen
+        self.assertEqual(len(data["assets"]), len(keys) * 2 + len(room.SUPPLEMENTS))
         expected = {
+            "rebel-muse-turns": 90,
             "keaton-v14-hg": 75,
             "blakey-v19-hg": 96,
             "cinema-v3-hg": 180,

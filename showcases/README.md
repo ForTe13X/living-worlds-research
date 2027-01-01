@@ -1,18 +1,18 @@
 # Screening room and open production studies
 
-[Gallery](../docs/SHOWCASE.md#dec-27-next-gen-sota-wave) · [Latest validation](VALIDATION.md) · [Motion lab](../research/locomotion_v5_lab/README.md) · [Humanoid rigs](../research/humanoid_v4_lab/README.md) · [Houdini bridge](../research/houdini_22_bridge/README.md)
+[Gallery](../docs/SHOWCASE.md#rebel-muse-studio) · [Latest validation](VALIDATION.md) · [Motion lab](../research/locomotion_v5_lab/README.md) · [Humanoid rigs](../research/humanoid_v4_lab/README.md) · [Houdini bridge](../research/houdini_22_bridge/README.md)
 
 ## Offline screening room
 
-Run from the repository root with Python 3.10+ and Pillow with animated WebP support. A single HTML file holds the six original silent previews, 18 viewing cues and ten comparison plates. It opens locally without a server or network access.
+Run from the repository root with Python 3.10+ and Pillow with animated WebP support. A single HTML file holds the Rebel Muse study, the six December 27 previews, their viewing cues and comparison plates. It opens locally without a server or network access.
 
 ```powershell
 python -B showcases/build_screening_room.py --out "$env:TEMP/Screening-Room.html"
 ```
 
-Open the result in Chrome or Edge. Use **1–6** to change films, **Space** to play or pause, and **← / →** to step through the selected preview. The marked moments use each WebP’s own frame times. Other browsers can use native animated image playback when frame decoding is unavailable.
+Open the result in Chrome or Edge. Use **M** for *In the round*, **1–6** for the December 27 films, **Space** to play or pause, and **← / →** to step through the selected preview. Each selection has a link, such as `Screening-Room.html#rebel-muse-turns`. The marked moments use each WebP’s own frame times. Other browsers can use native animated image playback when frame decoding is unavailable.
 
-These [display-only previews](../README.md#license) preserve the December 27 editions. The park, jazz and cinema screenings used private HumGen3D V4 character assets and 8K skin maps. Their source assets are excluded. The open studies below use separate CC0 rigs. Results from one edition do not certify another.
+The [display-only previews](../README.md#license) include the original December 27 editions. The park, jazz and cinema screenings used private HumGen3D V4 character assets and 8K skin maps. Their source assets are excluded. The open studies below use separate CC0 rigs. Results from one edition do not certify another.
 
 ## Open studies
 

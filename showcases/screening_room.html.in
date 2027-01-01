@@ -71,7 +71,7 @@ h1 {font:normal clamp(40px,4vw,68px)/1.03 Georgia,serif; letter-spacing:-.045em;
 .shelf {gap:18px; margin-bottom:15px}
 .shelf h2 {color:var(--muted); white-space:nowrap; font-weight:normal}
 .shelf::after {content:""; flex:1; border-top:1px solid var(--line)}
-#choices {display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:clamp(10px,1.4vw,26px)}
+#choices {display:grid; grid-template-columns:repeat(var(--columns),minmax(0,1fr)); gap:clamp(10px,1.4vw,26px)}
 .film {display:block; text-align:left; min-width:0; color:var(--muted); font-size:14px}
 .film canvas {display:block; width:100%; aspect-ratio:16/9; background:#222; margin-bottom:10px;
   opacity:.74; transition:opacity .18s}
@@ -134,12 +134,18 @@ dialog button {min-width:32px}
   .cue {min-height:44px}
   .film {font-size:13px}
   .idx {display:none}
+  #choices {grid-template-columns:repeat(2,minmax(0,1fr))}
   .transport button {min-width:34px; min-height:44px}
   footer {display:block; margin-top:20px}
   #keys {display:none}
   dialog nav {gap:5px; padding:6px}
   #plateName {font-size:13px}
   #plateCount {display:none}
+}
+@media(max-width:370px) {
+  .transport {gap:1px; padding:0 3px}
+  #seek {margin:0 4px; min-width:32px}
+  #speed {min-width:43px}
 }
 @media(prefers-reduced-motion:reduce) {.film canvas {transition:none}}
 </style>
@@ -197,8 +203,8 @@ dialog button {min-width:32px}
   </section>
 </main>
 <footer>
-  <span>December 2026 &nbsp; / &nbsp; Silent gallery previews · Display only</span>
-  <span id="keys">1–6 &nbsp; Select film &nbsp;&nbsp; Space &nbsp; Play or pause &nbsp;&nbsp; ← → &nbsp; Step</span>
+  <span>Silent gallery previews · Display only</span>
+  <span id="keys">Select by letter or number &nbsp;&nbsp; Space &nbsp; Play or pause &nbsp;&nbsp; ← → &nbsp; Step</span>
 </footer>
 <dialog id="viewer" aria-label="Comparison plates">
   <nav>
@@ -210,7 +216,7 @@ dialog button {min-width:32px}
   </nav>
   <div id="plateBox" tabindex="0"><img id="plate" alt=""></div>
 </dialog>
-<noscript>Enable JavaScript to browse the six local previews and ten plates.</noscript>
+<noscript>Enable JavaScript to browse the local previews and plates.</noscript>
 <script type="application/json" id="data">{{PROGRAMME}}</script>
 <script>
 "use strict";
@@ -222,6 +228,7 @@ const pad = n => String(n).padStart(2,"0");
 const stamp = ms => pad(Math.floor(ms / 60000)) + ":" + ((ms % 60000) / 1000).toFixed(2).padStart(5,"0");
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 const choices = el("choices"), picture = el("picture"), viewer = el("viewer"), seek = el("seek");
+choices.style.setProperty("--columns", films.length <= 7 ? films.length : Math.ceil(films.length / 2));
 const ctx = picture.getContext("2d", {alpha:false});
 const controls = ["prev","next","seek","speed","frame","cues","keys"];
 let current = 0, frame = 0, plateIndex = 0, rate = 1, decoder = null;
@@ -317,6 +324,8 @@ function select(index) {
   decoding = false;
   setPlaying(false);
   current = index;
+  const title = "#" + film.preview;
+  if (location.hash !== title) history.replaceState(null, "", title);
   frame = 0;
   decoder?.close();
   for (const [i, button] of Array.from(choices.children).entries()) {
@@ -358,7 +367,7 @@ async function thumbnails() {
     let source;
     try {
       source = getDecoder(film);
-      const result = await source.decode({frameIndex:film.cues[i === 0 ? 1 : 0][0] - 1});
+      const result = await source.decode({frameIndex:film.cues[film.poster ?? 0][0] - 1});
       draw(result.image);
       result.image.close();
     } catch (error) {
@@ -373,7 +382,8 @@ for (const [i, film] of films.entries()) {
   const button = document.createElement("button");
   button.className = "film";
   button.innerHTML = '<canvas width="384" height="216" aria-hidden="true"></canvas><span class="idx"></span>';
-  button.querySelector("span").textContent = pad(i + 1);
+  button.querySelector("span").textContent = film.key;
+  button.setAttribute("aria-keyshortcuts", film.key);
   button.append(film.short);
   button.title = film.name;
   button.onclick = () => {
@@ -451,14 +461,20 @@ document.addEventListener("keydown", event => {
     }
     return;
   }
-  if (/^[1-6]$/.test(key)) select(Number(key)-1);
+  const choice = films.findIndex(film => film.key === key.toUpperCase());
+  if (choice >= 0) select(choice);
   else if (key === " " && event.target.tagName !== "BUTTON") setPlaying(!playing);
   else if (direction && event.target !== seek) jump(frame + direction);
   else if (key.toLowerCase() === "f" && !el("full").hidden) el("full").click();
   else return;
   event.preventDefault();
 });
-select(0);
+function openSelection() {
+  const target = films.findIndex(film => "#" + film.preview === location.hash);
+  select(Math.max(0, target));
+}
+window.addEventListener("hashchange", openSelection);
+openSelection();
 thumbnails();
 </script>
 </body>
