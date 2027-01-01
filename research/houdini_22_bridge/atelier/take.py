@@ -24,6 +24,7 @@ STUDIO = {
     "doublure": ("La-Doublure", 360),
     "smile": ("Le-Sourire", 96),
     "bleue": ("Heure-Bleue", 144),
+    "relais": ("Le-Relais", 144),
 }
 SHOOTS = {**FILMS, **STUDIO}
 
@@ -270,12 +271,19 @@ def plates(folder, info, husk, frames, lock, threads=None, batch=None, *, optix_
     # lease. Short proofs still batch efficiently. Explicit sizes win.
     size = batch or 1
     while todo:
-        group, todo = todo[:size], todo[size:]
+        length = size
+        shot = stage or folder / "Theatre.usdc"
+        if info["study"] == "relais" and stage is None:
+            from . import relais_motion
+
+            layer, length = relais_motion.exposure(todo[:size])
+            shot = folder / layer
+        group, todo = todo[:length], todo[length:]
         print("Exposing", group, flush=True)
         with lock(owner_tag=info["study"]):
             elapsed = solaris.render(
                 husk,
-                stage or folder / "Theatre.usdc",
+                shot,
                 info["camera"],
                 folder / target,
                 width,
@@ -285,7 +293,7 @@ def plates(folder, info, husk, frames, lock, threads=None, batch=None, *, optix_
                 log=folder / f"batch-{group[0]:04d}.husk.log",
                 threads=threads,
                 optix_only=optix_only,
-                opaque=info["study"] == "bleue",
+                opaque=info["study"] in ("bleue", "relais"),
             )
         released = time.monotonic()
         for f in group:

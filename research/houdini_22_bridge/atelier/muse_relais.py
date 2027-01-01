@@ -1,0 +1,263 @@
+# SPDX-License-Identifier: MIT
+"""Le relais. Hand one continuous walk across a fitted company."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import shutil
+import wave
+from pathlib import Path
+
+import numpy as np
+
+from . import relais_motion as cues
+from . import take
+
+STEM, COUNT = take.STUDIO["relais"]
+
+
+def borrow(folder, source):
+    """Copy the referenced USD layers once, without the glTF and browser cards."""
+    from . import role_sheet
+
+    if not take.local_entry(source, folder, "manifest.json"):
+        raise ValueError("Use the manifest of a local cast")
+    data = (source / "manifest.json").read_bytes()
+    book = json.loads(data)
+    if (book.get("study"), book.get("asset"), book.get("structure")) != (
+        "cast",
+        "Cast.usda",
+        "Company/Anatomy.usdc",
+    ):
+        raise ValueError("Supply a completed casting room with the fitted head")
+    files = book["files"]
+    fixed = [
+        "Cast.usda",
+        "Measurements.json",
+        "LICENSE",
+        "Company/manifest.json",
+        "Company/Anatomy.usdc",
+        "Company/Rebel-Muse.usdz",
+    ]
+
+    def check(name):
+        if name not in files or not take.local_entry(source, folder, name):
+            raise ValueError("Missing or external player layer: " + name)
+        return files[name]
+
+    take.copy_verified(source, folder, {name: check(name) for name in fixed})
+    roster = role_sheet.read(folder / "Measurements.json")
+    if list(book["players"]) != [r.key for r in roster]:
+        raise ValueError("The player list does not match its measurements")
+    layers = {}
+    for r in roster:
+        layer = f"Players/Actor-{r.key}.usdc"
+        if book["players"][r.key]["layer"] != layer:
+            raise ValueError("Unexpected actor layer for " + r.key)
+        layers[layer] = check(layer)
+    take.copy_verified(source, folder, layers)
+    (folder / "Cast.json").write_bytes(data)
+    return roster, hashlib.sha256(data).hexdigest(), book["component_sha256"]
+
+
+def location(folder):
+    from pxr import Usd, UsdGeom
+
+    from . import relais_set
+
+    stage = Usd.Stage.CreateNew((folder / "Backstage.usdc").as_posix())
+    stage.SetStartTimeCode(1)
+    stage.SetEndTimeCode(COUNT)
+    stage.SetFramesPerSecond(24)
+    stage.SetTimeCodesPerSecond(24)
+    UsdGeom.SetStageUpAxis(stage, UsdGeom.Tokens.y)
+    UsdGeom.SetStageMetersPerUnit(stage, 1.0)
+    for name, _, _ in cues.marks():
+        UsdGeom.Xform.Define(stage, "/World/" + name)
+        actor = stage.DefinePrim(f"/World/{name}/Player")
+        actor.GetReferences().AddReference("./Cast.usda")
+    relais_set.location(stage)
+    stage.GetRootLayer().Save()
+
+
+def graph(folder, roster, args):
+    import hou
+
+    from . import live, solaris
+
+    live.package_sources(folder, ["relais_motion", "relais_set", "setpieces"])
+    net = live.begin(folder / "Stage.hiplc", COUNT)
+    panel = live.controls(
+        net,
+        "Director",
+        {"hero": True, "key": 1.0, "rim": 1.0, "blue": 1.0, "lens": 1.0, "iris": 1.96, "rise": 0.0},
+        [
+            (
+                "Theatre",
+                [
+                    ("hero", "Hero detail", 0, 1),
+                    ("key", "Key", 0.0, 3.0),
+                    ("rim", "Edge", 0.0, 3.0),
+                    ("blue", "Moonlight", 0.0, 3.0),
+                ],
+            ),
+            (
+                "Dolly",
+                [
+                    ("lens", "Focal length scale", 0.69, 1.6),
+                    ("iris", "Aperture (f-stop)", 0.7, 16.0),
+                    ("rise", "Headroom (m)", -0.21, 0.21),
+                ],
+            ),
+        ],
+    )
+    group = panel.parmTemplateGroup()
+    keys = tuple(r.key for r in roster)
+    names = tuple(r.name for r in roster)
+    for i, ((name, start, end), key) in enumerate(zip(cues.marks(), cues.order(keys), strict=True)):
+        group.insertBefore(
+            (i,),
+            hou.MenuParmTemplate(
+                name, f"Frames {start} to {end}", keys, names, default_value=keys.index(key)
+            ),
+        )
+    panel.setParmTemplateGroup(group)
+    backdrop = net.createNode("sublayer", "Theatre")
+    backdrop.parm("filepath1").set("$HIP/Backstage.usdc")
+    cast = net.createNode("pythonscript", "Entrances")
+    cast.setInput(0, backdrop)
+    cast.parm("python").set(
+        live.local_imports() + "import_module(package+'.relais_motion').direction(node)"
+    )
+    dolly = live.layer(cast, "Track", "follow", "lens iris rise", "Director", "relais_motion")
+    lamps = live.layer(dolly, "Footlights", "lamps", "key blue rim", "Director", "relais_set")
+    out = net.createNode("null", "OUT_FILM")
+    out.setInput(0, lamps)
+    karma = solaris.settings(
+        out,
+        cues.CAMERA,
+        "$HIP/frames/shot.$F4.png",
+        args.width,
+        args.width // 2,
+        args.samples,
+        name="Karma_Film",
+    )
+    karma.parm("enablemblur").set(1)
+    net.layoutChildren()
+    panel.setPosition(cast.position() - hou.Vector2(5.4, 0.0))
+    panel.setComment("Cast each entrance and ride the dolly")
+    panel.setGenericFlag(hou.nodeFlag.DisplayComment, True)
+    panel.setCurrent(True, clear_all_selected=True)
+    karma.setDisplayFlag(True)
+    hou.setFrame(1)
+    return karma
+
+
+def exposures(folder, stage):
+    """A light layer per entrance spares husk five invisible hero rigs."""
+    from pxr import Usd
+
+    camera = stage.GetPrimAtPath(cues.CAMERA)
+    if not camera or stage.GetCompositionErrors():
+        raise ValueError("The travelling camera could not be composed")
+    settings = stage.GetMetadata("renderSettingsPrimPath")
+    selected = []
+    for key, start, end in cues.marks():
+        actor = stage.GetPrimAtPath("/World/" + key + "/Player")
+        cast = actor.GetVariantSet("player").GetVariantSelection()
+        if not cast or actor.GetVariantSet("detail").GetVariantSelection() != "Hero":
+            raise ValueError("Missing the print model on " + key)
+        selected.append(cast)
+        path = folder / f"{key}.usda"
+        one = Usd.Stage.CreateNew(path.as_posix())
+        one.GetRootLayer().subLayerPaths = ["./Theatre.usdc"]
+        if settings:
+            one.SetMetadata("renderSettingsPrimPath", settings)
+        one.SetStartTimeCode(start)
+        one.SetEndTimeCode(end)
+        one.SetTimeCodesPerSecond(24)
+        one.SetFramesPerSecond(24)
+        for other, _, _ in cues.marks():
+            if other != key:
+                one.OverridePrim("/World/" + other).SetActive(False)
+        one.GetRootLayer().Save()
+    return selected
+
+
+def effects(folder, stage, score):
+    """One stereo pan for every measured landing, through every handoff."""
+    from pxr import UsdGeom
+
+    from . import doublure, stepsound
+    from .park_sound import RATE, recording
+
+    clock = {"fps": 24, "names": ["foot.L", "foot.R"]}
+    pieces = []
+    for name, start, end in cues.marks():
+        live = doublure.gait(stage, doublure.Mark(name, start, end, start, 0.0), COUNT)
+        pieces.append({k: live[k][start - 1 : end] for k in ("stance", "joint_P")})
+    for key in pieces[0]:
+        clock[key] = np.concatenate([part[key] for part in pieces])
+    stats = stepsound.write(folder, UsdGeom.Camera.Get(stage, cues.CAMERA), clock)
+    path = folder / stats["wav"]
+    boots = recording(path)
+    mix = boots.copy()
+    for seconds, gain in ((0.021, 0.131), (0.038, 0.166), (0.077, 0.094), (0.114, 0.048)):
+        delay = round(seconds * RATE)
+        mix[delay:] += gain * boots[:-delay, ::-1]
+    mix *= 0.274 / max(np.abs(mix).max(), 0.001)
+    if score:
+        music = recording(score)
+        if len(music) != len(mix) or music.std() < 1.0e-5:
+            raise ValueError("Supply a six second stereo score")
+        mix += music * min(0.059 / music.std(), 0.71 / np.abs(music).max())
+        stats["source_sha256"] = {score.name: take.digest(score)}
+    pcm = np.rint(mix * 32767).astype("<i2")
+    with wave.open(str(path), "wb") as out:
+        out.setparams((2, 2, RATE, len(mix), "NONE", "not compressed"))
+        out.writeframes(pcm.tobytes())
+    stats.update(
+        peak_dbfs=round(float(20 * np.log10(np.max(abs(mix)))), 2),
+        rms_dbfs=round(float(10 * np.log10(np.mean(mix**2))), 2),
+        stereo_lr_corr=round(float(np.corrcoef(mix.T)[0, 1]), 4),
+        clipped_samples=int(np.sum(abs(mix) >= 0.999)),
+    )
+    take.write(folder / "Sound.json", stats)
+    return stats
+
+
+def prepare(folder, args):
+    from pxr import Usd
+
+    from . import solaris
+
+    roster, cast, component = borrow(folder, args.company)
+    location(folder)
+    karma = graph(folder, roster, args)
+    layer = folder / "Theatre.usdc"
+    solaris.save_stage(karma, layer, end_frame=COUNT, keep_assets=True)
+    stage = Usd.Stage.Open(layer.as_posix())
+    players = exposures(folder, stage)
+    sound = effects(folder, stage, args.score)
+    shutil.copyfile(Path(__file__).with_name("Relais.md"), folder / "Notes.md")
+    return take.fixed(
+        folder,
+        {
+            "study": "relais",
+            "stem": STEM,
+            "count": COUNT,
+            "detail": "Hero",
+            "camera": cues.CAMERA,
+            "shutter": 135.0,
+            "fields": [],
+            "width": args.width,
+            "height": args.width // 2,
+            "samples": args.samples,
+            "sound": sound,
+            "cast_sha256": cast,
+            "players": players,
+            "component_sha256": component,
+            "finish": "CloseUp",
+        },
+    )

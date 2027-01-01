@@ -1,0 +1,120 @@
+# SPDX-License-Identifier: MIT
+"""Changes of player in one tracking shot, without a render or a rig."""
+
+import tempfile
+import unittest
+from contextlib import nullcontext
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+import numpy as np
+
+import showcases.tests  # noqa: F401
+
+# isort: split
+import render_atelier
+from atelier import relais_motion as cues
+from atelier import solaris, take
+
+
+class Entrances(unittest.TestCase):
+    def test_casting_and_shutter_on_each_side_of_a_handoff(self):
+        self.assertEqual(cues.order("ABCDE"), list("AEBCDA"))
+        self.assertEqual(cues.order(["A", "B", "C"]), list("ACBCBA"))
+        self.assertEqual(cues.order(["solo"]), ["solo"] * 6)
+        with self.assertRaises(ValueError):
+            cues.order([])
+        slots = [
+            cues.slot(f + offset)
+            for _, start, end in cues.marks()
+            for f in range(start, end + 1)
+            for offset in cues.SHUTTER
+        ]
+        self.assertEqual(len(slots), take.STUDIO["relais"][1] * len(cues.SHUTTER))
+        self.assertEqual(
+            np.bincount(slots).tolist(), [n * len(cues.SHUTTER) for n in (31, 17, 20, 20, 20, 36)]
+        )
+
+    def test_floor_registration_uses_the_common_support_only(self):
+        before = np.array([[1.0, 0.001, 2.0], [1.0, 0.001, 4.0], [2.0, 0.021, 1.0], [-3.0, 0.000, 1.0]])
+        after = np.array([[3.0, 0.000, 3.0], [2.0, 0.000, 6.0], [-4.0, 0.000, 1.0], [2.0, 0.037, 1.0]])
+        move = cues.match_step(before, after)
+        np.testing.assert_allclose(move, [-1.5, 0.0, -1.5])
+        np.testing.assert_allclose(cues.match_step(before, after + move), 0.0)
+        with self.assertRaises(ValueError):
+            cues.match_step(before, after[:-1])
+        with self.assertRaises(ValueError):
+            cues.match_step(before, after + [0.0, 0.01, 0.0])
+
+    def test_a_projected_joint_stays_inside_at_both_depths(self):
+        origin = np.array([0.5, 1.0, 2.0])
+        axes = np.array([[0.0, 0.0, 1.0], [0.0, 1.0, 0.0], [-1.0, 0.0, 0.0]])
+        local = np.array([[-0.3, 0.0, -2.0], [0.6, 0.0, -1.8], [4.0, 6.0, -2.0]])
+        left, right = cues.bounds(origin + local @ axes, np.array([0.1, 0.2, 0.1]), (origin, axes, 0.5))
+        np.testing.assert_allclose([left, right], [-0.4 / 0.95, 1.0])
+        with self.assertRaises(ValueError):
+            cues.bounds(origin[None], np.array([0.1]), (origin, axes, 0.5))
+
+    def test_the_camera_ends_closer_and_keeps_a_smooth_path(self):
+        params = SimpleNamespace(lens=1.0, rise=0.0)
+        eyes = np.array([0.027, 1.65, 0.083])
+        frames = [cues.lens_plan(f, np.zeros(3), eyes, params) for f in range(1, 145)]
+        a, b, c = map(np.stack, zip(*frames, strict=True))
+        np.testing.assert_allclose(c[[0, -1]], [39.1, 60.0])
+        self.assertLess(np.linalg.norm(b[-1] - eyes), 0.07)
+        self.assertTrue(np.all(np.diff(np.linalg.norm(a - b, axis=1)) <= 1e-9))
+        self.assertLess(np.max(np.linalg.norm(np.diff(a, n=2, axis=0), axis=1)), 0.024)
+
+    def test_sparse_exposures_stay_with_their_player_after_resume(self):
+        with tempfile.TemporaryDirectory() as root:
+            folder = Path(root).resolve()
+            (folder / "manifest.json").write_text("{}")
+            args = render_atelier.arguments(
+                [
+                    "--out-dir",
+                    str(folder.with_name("take")),
+                    "relais",
+                    "--company",
+                    str(folder),
+                    "--frames",
+                    "30-32,48,49,143",
+                ]
+            )
+            self.assertEqual((args.width, args.samples), (2160, 176))
+            info = {
+                "study": "relais",
+                "width": args.width,
+                "height": args.width // 2,
+                "samples": args.samples,
+                "count": 144,
+                "camera": cues.CAMERA,
+                "fields": [],
+            }
+            calls = []
+            (folder / "frames").mkdir()
+
+            def render(_, stage, camera, output, width, height, samples, group, **kwargs):
+                calls.append((stage.name, group))
+                self.assertTrue(kwargs["opaque"])
+                for f in group:
+                    Path(str(output).replace("$F4", f"{f:04d}")).write_bytes(bytes([f]))
+                return 1.0
+
+            def expose(frames):
+                with patch.object(solaris, "render", render), patch.object(take.time, "sleep"):
+                    take.plates(folder, info, None, frames, lambda **kw: nullcontext(), batch=6)
+
+            expose([31])
+            expose(args.frames)
+            expose(args.frames)
+            self.assertEqual(
+                calls,
+                [
+                    ("Pass1.usda", [31]),
+                    ("Pass1.usda", [30]),
+                    ("Pass2.usda", [32, 48]),
+                    ("Pass3.usda", [49]),
+                    ("Pass6.usda", [143]),
+                ],
+            )

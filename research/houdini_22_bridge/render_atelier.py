@@ -310,6 +310,11 @@ def arguments(argv=None):
     dusk.add_argument(
         "--foley", type=Path, help="Optional stereo rain recording (48 kHz WAV, at least 6 s)"
     )
+    relay = studies.add_parser("relais", help="Le relais. A backstage walk shared by a fitted company")
+    entrances = relay.add_mutually_exclusive_group(required=True)
+    entrances.add_argument("--company", type=Path, help="Completed cast with the Promenade performance")
+    entrances.add_argument("--resume", action="store_true", help="Finish the existing walk")
+    relay.add_argument("--score", type=Path, help="Optional six second score (48 kHz stereo PCM16 WAV)")
     smile = studies.add_parser(
         "smile", help="Le sourire. Direct a seamless exchange between the two sitters"
     )
@@ -372,6 +377,7 @@ def arguments(argv=None):
         (double, "9:5", 2160, 176, 135),
         (smile, "9:5", 1944, 176, None),
         (dusk, "2:1", 2048, 176, None),
+        (relay, "2:1", 2160, 176, None),
         (walk, "37:20", 2220, 168, 135),
         (insert, "37:20", 2220, 168, 135),
         (mirror, "37:20", 2220, 168, 135),
@@ -667,25 +673,32 @@ def arguments(argv=None):
             if getattr(args, "sculpt", False):
                 root.error("Choose --sculpt when starting the take")
             if getattr(args, "stage", None) is not None or any(
-                getattr(args, k, None) is not None for k in ("garden", "foley", "actors", "view", "avatar")
+                getattr(args, k, None) is not None
+                for k in ("garden", "foley", "actors", "view", "avatar", "score")
             ):
                 root.error("A resumed take keeps its original set, performers and foley")
             if any(v is not None for v in (args.samples, args.width, args.shutter)):
                 root.error("A resumed take keeps its original resolution, exposure and samples")
             if not (args.out_dir / "shoot.json").is_file():
                 root.error("Supply an unfinished take with shoot.json as --out-dir")
-        elif args.study == "bleue":
-            args.component = args.component.resolve()
-            if not (args.component / "manifest.json").is_file() or args.out_dir.is_relative_to(
-                args.component
-            ):
-                root.error("Use a published component and a separate output")
-            if args.foley:
-                args.foley = args.foley.resolve()
-                if not args.foley.is_file() or args.foley.suffix.lower() != ".wav":
-                    root.error("Supply a local WAV for the rain")
-            args.width = 2048 if args.width is None else args.width
-            args.samples = 176 if args.samples is None else args.samples
+        elif args.study in ("bleue", "relais"):
+            relay_shot = args.study == "relais"
+            source = "company" if relay_shot else "component"
+            path = getattr(args, source).resolve()
+            if not (path / "manifest.json").is_file() or args.out_dir.is_relative_to(path):
+                root.error(f"Use a completed {source} and a separate output")
+            setattr(args, source, path)
+            track = "score" if relay_shot else "foley"
+            recording = getattr(args, track)
+            if recording:
+                wav = recording.resolve()
+                if not wav.is_file() or wav.suffix.lower() != ".wav":
+                    root.error(f"Supply a local WAV for the {track}")
+                setattr(args, track, wav)
+            if args.width is None:
+                args.width = 2160 if relay_shot else 2048
+            if args.samples is None:
+                args.samples = 176
             if args.width < 4 or args.width % 4:
                 root.error("A 2:1 gate needs a positive width divisible by four")
         elif args.study in ("doublure", "smile"):
@@ -1031,6 +1044,10 @@ def shoot(args):
         from atelier import doublure
 
         info = doublure.prepare(folder, args)
+    elif args.study == "relais":
+        from atelier import muse_relais
+
+        info = muse_relais.prepare(folder, args)
     elif args.study == "bleue":
         from atelier import muse_bleue
 
