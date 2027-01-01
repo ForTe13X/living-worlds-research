@@ -36,6 +36,29 @@ PAPER = ("Index nail", "Paper keel", "Left wing", "Right wing")
 _REQUIRED = ("sole.L", "sole.R", "heel.L", "heel.R", "gaze.L", "gaze.R")
 
 
+def entrances(info, roster, *, solo):
+    """Use the very same six-second schedule in the editor and the projector."""
+    schedule = info["entrances"]
+    centres = info["centres"]
+    first = 1
+    if len(schedule) != (1 if solo else 6):
+        raise ValueError("Expected one player" if solo else "Expected the six entrances")
+    for cut in schedule:
+        if cut["player"] not in roster or cut["first"] != first or not first <= cut["last"] <= 144:
+            raise ValueError("Invalid change of player")
+        first = cut["last"] + 1
+    if (
+        first != 145
+        or [c["player"] for c in schedule] != info["players"]
+        or len(centres) != 144
+        or any(
+            not isinstance(p, list) or len(p) != 2 or not all(0 <= v <= 1 for v in p) for p in centres
+        )
+    ):
+        raise ValueError("The camera and cast must share the full shot")
+    return schedule
+
+
 def relay(camera, info):
     """Bind the world survey to these exact entrances and the eye path in the camera log."""
     names = camera["names"]
@@ -152,3 +175,31 @@ def survey(study, camera):
     index = {name: i for i, name in enumerate(names)}
     links = [[index[a], index[b]] for a, b in pairs if a in index and b in index]
     return {"labels": [row[3] for row in names.values()], "links": links, "samples": samples}
+
+
+def cut_survey(shots, entries, size):
+    """Carry the measured pixels through the full-aperture cuts of Le fil rouge."""
+    labels, links, samples = {}, set(), []
+    for shot in shots:
+        work = entries[shot["key"]]
+        tracks = work["survey"]
+        width, height = work["size"]
+        if width * size[1] != height * size[0]:
+            raise ValueError("The measured set needs its full camera aperture")
+        scale = size[0] / width
+        index = [labels.setdefault(label, len(labels)) for label in tracks["labels"]]
+        links.update((index[a], index[b]) for a, b in tracks["links"])
+        for frame in range(shot["first"], shot["last"] + 1):
+            source = frame - shot["first"] + shot["source"] - 1
+            row = tracks["samples"][source]
+            points = {}
+            for i, point in zip(index, row, strict=True):
+                if point is not None:
+                    x, y, *height_mm = point
+                    points[i] = [round(x * scale, 2), round(y * scale, 2), *height_mm]
+            samples.append(points)
+    return {
+        "labels": list(labels),
+        "links": [list(pair) for pair in sorted(links)],
+        "samples": [[points.get(i) for i in range(len(labels))] for points in samples],
+    }

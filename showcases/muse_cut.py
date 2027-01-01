@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-"""À ton tour. Picture edits shared by the Houdini timeline and offline projector."""
+"""Picture edits shared by the Houdini timeline and the offline projector."""
 
 from __future__ import annotations
 
@@ -20,12 +20,6 @@ REELS = {
     "miroir": ("Le-Miroir", "miroir", (1924, 1040)),
     "bleue": ("Heure-Bleue", "bleue", (2048, 1024)),
 }
-
-
-def source_for(key, *, sculpt=False):
-    """Keep the cue and its timing stable when replacing both ends of Le sourire."""
-    name = REELS[key][0]
-    return ("visage", name + "-Refit") if sculpt and key == "sourire" else (key, name)
 
 
 # The stills retain the original camera and gate for each film.
@@ -64,14 +58,54 @@ EDIT = (
 )
 
 
-def plan():
+class Film(NamedTuple):
+    study: str
+    stem: str
+    size: tuple[int, int]
+    count: int
+    reels: dict[str, tuple[str, str, tuple[int, int]]]
+    cuts: tuple[Cut, ...]
+    notes: str
+
+
+TOUR = Film("tour", STEM, SIZE, COUNT, REELS, EDIT, "Tour.md")
+
+# Change rooms four frames before the right heel lands. This keeps
+# both shoes inside the gate and carries the same step into the arcade.
+SCOPE = (1920, 960)
+FIL = Film(
+    "fil",
+    "Le-Fil-Rouge",
+    SCOPE,
+    15 * 24,
+    {k: (STILLS[k][0], k, SCOPE) for k in ("verriere", "papillon", "relais")},
+    (
+        Cut("verriere", 1, 115, "The glasshouse"),
+        Cut("papillon", 27, 144, "Paper wings"),
+        Cut("relais", 18, 144, "The velvet curtain"),
+    ),
+    "Fil.md",
+)
+
+
+def source_for(key, *, sculpt=False, film=TOUR):
+    """Keep the cue and its timing stable when replacing both ends of Le sourire."""
+    name = film.reels[key][0]
+    return ("visage", name + "-Refit") if sculpt and key == "sourire" else (key, name)
+
+
+def plan(film=TOUR):
     """All numbers are inclusive and start at one, including source in-points."""
     first = 1
-    for cue in EDIT:
-        _, study, scale = REELS[cue.key]
+    for cue in film.cuts:
+        _, study, scale = film.reels[cue.key]
         last = first + cue.end - cue.start
         # Retain headroom across the park cut from the bench to the woman.
-        tops = [[first, 82], [first + 48, 24]] if study == "poste" else [[first, (scale[1] - SIZE[1]) // 2]]
+        tops = (
+            [[first, 82], [first + 48, 24]]
+            if study == "poste"
+            else [[first, (scale[1] - film.size[1]) // 2]]
+        )
         yield {
             "key": cue.key,
             "study": study,
@@ -83,7 +117,7 @@ def plan():
             "tops": tops,
         }
         first = last + 1
-    if first != COUNT + 1:
+    if first != film.count + 1:
         raise ValueError("Unexpected running time")
 
 
@@ -130,10 +164,10 @@ def detail_path(study, camera, frames=None):
     return points
 
 
-def cut_path(shots, entries):
+def cut_path(shots, entries, size=SIZE):
     """Carry the point through the edit at its original exposure, including the low camera."""
     result = []
-    w, h = SIZE
+    w, h = size
     for shot in shots:
         points = entries[shot["key"]].get("centres")
         sx, sy = shot["scale"]

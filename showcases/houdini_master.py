@@ -46,7 +46,7 @@ PRINTS = {
 CUTS = {
     "dame": ("La-Dame-de-Coeur", 432),
     "reprise": ("La-Dame-de-Coeur", 552),
-    "tour": (muse_cut.STEM, muse_cut.COUNT),
+    **{film.study: (film.stem, film.count) for film in (muse_cut.TOUR, muse_cut.FIL)},
 }
 AUDIO = "Foley.wav"
 RATE = 48000

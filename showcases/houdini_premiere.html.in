@@ -516,16 +516,28 @@ dialog p { color: var(--stone); font-size: 15px; margin: 18px 0 24px; }
 }
 /* The number of films changes as takes and alternate sittings arrive.
    Give each title a whole hit area, even on the last, shorter row. */
-@media (min-width: 701px) and (max-width: 1710px) {
+@media (min-width: 701px) {
   header:has(nav a:nth-child(6)) .identity .label { display:none; }
-  nav:has(a:nth-child(6)) { gap:1.35vw; }
   nav:has(a:nth-child(6)) span { display:none; }
 }
-@media (min-width: 701px) and (max-width: 1210px) {
-  header:has(nav a:nth-child(7)) { display:block; }
-  header:has(nav a:nth-child(7)) .identity { min-height:58px; }
-  nav:has(a:nth-child(7)) { justify-content:space-between; min-height:46px; }
-  nav:has(a:nth-child(7)) a { height:46px; }
+@media (min-width: 841px) {
+  header:has(nav a:nth-child(6)) { flex-wrap:wrap; column-gap:clamp(32px,5vw,140px); }
+  header:has(nav a:nth-child(6)) .identity { min-height:58px; white-space:nowrap; }
+  nav:has(a:nth-child(6)) {
+    flex:1 1 max-content;
+    max-width:100%;
+    min-width:0;
+    flex-wrap:wrap;
+    align-items:stretch;
+    justify-content:space-between;
+    gap:0 clamp(14px,1.2vw,28px);
+  }
+  nav:has(a:nth-child(6)) a { min-height:46px; height:auto; }
+}
+@media (min-width: 841px) and (max-width: 1160px) {
+  nav:has(a:nth-child(10)) { gap:0; }
+  nav:has(a:nth-child(10)) a { flex:1 0 16%; justify-content:center; }
+  nav:has(a:nth-child(10):last-child) a { flex-basis:19%; }
 }
 @media (max-width: 840px) {
   header:has(nav a:nth-child(6)) { display:block; }
@@ -543,6 +555,7 @@ dialog p { color: var(--stone); font-size: 15px; margin: 18px 0 24px; }
 }
 @media (min-width: 610px) and (max-width: 840px) {
   nav:has(a:nth-child(9)) a:nth-child(n) { flex-basis:19%; }
+  nav:has(a:nth-child(11)) a:nth-child(n) { flex-basis:24%; }
 }
 @media (max-width: 435px) {
   nav:has(a:nth-child(6)) { margin-inline:-13px; }
@@ -904,14 +917,14 @@ const archive = byId("archive");
 const mate = byId("mate");
 if (programme.muse.figureOnly) document.querySelector(".identity .label").textContent = "Rebel Muse";
 const positions = {}, posters = new Set();
-byId("programmeRange").textContent = order.length === 1 ? "1" : "1–" + order.length;
+byId("programmeRange").textContent = order.length > 9 ? "Shift ← →" : order.length === 1 ? "1" : "1–" + order.length;
 for (const [i, key] of order.entries()) {
   const work = programme[key];
   const link = document.createElement("a");
   const number = document.createElement("span");
   number.textContent = String(i + 1).padStart(2, "0");
   link.href = "#" + key;
-  link.setAttribute("aria-keyshortcuts", i + 1);
+  if (i < 9) link.setAttribute("aria-keyshortcuts", i + 1);
   link.setAttribute("aria-label", work.title);
   link.append(number, work.title);
   nav.append(link);
@@ -1209,17 +1222,25 @@ for (const option of finishes.children) {
 
 const match = byId("match");
 const filmFrame = (key, frame) => "#" + key + "/" + frame;
+// The two edits have different casts. A source shot only returns to its
+// own cut, and only while the playhead is inside the selected interval.
+const editedIn = new Map();
+for (const [key, work] of Object.entries(programme)) {
+  for (const shot of work.stages ?? []) if (shot.source) editedIn.set(shot.key, key);
+}
 function inCut(key, frame) {
-  const shot = programme.tour?.stages.find(s =>
+  const shot = programme[editedIn.get(key)]?.stages.find(s =>
     s.key === key && frame >= s.source && frame - s.source <= s.last - s.first);
   return shot ? shot.first + frame - shot.source : 0;
 }
 function matchTake(key, frame) {
-  const back = key === "tour";
+  const back = !!programme[key].stages;
   match.hidden = !frame;
   byId("kind").hidden = back && !!frame;
   match.toggleAttribute("data-return", back);
   if (!frame) return;
+  const caption = back ? programme[key].title : "Original take";
+  if (match.textContent !== caption) match.textContent = caption;
   match.href = filmFrame(key, frame);
   match.title = programme[key].title + " · Frame " + pad(frame);
   match.setAttribute("aria-label", "Open " + match.title);
@@ -1240,30 +1261,30 @@ function count(n) {
   const progress = posters.has(id) ? 0 : (frame - 1) / Math.max(1, entry.frames.length - 1);
   seek.style.setProperty("--position", progress * 100 + "%");
   byId("number").textContent = entry.spreads || entry.exposures ? frame : pad(frame);
-  if (entry.entrances) {
-    // Cast and camera share the same absolute frame through every entrance.
-    const actor = entry.entrances.find(c => frame >= c.first && frame <= c.last);
-    const full = entry.entrances.length === 1 ? frame >= 90 : frame <= entry.entrances[2].last;
-    const view = entry.fitting?.view || (full ? "figure" : "portrait");
-    const options = [view === "theatre" && "stage", entry.fitting?.hero && "hero", "scope"];
-    const cue = entry.fitting ? "//" + options.filter(Boolean).join("/") : "";
-    byId("inspect").textContent = actor.name + " · ";
-    byId("pose").textContent = pad(frame);
-    byId("onSet").href = entry.casting + "#" + actor.player + "/" + view + "/" + frame + cue;
-  } else if (!entry.exposures && !byId("onSet").hidden) {
+  if (!entry.exposures && !byId("onSet").hidden) {
     const segment = entry.stages?.find(s => frame >= s.first && frame <= s.last);
     const key = segment?.key || entry.stages?.[0]?.key || id;
     const local = segment ? frame - segment.first + (segment.source ?? 1) : entry.stages ? 0 : exposure(frame);
-    const subject = {poste:"garden", signet:"hand", passante:"walk", miroir:"mirror",
-      bleue:"arcade", sourire:"sitting", visage:"sitting", encore:"studio"}[key];
-    byId("inspect").textContent = !local ? "Inspect the " + subject
-      : entry.stages ? "Inspect " + subject + " frame " : "Inspect frame ";
-    byId("pose").textContent = local ? pad(local) : "";
-    byId("onSet").href = programme[key].rehearsal + (local ? "#frame=" + local : "");
-    if (programme.tour && entry.movie) {
-      if (id === "tour") matchTake(key, local);
-      else matchTake("tour", inCut(id, frame));
+    const source = programme[key];
+    if (source.entrances) {
+      // The local camera and the actor must change on the same exposure.
+      const actor = source.entrances.find(c => local >= c.first && local <= c.last);
+      const full = source.entrances.length === 1 ? local >= 90 : local <= source.entrances[2].last;
+      const view = source.fitting?.view || (full ? "figure" : "portrait");
+      const options = [view === "theatre" && "stage", source.fitting?.hero && "hero", "scope"];
+      const cue = source.fitting ? "//" + options.filter(Boolean).join("/") : "";
+      byId("inspect").textContent = actor.name + " · ";
+      byId("onSet").href = source.casting + "#" + actor.player + "/" + view + "/" + local + cue;
+    } else {
+      const subject = {poste:"garden", signet:"hand", passante:"walk", miroir:"mirror",
+        bleue:"arcade", sourire:"sitting", visage:"sitting", encore:"studio"}[key];
+      byId("inspect").textContent = !local ? "Inspect the " + subject
+        : entry.stages ? "Inspect " + subject + " frame " : "Inspect frame ";
+      byId("onSet").href = source.rehearsal + (local ? "#frame=" + local : "");
     }
+    byId("pose").textContent = local ? pad(local) : "";
+    if (segment?.source) matchTake(key, local);
+    else if (editedIn.has(id)) matchTake(editedIn.get(id), inCut(id, frame));
   }
   if (entry.spreads) {
     const [left, right] = entry.spreads[frame - 1];
@@ -1637,7 +1658,6 @@ function select() {
   }
   match.hidden = true;
   match.removeAttribute("data-return");
-  match.textContent = id === "tour" ? "Original take" : "À ton tour";
   byId("kind").hidden = false;
   report("");
   const film = !!entry.movie, plates = !!entry.frames, album = !!entry.spreads;
@@ -1849,6 +1869,14 @@ document.addEventListener("keydown", event => {
     return;
   }
   const direction = key === "arrowleft" ? -1 : key === "arrowright" ? 1 : 0;
+  if (direction && event.shiftKey && !event.target.matches("input,select")) {
+    event.preventDefault();
+    if (!event.repeat) {
+      const section = nav.querySelector("[aria-current]").hash.slice(1);
+      location.hash = order[(order.indexOf(section) + direction + order.length) % order.length];
+    }
+    return;
+  }
   if (!entry.frames) {
     if (direction && pair.dataset.mode === "split" && !event.target.matches("input")) {
       event.preventDefault();

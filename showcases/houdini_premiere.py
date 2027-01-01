@@ -50,6 +50,23 @@ SETS = {
 # Keep the shot list beside the poster selection. Every frame number is one-based,
 # just like the source sequence, including the first frame after a cut.
 NOTES = {
+    "fil": {
+        "title": "Le fil rouge",
+        "synopsis": "Red poppies, a folded butterfly, a velvet curtain. Her next step brings someone else onstage.",
+        "tech": "Houdini  ·  2:1  ·  Original score",
+        "poster": 193,
+        "shots": True,
+        "cues": [
+            (1, "The glasshouse"),
+            (61, "A smile"),
+            (116, "Across the threshold"),
+            (193, "Paper wings"),
+            (208, "Lift"),
+            (234, "The stage"),
+            (274, "A change of face"),
+            (357, "The last look"),
+        ],
+    },
     "papillon": {
         "title": "Le papillon",
         "synopsis": "A paper butterfly slips out of a natural history display. She offers it a finger.",
@@ -888,19 +905,19 @@ class Programme:
             )
         return result
 
-    def tour(self, actor: dict, entries: dict) -> dict:
+    def tour(self, actor: dict, entries: dict, *, picture=muse_cut.TOUR) -> dict:
         """Follow each transition back to the same frame in the source rehearsal."""
-        package = Path(muse_cut.STEM)
+        package = Path(picture.stem)
         archive = take_folder(self.root / package)
-        film = self.film(package, "tour", muse_cut.STEM, (15, 8), frame_count=muse_cut.COUNT)
+        film = self.film(package, picture.study, picture.stem, picture.size, frame_count=picture.count)
         record = manifest(archive / "manifest.json")
         path = self.asset(archive, record, "Cuts.json")
         data = json.loads(path.read_bytes())
         shots = data["shots"]
-        expected = list(muse_cut.plan())
+        expected = list(muse_cut.plan(picture))
         if (
             record.get("avatar_sha256") != actor["receipt"]
-            or tuple(data["size"]) != muse_cut.SIZE
+            or tuple(data["size"]) != picture.size
             or data["fps"] != FPS
             or len(shots) != len(expected)
         ):
@@ -915,22 +932,30 @@ class Programme:
         )
         projected = []
         for shot, cut in zip(shots, expected, strict=True):
-            key, folder = muse_cut.source_for(cut["key"], sculpt=sculpt)
+            key, folder = muse_cut.source_for(cut["key"], sculpt=sculpt, film=picture)
             work = entries.get(key, {})
+            if picture == muse_cut.FIL:
+                ready = work.get("casting") and work.get("entrances") and work.get("survey")
+            else:
+                ready = work.get("rehearsal")
             source = take_folder(self.root / folder).resolve()
             if (
                 any(shot.get(k) != v for k, v in cut.items())
                 or Path(shot["directory"]).is_absolute()
                 or (archive / shot["directory"]).resolve() != source
                 or file_digest(source / "manifest.json") != shot["manifest_sha256"]
-                or not work.get("rehearsal")
+                or not ready
                 or cut["source"] + cut["last"] - cut["first"] > len(work["frames"])
             ):
                 raise ValueError("Wrong take, source frame or rehearsal for " + key)
             projected.append({**shot, "key": key})
         film["files"].append(["Cut list", self.url(path)])
         film["stages"] = [{k: cut[k] for k in ("key", "first", "last", "source")} for cut in projected]
-        film["centres"] = muse_cut.cut_path(projected, entries)
+        film["centres"] = muse_cut.cut_path(projected, entries, picture.size)
+        if picture == muse_cut.FIL:
+            film["survey"] = muse_marks.cut_survey(projected, entries, picture.size)
+            contacts = self.asset(archive, record, "Sound.json")
+            film["files"].append(["Shoe contacts · JSON", self.url(contacts)])
         if "score_sha256" not in record["sound"]:
             film["foleyOnly"] = True
         return film
@@ -1215,24 +1240,8 @@ class Programme:
         ):
             raise ValueError(f"The cast does not belong to {folder}")
         roster = company["data"]["players"]
-        schedule = info["entrances"]
+        schedule = muse_marks.entrances(info, roster, solo=solo)
         centres = info["centres"]
-        first = 1
-        if len(schedule) != (1 if solo else 6):
-            raise ValueError("Expected one player" if solo else "Expected the six entrances")
-        for cut in schedule:
-            if cut["player"] not in roster or cut["first"] != first or not first <= cut["last"] <= 144:
-                raise ValueError("Invalid change of player")
-            first = cut["last"] + 1
-        if (
-            first != 145
-            or [c["player"] for c in schedule] != info["players"]
-            or len(centres) != 144
-            or any(
-                not isinstance(p, list) or len(p) != 2 or not all(0 <= v <= 1 for v in p) for p in centres
-            )
-        ):
-            raise ValueError("The camera and cast must share the full shot")
         # Only the cast layers travel to the stage. A different wardrobe or
         # changed head must not lead back to a convincing but stale card.
         fitted = company["data"]["files"]
@@ -2029,6 +2038,9 @@ def build(
                 entries = {"tour": programme.tour(alternate, entries), **entries}
             for key in solos:
                 entries = {key: programme.relay(refit, study=key), **entries}
+            if (take_folder(root / muse_cut.FIL.stem) / "manifest.json").is_file():
+                combined = programme.tour(alternate, entries, picture=muse_cut.FIL)
+                entries = {"fil": combined, **entries}
             if details:
                 entries["closeup"] = details
             if roles.get("spreads"):
@@ -2066,7 +2078,7 @@ def build(
                 poster=58,
                 cues=[(58 if f == 50 else f, text) for f, text in work["cues"]],
             )
-        if key in ("tour", "relais", "verriere", "papillon") and work.get("foleyOnly"):
+        if key in ("fil", "tour", "relais", "verriere", "papillon") and work.get("foleyOnly"):
             work["tech"] = "Houdini  ·  Stereo foley"
         if key == "encore":
             work["tech"] = "Houdini  ·  Close-up model  ·  Stereo foley"

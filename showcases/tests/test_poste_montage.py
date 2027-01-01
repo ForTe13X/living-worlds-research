@@ -64,6 +64,50 @@ class Tour(unittest.TestCase):
                 muse_tour.mix(folder, audio, None)
 
 
+    def test_three_sets_share_one_right_heel_and_keep_their_own_stereo_positions(self):
+        from atelier import fil_sound
+
+        from showcases import muse_cut
+
+        shots = list(muse_cut.plan(muse_cut.FIL))
+        self.assertEqual([(s["first"], s["last"]) for s in shots], [(1, 115), (116, 233), (234, 360)])
+        self.assertEqual(houdini_master.CUTS["fil"], ("Le-Fil-Rouge", 360))
+        rows = {}
+        for key, pan in zip(("verriere", "papillon", "relais"), (-0.31, 0.15, 0.23), strict=True):
+            steps = [
+                {"frame": f, "time_s": (f - 1) / 24, "side": "RL"[i % 2], "pan": pan}
+                for i, f in enumerate((31, 46, 61, 76, 90, 105, 120, 139))
+            ]
+            rows[key] = {"count": 144, "sound": {"landings": steps}}
+        events = fil_sound.footsteps(shots, rows)
+        self.assertEqual("".join(e["side"] for e in events), "RL" * 11)
+        self.assertEqual([e["frame"] for e in events[5:8]], [105, 120, 135])
+        self.assertEqual([e["pan"] for e in events[5:8]], [-0.31, 0.15, 0.15])
+        self.assertEqual([e["frame"] for e in events[13:16]], [228, 247, 262])
+        self.assertTrue(all(round(e["time_s"] * 48000) == (e["frame"] - 1) * 2000 for e in events))
+        self.assertEqual(rows["papillon"]["sound"]["landings"][0]["frame"], 31)
+        # Moving the edit to expose both right heel contacts is an audible defect.
+        shots[0]["last"] = 120
+        with self.assertRaisesRegex(ValueError, "doubled"):
+            fil_sound.footsteps(shots, rows)
+
+    def test_paper_follows_the_fold_and_stays_quiet_on_the_moving_hand(self):
+        from atelier import fil_sound
+
+        shot = {"first": 116, "last": 125, "source": 1}
+        sheet = {"names": ["Paper keel", "Left wing", "Right wing"], "size": [320, 160]}
+        sheet["frames"] = [
+            {"world": [f, 0, 0, f, 1, 0, f, -1, 0], "marks": [60, 90, 2] * 3} for f in range(10)
+        ]
+        self.assertFalse(np.any(fil_sound.paper(sheet, shot)))
+        sheet["frames"][4]["world"][5] = 0.04
+        wings = fil_sound.paper(sheet, shot)
+        self.assertEqual(wings.shape, (20000, 2))
+        self.assertGreater(wings[:, 0].std(), wings[:, 1].std())
+        self.assertGreater(wings[:, 1].std(), 1.0e-4)
+        self.assertFalse(np.any(wings[-4000:]))
+
+
 class GardenPlayers(unittest.TestCase):
     def test_dolly_leaves_the_bench_focus_pull_and_wipe_intact(self):
         p = mise.direction()

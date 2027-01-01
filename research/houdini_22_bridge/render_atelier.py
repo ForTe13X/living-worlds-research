@@ -220,14 +220,16 @@ def arguments(argv=None):
     survey.add_argument("--samples", type=int, default=84, help="Samples per light and material probe")
     survey.add_argument("--data-only", action="store_true", help="Skip the standalone HTML inspector")
     tour = studies.add_parser("tour", help="Cut À ton tour from the seven finished performances")
-    tour.add_argument("--edition", type=Path, required=True, help="Folder containing the seven deliveries")
-    tour.add_argument(
-        "--emulsion",
-        action="store_true",
-        help="Reprint the cut with an editable Copernicus grade on the shared GPU",
-    )
     tour.add_argument("--sculpt", action="store_true", help="Open and close on the revised Le sourire take")
-    tour.add_argument("--score", type=Path, help="Optional 33-second, stereo 48 kHz WAV")
+    fil = studies.add_parser("fil", help="Cut Le fil rouge from La verrière, Le papillon and Le relais")
+    for edit, duration in ((tour, 33), (fil, 15)):
+        edit.add_argument("--edition", type=Path, required=True, help="Folder of original film deliveries")
+        edit.add_argument(
+            "--emulsion",
+            action="store_true",
+            help="Reprint the cut with an editable Copernicus grade on the shared GPU",
+        )
+        edit.add_argument("--score", type=Path, help=f"Optional {duration}-second stereo 48 kHz WAV")
     dame = studies.add_parser("dame", help="Cut the park, bookmark and walk on one native timeline")
     for name in ("poste", "signet", "passante"):
         dame.add_argument("--" + name, type=Path, required=True, help="Directory of the complete take")
@@ -549,13 +551,15 @@ def arguments(argv=None):
             if args.modules is None or not args.painting.is_file():
                 root.error("Supply a local --painting together with --modules for the comparison")
         return args
-    if args.study == "tour":
-        from showcases.muse_cut import REELS, source_for
+    if args.study in ("tour", "fil"):
+        from showcases.muse_cut import FIL, TOUR, source_for
 
+        args.edit = FIL if args.study == "fil" else TOUR
+        sculpt = getattr(args, "sculpt", False)
         root_dir = args.edition.resolve()
         args.sources = {}
-        for key in REELS:
-            _, name = source_for(key, sculpt=args.sculpt)
+        for key in args.edit.reels:
+            _, name = source_for(key, sculpt=sculpt, film=args.edit)
             source = (root_dir / name / "Houdini").resolve()
             if (
                 not source.is_relative_to(root_dir)
@@ -564,7 +568,7 @@ def arguments(argv=None):
                 or args.out_dir.anchor != source.anchor
             ):
                 root.error(f"Keep the edit beside the complete {name} delivery")
-            if args.sculpt and key == "sourire":
+            if sculpt and key == "sourire":
                 record = json.loads((source / "manifest.json").read_bytes())
                 if record.get("structure") != "Company/Anatomy.usdc" or record[
                     "structure"
@@ -574,7 +578,7 @@ def arguments(argv=None):
         if args.score is not None:
             args.score = args.score.resolve()
             if not args.score.is_file() or args.score.suffix.lower() != ".wav":
-                root.error("Supply the original 33-second stereo WAV")
+                root.error(f"Supply the original {args.edit.count // 24}-second stereo WAV")
         return args
     if args.study == "dame":
         args.sources = [
@@ -1228,6 +1232,7 @@ def main():
             "continuity",
             "dame",
             "tour",
+            "fil",
             "deliver",
             "measure",
             "repertoire",
@@ -1386,12 +1391,14 @@ def main():
         else:
             delivery.release(args.take, args.out_dir, rehearsal if args.modules else None)
             print(f"Film package ready at {args.out_dir}", flush=True)
-    elif args.study in ("dame", "tour"):
+    elif args.study in ("dame", "tour", "fil"):
         from atelier import montage, muse_tour
 
         folder = unique_folder(args.out_dir)
-        if args.study == "tour":
-            info = muse_tour.assemble(folder, args.sources, args.score, emulsion=args.emulsion)
+        if args.study in ("tour", "fil"):
+            info = muse_tour.assemble(
+                folder, args.sources, args.score, film=args.edit, emulsion=args.emulsion
+            )
         else:
             info = montage.assemble(folder, args.sources, args.foley, live=args.live)
         finish_film(folder, info, range(1, info["count"] + 1))

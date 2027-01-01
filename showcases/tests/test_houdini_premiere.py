@@ -896,6 +896,54 @@ class PremiereTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "source frame"):
             project()
 
+    def test_fil_rouge_carries_the_camera_marks_and_rejects_a_changed_cast(self):
+        picture = premiere.muse_cut.FIL
+        script = list(premiere.muse_cut.plan(picture))
+        entries = {}
+        for cut in script:
+            key = cut["key"]
+            name = picture.reels[key][0]
+            stamp = record(self.root / name / "Houdini", {"Stage.hiplc": key.encode()})
+            cut.update(directory=f"../../{name}/Houdini", manifest_sha256=stamp)
+            paper = key == "papillon"
+            tracks = {
+                "labels": ["Right heel", "Index nail"] if paper else ["Right heel"],
+                "links": [[0, 1]] if paper else [],
+                "samples": [
+                    [[f, 280, 1.3], [350, 130]] if paper else [[f, 340, 0.2]] for f in range(1, 145)
+                ],
+            }
+            entries[key] = {
+                "frames": [None] * 144,
+                "casting": name + "/Casting.html",
+                "entrances": [{"player": "Muse", "first": 1, "last": 144}],
+                "size": (3200, 1600) if paper else picture.size,
+                "centres": [[0.47, 0.27]] * 144,
+                "survey": tracks,
+            }
+        path = self.root / picture.stem / "Houdini"
+        sheet = {"fps": 24, "size": picture.size, "shots": script}
+        record(
+            path,
+            {"Cuts.json": json.dumps(sheet).encode(), "Sound.json": b"{}"},
+            avatar_sha256="studio",
+            sound={},
+        )
+        with patch.object(self.programme, "film", side_effect=lambda *a, **kw: {"files": []}):
+            work = self.programme.tour({"receipt": "studio"}, entries, picture=picture)
+            self.assertEqual(work["centres"], [[0.47, 0.27]] * 360)
+            samples = work["survey"]["samples"]
+            self.assertEqual(work["survey"]["links"], [[0, 1]])
+            self.assertEqual(samples[114], [[115, 340, 0.2], None])
+            # Coordinates are in the new gate. The third component stays in millimetres.
+            self.assertEqual(samples[115], [[16.2, 168, 1.3], [210, 78]])
+            self.assertEqual(samples[192][0], [62.4, 168, 1.3])
+            self.assertEqual(samples[233], [[18, 340, 0.2], None])
+            self.assertEqual(samples[-1], [[144, 340, 0.2], None])
+            record(self.root / "Le-Papillon" / "Houdini", {"Stage.hiplc": b"recast"})
+            with self.assertRaisesRegex(ValueError, "source frame.*papillon"):
+                self.programme.tour({"receipt": "studio"}, entries, picture=picture)
+
     def test_hero_download_and_animation_match_the_stage_fitting(self):
         source = {
             "url": "La-Compagnie/Casting.html",
