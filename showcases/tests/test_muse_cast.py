@@ -86,6 +86,66 @@ class HeadStructure(unittest.TestCase):
         np.testing.assert_allclose(role_structure.sample(coords, u), u)
 
 
+class WalkingTake(unittest.TestCase):
+    def test_profile_replays_after_export_and_distinguishes_a_refit(self):
+        from atelier import role_reuse
+
+        first = role_sheet.role({"role_id": "A"})
+        actor = role_sheet.role(
+            {"role_id": "A", "animation_profile": {"arm_swing_deg": 17.8, "head_pitch_deg": 2.7}}
+        )
+        self.assertEqual(actor.walk.arm_swing_deg, 17.8)
+        self.assertEqual(actor, role_sheet.role(role_book.record(actor)))
+        self.assertNotEqual(role_reuse.fitting(first), role_reuse.fitting(actor))
+        with self.assertRaises(ValueError):
+            role_sheet.role({"role_id": "A", "animation_profile": {"pelvis_bob_m": 0.38}})
+
+    def test_pole_steering_cannot_change_leg_lengths_or_move_a_foot(self):
+        from atelier import role_stride
+
+        names = [
+            n + "." + s
+            for s in "LR"
+            for n in ("upperleg01", "upperleg02", "lowerleg01", "lowerleg02", "foot")
+        ]
+        p = np.zeros((57, 10, 3))
+        r = np.tile(np.eye(3), (57, 10, 1, 1))
+        for i in [0, 5]:
+            p[:, i : i + 5, 0] = 0.1 if i == 0 else -0.1
+            p[:, i : i + 5, 1] = [0.9, 0.7, 0.45, 0.2, 0]
+            p[:, i + 2, 2] = 0.16
+            p[28, i + 2, 0] += 0.03
+        before = p.copy()
+        role_stride.guide_knees({"names": names}, p, r)
+        np.testing.assert_allclose(p[:, [0, 4, 5, 9]], before[:, [0, 4, 5, 9]])
+
+        def lengths(q):
+            return np.linalg.norm(np.diff(q[:, [0, 2, 4, 5, 7, 9]], axis=1), axis=2)
+
+        np.testing.assert_allclose(lengths(p), lengths(before))
+        self.assertLess(abs(p[28, 2, 0] - 0.1), 0.01)
+        np.testing.assert_allclose(np.linalg.det(r), 1.0)
+
+    def test_first_roll_keeps_the_toe_on_the_floor(self):
+        from atelier import role_stride
+
+        # A flat shoe with four ground points. Only the heel may lift.
+        t = np.arange(1.0, 31.0, 0.25)
+        p = np.zeros((len(t), 1, 3))
+        p[..., 1] = 0.09
+        r = np.tile(np.eye(3), (len(t), 1, 1, 1))
+        points = np.array([[x, 0, z] for x in (-0.04, 0.04) for z in (-0.06, 0.18)])
+        sole = points, np.zeros((4, 1), int), np.ones((4, 1))
+        b = {"names": ["foot.R"], "bind_P": p[0], "bind_R": r[0], "parents": [-1]}
+        q, a = role_stride.push_off(b, p, r, t, sole)
+        toe = q[:, 0] + (a[:, 0] @ (points[1] - p[0, 0]))
+        np.testing.assert_allclose(toe[t <= 18] - points[1], 0, atol=1.0e-12)
+        h = q[:, 0] + (a[:, 0] @ (points[0] - p[0, 0]))
+        self.assertGreater(h[t == 18, 1].item(), 0.008)
+        np.testing.assert_allclose(q[t >= 23], p[t >= 23])
+        np.testing.assert_allclose(a[t >= 23], r[t >= 23])
+
+
 class CastSheet(unittest.TestCase):
     def test_paths_are_measurements_and_side_pairs_are_one_measure(self):
         row = {

@@ -166,7 +166,7 @@ def stature(actor, role):
     """Scale at the floor. The insert and three-person set also have stage marks."""
     from pxr import Gf, Usd, UsdGeom, UsdSkel, Vt
 
-    from . import muse_closeup, muse_performance, muse_retake
+    from . import muse_closeup, muse_performance, muse_retake, role_stride
 
     v = actor.GetVariantSets()
     mask = actor.GetChild("Face").GetChild("Mask")
@@ -190,12 +190,16 @@ def stature(actor, role):
             # Give the actor an attitude at rest. Ease out of this adjustment
             # as they reach a fully authored expression. Keep closed and
             # open-mouth blink correctives together, plus the separate gaze.
-            if name in ("Rest", "Bookmark") or not (role.smile or role.brow):
+            if name in ("Rest", "Bookmark") or not (name == "Promenade" or role.smile or role.brow):
                 continue
             rig = actor.GetChild("Rig")
             (path,) = UsdSkel.BindingAPI(rig).GetAnimationSourceRel().GetTargets()
             stage = actor.GetStage()
             anim = UsdSkel.Animation.Get(stage, path)
+            if name == "Promenade":
+                role_stride.perform(actor, anim, role.walk)
+                if not (role.smile or role.brow):
+                    continue
             channels = list(anim.GetBlendShapesAttr().Get())
             weights = anim.GetBlendShapeWeightsAttr()
             samples = [(t, weights.Get(t)) for t in weights.GetTimeSamples()]

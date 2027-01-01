@@ -44,7 +44,8 @@ def record(r):
             "accessories": {"headwear": r.hat, "glasses": r.glasses},
         },
         "animation_profile": {
-            "resting_facs": {"Smile": r.smile, "BrowRaise": max(0, r.brow), "BrowFurrow": max(0, -r.brow)}
+            **asdict(r.walk),
+            "resting_facs": {"Smile": r.smile, "BrowRaise": max(0, r.brow), "BrowFurrow": max(0, -r.brow)},
         },
     }
 
@@ -104,7 +105,17 @@ def players(count, seed):
                     },
                 },
                 "animation_profile": {
-                    "resting_facs": {"Smile": between(0.0, 0.72), "BrowRaise": between(0.0, 0.41)}
+                    "resting_facs": {"Smile": between(0.0, 0.72), "BrowRaise": between(0.0, 0.41)},
+                    "arm_swing_deg": between(14, 33),
+                    "arm_clearance_deg": between(0, 2.5),
+                    "elbow_base_deg": between(12, 24),
+                    "pelvis_bob_m": between(0.015, 0.032),
+                    "pelvis_sway_deg": between(3.2, 7.3),
+                    "pelvis_twist_deg": between(5.7, 11.7),
+                    "spine_pitch_deg": between(-2.5, 5.4),
+                    "chest_twist_deg": between(6, 11),
+                    "head_pitch_deg": between(-4.5, 4.7),
+                    "mood_hand_curl": between(17.0, 34.0),
                 },
             }
         )

@@ -49,6 +49,38 @@ class Build:
 
 
 @dataclass(frozen=True)
+class Walk:
+    """Physical measurements in the earlier role sheets. Cadence is set on stage."""
+
+    arm_swing_deg: float = 23.0
+    arm_clearance_deg: float = 0.0
+    elbow_base_deg: float = 18.0
+    pelvis_bob_m: float = 0.024
+    pelvis_sway_deg: float = 5.2
+    pelvis_twist_deg: float = 8.5
+    spine_pitch_deg: float = 1.0
+    chest_twist_deg: float = 8.0
+    head_pitch_deg: float = -1.25
+    mood_hand_curl: float = 23.0
+
+
+def walk_style(profile):
+    bounds = {
+        "arm_swing_deg": (5, 45),
+        "arm_clearance_deg": (0, 8),
+        "elbow_base_deg": (5, 40),
+        "pelvis_bob_m": (0.0, 0.05),
+        "pelvis_sway_deg": (0, 12),
+        "pelvis_twist_deg": (0, 16),
+        "spine_pitch_deg": (-10, 20),
+        "chest_twist_deg": (0, 18),
+        "head_pitch_deg": (-12, 18),
+        "mood_hand_curl": (0, 75),
+    }
+    return Walk(**{key: value(profile[key], *bounds[key]) for key in profile if key in bounds})
+
+
+@dataclass(frozen=True)
 class Role:
     key: str
     name: str
@@ -71,6 +103,7 @@ class Role:
     smile: float
     brow: float
     unmade: tuple
+    walk: Walk = Walk()
 
 
 HAIR = ("swept_bob", "short_textured", "curly_crop", "long_layered", "neat_part", "soft_waves", "pageboy")
@@ -218,7 +251,8 @@ def role(data):
     groom = section(data, "grooming")
     suit = section(data, "wardrobe")
     props = section(suit, "accessories")
-    cues = section(section(data, "animation_profile"), "resting_facs")
+    profile = section(data, "animation_profile")
+    cues = section(profile, "resting_facs")
     face, figure, unmade = measurements(body, 1 if identity.get("sex") == "male" else 0)
 
     def cloth(field):
@@ -277,6 +311,7 @@ def role(data):
         value(cues.get("Smile", 0)),
         value(cues.get("BrowRaise", 0)) - value(cues.get("BrowFurrow", 0)),
         tuple(sorted(unmade)),
+        walk_style(profile),
     )
 
 

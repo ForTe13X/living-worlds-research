@@ -11,6 +11,18 @@
     "grooming": {
       "hair_style": "swept_bob",
       "eye_color": "Amber-Hazel"
+    },
+    "animation_profile": {
+      "arm_swing_deg": 23,
+      "arm_clearance_deg": 0,
+      "elbow_base_deg": 18,
+      "pelvis_bob_m": 0.024,
+      "pelvis_sway_deg": 5.2,
+      "pelvis_twist_deg": 8.5,
+      "spine_pitch_deg": 1,
+      "chest_twist_deg": 8,
+      "head_pitch_deg": -1.25,
+      "mood_hand_curl": 23
     }
   },
   {
@@ -68,7 +80,17 @@
       "resting_facs": {
         "Smile": 0.44,
         "BrowRaise": 0.18
-      }
+      },
+      "arm_swing_deg": 29,
+      "arm_clearance_deg": 0.6,
+      "elbow_base_deg": 24,
+      "pelvis_bob_m": 0.03,
+      "pelvis_sway_deg": 6.1,
+      "pelvis_twist_deg": 10.8,
+      "spine_pitch_deg": -1.2,
+      "chest_twist_deg": 10,
+      "head_pitch_deg": -3,
+      "mood_hand_curl": 18
     }
   },
   {
@@ -127,7 +149,17 @@
       "resting_facs": {
         "Smile": 0.11,
         "BrowRaise": 0.32
-      }
+      },
+      "arm_swing_deg": 20,
+      "arm_clearance_deg": 2,
+      "elbow_base_deg": 15,
+      "pelvis_bob_m": 0.019,
+      "pelvis_sway_deg": 3.8,
+      "pelvis_twist_deg": 6.8,
+      "spine_pitch_deg": 3.4,
+      "chest_twist_deg": 8,
+      "head_pitch_deg": 2.5,
+      "mood_hand_curl": 31
     }
   },
   {
@@ -185,7 +217,17 @@
     "animation_profile": {
       "resting_facs": {
         "Smile": 0.63
-      }
+      },
+      "arm_swing_deg": 15,
+      "arm_clearance_deg": 0,
+      "elbow_base_deg": 12,
+      "pelvis_bob_m": 0.015,
+      "pelvis_sway_deg": 4.5,
+      "pelvis_twist_deg": 6.1,
+      "spine_pitch_deg": 1.3,
+      "chest_twist_deg": 5.6,
+      "head_pitch_deg": -4,
+      "mood_hand_curl": 19
     }
   },
   {
@@ -241,7 +283,17 @@
     "animation_profile": {
       "resting_facs": {
         "BrowRaise": 0.48
-      }
+      },
+      "arm_swing_deg": 31,
+      "arm_clearance_deg": 1,
+      "elbow_base_deg": 21,
+      "pelvis_bob_m": 0.026,
+      "pelvis_sway_deg": 6.8,
+      "pelvis_twist_deg": 10.4,
+      "spine_pitch_deg": -0.65,
+      "chest_twist_deg": 11,
+      "head_pitch_deg": -2,
+      "mood_hand_curl": 27
     }
   }
 ]

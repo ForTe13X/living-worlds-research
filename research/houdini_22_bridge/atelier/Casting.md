@@ -29,6 +29,21 @@ In the sample cast, start at frame 1 with the Muse. Compare frame 53 as her lips
 
 The fitter recovers the jaw arc from the lower crowns in three authored poses. It applies that motion through the lower face, with a separate cheek lift. The mouth lining and skin sample the same volume. Individual controls change the resting bite before the entire lower arch moves with the jaw. The animation still interpolates between sculpted shapes, including the closed-eye versions of each smile.
 
+## Direct the walk
+
+The company shares the 144-frame **Promenade**. Watch the first step at 14–24, the half-turn around 61 and the stop at 121–139. The right heel rises around the moving contact patch before the toe lifts. Pelvic height is limited by both leg lengths. Each knee follows a smoothed direction around the hip-to-ankle line. Shoulder, elbow and wrist follow with increasing delays. The fitter samples the hands, cuffs and sleeves against that player's clothes and drives each trouser fold from the final bend.
+
+Edit these fields directly in `animation_profile` and fit again. Values guide the performance. The solver blends them with the recorded motion, so an angle is not a hard limit on the result.
+
+| Measurements | Effect |
+| --- | --- |
+| `arm_swing_deg`, `arm_clearance_deg`, `elbow_base_deg` | Reach and separation of the arms |
+| `mood_hand_curl` | Grip during the swing |
+| `pelvis_bob_m`, `pelvis_sway_deg`, `pelvis_twist_deg` | Rise, transfer of weight and rotation |
+| `spine_pitch_deg`, `chest_twist_deg`, `head_pitch_deg` | Lean, counter-rotation and carriage |
+
+The pace, distance, footfalls and glance cues belong to the take. The adapter leaves the old cadence, stride length, knee lift and blink rate unused. The other takes keep their recorded body motion.
+
 ## Reuse a player
 
 Keep `Company`, `Players`, `source`, `Cast.usda` and the HIP together. One copy of the character library supplies the mesh topology, materials, skeleton and performances. Each player layer supplies its own changes to that library. You can reference `Cast.usda` twice and select different players and performances on the two references.
