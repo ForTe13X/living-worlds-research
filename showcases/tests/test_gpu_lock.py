@@ -75,6 +75,25 @@ class RenderLockTests(unittest.TestCase):
         with acquire_rtx4090_lock(self.lock, timeout=0):
             self.assertTrue(older.is_file())
 
+    def test_killed_waiter_leaves_no_gap_and_only_its_empty_ticket_is_retired(self):
+        prefix = f".{self.lock.name}-render-00000000000000000000-"
+        dead = self.lock.with_name(prefix + f"{_exited_pid()}-g9c0d18j.wait")
+        dead.touch()
+        with self.assertRaises(TimeoutError), acquire_rtx4090_lock(self.lock, timeout=0):
+            self.fail("Skipped the waiter's startup grace period")
+        old = time.time() - 15
+        os.utime(dead, (old, old))
+        with acquire_rtx4090_lock(self.lock, timeout=0):
+            self.assertFalse(dead.exists())
+        live = self.lock.with_name(prefix + f"{os.getpid()}-ve19bnwo.wait")
+        for path, body in ((live, b""), (dead, b"foreign")):
+            path.write_bytes(body)
+            os.utime(path, (old, old))
+            with self.assertRaises(TimeoutError), acquire_rtx4090_lock(self.lock, timeout=0):
+                self.fail("Skipped a live or unrelated waiter")
+            self.assertEqual(path.read_bytes(), body)
+            path.unlink()
+
     def test_a_pid_reader_cannot_block_the_next_render_batch(self):
         unlink = Path.unlink
         tries = []

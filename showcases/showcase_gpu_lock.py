@@ -20,6 +20,7 @@ _INITIAL_TEMP_DIR = Path(tempfile.gettempdir())
 DEFAULT_LOCK_PATH = _INITIAL_TEMP_DIR / "rtx4090_gpu.lock"
 _MARKER_RE = re.compile(r"render-[0-9a-f]{32}\.lock")
 _PID_RE = re.compile(r"(?m)^pid=(\d+)\s*$")
+_TICKET_RE = re.compile(r"[0-9]{20}-([1-9][0-9]{0,9})-[a-z0-9_]{8}\.wait")
 _DEAD_PID_MIN_AGE_SECONDS = 3.0
 
 
@@ -43,7 +44,8 @@ def resolve_lock_path(
 
 def _parse_marker_pid(marker: Path) -> int | None:
     try:
-        text = marker.read_bytes()[:4096].decode("utf-8", errors="replace")
+        with marker.open("rb") as stream:
+            text = stream.read(4096).decode("utf-8", errors="replace")
     except OSError:
         return None
     match = _PID_RE.search(text)
@@ -53,7 +55,7 @@ def _parse_marker_pid(marker: Path) -> int | None:
         pid = int(match.group(1))
     except ValueError:
         return None
-    return pid if pid > 0 else None
+    return pid if 0 < pid <= 0x7FFFFFFF else None
 
 
 def _is_pid_alive(pid: int) -> bool | None:
@@ -172,10 +174,35 @@ def _recover_expired(path: Path, stale_seconds: float) -> bool:
         return False
 
 
+def _abandoned_ticket(entry, prefix, meta):
+    """Retire only our empty wait files after their owner has actually exited."""
+    match = _TICKET_RE.fullmatch(entry.name[len(prefix) :])
+    if not match or meta.st_size or getattr(meta, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+        return False
+    pid = int(match[1])
+    if pid > 0x7FFFFFFF or _is_pid_alive(pid) is not False:
+        return False
+    # A killed POSIX waiter can leave its NamedTemporaryFile on disk.
+    # Windows normally closes and removes the ticket with the process.
+    try:
+        current = os.lstat(entry.path)
+        if (
+            not stat.S_ISREG(current.st_mode)
+            or current.st_nlink != 1
+            or current.st_size
+            or current.st_mtime_ns != meta.st_mtime_ns
+        ):
+            return False
+        os.unlink(entry.path)
+    except FileNotFoundError:
+        pass  # A concurrent waiter may have won the race.
+    except OSError:
+        return False
+    return True
+
+
 def _first(ticket, prefix, stale_seconds):
     """Give the oldest waiting render the next chance to make the directory."""
-    # NamedTemporaryFile is removed on process death on Windows. A POSIX
-    # SIGKILL can leave a file, so ignore old tickets without deleting them.
     os.utime(ticket, None)
     with os.scandir(ticket.parent) as siblings:
         for entry in siblings:
@@ -187,7 +214,12 @@ def _first(ticket, prefix, stale_seconds):
                 meta = entry.stat(follow_symlinks=False)
             except FileNotFoundError:
                 continue
-            if stat.S_ISREG(meta.st_mode) and time.time() - meta.st_mtime < stale_seconds:
+            if not stat.S_ISREG(meta.st_mode):
+                continue
+            age = time.time() - meta.st_mtime
+            if age >= _DEAD_PID_MIN_AGE_SECONDS and _abandoned_ticket(entry, prefix, meta):
+                continue
+            if age < stale_seconds:
                 return False
     return True
 
