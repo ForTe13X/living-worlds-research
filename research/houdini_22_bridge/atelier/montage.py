@@ -74,7 +74,7 @@ def conform(source, folder, shot, size):
             "-framerate",
             "24",
             "-start_number",
-            "1",
+            str(shot.get("source", 1)),
             "-i",
             frames(source),
             "-vf",

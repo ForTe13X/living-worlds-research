@@ -26,6 +26,17 @@ The camera and shoes drive the stereo footfalls. Add `--foley path/to/rain.wav` 
 
 The [GLB](atelier/Passage.md) carries the lamps, rain and moving camera. Open `Layout.html#frame=134` offline for the smile. The camera view approximates the changing depth of field on WebGL 2 hardware with a floating-point colour buffer. **Points** removes the blur to inspect the projections of 25 joints and surface marks. **Orbit 3D** isolates the figure. **Outside** keeps the set. The delivery adds the original frame sequence, synchronized wipe, H.264 copy and ProRes editing master.
 
+## Cut the performances together
+
+[À ton tour](atelier/Tour.md) carries the same walk from the bookshop to the studio, keeps a hand in motion across the mirror cut and returns to the opening smile. Use one edition with the seven complete deliveries in the [edit list](../../showcases/muse_cut.py). Keep the working edit two levels below the edition so the relative references still resolve when the finished cut moves to `A-Ton-Tour/Houdini`.
+
+```powershell
+python -B $run --out-dir "$work/Negative/Houdini" tour --edition $work
+python -B $run --out-dir "$work/A-Ton-Tour" deliver --take "$work/Negative/Houdini"
+```
+
+The cut uses the original location sound. Add `--score path/to/score.wav` to `tour` to mix a 33-second stereo recording at 48 kHz. In `Conform.hiplc`, inspect frame 376 through `/Cameras/Projection`. It corresponds to frame 160 in `Second-Sitting`. The gallery follows this same edit list when you jump from the film to a source take.
+
 ## Reuse a Houdini exposure
 
 For changes to the Copernicus paint or grade, `proof` reads the existing EXRs and runs the current finishing graph with CPU OpenCL. A film can keep its GPU lease. Start in the repository root with ordinary Python. Point `$work` at a directory containing your own renders.

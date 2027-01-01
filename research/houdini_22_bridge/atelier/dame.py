@@ -8,6 +8,7 @@ from pathlib import Path
 
 CAMERA = "/Cameras/Projection"
 SETTINGS = "/Render/Karma_XPU"
+PROJECTION = "/Render/Projection"
 
 
 def project(stage, shot, size):
@@ -34,7 +35,16 @@ def project(stage, shot, size):
         last = tops[i + 1][0] - 1 if i + 1 < len(tops) else shot["last"]
         offset.Set(shift, frame - 0.25)
         offset.Set(shift, last + 0.25)
-    settings = UsdRender.Settings.Get(stage, SETTINGS)
+    if shot.get("settings"):
+        # A later take may deactivate the settings of its parent set.
+        # Reference the active settings under a fresh, shared projection path.
+        native_settings = UsdRender.Settings.Get(stage, shot["settings"])
+        if not native_settings or not native_settings.GetPrim().IsActive():
+            raise ValueError(f"Missing filmed render settings for {shot['study']}")
+        settings = UsdRender.Settings.Define(stage, PROJECTION)
+        settings.GetPrim().GetReferences().AddInternalReference(native_settings.GetPath())
+    else:
+        settings = UsdRender.Settings.Get(stage, SETTINGS)
     settings.GetResolutionAttr().Set(Gf.Vec2i(width, height))
     settings.GetCameraRel().SetTargets([lens.GetPath()])
     for path in settings.GetProductsRel().GetTargets():
@@ -59,7 +69,7 @@ def print_layer(net, shot, name):
     source.setParms(
         {
             "filepath1": "$HIP/" + shot["directory"] + "/Theatre.usdc",
-            "timeoffset1": shot["first"] - 1,
+            "timeoffset1": shot["first"] - shot.get("source", 1),
             "timescale1": 1.0,
             "setstagemetadata": "no",
         }
@@ -172,6 +182,8 @@ def build(folder, shots, size, *, working=None):
     switch = net.createNode("switch", "Montage")
     for i, shot in enumerate(shots):
         name = shot["stem"].replace("-", "_")
+        if "source" in shot:
+            name = f"Cut_{i + 1:02d}_{name}"
         source = (
             print_layer(net, shot, name) if working is None else working_take(net, shot, name, working[i])
         )
@@ -200,7 +212,7 @@ def build(folder, shots, size, *, working=None):
             "setframespersecond": 1,
             "framespersecond": 24,
             "setrendersettings": 1,
-            "rendersettings": SETTINGS,
+            "rendersettings": PROJECTION if shots[0].get("settings") else SETTINGS,
         }
     )
     out.setDisplayFlag(True)

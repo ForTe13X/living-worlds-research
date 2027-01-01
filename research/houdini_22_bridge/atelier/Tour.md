@@ -1,0 +1,23 @@
+# À ton tour
+
+A woman catches sight of her double. The card, a touch at the glass and a second walk lead back to a smile already in progress.
+
+This 33-second film runs at 24 fps. Keep the seven original deliveries beside `A-Ton-Tour`. Open `Houdini/Conform.hiplc` and look through `/Cameras/Projection` on the `/stage/Projection` output. Each numbered branch loads one original set with its own cast. The shot switch, the stereo track and `/obj/Screen/Cut/Film` share frames 1 through 792. Select an input before its projection node to inspect the original camera.
+
+| Film frames | Performance | Source frames |
+| --- | --- | --- |
+| 1–48 | Le sourire | 1–48 |
+| 49–264 | Poste restante | 1–216 |
+| 265–336 | Le signet | 1–72 |
+| 337–375 | La passante | 1–39 |
+| 376–464 | La doublure · second sitting | 160–248 |
+| 465–480 | La passante | 129–144 |
+| 481–521 | Le miroir | 1–41 |
+| 522–551 | La doublure · second sitting | 294–323 |
+| 552–600 | Le miroir | 72–120 |
+| 601–744 | L’heure bleue | 1–144 |
+| 745–792 | Le sourire | 49–96 |
+
+The two changes into the studio preserve the clock of the original gestures. The bookshop footsteps continue across the cut. The second walk brings the rain forward under the mirror. The last frame leads back to the first.
+
+`Cuts.json` records each source folder, receipt digest, first exposure, scale and top crop. The aperture and camera offsets match the 1920 × 1024 gate. The prints include the source film finishes. The 3D timeline shows their underlying light and geometry. Reopen a source delivery to change the acting or the grade.

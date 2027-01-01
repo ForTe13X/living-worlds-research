@@ -5,7 +5,7 @@
     python -B showcases/houdini_premiere.py <character-dir> --character
 
 La dame de cœur leads the programme when the cut and all its sources are present.
-The character programme opens on L’heure bleue when the tracking shot is available.
+The character programme opens on À ton tour when the complete edit is available.
 Pause La doublure to compare its two sittings at the same frame with a wipe.
 Select an individual take to inspect the original framing. Use --without-poste
 to omit the opening and the combined cut.
@@ -27,9 +27,11 @@ from urllib.parse import quote
 from PIL import Image
 
 if __package__:
+    from . import muse_cut
     from .muse_viewer import walk_file
     from .showcase_media import FPS, encode_plates, file_digest, inspect_master, write_report
 else:
+    import muse_cut
     from muse_viewer import walk_file
     from showcase_media import FPS, encode_plates, file_digest, inspect_master, write_report
 
@@ -38,6 +40,22 @@ PAGE = "Houdini-Premiere.html"
 # Keep the shot list beside the poster selection. Every frame number is one-based,
 # just like the source sequence, including the first frame after a cut.
 NOTES = {
+    "tour": {
+        "title": "À ton tour",
+        "synopsis": "A card drifts onto a bench. By nightfall, the woman in the hat has borrowed her walk.",
+        "tech": "Houdini  ·  Stereo  ·  Original score",
+        "poster": 734,
+        "shots": True,
+        "cues": [
+            (1, "Two sitters"),
+            (49, "The calling card"),
+            (265, "Between the pages"),
+            (376, "A change of scene"),
+            (522, "The touch"),
+            (601, "The arcade"),
+            (745, "Your turn"),
+        ],
+    },
     "bleue": {
         "title": "L’heure bleue",
         "synopsis": "The lamps come on as she passes. By the second light, she knows who is following her.",
@@ -777,6 +795,44 @@ class Programme:
             )
         return result
 
+    def tour(self, actor: dict, entries: dict) -> dict:
+        """Follow each transition back to the same frame in the source rehearsal."""
+        package = Path(muse_cut.STEM)
+        archive = take_folder(self.root / package)
+        film = self.film(package, "tour", muse_cut.STEM, (15, 8), frame_count=muse_cut.COUNT)
+        record = manifest(archive / "manifest.json")
+        path = self.asset(archive, record, "Cuts.json")
+        data = json.loads(path.read_bytes())
+        shots = data["shots"]
+        expected = list(muse_cut.plan())
+        if (
+            record.get("avatar_sha256") != actor["receipt"]
+            or tuple(data["size"]) != muse_cut.SIZE
+            or data["fps"] != FPS
+            or len(shots) != len(expected)
+        ):
+            raise ValueError("The short needs its original cast, framing and edit")
+        stages = []
+        for shot, cut in zip(shots, expected, strict=True):
+            key = cut["key"]
+            work = entries.get(key, {})
+            source = take_folder(self.root / muse_cut.REELS[key][0]).resolve()
+            if (
+                any(shot.get(k) != v for k, v in cut.items())
+                or Path(shot["directory"]).is_absolute()
+                or (archive / shot["directory"]).resolve() != source
+                or file_digest(source / "manifest.json") != shot["manifest_sha256"]
+                or not work.get("rehearsal")
+                or cut["source"] + cut["last"] - cut["first"] > len(work["frames"])
+            ):
+                raise ValueError("Wrong take, source frame or rehearsal for " + key)
+            stages.append({k: cut[k] for k in ("key", "first", "last", "source")})
+        film["files"].append(["Cut list", self.url(path)])
+        film["stages"] = stages
+        if "score_sha256" not in record["sound"]:
+            film["foleyOnly"] = True
+        return film
+
     def short(self, actor: dict, study: str) -> dict:
         """Bind both GLB resolutions and the rehearsal to the filmed actor, set and clock."""
         evening = study == "bleue"
@@ -1438,6 +1494,8 @@ def build(
             if (take_folder(root / "Le-Sourire") / "manifest.json").is_file():
                 screenings["sourire"] = programme.short(alternate, "smile")
             entries = {**screenings, **entries}
+            if not without_poste and (take_folder(root / muse_cut.STEM) / "manifest.json").is_file():
+                entries = {"tour": programme.tour(alternate, entries), **entries}
             if details:
                 entries["closeup"] = details
             if roles.get("spreads"):
@@ -1456,7 +1514,10 @@ def build(
                     item["files"].extend(sculpture["files"])
         if (root / "Dressing-Room/manifest.json").is_file():
             wardrobe = programme.dressing_room(alternate, bool(rotations))
-            for item in (muse, *(entries.get(key) for key in ("bleue", "closeup", "sourire", "encore"))):
+            for item in (
+                muse,
+                *(entries.get(key) for key in ("tour", "bleue", "closeup", "sourire", "encore")),
+            ):
                 if item:
                     item["dressing"] = wardrobe["url"] + "#figure=1"
                     item["dressingMB"] = wardrobe["mb"]
@@ -1466,6 +1527,8 @@ def build(
     answer = "One hand stays" if lag >= 14 else "Withdrawal"
     for key, work in entries.items():
         work.update(NOTES["doublure" if key == "encore" else key])
+        if key == "tour" and work.get("foleyOnly"):
+            work["tech"] = "Houdini  ·  Stereo foley"
         if key == "encore":
             work["tech"] = "Houdini  ·  Close-up model  ·  Stereo foley"
         if work.get("figureOnly"):

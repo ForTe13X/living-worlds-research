@@ -35,6 +35,35 @@ def programme():
     ]
 
 
+class Tour(unittest.TestCase):
+    def test_repeated_studio_inserts_keep_the_location_clock(self):
+        import wave
+
+        from atelier import muse_tour
+
+        from showcases import muse_cut
+
+        audio = {}
+        for key, (_, study, _) in muse_cut.REELS.items():
+            sound = np.zeros((take.SHOOTS[study][1] * 2000, 2), dtype="<i2")
+            if key == "passante":
+                sound[60 * 2000, 0] = 12000
+            if key == "miroir":
+                sound[53 * 2000, 1] = 7000
+            audio[key] = sound.tobytes()
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            result = muse_tour.mix(folder, audio, None)
+            self.assertEqual(result["pairs"], 33 * 48000)
+            with wave.open(str(folder / "Foley.wav"), "rb") as f:
+                track = np.frombuffer(f.readframes(f.getnframes()), "<i2").reshape(-1, 2)
+            np.testing.assert_array_equal(np.flatnonzero(track[:, 0]), [(336 + 60) * 2000])
+            np.testing.assert_array_equal(np.flatnonzero(track[:, 1]), [(480 + 53) * 2000])
+            audio["bleue"] = audio["bleue"][:-4]
+            with self.assertRaisesRegex(ValueError, "production sound"):
+                muse_tour.mix(folder, audio, None)
+
+
 class GardenPlayers(unittest.TestCase):
     def test_dolly_leaves_the_bench_focus_pull_and_wipe_intact(self):
         p = mise.direction()
@@ -165,18 +194,18 @@ class Montage(unittest.TestCase):
             # Paint distinct RGB coordinates and a frame counter into a test chart.
             for shot, width, height, limit, tops in [
                 (shots[0], 360, 216, 49, [[1, 8], [49, 4]]),
-                (shots[1], 370, 200, 1, [[217, 0]]),
+                (dict(shots[1], source=3), 370, 200, 1, [[217, 0]]),
             ]:
                 y, x = np.indices((height, width))
                 chart = np.zeros((height, width, 3), np.uint8)
                 chart[:, :, 0] = x
                 chart[:, :, 1] = y
-                for i in range(1, limit + 1):
+                for i in range(1, limit + shot.get("source", 1)):
                     chart[:, :, 2] = i
                     Image.fromarray(chart).save(source / f"frames/shot.{i:04d}.png")
                 shot.update(scale=[width, height], tops=tops, last=shot["first"] + limit - 1)
                 montage.conform(source, path, shot, (360, 200))
-            for frame, colour in [(48, [0, 8, 48]), (49, [0, 4, 49]), (217, [5, 0, 1])]:
+            for frame, colour in [(48, [0, 8, 48]), (49, [0, 4, 49]), (217, [5, 0, 3])]:
                 with Image.open(path / f"frames/shot.{frame:04d}.png") as image:
                     self.assertEqual(image.size, (360, 200))
                     self.assertEqual(list(image.getpixel((0, 0))), colour)

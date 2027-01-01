@@ -788,6 +788,45 @@ class PremiereTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Promenade"):
                 join(actor)
 
+    def test_tour_follows_subclips_into_their_original_rehearsals(self):
+        from showcases import muse_cut
+
+        assemblies = {}
+        takes = {}
+        for key, (name, _, _) in muse_cut.REELS.items():
+            takes[key] = record(self.root / name / "Houdini", {"Stage.hiplc": key.encode()})
+            assemblies[key] = {"frames": [None] * 360, "rehearsal": key + "/On-Set.html"}
+        script = list(muse_cut.plan())
+        for cut in script:
+            key = cut["key"]
+            name = muse_cut.REELS[key][0]
+            cut.update(directory=f"../../{name}/Houdini", manifest_sha256=takes[key])
+        path = self.root / muse_cut.STEM / "Houdini"
+
+        def project():
+            sheet = {"fps": 24, "size": muse_cut.SIZE, "shots": script}
+            record(path, {"Cuts.json": json.dumps(sheet).encode()}, avatar_sha256="studio", sound={})
+            film = {"files": []}
+            with patch.object(self.programme, "film", return_value=film):
+                return self.programme.tour({"receipt": "studio"}, assemblies)
+
+        view = project()
+        self.assertTrue(view["foleyOnly"])
+
+        def local(f):
+            item = next(s for s in view["stages"] if s["first"] <= f <= s["last"])
+            return item["key"], f - item["first"] + item["source"]
+
+        self.assertEqual(local(375), ("passante", 39))
+        self.assertEqual(local(376), ("encore", 160))
+        self.assertEqual(local(522), ("encore", 294))
+        self.assertEqual(local(745), ("sourire", 49))
+        self.assertEqual(local(792), ("sourire", 96))
+        # A correct digest alone cannot establish the selected gesture.
+        script[4]["source"] += 1
+        with self.assertRaisesRegex(ValueError, "source frame"):
+            project()
+
     def test_short_films_bind_each_glb_to_the_same_actor_and_exposure_clock(self):
         actor = {"receipt": "studio"}
         for study, stem, count, size, cast, kind, model in (

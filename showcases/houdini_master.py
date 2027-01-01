@@ -23,8 +23,10 @@ import numpy as np
 from PIL import Image
 
 if __package__:
+    from . import muse_cut
     from .showcase_media import FPS, file_digest
 else:
+    import muse_cut
     from showcase_media import FPS, file_digest
 
 PRINTS = {
@@ -38,7 +40,11 @@ PRINTS = {
     "smile": ("Le-Sourire", 96),
     "bleue": ("Heure-Bleue", 144),
 }
-CUTS = {"dame": ("La-Dame-de-Coeur", 432), "reprise": ("La-Dame-de-Coeur", 552)}
+CUTS = {
+    "dame": ("La-Dame-de-Coeur", 432),
+    "reprise": ("La-Dame-de-Coeur", 552),
+    "tour": (muse_cut.STEM, muse_cut.COUNT),
+}
 AUDIO = "Foley.wav"
 RATE = 48000
 
