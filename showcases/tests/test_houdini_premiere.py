@@ -26,9 +26,10 @@ def png(size, value=0):
 
 def record(folder, assets, *, manifest="manifest.json", **fields):
     files = {}
+    for parent in {(folder / name).parent for name in assets}:
+        parent.mkdir(parents=True, exist_ok=True)
     for name, data in assets.items():
         path = folder / name
-        path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)
         files[name] = hashlib.sha256(data).hexdigest()
     receipt = folder / manifest
@@ -98,21 +99,25 @@ class PremiereTests(unittest.TestCase):
         self.addCleanup(media.stop)
 
     def test_shared_cast_checked_once_per_publication_and_again_if_replaced(self):
-        path = self.root / "Hair.usdc"
-        path.write_bytes(b"groom")
-        record = {"files": {path.name: premiere.file_digest(path)}}
-        room = premiere.Programme(self.root, "ffprobe", batch_links=True)
-        with patch.object(premiere, "file_digest", wraps=premiere.file_digest) as digest:
-            for _ in range(3):
-                self.assertEqual(room.asset(self.root, record, path.name), path)
-            with self.assertRaisesRegex(ValueError, "Conflicting receipts"):
-                room.asset(self.root, {"files": {path.name: "other"}}, path.name)
-            room.verify_links()
-            digest.assert_called_once_with(path)
-        room.asset(self.root, record, path.name)
-        path.write_bytes(b"other")
-        with self.assertRaisesRegex(ValueError, "Hair.usdc"):
-            room.verify_links()
+        for name in ("Hair.usdc", "Cards/1/2.js"):
+            with self.subTest(name=name):
+                room = premiere.Programme(self.root, "ffprobe", batch_links=True)
+                path = self.root / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b"groom")
+                receipt = {"files": {name: premiere.file_digest(path)}}
+                with patch.object(premiere, "file_digest", wraps=premiere.file_digest) as digest:
+                    for _ in range(3):
+                        self.assertEqual(room.asset(self.root, receipt, name), path)
+                    with self.assertRaisesRegex(ValueError, "Conflicting receipts"):
+                        room.asset(self.root, {"files": {name: "other"}}, name)
+                    digest.assert_not_called()
+                    room.verify_links()
+                    digest.assert_called_once_with(path)
+                room.asset(self.root, receipt, name)
+                path.write_bytes(b"other")
+                with self.assertRaisesRegex(ValueError, path.name):
+                    room.verify_links()
 
     def test_cut_tracks_the_same_sibling_takes_after_relocation(self):
         sources = {key: Path(key) / "Houdini" for key in ("poste", "signet", "passante")}
@@ -341,6 +346,8 @@ class PremiereTests(unittest.TestCase):
         self.probe.side_effect = None
         frame = "frames/shot.0002.png"
         (folder / frame).write_bytes(png((16, 9)))
+        # Neither failure below may be masked by a later broken frame.
+        (folder / "frames/shot.0003.png").write_bytes(b"")
         with self.assertRaisesRegex(ValueError, "changed file .*shot.0002.png"):
             premiere.build(self.root)
         receipt = folder / "manifest.json"

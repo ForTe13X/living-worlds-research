@@ -308,13 +308,20 @@ def image_size(path: Path, content: bytes | None = None) -> tuple[int, int]:
 def verify_prints(folder, data, names):
     """Check each numbered PNG once, using the same bytes for both checks."""
     size = data["width"], data["height"]
-    for i, name in enumerate(names, 1):
+
+    def check(item):
+        i, name = item
         frame = recorded(folder, data, name)
         content = frame.read_bytes() if frame.is_file() else b""
         if not content or hashlib.sha256(content).hexdigest() != data["files"][name]:
             raise ValueError(f"Missing or changed file {frame}")
         if image_size(frame, content) != size:
             raise ValueError(f"Unexpected dimensions at frame {i} of {data['stem']}")
+
+    # Keep two compressed images in flight. Surface the first broken
+    # frame in projection order, even when a later read finishes first.
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        list(pool.map(check, enumerate(names, 1)))
 
 
 class Programme:
@@ -336,9 +343,9 @@ class Programme:
     def asset(self, folder: Path, data: dict, name: str) -> Path:
         path = recorded(folder.resolve(), data, name)
         expected = data["files"][name]
-        # These large resources are linked, never interpreted here. Resolve each
-        # use inside its own take, then read each distinct path once at publication.
-        if self.links is not None and path.suffix.lower() in (".usdc", ".usdz", ".glb", ".html"):
+        # Resolve every use inside its own take. Batch the digest of each
+        # distinct link, including the split JS payloads for offline GLBs.
+        if self.links is not None and path.suffix.lower() in (".usdc", ".usdz", ".glb", ".html", ".js"):
             if self.links.setdefault(path, expected) != expected:
                 raise ValueError(f"Conflicting receipts for {path}")
             return path
