@@ -22,6 +22,36 @@ def eyes(c, hue, radius):
     return c + (adjusted - c) * (0.95 * mask[:, None])
 
 
+def cornea(c, radius):
+    """A cooler return across the sclera, fading into the two canthi."""
+    white = fade(5.49, 6.64, radius) * fade(13.7, 9.37, radius)
+    # Keep the tears, reflections and painted window in the bright part
+    # of the curve. Keep the iris tint inside its own limbus.
+    bounce = white * fade(0.51, 0.23, c[:, 0]) * fade(0.012, 0.080, c[:, 0])
+    return c + c[:, :1] * bounce[:, None] * np.array([0.215, 0.316, 0.404])
+
+
+def eye_radius(prim):
+    from . import muse_skin, muse_swatches
+
+    rows, cols, *_ = muse_swatches.layout(prim)
+    side = 1 if prim.GetName() == "RightEye" else -1
+    _, _, radius = muse_skin.iris_chart(side, np.linspace(0, 1, cols), np.linspace(0, 1, rows))
+    return radius.ravel()
+
+
+def glaze(prim):
+    from .muse_performance import GAZE
+    from .stage import _vec
+
+    radius = eye_radius(prim)
+    for key in ("displayColor", *(key + "Paint" for key in GAZE)):
+        attr = prim.GetAttribute("primvars:" + key)
+        if attr and attr.HasValue():
+            c = np.asarray(attr.Get(), dtype=float)
+            attr.Set(_vec(cornea(c, radius)))
+
+
 def dye(c, role, silver):
     """Conserve light bands along a whole strand as it greys."""
     brown = role.depth - 0.63
@@ -80,12 +110,7 @@ def shade(c, prim, role):
     if name in ("LeftEye", "RightEye"):
         if role.eyes == "Amber-Hazel":
             return None
-        from . import muse_skin, muse_swatches
-
-        rows, cols, *_ = muse_swatches.layout(prim)
-        side = 1 if name == "RightEye" else -1
-        _, _, radius = muse_skin.iris_chart(side, np.linspace(0, 1, cols), np.linspace(0, 1, rows))
-        return eyes(c, role.eyes, radius.ravel())
+        return eyes(c, role.eyes, eye_radius(prim))
     if name == "Brows":
         return 0.38 * c + 0.62 * dye(c, role, role.silver * 0.34)
     targets = prim.GetRelationship("material:binding").GetTargets()

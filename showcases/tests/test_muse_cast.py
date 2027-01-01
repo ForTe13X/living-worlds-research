@@ -252,6 +252,82 @@ class CastSheet(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "fold"):
             fold.apply(np.array([[0.5, 0, 0]]), np.array([[0, 0, 1.0]]))
 
+    def test_lid_paint_stays_off_the_margin_and_the_back_of_the_head(self):
+        from atelier.role_expression import orbital_tone
+
+        for cols in (328, 800):
+            grid = np.ones((92, cols, 3))
+            grid[..., 0] = 31.0
+            grid[:, 1, 2] = -84.0
+            tone = np.full(grid.shape, 0.4)
+            n = int(31 * cols / 800)
+            tone[71 - n : 79 - n] = 0.06
+            before = tone.copy()
+            orbital_tone(grid, tone, 75)
+            self.assertGreater(tone[75 - n, 5, 0], 0.2)
+            np.testing.assert_array_equal(tone[:, 1], before[:, 1])
+            np.testing.assert_array_equal(tone[74:], before[74:])
+            np.testing.assert_array_equal(tone[:15], before[:15])
+
+    def test_walking_fold_keys_retain_all_expression_samples(self):
+        from types import SimpleNamespace
+
+        from atelier import role_stride
+
+        names = [f"{bone}.{side}" for side in "LR" for bone in ("upperleg01", "lowerleg01", "foot")]
+        straight = np.array([[0.0, 1.0, 0.0], [0.0, 0.5, 0.0], [0.0, 0.0, 0.0]] * 2)
+        move = np.stack([straight.copy()] * 3)
+        move[1, -1] = [0.0, 0.3, 0.4]
+        original = np.array(
+            [
+                [0.0, 0.0, 0.0, 0.2, 0.0, 0.2],
+                [1.0, 0.0, 0.0, 0.4, 0.75, 0.3],
+                [0.37, 0.59, 0.0, 0.2, 0.94, 0.0],
+            ],
+            dtype=np.float32,
+        )
+        source = SimpleNamespace(Get=lambda t: original[int(t) - 1])
+        rows = role_stride.walking_paint(
+            source,
+            ["Smile", "BlinkSmile", "KneeL", "Breeze", "LookLeft", "KneeR"],
+            [1.0, 2.0, 3.0],
+            names,
+            move,
+        )
+        # A new opinion can hide the entire old attribute. Each read must
+        # refer to the original take, not a held frame at the new strength.
+        expected = original.copy()
+        original[:] = original[0]
+        np.testing.assert_array_equal(rows[:, [0, 1, 3, 4]], expected[:, [0, 1, 3, 4]])
+        np.testing.assert_array_equal(rows[:, 2], 0.0)
+        np.testing.assert_array_equal(rows[:, 5], [0.0, 1.0, 0.0])
+
+    def test_lock_motion_and_pigment(self):
+        from atelier import role_fibres
+
+        # A translated guide must carry the exact loose fibres with it.
+        # The last column wraps back to the first.
+        h, a = np.meshgrid(np.linspace(0.0, 0.16, 23), np.arange(24) * np.pi / 12, indexing="ij")
+        p = np.stack([0.011 * np.sin(a) + 0.09, h, 0.006 * np.cos(a)], axis=-1)
+        wind = np.broadcast_to([0.003, 0.002, -0.005], p.shape)
+        colour = np.broadcast_to([1.63, 0.67, 0.24], p.shape)
+        dyed = role_fibres.chestnut(colour)
+        np.testing.assert_allclose(dyed[..., 0] / dyed[..., 1], 1.63 / 0.67)
+        self.assertLess(dyed.max(), 0.37)
+        for hero in (False, True):
+
+            def sample(lock, hero=hero):
+                return role_fibres.dress(lock, wind, dyed, np.zeros(3), 8, np.random.default_rng(675), hero)
+
+            rest, width, paint, offset = sample(p)
+            np.testing.assert_allclose(offset, np.broadcast_to(wind[0, 0], rest.shape), atol=1e-9)
+            self.assertTrue(np.all(width > 0))
+            self.assertLess(width.max(), 0.00021)
+            self.assertEqual(width.shape, rest.shape[:2])
+            self.assertEqual(rest.shape, paint.shape)
+            self.assertTrue(np.isfinite(rest).all())
+            np.testing.assert_array_equal(rest, sample(p)[0])
+
     def test_irises_and_rims(self):
         pigment = np.array([[0.005, 0.005, 0.005], [0.105, 0.057, 0.017], [0.54, 0.45, 0.4]])
         result = role_colour.eyes(pigment, "Steel-Blue", np.array([3.4, 3.4, 3.4]))
@@ -262,6 +338,9 @@ class CastSheet(unittest.TestCase):
         changed = role_colour.eyes(identical, "Steel-Blue", np.array([0.5, 1.97, 3.4, 5.39, 9.0]))
         np.testing.assert_array_equal(changed[[0, 1, 3, 4]], identical[[0, 1, 3, 4]])
         np.testing.assert_allclose(changed[2], result[1])
+        lit = role_colour.cornea(changed, np.array([0.5, 1.97, 3.4, 5.39, 9.0]))
+        np.testing.assert_allclose(lit[:4], changed[:4])
+        self.assertGreater(lit[4, 2], changed[4, 2])
         for wire in (True, False):
             phase = np.arange(160) * np.pi / 80.0
             x, y = role_spectacles.bezel(phase, wire)

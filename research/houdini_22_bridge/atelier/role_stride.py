@@ -253,11 +253,21 @@ def dress(actor, cache, bind, p, r):
     return needed, margins
 
 
+def walking_paint(weights, channels, times, names, positions):
+    """Read the complete source performance before writing any stronger USD opinions."""
+    from . import muse_performance
+
+    samples = np.stack([np.asarray(weights.Get(float(t)), dtype=np.float32) for t in times])
+    knees = [channels.index("Knee" + k) for k in "LR"]
+    samples[:, knees] = [muse_performance.drape([], names, joints) for joints in positions]
+    return samples
+
+
 def perform(actor, anim, style):
     """Retarget the component's own rig and keep compression folds in time."""
     from pxr import Usd, UsdSkel, Vt
 
-    from . import fittings, muse_binding, muse_performance
+    from . import fittings, muse_binding
 
     rig = UsdSkel.Skeleton(actor.GetChild("Rig"))
     cache = UsdSkel.Cache()
@@ -278,11 +288,12 @@ def perform(actor, anim, style):
     dress(actor, cache, bind, p, r)
     offsets, turns = motion.local(bind, p, r)
     channels = list(anim.GetBlendShapesAttr().Get())
-    indices = [channels.index("Knee" + k) for k in "LR"]
     weights = anim.GetBlendShapeWeightsAttr()
-    for t, x, q, joints in zip(times, offsets, turns, p, strict=True):
+    # USD composes time samples as a single value. The first knee key in
+    # the fitting layer would otherwise mask every subsequent facial pose.
+    samples = walking_paint(weights, channels, times, bind["names"], p)
+    for t, x, q, sample in zip(times, offsets, turns, samples, strict=True):
         if not anim.SetTransforms(muse_binding.matrices(x, q), t):
             raise ValueError(f"Could not set the walking pose at {t}")
-        sample = np.array(weights.Get(t), dtype=np.float32)
-        sample[indices] = muse_performance.drape([], bind["names"], joints)
-        weights.Set(Vt.FloatArray.FromNumpy(sample), t)
+        if not weights.Set(Vt.FloatArray.FromNumpy(sample), t):
+            raise ValueError(f"Could not write the shape weights at {t}")

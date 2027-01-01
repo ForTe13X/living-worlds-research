@@ -54,7 +54,7 @@ main:before{content:"";position:absolute;inset:0;opacity:.35;background:linear-g
 #stage:active{cursor:grabbing}
 #stage canvas{display:block}
 #labels{display:flex;text-align:center;pointer-events:none;justify-content:space-between;z-index:2}
-#labels div{width:100%;display:flex;align-items:center;flex-direction:column;justify-content:flex-end;min-width:0;gap:5px;padding:0 10px 17px}
+#labels>div{width:100%;display:flex;align-items:center;flex-direction:column;justify-content:flex-end;min-width:0;gap:5px;padding:0 10px 17px}
 #labels b{font:italic 22px/1 var(--serif);letter-spacing:-.02em}
 #labels b,#labels small{display:block;text-overflow:ellipsis;white-space:nowrap;overflow:hidden;max-width:100%}
 #labels small{letter-spacing:.12em;font-size:10px}
@@ -67,7 +67,7 @@ main:before{content:"";position:absolute;inset:0;opacity:.35;background:linear-g
 #status button{color:inherit;text-decoration:underline}
 #download{display:inline-flex;align-items:center;gap:7px;color:inherit;text-decoration:none;position:absolute;right:22px;top:21px;padding:3px 0;border-bottom:1px solid #5b382764;z-index:3}
 #download:hover{color:var(--red)}
-#stage[data-mode=portrait]~#labels div,#stage[data-mode=tailor]~#labels div{padding-bottom:22px;color:var(--paper);text-shadow:0 1px 8px #35211498;background:linear-gradient(transparent calc(100% - 120px),#2e1d11aa)}
+#stage[data-mode=portrait]~#labels>div,#stage[data-mode=tailor]~#labels>div{padding-bottom:22px;color:var(--paper);text-shadow:0 1px 8px #35211498;background:linear-gradient(transparent calc(100% - 120px),#2e1d11aa)}
 #stage[data-mode=portrait]~#labels b{font-size:26px}
 #ticks{position:absolute;top:0;bottom:0;right:18px;width:44px;color:#422c1ca8;font-size:10px;pointer-events:none}
 #ticks span{position:absolute;right:0;white-space:nowrap;display:flex;align-items:center;gap:5px;transform:translateY(50%)}
@@ -80,14 +80,22 @@ footer{grid-row:3;grid-column:1/-1;display:flex;gap:22px;align-items:center;padd
 #play:hover{background:var(--red)}
 #play svg{fill:currentColor;stroke:none}
 #play[aria-pressed=true] .start,#play[aria-pressed=false] .stop{display:none}
-#scrub{appearance:none;background:linear-gradient(to right,var(--red) var(--progress),#39231334 var(--progress)) center/100% 2px no-repeat;min-width:0;flex:1;height:32px;cursor:pointer}
+#scrub{appearance:none;background:linear-gradient(to right,var(--red) var(--progress),#39231334 var(--progress)) center/100% 2px no-repeat;width:0;min-width:0;flex:1 1 0%;height:32px;cursor:pointer}
 #scrub::-webkit-slider-thumb{appearance:none;background:var(--red);width:11px;height:11px;transform:rotate(45deg)}
-#frame{white-space:nowrap;font-size:13px;font-weight:600}
-#frame span{opacity:.61;font-weight:400}
+#frame{white-space:nowrap;font-size:13px;font-weight:600;width:4.8em;text-align:right}
+#rate{border:1px solid var(--line);min-width:44px;border-radius:22px;font:600 15px var(--serif);padding:0}
+#rate[aria-pressed=true]{background:var(--red);color:var(--paper)}
+.marks{display:flex;gap:2px;pointer-events:auto;cursor:help;align-items:center}
+.marks:before,.marks:after{content:'L';margin-right:3px;color:#67513a;font:10px Consolas,monospace}
+.marks:after{content:'R';margin-right:0;margin-left:3px}
+.marks i{height:6px;display:block;border-radius:2px;width:7px;font-size:0;background-color:#44281629}
+.marks i:nth-child(even){width:16px}
+.marks i:nth-child(2){margin-right:8px}
+.marks i.down{background-color:var(--red)}
 #mobile{display:none}
 @media(max-height:660px){aside{gap:12px;padding-top:16px;padding-bottom:12px}h1{font-size:34px}#help{display:none}.member{min-height:42px;padding:9px 3px}header{padding-block:8px}footer{padding-block:7px}}
 @media(max-width:879px){
-.shell{grid-template-columns:1fr;grid-template-rows:auto auto minmax(0,1fr) auto;min-height:415px}
+.shell{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr) auto;min-height:415px}
 header{padding:11px 15px}.brand{gap:6px}.brand span{display:none}.brand strong{font-size:23px}.brand svg{width:24px;height:24px}
 aside{display:none}
 main{grid-row:3;grid-column:1}
@@ -97,7 +105,7 @@ main{grid-row:3;grid-column:1}
 #framing{margin:0}.tools{gap:4px}
 #framing button{padding:0 8px;font-size:13px}
 footer{grid-row:4;padding:10px 14px calc(10px + env(safe-area-inset-bottom));gap:10px}
-#rate{display:none}.controls{gap:0}
+.controls{gap:0}
 #actions{left:8px;top:7px}#download{right:16px;top:13px}
 }
 @media(max-width:540px){
@@ -107,8 +115,8 @@ header{padding:7px 10px;gap:6px}.tools{gap:1px}
 #pair span{display:none}
 #framing button{padding:0 7px}
 #framing button[aria-pressed=true]:after{left:7px;right:7px}
-.controls button{width:26px}#play{width:34px;height:34px}#frame{font-size:11px}
-#labels b,#stage[data-mode=portrait]~#labels b{font-size:19px}#labels small{font-size:9px;letter-spacing:.04em}#labels div{padding-bottom:15px}
+.controls button{width:26px}#play{width:34px;height:34px}#frame{font-size:11px}#rate{min-width:30px;min-height:30px;font-size:13px}footer{gap:5px}
+#labels b,#stage[data-mode=portrait]~#labels b{font-size:19px}#labels small{font-size:9px;letter-spacing:.04em}#labels>div{padding-bottom:15px}
 #ticks{right:7px}
 }
 @media(max-width:355px){.brand strong{font-size:17px}.brand svg{display:none}#framing button{font-size:12px;padding:0 5px}}
@@ -127,7 +135,7 @@ header{padding:7px 10px;gap:6px}.tools{gap:1px}
 <div class="micro" id="volume"></div>
 <h1 lang="fr">La<br><em>compagnie</em></h1>
 <nav id="list" aria-label="Performers"></nav>
-<p id="help">Drag to turn. Scroll to move closer.<br>Use the arrow keys to change players.</p>
+<p id="help">Drag to turn. Scroll to move closer.<br>Arrows change players. S slows the walk.<br>In Figure, J shows joints and foot contact.</p>
 </aside>
 <label id="mobile"><span class="micro">La compagnie</span><select id="choose" aria-label="Performer"></select></label>
 <main>
@@ -135,7 +143,7 @@ header{padding:7px 10px;gap:6px}.tools{gap:1px}
 <div id="seam" hidden></div><div id="ticks" class="mono" hidden></div><div id="labels" aria-live="polite"></div>
 <div id="actions">
 <button id="clay" aria-label="Clay study" title="Clay study (G)" aria-pressed="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3c-6 3-6 15 0 18M12 3c6 3 6 15 0 18M3 12h18"/></svg></button>
-<button id="rig" aria-label="Joints" title="Show the skeleton (J)" aria-pressed="false"><svg viewBox="0 0 24 24"><circle cx="5" cy="6" r="2.5"/><circle cx="19" cy="7" r="2.5"/><circle cx="11" cy="18" r="2.5"/><path d="M6 8 10 16M17.5 9l-5 7M8 6l8 .8"/></svg></button>
+<button id="rig" aria-label="Joints" title="Show joints and boot contacts in Figure (J)" aria-pressed="false"><svg viewBox="0 0 24 24"><circle cx="5" cy="6" r="2.5"/><circle cx="19" cy="7" r="2.5"/><circle cx="11" cy="18" r="2.5"/><path d="M6 8 10 16M17.5 9l-5 7M8 6l8 .8"/></svg></button>
 <button id="eyewear" aria-label="Remove eyewear" title="Remove eyewear (E)" aria-pressed="false" hidden><svg viewBox="0 0 24 24"><circle cx="6" cy="13" r="4.4"/><circle cx="18" cy="13" r="4.4"/><path d="M10.4 13q1.6-2 3.2 0M1.6 13l1-6M22.4 13l-1-6"/></svg></button>
 <button id="reset" aria-label="Reset camera" title="Reset camera (R)"><svg viewBox="0 0 24 24"><path d="M4 4v6h6M4 10a8.2 8.2 0 1 1 1.7 8"/></svg></button>
 </div>
@@ -149,7 +157,7 @@ header{padding:7px 10px;gap:6px}.tools{gap:1px}
 <button id="next" aria-label="Next frame" title="Next frame (.)"><svg viewBox="0 0 24 24"><path d="M19 5v14M6 5l10 7-10 7Z"/></svg></button>
 </div>
 <input id="scrub" aria-label="Frame in the walk" type="range" min="1" max="144" step=".25" value="61.5">
-<output id="frame" class="mono" for="scrub"></output><span class="micro" id="rate">24 fps</span>
+<output id="frame" class="mono" for="scrub"></output><button id="rate" title="Quarter speed (S) · 24 fps at full speed" aria-label="Quarter speed" aria-pressed="false">1×</button>
 </footer>
 </div>
 <script type="application/json" id="players">@@PLAYERS@@</script>

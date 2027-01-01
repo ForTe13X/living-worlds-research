@@ -60,6 +60,52 @@ def nasal_support(neutral, posed, amount):
     return mix(posed, neutral + amount * travel, 0.697 * k)
 
 
+def orbital_tone(chart, colours, end):
+    """Ease a painted crease without blurring the lid margin or freckles.
+
+    The old pigment carries the shadow of a much deeper fold. Interpolate
+    its broad tone from the skin above and below, in the original material
+    chart. Keep rapid changes relative to the local pigment on each row.
+    """
+    density = chart.shape[1] / 800
+    count = round(56 * density)
+    if count < 12 or end < count:
+        raise ValueError("Expected the lower orbital band of the mask")
+    band = slice(end - count, end)
+    points = chart[band][::-1]
+    strip = colours[band][::-1]
+    x, _, z = points[round(27 * density)].T
+    a = np.abs(x)
+    side = fade(13, 24, a) * fade(51, 39, a) * fade(-31, -10, z)
+    row = np.arange(count) / density
+    trough = fade(10, 24, row) * fade(51, 35, row)
+    crest = fade(6, 13, row) * fade(30, 19, row)
+    local = strip.copy()
+    for _ in range(max(1, round(8 * density**2))):
+        local = 0.50 * local + 0.25 * (np.roll(local, 1, axis=1) + np.roll(local, -1, axis=1))
+        local[1:-1] = 0.50 * local[1:-1] + 0.25 * (local[2:] + local[:-2])
+    # The first few millimetres still turn inwards towards the eye.
+    upper = local[round(14 * density)]
+    cheek = local[round(49 * density)]
+    bridge = mix(0.48 * upper + 0.37 * cheek, cheek, fade(14, 51, row)[:, None])
+    contrast = (0.76 * trough + 0.47 * crest)[:, None] * side
+    repaired = bridge * (strip + 0.044) / (local + 0.044)
+    strip[:] = mix(strip, repaired, contrast)
+
+
+def eyelid_paint(mask):
+    from . import muse_swatches
+    from .stage import _vec
+
+    rows, cols, _, cuts = muse_swatches.layout(mask)
+    chart = muse_swatches.coordinates(mask).reshape(rows, cols, 3)
+    for name in ("displayColor", "HalfSmilePaint", "SmilePaint"):
+        pigment = mask.GetAttribute("primvars:" + name)
+        rgb = np.array(pigment.Get(), dtype=float).reshape(chart.shape)
+        orbital_tone(chart, rgb, cuts[3])
+        pigment.Set(_vec(rgb))
+
+
 def lower_lid(q, shape, cuts):
     """Soften the hollow below the tarsus, with both lid margins fixed."""
     rows, cols = shape

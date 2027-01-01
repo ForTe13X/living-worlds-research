@@ -14,6 +14,7 @@ const sheet=['portrait','figure','tailor'];
 const ruler= Math.max(1.94,...cast.map(r=>(r.height+(r.hat==='fedora'?11:5))/100));
 const state={current:0,pin:null,frame:61.5,mode:'portrait',yaw:0,pitch:0,zoom:1,rig:false,clay:false,eyewear:false};
 const members=[],lights=new Map();
+let speed=1;
 let renderer,ready=false,pending=false,loading=false,playing=false,last=0;
 
 function selections(){
@@ -55,6 +56,69 @@ async function* pages(i){
   }
 }
 
+// Follow the direction of travel, leaving the short weight transfers visible.
+// Work in metres after each actor's floor scale. Only the root track is read.
+function travelling(stage){
+  const root=stage.nodes.get('root');
+  const track=stage.action.getClip().tracks.find(t=>t.name===root.name+'.position');
+  if(!track)throw Error('Missing root translation in walk');
+  root.parent.updateWorldMatrix(true,false);
+  const curve=track.createInterpolant();
+  const line=Array.from({length:144},(_,i)=>{
+    const p=new T.Vector3().fromArray(curve.evaluate(i/24));
+    p.applyMatrix4(root.parent.matrixWorld);
+    p.y=0;
+    return p;
+  });
+  const dolly=line.map((_,i)=>{
+    const p=new T.Vector3();
+    let total=0;
+    for(let k=-16;k<=16;k++){
+      const weight=Math.exp(-.5*(k/5.5)**2);
+      p.addScaledVector(line[clamp(i+k,0,143)],weight);
+      total+=weight;
+    }
+    return p.divideScalar(total);
+  });
+  const out=new T.Vector3();
+  return t=>{
+    const f=clamp(t-1,0,143),i=Math.floor(f);
+    return out.lerpVectors(dolly[i],dolly[Math.min(i+1,143)],f-i);
+  };
+}
+
+// Use the deformed boot geometry, including forefoot flex. A toe joint can
+// be several centimetres above the floor while the sole is still planted.
+function supports(stage){
+  const v=new T.Vector3();
+  const shoes=['L','R'].flatMap(side=>['StackedHeel','Outsole'].map(name=>
+    stage.parts.find(o=>o.userData.sourcePath.endsWith('/'+name+side))
+  ));
+  if(!shoes.every(Boolean))throw Error('Cannot find both boots');
+  return label=>{
+    for(const [i,shoe] of shoes.entries()){
+      let h=Infinity;
+      const count=shoe.geometry.attributes.position.count;
+      for(let j=0;j<count;j++){
+        shoe.getVertexPosition(j,v);
+        v.applyMatrix4(shoe.matrixWorld);
+        if(v.y<h)h=v.y;
+      }
+      const stamp=label.children[i];
+      stamp.classList.toggle('down',h<=.002);
+      stamp.dataset.mm=(h*1000).toFixed(2);
+    }
+  };
+}
+
+function footwork(){
+  const marks=el('div');
+  marks.className='marks';
+  marks.title='Left and right boots · heel and sole within 2 mm of the floor';
+  for(const letter of ['heel','sole','heel','sole'])marks.append(el('i',letter));
+  return marks;
+}
+
 async function load(i){
   const row=cast[i],source=pages(i);
   const report=text=>{if(selections().includes(i))message.textContent=row.name+' · '+text;};
@@ -62,7 +126,7 @@ async function load(i){
   const next=async()=>(await source.next()).value;
   const file=await unpackModel(row.size,next,p=>report(p===100?'Setting the light…':p+'%'));
   const stage=await openStage(view,{renderer,file});
-  const studio=studioLighting(stage);
+  const studio=studioLighting(stage,true,true);
   const enamel=studioMaterials(stage.parts);
   const clay=new T.MeshStandardMaterial({color:0xc49674,roughness:.82,side:T.DoubleSide});
   // The rig animates its complexion along with the lip and eye shapes.
@@ -76,7 +140,7 @@ async function load(i){
   }));
   const smile=stage.shapes.find(o=>'Smile' in o.morphTargetDictionary);
   const value=key=>smile?.morphTargetInfluences[smile.morphTargetDictionary[key]]||0;
-  return {stage,studio,wardrobe,clay,contact,flex(){
+  return {stage,studio,wardrobe,clay,contact,dolly:travelling(stage),boots:supports(stage),flex(){
     enamel(value('Smile')+value('BlinkSmile')+.5*(value('HalfSmile')+value('BlinkHalf')));
   },wide:new T.OrthographicCamera(),close:new T.PerspectiveCamera(23,1,.012,20)};
 }
@@ -128,7 +192,7 @@ async function prepare(){
 function labels(){
   const names=selections().map(i=>{
     const {name,age,height}=cast[i],label=el('div');
-    label.append(el('b',name),el('small',age+' YEARS  ·  '+Number(height.toFixed(1))+' CM'));
+    label.append(footwork(),el('b',name),el('small',age+' YEARS  ·  '+Number(height.toFixed(1))+' CM'));
     return label;
   });
   $('labels').replaceChildren(...names);
@@ -174,7 +238,7 @@ function pose(player){
   action.reset().play();
   mixer.setTime((state.frame-1)/24);
   model.updateMatrixWorld(true);
-  const root=position('root');
+  const root=state.mode==='figure'?player.dolly(state.frame):position('root');
   model.position.set(-root.x,0,-root.z);
   model.updateMatrixWorld(true);
   rig.visible=state.rig;
@@ -264,6 +328,9 @@ function paint(){
   for(const [slot,i] of chosen.entries()){
     const player=lights.get(i);
     pose(player);
+    const marks=$('labels').children[slot].firstElementChild;
+    marks.hidden=state.mode!=='figure'||!state.rig;
+    if(!marks.hidden)player.boots(marks);
     const lens=camera(player,cast[i],width/h,h);
     renderer.setViewport(slot*width,0,width,h);
     renderer.setScissor(slot*width,0,width,h);
@@ -282,7 +349,7 @@ function invalidate(){
   requestAnimationFrame(now=>{
     pending=false;
     if(playing){
-      if(last)state.frame=1+((state.frame-1+Math.min(150,now-last)*.024)%144);
+      if(last)state.frame=1+((state.frame-1+Math.min(150,now-last)*.024*speed)%144);
       last=now;
       invalidate();
     }
@@ -295,6 +362,12 @@ function play(value){
   mark($('play'),playing);
   if(!playing)share();
   invalidate();
+}
+function slow(){
+  speed=speed===1?.25:1;
+  last=0;
+  $('rate').textContent=speed===1?'1×':'¼×';
+  mark($('rate'),speed!==1);
 }
 function seek(t){
   state.frame=t;play(false);
@@ -332,6 +405,7 @@ function start(){
   $('previous').onclick=()=>skip(-1);
   $('next').onclick=()=>skip(1);
   $('play').onclick=()=>play(!playing);
+  $('rate').onclick=slow;
   $('scrub').oninput=e=>seek(Number(e.target.value));
   for(const b of $('framing').children)b.onclick=()=>{state.mode=b.dataset.mode;reset();share();};
   let drag;
@@ -357,6 +431,7 @@ function start(){
       case 'arrowleft':step(-1);break;
       case 'arrowright':step(1);break;
       case 'c':compare();break;
+      case 's':slow();break;
       case ' ':play(!playing);break;
       case 'g':toggle('clay');break;
       case 'j':toggle('rig');break;

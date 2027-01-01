@@ -216,7 +216,48 @@ def keyframes(parm, sequence):
     muse_retake.keyframes(parm, prev + sequence + post)
 
 
-def stage_controls(net):
+# Turn down towards the other sitter a moment before the smile breaks.
+# Leave room for the upper lashes to lift as she catches her breath.
+READER = {
+    "r0x": [
+        (1, 0),
+        (16, 0.65),
+        (25, -0.77),
+        (32, 2.73),
+        (45, 0.31),
+        (53, 1.95),
+        (64, 3.38),
+        (73, 2.04),
+        (84, -0.62),
+        (97, 0),
+    ],
+    "r0y": [(1, 0), (19, -1.87), (35, -3.2), (50, 2.35), (61, 0.83), (73, 1.18), (85, -1.44), (97, 0)],
+    "blink": [
+        (1, 0),
+        (29, 0.02),
+        (31.4, 1),
+        (32.1, 1),
+        (35.8, 0.01),
+        (48, 0.0),
+        (60, 0.0),
+        (74, 0.014),
+        (97, 0),
+    ],
+    "brow": [
+        (1, 0),
+        (8, -0.06),
+        (17, 0.29),
+        (30, 0.12),
+        (39, -0.18),
+        (53, 0.04),
+        (67, -0.056),
+        (80, 0.24),
+        (97, 0),
+    ],
+}
+
+
+def stage_controls(net, sculpt=False):
     import hou
 
     for name, channels in ACTING.items():
@@ -226,6 +267,8 @@ def stage_controls(net):
         pose.parm("transformations").set(3)
         for i, joint in enumerate(("head", "neck01", "spine03")):
             pose.parm(f"group{i}").set("@name=" + joint)
+        if sculpt and name == "Reader":
+            channels = {**channels, **READER}
         for channel, sequence in channels.items():
             control = pose if channel.startswith("r") else panel
             keyframes(control.parm(channel), sequence)
@@ -275,7 +318,7 @@ def prepare(folder, args):
         structure = role_foundation.build(folder / muse_retake.COMPANY).name
     held(folder, structure)
     net = muse_retake.graph(folder, roles, loop=COUNT, tailored=model.get("tieFit") == "Fitted")
-    stage_controls(net)
+    stage_controls(net, args.sculpt)
     expose(net, folder, args)
     muse_hip.silent_mix(folder, COUNT)
     shutil.copyfile(Path(__file__).with_name("Smile.md"), folder / "Notes.md")

@@ -67,16 +67,40 @@ export function studioMaterials(parts){
   };
 }
 
-export function studioLighting({renderer,scene,nodes,position,parts},turns=true){
+export function studioLighting({renderer,scene,nodes,position,parts},turns=true,casting=false){
   const vec=(...a)=>new T.Vector3(...a);
   if(turns){
     renderer.shadowMap.type=renderer.extensions.has('EXT_color_buffer_float') ? T.VSMShadowMap : T.PCFShadowMap;
     const bounce=scene.children.find(o=>o.isHemisphereLight);
-    if(bounce)bounce.intensity=1.02;
+    if(bounce)bounce.intensity=casting ? .771 : 1.02;
+    if(casting){
+      // Open the eye sockets with the cool return, leaving the far cheek in
+      // half light. Reserve the warm edge for the hair contour and felt.
+      bounce.color.setRGB(.93,.951,1.06);
+      bounce.groundColor.setRGB(.899,.651,.476);
+      for(const {material:m} of parts){
+        if(m.name==='Skin_Mask'){
+          m.emissive.setRGB(.141,.114,.097);
+          m.color.setRGB(.836,.881,.90);
+          m.roughness=.627;
+        }
+        if(m.name.startsWith('Chestnut')){
+          if(m.sheenColor)m.sheenColor.setRGB(.137,.072,.044);
+          m.roughness=.644;
+          m.specularIntensity=.199;
+        }
+      }
+    }
   }
   // Keep the bounced studio lights in camera space for a portrait.
   // Film registration and the other camera positions use world space.
   const lights=scene.children.filter(o=>o.isDirectionalLight).map(l=>[l,l.position.clone()]);
+  if(casting){
+    lights[0][1].set(-3.95,3.91,4.24);
+    lights[1][1].set(3.82,2.55,3.33);
+    lights[3][0].color.setHex(0xffc99a);
+    lights[3][1].set(-1.95,3.48,-3.67);
+  }
   const upAxis=vec(0,1,0);
   const centre=vec(0,.94,0);
   const key=lights.find(([lamp])=>lamp.castShadow)?.[0];
@@ -88,7 +112,9 @@ export function studioLighting({renderer,scene,nodes,position,parts},turns=true)
     // The 2K shadow map normally covers a whole figure. In close-up give
     // those samples to the lashes, the enamel and the edge of the hat.
     const pivot=face?position(tracking):centre;
-    const intensities=face?[2.06,.76,.43,3.14,1.08]:[1.94,.82,.47,3.28,1.16];
+    const intensities=casting
+      ? (face?[2.53,.732,.24,2.07,.94]:[2.24,.76,.48,2.68,1.1])
+      : (face?[2.06,.76,.43,3.14,1.08]:[1.94,.82,.47,3.28,1.16]);
     lights.forEach(([lamp],i)=>{lamp.intensity=intensities[i]??lamp.intensity;});
     for(const [lamp,home] of lights){
       lamp.target.position.copy(pivot);

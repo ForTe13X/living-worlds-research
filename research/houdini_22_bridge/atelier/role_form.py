@@ -77,14 +77,14 @@ def portrait(face, age, frame=0):
             29,
             37,
             59,
-            7.9 * face.jaw_square + 4.9 * frame,
+            6.46 * face.jaw_square + 3.75 * frame,
             -2.5 * face.jaw_square - 3.36 * frame,
         )
-        yield pair(22, -98, 2, 20, 22, 38, 3.5 * face.jaw_square + 3.12 * frame)
-        yield pair(55, 1, -37, 42, 81, 73, 5.5 * face.face_width + 3.54 * frame)
+        yield pair(22, -98, 2, 20, 22, 38, 2.93 * face.jaw_square + 2.11 * frame)
+        yield pair(55, 1, -37, 42, 81, 73, 5.29 * face.face_width + 2.55 * frame)
         yield pair(37, -42, -3, 29, 30, 31, 3.64 * face.cheek_full, -2.7 * mature, 5.1 * face.cheek_full)
         yield pair(
-            45, -20, -7, 29, 18, 30, 2.72 * face.cheek_bone, 2.26 * face.cheek_bone, 4.7 * face.cheek_bone
+            45, -20, -7, 29, 18, 30, 2.03 * face.cheek_bone, 1.96 * face.cheek_bone, 3.92 * face.cheek_bone
         )
         # Redistribute the cheek pad, lower face and the outer brow together.
         yield pair(43, -69, -6, 18, 19, 30, 2.3 * mature, -5.1 * mature, 1.9 * mature)
@@ -95,8 +95,8 @@ def portrait(face, age, frame=0):
         yield pair(32, 1, -3, 24, 20, 29, 3.75 * face.eye_spacing)
         yield pair(48, 0, -3, 13, 13, 21, 1.73 * face.eye_size, 3.0 * face.eye_tilt)
         yield pair(19, 0, 0, 10, 15, 17, -1.15 * face.eye_size, -1.3 * face.eye_tilt)
-        yield pair(33, 7, 0, 20, 8, 21, 0, 1.52 * face.eye_size - 0.71 * frame)
-        yield pair(32, -6, 0, 20, 9, 21, 0, -1.27 * face.eye_size + 0.55 * frame)
+        yield pair(33, 7, 0, 20, 8, 21, 0, 1.31 * face.eye_size - 0.12 * frame)
+        yield pair(32, -6, 0, 20, 9, 21, 0, -1.19 * face.eye_size + 0.16 * frame)
         yield pair(
             40,
             19,
@@ -120,7 +120,7 @@ def portrait(face, age, frame=0):
             1.36 * mature + 1.69 * face.eye_bag,
         )
         # Keep the nostril openings and the lining inside the moving wings.
-        yield pair(12, -39, 18, 11, 14, 19, 3.56 * face.nose_width + 2.58 * frame)
+        yield pair(12, -39, 18, 11, 14, 19, 3.21 * face.nose_width + 1.51 * frame)
         yield pair(
             26,
             -67,
@@ -136,9 +136,9 @@ def portrait(face, age, frame=0):
     yield (
         (0, -96, 4),
         (49, 34, 47),
-        (0, -5.72 * face.chin_length - 2.87 * frame, 5.38 * face.chin_depth + 4.38 * frame),
+        (0, -5.72 * face.chin_length - 2.87 * frame, 5.38 * face.chin_depth + 3.82 * frame),
     )
-    yield (0, -24, 14), (10.8, 24, 17), (0, 0, 4.37 * face.bridge + 5.31 * frame)
+    yield (0, -24, 14), (10.8, 24, 17), (0, 0, 3.95 * face.bridge + 3.69 * frame)
     yield (
         (0, -37, 25),
         (17, 20, 23),
