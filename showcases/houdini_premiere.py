@@ -557,10 +557,7 @@ class Programme:
         return record, files
 
     def print_set(self, folder, *, shot=None, release=None, take="doublure"):
-        stem, count, size = {
-            "doublure": ("La-Doublure", 360, (3888, 2160)),
-            "bleue": ("Heure-Bleue", 144, (3840, 1920)),
-        }[take]
+        stem, count, size = muse_cut.STILLS[take]
         if not (folder / "manifest.json").is_file():
             return {}
         photos = manifest(folder / "manifest.json")
@@ -573,13 +570,23 @@ class Programme:
             )
         ):
             raise ValueError("Different take for the studio prints")
-        result = {}
-        for name in sorted(photos["files"]):
-            frame = int(Path(name).stem.split("-")[-1])
-            if not 1 <= frame <= count or name != f"{stem}-{frame:03d}.png":
-                raise ValueError(f"Unexpected studio print {name}")
-            result[frame] = self.plate(folder, photos, name, size)
-        return result
+        if "frames" in photos:
+            selection = photos["frames"]
+            if (
+                not selection
+                or selection != sorted(set(selection))
+                or any(type(n) is not int or not 1 <= n <= count for n in selection)
+            ):
+                raise ValueError("Invalid frame selection in the stills")
+            names = {f"frames/shot.{n:04d}.png": n for n in selection}
+            if names.keys() != photos["files"].keys():
+                raise ValueError("Still selection differs from the print index")
+        else:
+            # Earlier folios carry the title on each print.
+            names = {f"{stem}-{n:03d}.png": n for n in range(1, count + 1)}
+            if not photos["files"].keys() <= names.keys():
+                raise ValueError("Unexpected studio print name")
+        return {names[key]: self.plate(folder, photos, key, size) for key in sorted(photos["files"])}
 
     def plate(self, folder, record, name, size):
         path = recorded(folder.resolve(), record, name)
@@ -887,13 +894,12 @@ class Programme:
                 self.asset(source, info, name)
         shot = file_digest(self.asset(source, info, "shoot.json"))
         entry = self.film(folder, study, stem, aspect, frame_count=count)
+        stills = self.print_set(self.root / (stem + "-Stills"), shot=shot, release=component, take=study)
+        if stills:
+            w, h = muse_cut.STILLS[study][2]
+            entry.update(stills=stills, stillSize=(w, h))
+            entry["files"].extend([f"{label} {f:03d} · {w} × {h}", url] for f, url in stills.items())
         if evening:
-            stills = self.print_set(
-                self.root / "Heure-Bleue-Stills", shot=shot, release=component, take=study
-            )
-            if stills:
-                entry.update(stills=stills, stillSize=(3840, 1920))
-                entry["files"].extend([f"Arcade {f:03d} · 3840 × 1920", url] for f, url in stills.items())
             for title, name in (("Arcade · USD", "Arcade.usdc"), ("Footsteps", "Sound.json")):
                 entry["files"].append([title, self.url(self.asset(source, info, name))])
         guides = set()

@@ -243,7 +243,7 @@ def shoot_session(info, frames, lock, batch=None):
         yield lock, batch
 
 
-def plates(folder, info, husk, frames, lock, threads=None, batch=None, *, optix_only=False):
+def plates(folder, info, husk, frames, lock, threads=None, batch=None, *, optix_only=False, stage=None):
     """Commit a checksum only after husk and every required layer pass.
 
     A stopped or rejected batch leaves the completed batches available. Each
@@ -275,7 +275,7 @@ def plates(folder, info, husk, frames, lock, threads=None, batch=None, *, optix_
         with lock(owner_tag=info["study"]):
             elapsed = solaris.render(
                 husk,
-                folder / "Theatre.usdc",
+                stage or folder / "Theatre.usdc",
                 info["camera"],
                 folder / target,
                 width,

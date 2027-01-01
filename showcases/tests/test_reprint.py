@@ -16,6 +16,73 @@ import render_atelier
 from atelier import retake, take
 
 
+class StudioStills(unittest.TestCase):
+    def test_hero_negative_survives_interruption_without_copying_a_stage(self):
+        from contextlib import nullcontext
+
+        from atelier import stills
+
+        with tempfile.TemporaryDirectory() as tmp:
+            source, out = Path(tmp).resolve() / "Film", Path(tmp).resolve() / "Prints"
+            source.mkdir()
+            out.mkdir()
+            stage = source / "Theatre.usdc"
+            stage.write_bytes(b"photo")
+            shoot = {
+                "study": "bleue",
+                "stem": "Heure-Bleue",
+                "camera": "/Cameras/Dolly",
+                "detail": "Hero",
+                "houdini": "22",
+                "count": 144,
+                "width": 2048,
+                "height": 1024,
+                "fields": [],
+                "inputs": take.sealed(source),
+            }
+            take.write(source / "shoot.json", shoot)
+            args = render_atelier.arguments(
+                ["--out-dir", str(out), "stills", "--take", str(source), "--frames", "61,143"]
+            )
+            before = take.sealed(source)
+            printed = []
+
+            def render(_, usd, camera, target, w, h, samples, frames, **options):
+                self.assertEqual((usd, camera), (stage, shoot["camera"]))
+                self.assertEqual((w, h, samples), (3840, 1920, 352))
+                self.assertTrue(options["opaque"])
+                printed.extend(frames)
+                if len(printed) == 2:
+                    raise RuntimeError("interrupted")
+                target.parent.mkdir(exist_ok=True)
+                Path(str(target).replace("$F4", f"{frames[0]:04d}")).write_bytes(b"print")
+                return 0.1
+
+            def expose(selection=args.frames, resume=True):
+                stills.publish(
+                    out, source, selection, "husk", lambda **_: nullcontext(), "22", resume=resume
+                )
+
+            with patch("atelier.solaris.render", side_effect=render), patch("atelier.take.time.sleep"):
+                with self.assertRaisesRegex(RuntimeError, "interrupted"):
+                    expose(resume=False)
+                self.assertFalse((out / "manifest.json").exists())
+                with self.assertRaisesRegex(ValueError, "same unfinished"):
+                    expose("61")
+                stage.write_bytes(b"different")
+                with self.assertRaisesRegex(ValueError, "changed"):
+                    expose()
+                stage.write_bytes(b"photo")
+                expose()
+            self.assertEqual(printed, [61, 143, 143])
+            result = json.loads((out / "manifest.json").read_bytes())
+            self.assertEqual(result["frames"], [61, 143])
+            self.assertEqual(result["source_shoot_sha256"], before["shoot.json"])
+            self.assertFalse((out / stage.name).exists())
+            self.assertEqual(take.sealed(source), before)
+            self.assertTrue(take.match(out, result["files"]))
+
+
 class Retake(unittest.TestCase):
     def test_subframe_interpolation_motion_window_and_held_ends(self):
         grid = [5.25, 7.0, 9.75, 12.5, 18.25]

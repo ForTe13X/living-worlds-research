@@ -22,6 +22,14 @@ REELS = {
 }
 
 
+# The stills retain the original camera and gate for each film.
+STILLS = {
+    "doublure": ("La-Doublure", 360, (3888, 2160)),
+    "smile": ("Le-Sourire", 96, (3888, 2160)),
+    "bleue": ("Heure-Bleue", 144, (3840, 1920)),
+}
+
+
 class Cut(NamedTuple):
     key: str
     start: int
@@ -95,7 +103,7 @@ def detail_path(study, camera, frames=None):
         elif n > 120:
             role = "Salute"
         else:
-            role = "Conjuror" if study == "smile" and n > 48 else "Reader"
+            role = "Conjuror" if study == "smile" and (n < 10 or n > 58) else "Reader"
         return (role + " · Left iris", role + " · Right iris")
 
     points = []

@@ -222,6 +222,12 @@ def arguments(argv=None):
             type=Path,
             help="Use this release's portable GLB for an unmodified Promenade rehearsal",
         )
+    stills = studies.add_parser("stills", help="Print large stills from the photographed studio stage")
+    stills.add_argument("--take", required=True, type=Path, help="Camera take with shoot.json")
+    stills.add_argument("--frames", required=True, help="Original frame numbers, e.g. 61,92,143")
+    stills.add_argument("--resume", action="store_true", help="Continue the same print selection")
+    stills.add_argument("--threads", type=int, help="CPU thread limit for husk")
+    stills.add_argument("--optix-only", action="store_true", help="Use only OptiX devices in Karma XPU")
     reprint = studies.add_parser(
         "reprint", help="Use a finished film's verified Karma plates in a fresh Copernicus print"
     )
@@ -483,6 +489,21 @@ def arguments(argv=None):
             (args.source / "manifest.json").is_file() or (args.source / "front/manifest.json").is_file()
         ):
             root.error("Provide a finished portrait, pair or film take")
+        return args
+    if args.study == "stills":
+        from atelier import stills
+
+        args.take = args.take.resolve()
+        if args.out_dir.is_relative_to(args.take):
+            root.error("Choose a print folder outside the original camera take")
+        if args.threads is not None and args.threads < 1:
+            root.error("Choose a positive number of CPU threads")
+        if args.resume and not (args.out_dir / "Print.json").is_file():
+            root.error("Resume an unfinished print directory")
+        try:
+            stills.plan(args.take, args.frames)
+        except (KeyError, OSError, TypeError, ValueError) as exc:
+            root.error("Invalid camera take or frame selection: " + str(exc))
         return args
     if args.study in ("reprint", "continuity", "deliver"):
         args.take = args.take.resolve()
@@ -1223,6 +1244,24 @@ def main():
         else:
             info = montage.assemble(folder, args.sources, args.foley, live=args.live)
         finish_film(folder, info, range(1, info["count"] + 1))
+    elif args.study == "stills":
+        import hou
+        from atelier import stills
+
+        folder = args.out_dir if args.resume else unique_folder(args.out_dir)
+        print(f"Printing stills in {folder}", flush=True)
+        stills.publish(
+            folder,
+            args.take,
+            args.frames,
+            houdini_bin(args.hfs, "husk"),
+            acquire_rtx4090_lock,
+            hou.applicationVersionString(),
+            threads=args.threads,
+            optix_only=args.optix_only,
+            resume=args.resume,
+        )
+        print(f"Stills ready at {folder}", flush=True)
     elif args.study == "reprint":
         reprint(args)
     elif args.study in take.SHOOTS:

@@ -36,6 +36,17 @@ The small overview shows the area in view. Drag inside it to pan, or focus it an
 
 On a film, the magnifier pauses playback. Step through the frames with the transport buttons. The automatic centre follows points projected from the rig, including the ring, eyes and fingertips. The same coordinates follow each crop in [À ton tour](Tour.md). A frame without a visible target opens in the centre.
 
+### Print selected frames from the original camera
+
+The `stills` command reads the fixed `Theatre.usdc` in a Hero camera take. Use the folder with `shoot.json`, including a delivered film’s `Houdini` subfolder. You can also use a shot while its movie is rendering. No second actor package or stage export is needed.
+
+```powershell
+python -B $atelier --out-dir "E:/Takes/Heure-Bleue-Stills" stills --take "E:/Takes/Heure-Bleue/Houdini" --frames 61,92,143 --optix-only
+python -B $atelier --out-dir "E:/Takes/Le-Sourire-Stills" stills --take "E:/Takes/Le-Sourire/Houdini" --frames 1,20,50 --optix-only
+```
+
+The camera, film gate and motion blur stay with the take. The print uses 352 samples per pixel at 3840 × 1920 for the arcade and 3888 × 2160 for either studio film. For *La doublure* use `Stills` for the first sitting or `Close-Up-Stills` for the second. Each frame releases the renderer before the next one queues. After interruption repeat the same command with `--resume`. The gallery picks up the matching prints on its next build.
+
 ### Open the sculpture at a photographed angle
 
 Both turns store their cameras in USD when the studio is built. The high-resolution viewer can be prepared while the frames are rendering.
