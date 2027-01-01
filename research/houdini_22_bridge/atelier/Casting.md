@@ -25,6 +25,8 @@ The address records the player, framing, frame and optional reference. Open `Cas
 
 For a single audition across the two companies, run `python -B showcases/houdini_premiere.py <edition> --character --cast-modules <node_modules>`. The new `Casting.html` at the top of the edition reads each company's original model pages on demand. Keep the two folders in place. Open `Casting.html#RES3-07218/portrait/58/Muse/stage` for an evening comparison with Zara. The moon button changes the light on both players. The address remembers the light when you pause.
 
+In the combined room, the light over a strand comes from its axis and the lit arc facing the lens. Where the diameter falls below two display pixels, nearby strands contribute to its colour in the resting hair coordinates. The filter follows the lock through the turn. The download keeps the original materials and triangular fibres.
+
 ## Inspect a fit before directing a close-up
 
 `Company/Anatomy.usdc` references the packaged actor. It holds the shared head at both resolutions. Each `Players/Actor-*.usdc` then fits one individual to that foundation. Keep both layers with the original USDZ. The original package is unchanged.

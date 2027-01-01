@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // One renderer, two registered cameras, no dependency on a local server.
 import * as T from 'three';
+import {lightFibres} from './muse_fibres.mjs';
 import {openStage,stageRenderer,unpackModel} from './muse_stage.mjs';
 import {studioLighting,studioMaterials} from './muse_turns.mjs';
 
@@ -134,6 +135,7 @@ async function load(i,row){
   const next=async()=>(await source.next()).value;
   const file=await unpackModel(row.size,next,p=>report(p===100?'Setting the light…':p+'%'));
   const stage=await openStage(view,{renderer,file});
+  const groom=lightFibres(stage.parts,renderer);
   const studio=studioLighting(stage,true,true);
   const enamel=studioMaterials(stage.parts);
   const clay=new T.MeshStandardMaterial({color:0xc49674,roughness:.82,side:T.DoubleSide});
@@ -149,6 +151,7 @@ async function load(i,row){
   const smile=stage.shapes.find(o=>'Smile' in o.morphTargetDictionary);
   const value=key=>smile?.morphTargetInfluences[smile.morphTargetDictionary[key]]||0;
   return {row,stage,studio,wardrobe,clay,contact,dolly:travelling(stage),boots:supports(stage),flex(){
+    groom?.();
     enamel(value('Smile')+value('BlinkSmile')+.5*(value('HalfSmile')+value('BlinkHalf')));
   },wide:new T.OrthographicCamera(),close:new T.PerspectiveCamera(23,1,.012,20)};
 }
