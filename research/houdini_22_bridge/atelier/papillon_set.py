@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from .forms import TAU, mix, noise, tint, v3
+from .forms import TAU, fade, mix, noise, tint, v3
 from .setpieces import SetPieces
 from .stage import Drawing, light, skylight, surface
 
@@ -47,7 +47,8 @@ def globe(shop, origin, size):
     shop.patch(
         "Opal",
         origin + size * v3(radius * np.cos(a), 1.12 * np.cos(h), radius * np.sin(a)),
-        "FFCC79",
+        mix(tint("9E571D"), tint("FFC879"), np.sin(h) ** 1.36)
+        * (0.86 + 0.088 * np.cos(10 * a) + 0.056 * np.sin(h * 17))[..., None],
         wrap=True,
         flip=True,
     )
@@ -154,6 +155,60 @@ def velvet(shop, x, z, height, width, phase):
     shop.patch("Velvet", points, colour)
 
 
+def courtyard(shop, rng):
+    """Beyond the fanlight, a side street turns the corner into the square."""
+    # Surround the dolly and its aperture. A flat end wall disappears through
+    # the open side of the passage as the camera moves round the hand.
+    a, h = np.meshgrid(np.linspace(0, TAU, 149, endpoint=False), np.linspace(-10.0, 17.0, 53))
+    sky = mix(tint("F9CE97"), tint("8EB6C9"), fade(-3, 9, h + noise(a * 3, h * 0.6, 4)))
+    shop.patch("Day", v3(22 * np.cos(a), h, 22 * np.sin(a)), sky, wrap=True)
+    shop.box("Day", [0, -0.24, 0], [46, 0.25, 46], "77888B")
+    shop.box("Day", [0, 16.88, 0], [46, 0.26, 46], "839FAF")
+
+    # Stacked shopfronts and a row of balcony windows. Keep the shadows
+    # cool and close in value behind the small scarlet silhouette.
+    side = np.array([[0, 0, -1], [0, 1, 0], [1, 0, 0]])
+    for axes, distance in ((side, 11.4), (np.eye(3), 17.1)):
+
+        def block(x, y, z, w, height, depth, colour, basis=axes, setback=distance):
+            shop.box("Day", v3(x, y, z - setback) @ basis, v3(w, height, depth), colour, basis)
+
+        block(0, 3.26, 0, 41, 7.2, 0.51, "BDAC93")
+        block(0, 1.45, 0.27, 41, 3.2, 0.11, "526D71")
+        block(0, 6.94, 0, 41, 0.88, 0.59, "60707B")
+        for y in (2.61, 2.84, 3.0, 5.03, 6.61):
+            block(0, y, 0.33, 41, 0.102, 0.27, "E7CEAB")
+        for x in np.arange(-19, 20, 1.81):
+            low = mix(tint("3B666F"), tint("A3BDB8"), rng.uniform(0, 0.62))
+            block(x, 1.45, 0.33, 1.38, 1.94, 0.033, low)
+            block(x, 1.45, 0.35, 0.062, 1.94, 0.055, "374F55")
+            block(x, 2.01, 0.35, 1.38, 0.051, 0.063, "374F55")
+            block(x, 2.34, 0.39, 1.58, 0.19, 0.34, "7A4E41")
+            if rng.random() < 0.4:
+                block(x + 0.33, 1.76, 0.36, 0.16, 0.29, 0.09, "FFC578")
+            for y in (3.93, 5.86):
+                block(x, y, 0.28, 0.88, 1.34, 0.09, "60818B")
+                block(x, y, 0.35, 0.052, 1.35, 0.057, "DCC6A2")
+                block(x, y - 0.68, 0.32, 1.17, 0.09, 0.36, "FAE5BA")
+                block(x, y - 0.32, 0.48, 1.06, 0.063, 0.063, "4B595D")
+            if rng.random() < 0.34:
+                block(x, 7.6, 0, 0.33, rng.uniform(0.8, 1.75), 0.41, "946A5A")
+
+    z = -7.47
+    for x in (-1.62, -1.11, -0.565, 0, 0.565, 1.11, 1.62):
+        shop.box("Enamel", [x, 1.05, z], [0.052, 2.1, 0.073], ENAMEL)
+    for y in (0.16, 0.85, 2.1):
+        shop.box("Enamel", [0, y, z], [3.32, 0.069, 0.09], ENAMEL)
+    rays = np.arange(1, 12) * np.pi / 12
+    shop.rod("Metal", [0, 2.1, z], v3(1.7 * np.cos(rays), 2.1 + 1.14 * np.sin(rays), z), 0.016, GOLD, n=7)
+    for x in (-0.074, 0.074):
+        shop.rod("Metal", [x, 0.98, z + 0.063], [x, 1.23, z + 0.063], 0.018, GOLD)
+    # Fine bars under the shop roof lead the eye back to the door.
+    for x in np.linspace(-1.66, 1.66, 9):
+        y = 2.14 + 0.671 * np.sqrt(1.78**2 - x**2)
+        shop.box("Enamel", [x, y + 0.093, -0.71], [0.035, 0.066, 13.7], ENAMEL)
+
+
 def location(stage):
     from . import papillon_fold
 
@@ -162,7 +217,7 @@ def location(stage):
         ("Velvet", 0.74, 0.21, 0.0, 0.011),
         ("Enamel", 0.28, 0.43, 0.15, 0.031),
         ("Metal", 0.265, 0.52, 0.71, 0.049),
-        ("Opal", 0.29, 0.49, 0.14, 3.5),
+        ("Opal", 0.31, 0.46, 0.08, 1.82),
         ("Stone", 0.308, 0.44, 0.0, 0.014),
         ("Day", 0.88, 0.13, 0.0, 0.6),
     ):
@@ -174,7 +229,7 @@ def location(stage):
     shop = SetPieces(Drawing(stage, "/Passage/Arcade"))
     for z in (-7.1, -4.91, -2.72, -0.53):
         arch(shop, z, 1.78, 2.14)
-    shop.box("Day", [0, 1.97, -8.12], [8.1, 5.53, 0.12], "B2CCC3")
+    courtyard(shop, np.random.default_rng(92))
     shop.box("Enamel", [-2.6, 0.36, -4], [0.27, 0.72, 11.96], BLUE)
     for i in (-1, 1):
         velvet(shop, i * 1.488, -1.565, 3.2, 1.257, i)
