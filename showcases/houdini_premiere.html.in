@@ -507,7 +507,16 @@ dialog p { color: var(--stone); font-size: 15px; margin: 18px 0 24px; }
     gap: 0;
   }
   nav:has(a:nth-child(5)) a { grid-column: span 2; justify-content: center; height: 42px; }
-  nav:has(a:nth-child(5)) a:nth-child(-n+2) { grid-column: span 3; }
+  nav:has(a:nth-child(5):last-child) a:nth-child(-n+2) { grid-column: span 3; }
+}
+@media (min-width: 701px) and (max-width: 1100px) {
+  nav:has(a:nth-child(6)) span { display:none; }
+  nav:has(a:nth-child(6)) { gap:1.5vw; }
+}
+@media (max-width: 700px) {
+  nav:has(a:nth-child(6)) { display:grid; grid-template-columns:repeat(3,1fr); gap:0; }
+  nav:has(a:nth-child(6)) a { grid-column:span 1; justify-content:center; height:42px; }
+  nav:has(a:nth-child(6)) span { display:none; }
 }
 @media (max-height: 440px) and (min-width: 551px) {
   :root { --bar: 48px; }
@@ -593,6 +602,10 @@ dialog p { color: var(--stone); font-size: 15px; margin: 18px 0 24px; }
 #finishWipe::-moz-range-thumb { width:1px; border:none; }
 #finishes { display:flex; gap:2px; margin-inline:auto 8px; }
 #finishes button { width:auto; font-size:14px; padding-inline:clamp(7px, .85vw, 18px); }
+.takeLine #finishes { margin:0; border:1px solid var(--rule); }
+.takeLine #finishes button { padding:8px 10px; color:var(--stone); }
+.takeLine #finishes button:hover { color:var(--gold); }
+@media (pointer:coarse) { .takeLine #finishes button { min-height:44px; } }
 #finishes button[aria-pressed="true"] { background:#383329; color:var(--gold); }
 @media(max-width:940px) {
   #finishes button { padding-inline:7px; font-size:13px; }
@@ -760,7 +773,9 @@ const edition = byId("edition"), nav = document.querySelector("nav");
 const reels = programme.dame ? ["dame", ...programme.dame.reels]
   : programme.muse.figureOnly ? ["poste", "signet", "passante", "miroir"].filter(key => key in programme)
   : programme.signet ? ["poste", "signet", "passante"].filter(key => key in programme) : [];
-const order = Object.keys(programme).filter(key => !reels.slice(1).includes(key));
+const paired = programme.encore && programme.doublure;
+const sittingFilm = key => !!paired && (key === "doublure" || key === "encore");
+const order = Object.keys(programme).filter(key => !reels.slice(1).includes(key) && !(paired && key === "doublure"));
 const offsets = {};
 let lengthFrames = 0;
 for (const key of reels) {
@@ -811,13 +826,17 @@ function current(button, selected) {
 // On every pause or jog we load the actual numbered PNG, including the last one.
 const finishes = byId("finishes"), wipe = byId("finishWipe");
 const exposure = n => entry.exposures?.[n - 1] ?? n;
-let finish = "latest";
+let finish = "latest", splitFilm = false;
+function partnerAt(i) {
+  return sittingFilm(id) ? programme.doublure.frames[i] : entry.filmed?.[i];
+}
 
 function comparePrints() {
   const screen = byId("screen");
   const i = positions[id] - 1;
-  const partner = entry.filmed?.[i];
-  const mode = partner ? finish : "latest";
+  const partner = partnerAt(i);
+  const mode = sittingFilm(id) ? (splitFilm ? "split" : id === "doublure" ? "filmed" : "latest")
+    : partner ? finish : "latest";
   const cut = mode === "split" ? wipe.valueAsNumber : mode === "filmed" ? 100 : 0;
   screen.dataset.finish = mode;
   screen.style.setProperty("--cut", cut + "%");
@@ -827,7 +846,8 @@ function comparePrints() {
   for (const button of finishes.children) {
     button.setAttribute("aria-pressed", button.dataset.finish === mode);
   }
-  mate.hidden = !partner || mode === "latest";
+  mate.hidden = !partner || mode === "latest" || (entry.movie && !splitFilm);
+  if (entry.movie) return;
   if (partner && mate.getAttribute("src") !== partner) mate.src = partner;
   const w = mode === "filmed" ? 3888 : entry.widths[i];
   byId("format").textContent = "Frame " + pad(exposure(i + 1)) + "  ·  " + (mode === "split"
@@ -839,8 +859,17 @@ function comparePrints() {
 wipe.oninput = comparePrints;
 for (const option of finishes.children) {
   option.onclick = () => {
-    finish = option.dataset.finish;
-    hold(positions[id]);
+    const mode = option.dataset.finish;
+    if (!sittingFilm(id)) {
+      finish = mode;
+      return hold(positions[id]);
+    }
+    // Split compares the two lossless plates while paused. Playback uses one decoder.
+    if (running) hold();
+    splitFilm = mode === "split";
+    const next = mode === "filmed" ? "doublure" : "encore";
+    if (id === next) hold(positions[id], true);
+    else location.hash = next;
   };
 }
 
@@ -913,15 +942,16 @@ function hold(frame = positions[id], keepPoster = false) {
   stop();
   report("");
   count(frame);
+  if (sittingFilm(id)) comparePrints();
   const source = entry.frames[positions[id] - 1];
   if (still.getAttribute("src") !== source) still.src = source;
-  if (!entry.mate && (!entry.exposures || mate.hidden)) {
+  if (mate.hidden) {
     still.hidden = false;
     return;
   }
   // Present the two prints together even if the larger PNG decodes last.
   const token = revision;
-  const partner = (entry.mate || entry.filmed)[positions[id] - 1];
+  const partner = entry.mate?.[positions[id] - 1] || partnerAt(positions[id] - 1);
   if (mate.getAttribute("src") !== partner) mate.src = partner;
   still.hidden = true;
   Promise.all([still.decode(), mate.decode()]).then(() => {
@@ -937,6 +967,10 @@ function play() {
   if (entry.spreads || entry.exposures) return hold(positions[id] % entry.frames.length + 1);
   if (!entry.movie) return;
   if (running) return hold();
+  if (splitFilm) {
+    splitFilm = false;
+    comparePrints();
+  }
   // A fresh poster opens the film at the beginning. Jogging from the poster
   // or choosing a shot instead pins that exact frame for the next play.
   if (posters.has(id) || positions[id] === entry.frames.length) hold(1);
@@ -1194,12 +1228,22 @@ function select() {
   }
   if (archive.open) archive.close();
   stop();
+  if (sittingFilm(id) && sittingFilm(next)) {
+    if (next === "doublure") splitFilm = false;
+    positions[next] = positions[id];
+    if (posters.has(id)) posters.add(next);
+    else posters.delete(next);
+  } else {
+    splitFilm = false;
+  }
   id = next;
   entry = programme[id];
   report("");
   const film = !!entry.movie, plates = !!entry.frames, album = !!entry.spreads;
   const series = album || !!entry.exposures;
   finishes.hidden = wipe.hidden = true;
+  if (sittingFilm(id)) edition.before(finishes);
+  else byId("loop").before(finishes);
   delete byId("screen").dataset.finish;
   const [width, height] = entry.size;
   document.title = entry.title + " · Houdini Showcase · Living Worlds Research";
@@ -1207,7 +1251,7 @@ function select() {
   const grouped = reels.includes(id);
   edition.hidden = !grouped || reels.length < 2;
   if (grouped) edition.value = id;
-  const section = grouped ? reels[0] : id;
+  const section = grouped ? reels[0] : sittingFilm(id) ? "encore" : id;
   for (const link of nav.children) current(link, link.hash === "#" + section);
   for (const label of ["title", "synopsis", "tech"]) byId(label).textContent = entry[label];
   const number = nav.querySelector("[aria-current] span").textContent;
@@ -1229,7 +1273,7 @@ function select() {
   byId("fitting").hidden = !entry.avatar;
   if (entry.avatar) byId("fitting").href = entry.avatar;
   const opening = byId("open");
-  const screening = programme.doublure;
+  const screening = programme.encore || programme.doublure;
   opening.href = album ? screening?.movie || entry.rushes || entry.scene : film ? entry.movie : entry.exposures ? entry.frames[0] : entry.anchor;
   opening.querySelector("span").textContent = album
     ? screening ? "Watch La doublure" : entry.rushes ? "Watch rehearsal" : "Houdini scene"

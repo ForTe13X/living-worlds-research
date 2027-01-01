@@ -5,6 +5,8 @@
     python -B showcases/houdini_premiere.py <character-dir> --character
 
 La dame de cœur leads the programme when the cut and all its sources are present.
+The character programme opens on La doublure once available. Its two sittings
+can be compared at the same frame with a wipe while paused.
 Select an individual take to inspect the original framing. Use --without-poste
 to omit the opening and the combined cut.
 The film directories each contain a Houdini take. The portrait directory
@@ -704,8 +706,8 @@ class Programme:
             )
         return result
 
-    def screen_test(self, actor: dict) -> dict:
-        folder = Path("La-Doublure")
+    def screen_test(self, actor: dict, *, close_up=False) -> dict:
+        folder = Path("Second-Sitting" if close_up else "La-Doublure")
         source = take_folder(self.root / folder)
         info = manifest(source / "manifest.json")
         library = self.root / "Repertoire" / "manifest.json"
@@ -713,12 +715,40 @@ class Programme:
             library
         ):
             raise ValueError("The screen test needs its own performance library")
-        for name, digest in manifest(library)["files"].items():
-            if name.startswith(("Acting/", "Cast/")):
-                relative = "Company/" + name
-                if info["files"].get(relative) != digest:
-                    raise ValueError(f"Changed screen test asset {name}")
-                self.asset(source, info, relative)
+        if close_up:
+            receipt = self.root / "Close-Up" / "manifest.json"
+            model = manifest(receipt)
+            digest = file_digest(receipt)
+            if (
+                info.get("finish") != "CloseUp"
+                or model.get("finish") != "CloseUp"
+                or info.get("component_sha256") != digest
+            ):
+                raise ValueError("The second sitting needs the close-up character")
+            assets = {"manifest.json": digest, "Rebel-Muse.usdz": model["files"]["Rebel-Muse.usdz"]}
+            first = take_folder(self.root / "La-Doublure")
+            if (first / "manifest.json").is_file():
+                original = manifest(first / "manifest.json")
+                setup = ("camera", "detail", "width", "height", "samples", "shutter", "cast", "marks")
+                if (
+                    model.get("source_shoot_sha256")
+                    != file_digest(self.asset(first, original, "shoot.json"))
+                    or any(info[k] != original[k] for k in setup)
+                    or any(info["files"][k] != original["files"][k] for k in ("Studio.usdc", "Foley.wav"))
+                ):
+                    raise ValueError("Different studio, staging or timing between the two sittings")
+        else:
+            assets = {
+                name: digest
+                for name, digest in manifest(library)["files"].items()
+                if name.startswith(("Acting/", "Cast/"))
+            }
+        for name, digest in assets.items():
+            relative = "Company/" + name
+            if info["files"].get(relative) != digest:
+                raise ValueError(f"Changed screen test asset {name}")
+            self.asset(source, info, relative)
+        self.asset(source, info, "Studio.usdc")
         entry = self.film(folder, "doublure", "La-Doublure", (9, 5), frame_count=360)
         self.rehearsal(self.root / folder, entry, info, actor)
         return entry
@@ -1046,7 +1076,8 @@ class Programme:
         elif studio:
             cast = {role["name"]: role for role in data["cast"]}
             roles = shot.get("studio", {})
-            receipt_path = self.root / "Ensemble" / "manifest.json"
+            library = "Close-Up-Ensemble" if data.get("finish") == "CloseUp" else "Ensemble"
+            receipt_path = self.root / library / "manifest.json"
             models = record.get("glb_sha256", {})
             if (
                 len(cast) != 6
@@ -1230,11 +1261,19 @@ def build(
             roles = programme.repertoire(
                 alternate, {key: path for key, path in sources.items() if key in entries}
             )
-            if (take_folder(root / "La-Doublure") / "manifest.json").is_file():
-                entries["doublure"] = programme.screen_test(alternate)
-                if roles.get("stills"):
-                    entries["doublure"]["stills"] = roles["stills"]
-            if details := programme.detail(alternate, roles):
+            details = programme.detail(alternate, roles)
+            screenings = {}
+            for key, folder, study in (
+                ("encore", "Second-Sitting", details),
+                ("doublure", "La-Doublure", roles),
+            ):
+                if (take_folder(root / folder) / "manifest.json").is_file():
+                    work = programme.screen_test(alternate, close_up=key == "encore")
+                    if study and study.get("stills"):
+                        work["stills"] = study["stills"]
+                    screenings[key] = work
+            entries = {**screenings, **entries}
+            if details:
                 entries["closeup"] = details
             if roles.get("spreads"):
                 entries["repertoire"] = roles
@@ -1254,7 +1293,9 @@ def build(
     lag = entries.get("miroir", {}).get("direction", {}).get("lag", 23)
     answer = "One hand stays" if lag >= 14 else "Withdrawal"
     for key, work in entries.items():
-        work.update(NOTES[key])
+        work.update(NOTES["doublure" if key == "encore" else key])
+        if key == "encore":
+            work["tech"] = "Houdini  ·  Close-up model  ·  Stereo foley"
         if work.get("figureOnly"):
             work["title"] = "Fittings"
         if key == "miroir" and lag != 23:

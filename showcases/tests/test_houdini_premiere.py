@@ -927,6 +927,64 @@ class PremiereTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "changed file"):
                 self.programme.repertoire(actor, {})
 
+    def test_two_sittings_keep_the_same_stage_performance_and_fitted_actor(self):
+        company = self.root / "Repertoire"
+        action = {"Acting/Reader.usdc": b"reading", "Cast/Reader.usdc": b"reader"}
+        library = record(company, action)
+        stage = {"Studio.usdc": b"set", "Foley.wav": b"sound"}
+        report = {
+            "avatar_sha256": "studio",
+            "repertoire_sha256": library,
+            "camera": "/Cameras/Dolly",
+            "detail": "Hero",
+            "width": 2160,
+            "height": 1200,
+            "samples": 208,
+            "shutter": 135,
+            "cast": ["Reader"],
+            "marks": [2, 3],
+        }
+        first = self.root / "La-Doublure" / "Houdini"
+        record(
+            first,
+            {**stage, "shoot.json": b"photograph", **{"Company/" + n: t for n, t in action.items()}},
+            **report,
+        )
+        model = self.root / "Close-Up"
+        component = record(
+            model,
+            {"Rebel-Muse.usdz": b"actor"},
+            finish="CloseUp",
+            source_shoot_sha256=premiere.file_digest(first / "shoot.json"),
+        )
+        report.update(finish="CloseUp", component_sha256=component)
+        package = self.root / "Second-Sitting"
+        data = {
+            **stage,
+            "Company/manifest.json": (model / "manifest.json").read_bytes(),
+            "Company/Rebel-Muse.usdz": b"actor",
+        }
+        actor = {"receipt": "studio"}
+
+        def screen():
+            record(package, data, **report)
+            return self.programme.screen_test(actor, close_up=True)
+
+        with patch.object(self.programme, "film", side_effect=lambda folder, *args, **kwargs: folder):
+            self.assertEqual(self.programme.screen_test(actor), Path("La-Doublure"))
+            self.assertEqual(screen(), Path("Second-Sitting"))
+            report["marks"] = [2, 4]
+            with self.assertRaisesRegex(ValueError, "timing"):
+                screen()
+            report["marks"] = [2, 3]
+            data["Foley.wav"] = b"retimed"
+            with self.assertRaisesRegex(ValueError, "timing"):
+                screen()
+            data.update(stage)
+            data["Company/Rebel-Muse.usdz"] = b"different actor"
+            with self.assertRaisesRegex(ValueError, "Rebel-Muse.usdz"):
+                screen()
+
     def test_studio_rehearsal_follows_each_cut_and_the_issued_card(self):
         from atelier import doublure, muse_repertoire
 
@@ -991,6 +1049,22 @@ class PremiereTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "index pads"):
             screen()
         shot["frames"][305]["separation"] = 0.001
+        self.assertEqual(screen(), page)
+        # A close-up rehearsal needs its own animated meshes even when the camera is identical.
+        source = record(
+            archive,
+            {movie: b"film"},
+            study="doublure",
+            cast=cast,
+            finish="CloseUp",
+            movie={"mp4_path": movie},
+        )
+        issued = record(
+            self.root / "Close-Up-Ensemble", {"Bookmark.glb": b"prop", "Reader.glb": b"close-up"}
+        )
+        with self.assertRaisesRegex(ValueError, "original performances"):
+            screen()
+        ensemble = issued
         self.assertEqual(screen(), page)
         shot["frames"][72]["active"] = ["Reader"]
         with self.assertRaisesRegex(ValueError, "frame 73"):
