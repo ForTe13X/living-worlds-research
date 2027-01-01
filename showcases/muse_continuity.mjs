@@ -37,7 +37,7 @@ async function start(){
   // All four rigs and their lights share the same shadow map while
   // the viewer orbits. Invalidate it at a pose or light change.
   renderer.shadowMap.autoUpdate=false;
-  const expose=evening?trackingLens(renderer):null;
+  const expose=evening?trackingLens(renderer,world.layers):null;
   let extent='',turnPending=false;
   const marks=ensemble?world.marks:names.map(name=>nodes.get(name));
   if(marks.some(x=>!x))throw Error('The shot and rig name different joints');

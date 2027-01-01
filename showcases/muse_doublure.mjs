@@ -265,5 +265,6 @@ export async function openStudio(stage,names,roles,sitting=false,evening=false){
     target.y=wide?.91:pair?1.445:1.03;
     return {target,distance:wide?6.02:pair?(meeting?2.61:1.66):4.37};
   }
-  return {renderer,scene,rig,marks,pose,viewFrom,atBench:()=>insert};
+  const layers=evening?{actor:company.Loose.model,room,rain}:null;
+  return {renderer,scene,rig,marks,pose,viewFrom,layers,atBench:()=>insert};
 }
