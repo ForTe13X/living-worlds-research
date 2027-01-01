@@ -6,6 +6,22 @@ import {clone} from 'three/addons/utils/SkeletonUtils.js';
 import {openStage,overlay,readModel} from './muse_stage.mjs';
 
 const vec=(...v)=>new T.Vector3(...v);
+// Turn the isolated head against a continuous studio sweep. The
+// one-sided stage, shutters and ends of the floor belong to the film.
+function portraitBackdrop(){
+  const paper=document.createElement('canvas');
+  paper.width=768;paper.height=432;
+  const ctx=paper.getContext('2d');
+  const falloff=ctx.createRadialGradient(327,228,31,337,241,448);
+  falloff.addColorStop(0,'#978373');
+  falloff.addColorStop(.62,'#76675c');
+  falloff.addColorStop(1,'#514640');
+  ctx.fillStyle=falloff;ctx.fillRect(0,0,paper.width,paper.height);
+  const texture=new T.CanvasTexture(paper);
+  texture.colorSpace=T.SRGBColorSpace;
+  return texture;
+}
+
 function lights(scene){
   scene.background=new T.Color(0x463637);
   scene.add(new T.HemisphereLight(0xf4efee,0xbd8e71,1.06));
@@ -26,7 +42,7 @@ function lights(scene){
 }
 
 function player(model,clips,look){
-  const joints=new Map();
+  const joints=new Map(),parts=new Map();
   const mixer=new T.AnimationMixer(model);
   model.matrixAutoUpdate=false;
   model.traverse(o=>{
@@ -35,11 +51,12 @@ function player(model,clips,look){
     const {sourcePath,alternative}=o.userData;
     if(look!=='Insert')o.visible=alternative?look==='Loose'
       :look==='Fedora'||!/^\/Muse\/(Fedora|Hair|Necktie)\//.test(sourcePath);
+    if(o.visible&&sourcePath)parts.set(sourcePath.split('/').at(-1),o);
     o.frustumCulled=false;
     o.castShadow=o.receiveShadow=true;
   });
   let playing=null;
-  return {model,joints,cue(name,role,n){
+  return {model,joints,parts,cue(name,role,n){
     if(playing!==name){
       mixer.stopAllAction();
       const clip=T.AnimationClip.findByName(clips,name);
@@ -62,6 +79,7 @@ export async function openStudio(stage,names,roles){
   }});
   const {scene,renderer,model}=world;
   lights(scene);
+  const background=scene.background,sweep=portraitBackdrop();
   const [hand,room]=await Promise.all([readModel('hand'),readModel('room')]);
   const other=clone(model);
   scene.add(other,hand.scene,room.scene);
@@ -78,6 +96,17 @@ export async function openStudio(stage,names,roles){
     Insert:player(hand.scene,hand.animations,'Insert')
   };
   const marks=names.map(()=>new T.Object3D());
+  const pads={};
+  for(const [name,role] of Object.entries(roles)){
+    role.probes=[...role.joints,...role.surfaces];
+    role.probes.forEach((probe,i)=>{
+      const point=marks[role.first+i].userData;
+      point.role=name;
+      point.head=probe==='head'||['LeftEye','RightEye','LTooth0','Curl00'].includes(probe.mesh);
+      point.mesh=probe.mesh;
+      if(probe.mesh==='RightHand')pads[name]=marks[role.first+i].position;
+    });
+  }
   const rig=overlay(scene,marks.length);
   const dots=rig.geometry.getAttribute('position');
   const target=vec(),root=vec();
@@ -91,18 +120,23 @@ export async function openStudio(stage,names,roles){
     for(const name of row.active){
       const role=roles[name],item=company[role.part];
       item.cue(name,role,n);
-      role.joints.forEach((key,i)=>{
-        const mark=marks[role.first+i];
-        const p=mark.position.setFromMatrixPosition(item.joints.get(key).matrixWorld);
+      const first=total;
+      role.probes.forEach((key,i)=>{
+        const mark=marks[role.first+i],p=mark.position;
+        if(key.mesh){
+          const mesh=item.parts.get(key.mesh);
+          mesh.getVertexPosition(key.index,p).applyMatrix4(mesh.matrixWorld);
+        }else p.setFromMatrixPosition(item.joints.get(key).matrixWorld);
         mark.visible=mark.userData.draw=true;
-        mark.userData.role=name;
-        mark.userData.head=key==='head';
-        mark.userData.index=total;
+        mark.userData.index=first;
         mark.updateMatrixWorld();
         dots.setXYZ(total++,p.x,p.y,p.z);
       });
       root.add(marks[role.first].position);
     }
+    if(row.separation!=null){
+      stage.dataset.separation=String(pads.Visitor.distanceTo(pads.Answer)*1000);
+    }else delete stage.dataset.separation;
     dots.needsUpdate=true;
     root.divideScalar(row.active.length);
     pair=row.active.length===2;
@@ -121,7 +155,12 @@ export async function openStudio(stage,names,roles){
       if(player.visible!==show)renderer.shadowMap.needsUpdate=true;
       player.visible=show;
     }
-    if(solo)rig.geometry.setDrawRange(point.userData.index,roles[solo].joints.length);
+    if(room.scene.visible===Boolean(solo)){
+      room.scene.visible=!solo;
+      scene.background=solo?sweep:background;
+      renderer.shadowMap.needsUpdate=true;
+    }
+    if(solo)rig.geometry.setDrawRange(point.userData.index,roles[solo].probes.length);
     else rig.geometry.setDrawRange(0,total);
     stage.dataset.solo=solo||'';
     const wide=mode==='outside';

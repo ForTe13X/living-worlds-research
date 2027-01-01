@@ -866,7 +866,8 @@ class PremiereTests(unittest.TestCase):
                 take="Houdini",
                 page="On-Set.html",
                 count=360,
-                points=44,
+                points=len(shot["names"]),
+                surface_points=sum(len(m.get("surfaces", ())) for m in shot["studio"].values()),
                 source_manifest_sha256=source,
                 ensemble_sha256=ensemble,
                 styling=shot["styling"],
@@ -888,6 +889,17 @@ class PremiereTests(unittest.TestCase):
         cues["Conjuror"]["cue"] -= 1
         with self.assertRaisesRegex(ValueError, "cue for Conjuror"):
             self.programme.closeups(cues)
+        # Upgrade the earlier joint-only camera with two pad tracks.
+        for name in ("Visitor", "Answer"):
+            shot["studio"][name]["surfaces"] = [{"mesh": "RightHand", "index": 1}]
+            shot["names"].append(name + " · Index pad")
+        for row in shot["frames"]:
+            row["marks"].extend([0.0] * 6)
+        shot["frames"][305]["separation"] = 2.6
+        with self.assertRaisesRegex(ValueError, "index pads"):
+            screen()
+        shot["frames"][305]["separation"] = 0.001
+        self.assertEqual(screen(), page)
         shot["frames"][72]["active"] = ["Reader"]
         with self.assertRaisesRegex(ValueError, "frame 73"):
             screen()

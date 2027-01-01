@@ -59,31 +59,72 @@ def furniture(stage, path):
     scene.write(path)
 
 
+def surface_marks(stage, mark, samples, pad):
+    """Choose physical vertices once. Retain their identities through skinning and expressions."""
+    from . import duet
+
+    actor = "/World/" + mark.name + "/Player"
+    for label, mesh in (("Index pad", "RightHand"), ("Garnet", "RightSignetGarnet")):
+        prim = stage.GetPrimAtPath(actor + "/Wardrobe/" + mesh)
+        index = (
+            pad
+            if mesh == "RightHand"
+            else int(np.argmax(np.asarray(prim.GetAttribute("points").Get())[:, 1]))
+        )
+        yield label, mesh, index, samples.surface(prim, index)
+    if mark.name == "Bookmark":
+        return
+    for label, mesh in (("Left iris", "LeftEye"), ("Right iris", "RightEye")):
+        prim = stage.GetPrimAtPath(actor + "/Face/" + mesh)
+        index = duet.landmark(prim, samples.pose, samples.cache.GetSkinningQuery(prim), mesh)
+        yield label, mesh, index, samples.surface(prim, index)
+    # The GLB tooth chart has fewer meridians. Follow a vertex that really
+    # survived the reduction, then map its row back to the source chart.
+    tooth = stage.GetPrimAtPath(actor + "/Face/LTooth0")
+    points = np.asarray(tooth.GetAttribute("points").Get())
+    vertices, _, _, indices = muse_gltf.chart(tooth, points)
+    front = int(np.argmax(vertices[:, 2]))
+    yield "Incisor", "LTooth0", front, samples.surface(tooth, int(indices[front]))
+    lock = stage.GetPrimAtPath(actor + "/Hair/Curl00")
+    edge = int(np.argmax(np.asarray(lock.GetAttribute("points").Get())[:, 0]))
+    yield "Front curl", "Curl00", edge, samples.surface(lock, edge)
+
+
 def measurements(stage, info):
-    """Sample the directed poses independently. The WebGL rig supplies its own projected marks."""
+    """Measure the directed joints and surfaces on the exposed USD camera."""
     from pxr import UsdGeom
 
+    from . import duet
     from .continuity import camera_record
 
     camera = UsdGeom.Camera.Get(stage, info["camera"])
     size = (info["width"], info["height"])
-    names = []
-    actors = {}
-    queries = {}
+    names, actors, paths, pads = [], {}, {}, {}
+    # Opposite sides of the two index fingers touch. Do not substitute
+    # one actor's vertex for the other just because they share a mesh.
+    contact = {m.name: doublure.index_pad(stage, m)[0] for m in doublure.MEETING}
     for data in info["cast"]:
         mark = doublure.Mark(**data)
         name = mark.name
         role = muse_repertoire.BY_NAME[name]
         group = stage.GetPrimAtPath("/World/" + name)
-        path = group.GetPath().AppendChild("Player")
-        lead = stage.GetPrimAtPath(path)
-        style = lead.GetVariantSets().GetVariantSelection("styling")
+        actor = "/World/" + name + "/Player"
+        style = stage.GetPrimAtPath(actor).GetVariantSets().GetVariantSelection("styling")
         part = "Insert" if mark.name == "Bookmark" else style
         joints = GRIP if part == "Insert" else JOINTS
         offset = len(names)
         names.extend(name + " · " + joint for joint in joints)
-        _, query, labels = doublure.rig(stage, name)
-        queries[name] = (query, [labels.index(key) for key in joints])
+        samples = duet.RigSamples(stage, actor, range(mark.start, mark.end + 1))
+        values = [samples.joint(joint) for joint in joints]
+        surfaces = []
+        pad = contact.get(name, contact["Answer"])
+        for label, mesh, index, path in surface_marks(stage, mark, samples, pad):
+            names.append(name + " · " + label)
+            surfaces.append({"mesh": mesh, "index": index})
+            values.append(path)
+            if mesh == "RightHand":
+                pads[name] = path
+        paths[name] = np.stack(values, axis=1)
         matrix = UsdGeom.Xformable(group).ComputeLocalToWorldTransform(mark.start)
         actors[name] = {
             "part": part,
@@ -94,26 +135,30 @@ def measurements(stage, info):
             "orbit": mark.yaw + role.orbit,
             "matrix": np.asarray(matrix).ravel().tolist(),
             "joints": joints,
+            "surfaces": surfaces,
             "first": offset,
-            "opening": mark.start - query.GetAnimQuery().GetJointTransformTimeSamples()[0],
+            "opening": mark.start - samples.pose.GetAnimQuery().GetJointTransformTimeSamples()[0],
         }
     frames = []
     for f in range(1, info["count"] + 1):
         live = [k for k, m in actors.items() if m["start"] <= f <= m["end"]]
-        cache = UsdGeom.XformCache(f)
         points = np.zeros((len(names), 4))
         points[:, 3] = 1
         present = np.zeros(len(names), dtype=bool)
         for name in live:
-            query, indices = queries[name]
-            poses = np.asarray(query.ComputeJointWorldTransforms(cache))
+            poses = paths[name][f - actors[name]["start"]]
             start = actors[name]["first"]
-            points[start : start + len(indices)] = poses[indices, 3, :]
-            present[start : start + len(indices)] = True
+            points[start : start + len(poses)] = poses
+            present[start : start + len(poses)] = True
         row = camera_record(camera.GetCamera(f), points, size)
         screen = np.asarray(row["marks"]).reshape(-1, 3)
         screen[~present] = 0
         row.update(marks=screen.ravel().tolist(), active=live)
+        if "Answer" in live:
+            a, b = (pads[name][f - actors[name]["start"], :3] for name in live)
+            row["separation"] = round(float(np.linalg.norm(a - b)) * 1000, 4)
+            if f == doublure.MEETING[0].frame(54) and row["separation"] > 0.1:
+                raise ValueError("The two fingertip surfaces no longer meet")
         frames.append(row)
     return {
         "names": names,
@@ -178,6 +223,7 @@ def publish(folder, source, ensemble, modules):
         "ensemble_sha256": take.digest(ensemble / "manifest.json"),
         "count": len(shot["frames"]),
         "points": len(shot["names"]),
+        "surface_points": sum(len(part["surfaces"]) for part in shot["studio"].values()),
         "styling": shot["styling"],
         "glb_sha256": digests,
     }

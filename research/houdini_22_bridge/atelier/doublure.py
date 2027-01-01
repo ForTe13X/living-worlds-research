@@ -64,7 +64,7 @@ def rig(stage, name):
     return cache, cache.GetSkelQuery(skeleton), list(skeleton.GetJointNamesAttr().Get())
 
 
-def tip(stage, mark):
+def index_pad(stage, mark):
     """Locate the actual pad at full extension, including the effect of the skin weights."""
     from . import mannequin
 
@@ -81,7 +81,11 @@ def tip(stage, mark):
     front = np.argmax(posed @ normal)
     if names.index("finger2-3.R") not in indices[front, weights[front] > 0]:
         raise ValueError("The first point of contact must be the index finger")
-    return posed[front]
+    return int(front), posed[front]
+
+
+def tip(stage, mark):
+    return index_pad(stage, mark)[1]
 
 
 def gate(group, first, last):

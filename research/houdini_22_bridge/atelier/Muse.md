@@ -71,7 +71,7 @@ For a game engine or glTF viewer, [export the animated models](Ensemble.md). The
 
 The [La doublure rehearsal](Doublure.md#rehearse-and-deliver) also doubles as a close-up viewer. Open **Repertoire** in `Rebel-Muse.html` and choose either role below the prints. Its 3D link opens the same gesture at the studio frame in the last column. **Source files** keeps both full-size PNGs. The studio and collection clocks start on different exposures.
 
-Inside the viewer, use **Role close-ups** to switch performances without loading the model again. Drag to turn, scroll to zoom and double-click to return to the original angle. Following the head isolates one actor so the other one cannot block the lens. **Orbit 3D** puts both women back on their marks. At frame 306, follow either index finger to inspect the touch. For a direct link, use `Layout.html#role=Conjuror` or `On-Set.html#role=Conjuror`.
+Inside the viewer, use **Role close-ups** to switch performances without loading the model again. Drag to turn, scroll to zoom and double-click to return to the original angle. Following the head isolates one actor so the other one cannot block the lens. **Orbit 3D** puts both women back on their marks. The **Points** menu includes the moving iris surfaces, a front tooth, the curl at the temple, the garnet and the pad of the index finger. Follow either **Index pad** at frame 306 to see their distance in millimetres. A projected mark can sit behind a closed lip or eyelid. For a direct link, use `Layout.html#role=Conjuror` or `On-Set.html#role=Conjuror`.
 
 ## Direct the shot
 

@@ -808,6 +808,8 @@ class Programme:
         points = 44 if studio else 11 if garden else 20 if insert or mirror else 104
         receipt = rehearsal / "manifest.json"
         record = manifest(receipt)
+        if studio:
+            points += record.get("surface_points", 0)
         if (
             record.get("study") != "continuity"
             or record.get("source_manifest_sha256") != file_digest(path)
@@ -890,6 +892,11 @@ class Programme:
                 )
             ):
                 raise ValueError("The studio rehearsal needs all six original performances")
+            surfaces = sum(len(r.get("surfaces", ())) for r in roles.values())
+            if surfaces != record.get("surface_points", 0):
+                raise ValueError("Studio surface points differ from the camera record")
+            if surfaces and not 0 <= shot["frames"][305].get("separation", -1) <= 0.1:
+                raise ValueError("Missing contact between the two index pads")
             for tick, row in enumerate(shot["frames"], 1):
                 expected = [k for k, part in cast.items() if part["start"] <= tick <= part["end"]]
                 if row.get("active") != expected or len(row["marks"]) != 3 * points:

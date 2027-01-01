@@ -157,7 +157,7 @@ async function start(){
   }
 
   function lensInfo(row){
-    const rack=free()&&mirror?'Index pads '+row.separation.toFixed(2)+' mm apart':'Focus '+row.focus.toFixed(2)+' m';
+    const rack=free()&&row.separation!=null?'Index pads '+row.separation.toFixed(2)+' mm apart':'Focus '+row.focus.toFixed(2)+' m';
     $('lens').textContent=row.mm.toFixed(1)+' mm   ·   ƒ/'+row.stop.toFixed(1)+'   ·   '+rack;
   }
 
@@ -189,9 +189,12 @@ async function start(){
   function closeDistance(){
     if(roles)return selected().userData.card ? .34 : .56;
     if(studio&&world.atBench())return .64;
-    if(studio&&selected().userData.head)return 1.18;
+    if(studio&&selected().userData.head){
+      const part=selected().userData.mesh;
+      return part==='Curl00' ? .79 : part ? .54 : 1.18;
+    }
     const name=names[Number(joint.value)];
-    if(insert||/Index pad|Ring|finger|metacarpal/.test(name))return .43;
+    if(insert||/Index pad|Ring|Garnet|finger|metacarpal/.test(name))return .43;
     if(/iris/.test(name))return .54;
     if(/ankle|foot|toe/.test(name))return .94;
     return /wrist/i.test(name) ? .72 : 1.02;

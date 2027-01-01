@@ -22,7 +22,7 @@ VIEWS = {
     "signet": ("Le signet", "Gesture", 38, "the hand and the card"),
     "passante": ("La passante", "Footfalls", 61, "all 104 joints"),
     "miroir": ("Le miroir", "Gesture", 76, "in-frame marks on both performers"),
-    "doublure": ("La doublure", "Scenes", 72, "in-frame joints"),
+    "doublure": ("La doublure", "Scenes", 72, "in-frame joints and surface points"),
 }
 
 
