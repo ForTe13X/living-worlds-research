@@ -97,7 +97,9 @@ class Scene:
         from pxr import UsdShade
 
         path = prim.GetRelationship("material:binding").GetTargets()[0]
-        name = path.name if texture is None else path.name + "_" + prim.GetName()
+        name = path.name
+        if texture is not None and name != "PrintedSilk":
+            name += "_" + prim.GetName()
         # The same guide name can have a different shape and pigment under
         # a hat. Deduplicate identical charts across players and keep each
         # costume's paint when both styles are embedded in one viewer.
@@ -434,8 +436,11 @@ def surface(scene, prim, prefix="", *, namespace="", mirror_z=False, retained=No
     p, n, faces, index = (strand_mesh if line else chart)(prim, original)
     texture = uv = None
     cloth = prim.GetName() == "TailoredSerge" and prim.HasAttribute("primvars:st")
-    if cloth:
-        index, faces, uv, texture = muse_swatches.serge(prim, index, faces)
+    if cloth or prim.HasAttribute("primvars:silkST"):
+        from . import muse_silk
+
+        convert = muse_swatches.serge if cloth else muse_silk.exchange
+        index, faces, uv, texture = convert(prim, index, faces)
         p = original[index]
         n = np.asarray(prim.GetAttribute("normals").Get())[index]
     elif not line and scene.hero is not None:

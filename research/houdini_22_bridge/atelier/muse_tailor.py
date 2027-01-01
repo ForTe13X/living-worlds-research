@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from . import mannequin, muse_fit, muse_trousers, tailoring
+from . import mannequin, muse_fit, muse_silk, muse_trousers, tailoring
 from .forms import (
     TAU,
     fade,
@@ -747,15 +747,12 @@ def _cravat(cut, shirt, vest):
             -4.38 * u,
             1.64 * np.cos(np.pi * u) + 1.63 * np.sin(7 * v + side),
         )
-        pigment = tailoring.silk("Band" + suffix, u, v, 0) * (0.79 + 0.27 * np.cos(u * 1.5))[..., None]
+        pigment = muse_silk.band("SilkBand" + suffix, u, v)
         _facing(cut, "SilkBand" + suffix, q * 0.001, pigment, "Silk", side > 0, 0.0011)
     a = np.linspace(-np.pi, np.pi, cut.count(91), endpoint=False)[None]
     v = np.linspace(0, 1, cut.count(45))[:, None]
     knot = tailoring.knot(a, v, 1.18, 0.0) * 0.001 + mannequin.ORIGIN
     knot[..., 2] -= 0.0095
-    color = (
-        tailoring.silk("Knot", a, v, 0) * (1.04 + 0.24 * np.cos(a) - 0.47 * fade(0.095, 0, v))[..., None]
-    )
     centre = knot.mean(axis=1, keepdims=True)
     knot[..., 2] += (centre[..., 2] - knot[..., 2]) * 0.23 * fade(0.105, 0, v)
 
@@ -767,20 +764,18 @@ def _cravat(cut, shirt, vest):
         return level + (knot[row] - level) * r[:, None, None] + UP * y[:, None, None]
 
     under, over = lip(0, -1), lip(-1, 1)
-    shade = np.array([1, 0.79, 0.62, 0.54, 0.48])[:, None, None]
-    low, high = shade * color[0], shade * color[-1]
     cloth = np.vstack([under[:0:-1], knot, over[1:], under[-1:]])
-    dye = np.vstack([low[:0:-1], color, high[1:], low[-1:]])
+    dye = muse_silk.knot(a, v)
     cut.patch("FourInHand", cloth, "Silk", dye, wrap=True)
     u = np.linspace(-1, 1, cut.count(76))[None]
     v = np.linspace(0, 1, cut.count(166 + 52 * fade(0.46, 1, cut.detail)))[:, None]
-    w = profile(v, [(0, 0.0064), (0.041, 0.0077), (0.14, 0.016), (0.56, 0.030), (1, 0.0345)])
+    w = muse_silk.width("SpottedSilk", v)
     x = w * u + 0.0042 * np.cos(6.7 * v) + 0.003 * np.sin(10.4 * v) + 0.0006
     y = 1.443 - 0.208 * v + 0.016 * np.abs(u) * v**8
     base = _depth(shirt, abs(x), y)
     # Keep the silk in the interval between the actual shirt and wool cuts.
     outer = _depth(vest, abs(x), y) - 0.002
-    dimple = u + 0.064 + 0.126 * np.sin(v * 8.17)
+    dimple = muse_silk.dimple(u, v)
     ridge = 0.0046 * spot((dimple + 0.37) / 0.21) + 0.0031 * spot((dimple - 0.36) / 0.26)
     z = (
         base
@@ -791,18 +786,7 @@ def _cravat(cut, shirt, vest):
     z += 0.027 * fade(0.14, 0, v) + 0.002 * np.sin(9.3 * v + u)
     tuck = fade(0.161, 0.345, v)
     z += tuck * (np.maximum(base + 0.0036, np.minimum(outer, z)) - z)
-    # Integrate the two-millimetre dots over the local grid footprint.
-    # A single sample can lose whole rows of the print at preview resolution.
-    xprint = u * w / (0.01017 + 0.031 * v * 2.19)
-    yprint = v * 2.19
-    dx = 0.26 * np.gradient(xprint, axis=1)
-    dy = 0.26 * np.gradient(yprint, axis=0)
-    dye = sum(
-        0.25 * tailoring.silk("Blade", xprint + i * dx, yprint + j * dy, 0.0)
-        for i in (-1, 1)
-        for j in (-1, 1)
-    )
-    dye *= (1.0 - 0.36 * spot(dimple / 0.23, v / 0.18) + 0.085 * np.sin(7.0 * u + v))[..., None]
+    dye = muse_silk.blade("SpottedSilk", u, v, w)
     _facing(
         cut,
         "SpottedSilk",
@@ -825,7 +809,7 @@ def flying_silk(bind, detail, lift):
     dress = mannequin.Wardrobe(bind)
     cut = _Cut(dress, detail)
     for front, label in ((True, "FreeBlade"), (False, "FreeKeeper")):
-        length = 0.329 if front else 0.224
+        length = muse_silk.LENGTH[label]
         t = np.linspace(0.0, 1.0, cut.count(279 if front else 203, 86))[:, None]
         u = np.linspace(-1.0, 1.0, cut.count(76 if front else 44, 23))[None, :]
         step = np.diff(t, axis=0)
@@ -867,9 +851,7 @@ def flying_silk(bind, detail, lift):
         turn = fade(0.025, 0.34, t) * (0.19 * np.sin(13.6 * t + 0.84) - (0.94 if front else 0.53) * lift)
         normal = flat * np.cos(turn)[..., None] + side * np.sin(turn)[..., None]
         across = unit(np.cross(normal, tangent))
-        width = profile(t, [(0.0, 0.006), (0.06, 0.01), (0.26, 0.0189), (0.63, 0.0258), (1.0, 0.0318)])
-        if not front:
-            width *= 0.54
+        width = muse_silk.width(label, t)
         pleat = 0.0019 * np.cos(2.9 * u + 1.3 * np.sin(19.0 * t)) + 0.0022 * np.sin(6.3 * u + 9.2 * t)
         pleat *= fade(0.018, 0.145, t) * (0.8 + 0.22 * np.cos(26.0 * t))
         # Spread the bias cut over the final fifth. Taking it all from
@@ -878,17 +860,7 @@ def flying_silk(bind, detail, lift):
         xyz = (
             centre + (u * width)[..., None] * across + pleat[..., None] * normal - tip[..., None] * tangent
         )
-        along = t * length / 0.093
-        cross = u * width / (0.01017 + 0.031 * along)
-        # Supersample the small resist print in its own pattern space.
-        dx = 0.26 * np.gradient(cross, axis=1)
-        dy = 0.26 * np.gradient(along, axis=0)
-        dye = sum(
-            0.25 * tailoring.silk("Blade", cross + i * dx, along + j * dy, 0.0)
-            for i in (-1, 1)
-            for j in (-1, 1)
-        )
-        dye *= (0.87 + 0.13 * float(front) + 0.078 * np.cos(3.6 * u))[..., None]
+        dye = muse_silk.blade(label, u, t, width)
         _facing(cut, label, xyz, dye, "Silk", True, 0.00125, normal, weights={"spine01": 1.0})
     return dress.panels
 

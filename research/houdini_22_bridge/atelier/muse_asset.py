@@ -183,6 +183,7 @@ def source_copy(folder):
         "muse_performance",
         "muse_swatches",
         "muse_skin",
+        "muse_silk",
         "muse_tailor",
         "muse_trousers",
         "muse_asset",

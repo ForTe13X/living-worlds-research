@@ -125,12 +125,9 @@ def verify(path, cues):
     from pxr import Ar, Usd, UsdSkel, UsdUtils
 
     layers, assets, missing = UsdUtils.ComputeAllDependencies(path.as_posix())
-    if (
-        assets
-        or missing
-        or any(Path(Ar.SplitPackageRelativePathOuter(p.realPath)[0]) != path for p in layers)
-    ):
-        raise ValueError("Expected all layers inside the USDZ")
+    dependencies = [p.realPath for p in layers] + list(assets)
+    if missing or any(Path(Ar.SplitPackageRelativePathOuter(name)[0]) != path for name in dependencies):
+        raise ValueError("Expected every layer and texture inside the USDZ")
     stage = Usd.Stage.Open(path.as_posix())
     stage.SetEditTarget(stage.GetSessionLayer())
     actor = stage.GetDefaultPrim()
@@ -374,12 +371,13 @@ def publish(folder, source, studio=None, *, close_up=False, tailored=False):
         "repertoire_sha256": receipt,
         "avatar_sha256": info["avatar_sha256"],
         "performances": cues,
-        "layers": len(layers) + 1,
+        "layers": sum(name.endswith((".usda", ".usdc")) for name in layers) + 1,
     }
     if close_up:
         result["finish"] = "CloseUp"
     if tailored:
         result["tieFit"] = "Fitted"
+        result["textures"] = sum(name.endswith(".png") for name in layers)
     if studio:
         result.update(scene(folder, studio, receipt, cues))
     return result

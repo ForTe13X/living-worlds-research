@@ -47,6 +47,30 @@ class MuseTailor(unittest.TestCase):
         cls.positions = points
         muse_tailor.build(cls.draw, bind, 0.45)
 
+    def test_silk_stays_on_its_cut_and_never_filters_across_the_knot(self):
+        from atelier import muse_silk as silk
+        from atelier import muse_swatches
+
+        space = np.zeros((silk.HEIGHT, silk.WIDTH), dtype=bool)
+        for name, (x, y, w, h) in silk.PANELS.items():
+            reserve = space[y - 16 : y + h + 16, x - 16 : x + w + 16]
+            self.assertEqual(reserve.shape, (h + 32, w + 32))
+            self.assertFalse(reserve.any())
+            reserve[:] = True
+            if name != "FourInHand":
+                front = silk.coordinates(name, 12, 9, False)
+                back = silk.coordinates(name + "Facing", 12, 9, False)
+                np.testing.assert_allclose(back, front + (0.5, 0.0))
+        knot = self.draw.panels["FourInHand"]
+        cols = int(np.sort(knot.faces[0])[2])
+        rows = len(knot.points) // cols
+        chart = silk.coordinates("FourInHand", rows, cols, True)
+        idx, faces, uv = muse_swatches.seam(chart, np.arange(len(knot.points)), knot.faces)
+        np.testing.assert_array_equal(idx[faces], knot.faces)
+        self.assertEqual(len(idx), len(knot.points) + rows)
+        np.testing.assert_allclose(np.ptp(uv[faces, 0], axis=1), (456 - 1) / (2 * silk.WIDTH * cols))
+        self.assertTrue(np.all(np.diff(chart[:, 0, 1]) < 0))
+
     def test_front_and_back_layers(self):
         for name, panel in self.draw.panels.items():
             self.assertLess(panel.dropped, 1e-6, name)

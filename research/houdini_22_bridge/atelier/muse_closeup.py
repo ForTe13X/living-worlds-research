@@ -350,11 +350,12 @@ def refine(stage, *, tailored=False):
 
     select("cut", "Studio")
     select("performance", "Reader")
-    from . import muse_blocking, muse_wisps
+    from . import muse_blocking, muse_silk, muse_wisps
 
     with Usd.EditContext(stage, stage.GetSessionLayer()):
         pivot, _ = muse_blocking.face_frame(actor)
     with actor.GetVariantSet("cut").GetVariantEditContext():
+        silk = muse_silk.material(actor) if tailored else None
         sizes = actor.GetVariantSets().AddVariantSet("detail", Usd.ListPositionFrontOfPrependList)
         for kind in ("Hero", "Stage"):
             select("detail", kind)
@@ -370,16 +371,26 @@ def refine(stage, *, tailored=False):
                     check_cheeks(face)
                 paint(face)
                 hands(actor)
-                if kind == "Hero":
+                if tailored:
+                    muse_silk.bind(
+                        actor.GetChild("Wardrobe"), silk, ("SilkBandL", "SilkBandR", "FourInHand")
+                    )
+                if kind == "Hero" or tailored:
                     styles = actor.GetVariantSets().AddVariantSet(
                         "styling", Usd.ListPositionFrontOfPrependList
                     )
                     for style in ("Loose", "Fedora"):
                         select("styling", style)
                         with styles.GetVariantEditContext():
-                            muse_wisps.hair(actor, style == "Fedora", pivot)
+                            if kind == "Hero":
+                                muse_wisps.hair(actor, style == "Fedora", pivot)
+                                if tailored:
+                                    muse_wisps.comb(actor)
                             if tailored:
-                                muse_wisps.comb(actor)
+                                panels = (
+                                    ("FreeBlade", "FreeKeeper") if style == "Fedora" else ("SpottedSilk",)
+                                )
+                                muse_silk.bind(actor.GetChild("Necktie"), silk, panels)
         light_response(actor)
         if tailored:
             from . import muse_dress
@@ -451,4 +462,10 @@ def package(menu, members, *, tailored=False):
     base.variantSelections["finish"] = "CloseUp"
     if not original.Export(menu.as_posix()):
         raise ValueError("Could not save the finish menu")
+    if tailored:
+        from . import muse_silk
+
+        image = menu.with_name(muse_silk.FILE)
+        image.write_bytes(muse_silk.print_roll())
+        return filmed, overlay, image
     return filmed, overlay
