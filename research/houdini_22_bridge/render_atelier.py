@@ -245,6 +245,12 @@ def arguments(argv=None):
     orbit.add_argument(
         "--view", choices=("figure", "hair"), help="Hold a full stride (default) or frame the bob"
     )
+    smile = studies.add_parser(
+        "smile", help="Le sourire. Direct a seamless exchange between the two sitters"
+    )
+    players = smile.add_mutually_exclusive_group(required=True)
+    players.add_argument("--component", type=Path, help="Close-up actor with the studio set")
+    players.add_argument("--resume", action="store_true", help="Finish this movement study")
     double = studies.add_parser("doublure", help="Stage the six performances of La doublure")
     cast = double.add_mutually_exclusive_group(required=True)
     cast.add_argument("--repertoire", type=Path, help="Published Studio performances")
@@ -296,6 +302,7 @@ def arguments(argv=None):
     for command, format, width, count, angle in [
         (orbit, "4:5", 1152, 160, None),
         (double, "9:5", 2160, 176, 135),
+        (smile, "9:5", 1944, 176, None),
         (walk, "37:20", 2220, 168, 135),
         (insert, "37:20", 2220, 168, 135),
         (mirror, "37:20", 2220, 168, 135),
@@ -524,7 +531,7 @@ def arguments(argv=None):
                 root.error("A resumed take keeps its original resolution, exposure and samples")
             if not (args.out_dir / "shoot.json").is_file():
                 root.error("Supply an unfinished take with shoot.json as --out-dir")
-        elif args.study == "doublure":
+        elif args.study in ("doublure", "smile"):
             source = (args.component or args.repertoire).resolve()
             if not (source / "manifest.json").is_file() or args.out_dir.is_relative_to(source):
                 root.error("Use a published repertoire or component and a separate output")
@@ -532,7 +539,7 @@ def arguments(argv=None):
                 args.component = source
             else:
                 args.repertoire = source
-            if args.foley is not None:
+            if getattr(args, "foley", None) is not None:
                 args.foley = args.foley.resolve()
                 if args.out_dir.is_relative_to(args.foley):
                     root.error("Keep the take outside the foley recordings")
@@ -541,7 +548,7 @@ def arguments(argv=None):
                     for name in ("Atelier.wav", "Declencheur.wav", "Epreuve.wav")
                 ):
                     root.error("Supply Atelier.wav, Declencheur.wav and Epreuve.wav together")
-            args.width = 2160 if args.width is None else args.width
+            args.width = (1944 if args.study == "smile" else 2160) if args.width is None else args.width
             args.samples = 176 if args.samples is None else args.samples
             args.shutter = 135.0 if args.shutter is None else args.shutter
             if args.width < 18 or args.width % 18:
@@ -867,6 +874,10 @@ def shoot(args):
         from atelier import doublure
 
         info = doublure.prepare(folder, args)
+    elif args.study == "smile":
+        from atelier import muse_smile
+
+        info = muse_smile.prepare(folder, args)
     elif args.study == "turntable":
         from atelier import muse_hip
 

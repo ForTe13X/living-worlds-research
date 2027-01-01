@@ -124,6 +124,25 @@ class Component(unittest.TestCase):
         self.assertTrue(np.all((extra >= 0) & (extra < widths[ids])))
         np.testing.assert_allclose(extra[:, -1], 0.0)
 
+    def test_smile_returns_every_rig_and_face_control_to_the_first_pose(self):
+        from atelier import muse_retake, muse_smile
+
+        face = {key: (lo, hi) for key, _, lo, hi in muse_retake.FACE}
+        for name, channels in muse_smile.ACTING.items():
+            self.assertTrue(face.keys() <= channels.keys())
+            for key, points in channels.items():
+                times = [f for f, _ in points]
+                self.assertEqual(times, sorted(set(times)), (name, key))
+                self.assertEqual(points[0], (1, points[-1][1]))
+                self.assertEqual(times[-1], muse_smile.COUNT + 1)
+                if key in face:
+                    lo, hi = face[key]
+                    self.assertTrue(all(lo <= v <= hi for _, v in points))
+        reader = muse_smile.ACTING["Reader"]
+        gaze = next(f for f, v in reader["across"] if v > 12)
+        turn = next(f for f, v in reader["r0z"] if v < -5)
+        self.assertLess(gaze, turn)
+
     def test_ensemble_has_one_source_for_the_walk_and_all_six_actions(self):
         from contextlib import redirect_stderr
         from pathlib import Path
@@ -141,6 +160,11 @@ class Component(unittest.TestCase):
             walk = ["--avatar", str(actor)]
             roles = ["--repertoire", str(actor)]
             self.assertEqual(render_atelier.arguments(cmd + pack).component, actor)
+            study = render_atelier.arguments([*cmd[:-1], "smile", *pack])
+            self.assertEqual(len(study.frames), 96)
+            self.assertEqual(study.width, 1944)
+            with self.assertRaises(SystemExit):
+                render_atelier.arguments([*cmd[:-1], "smile", *pack, "--frames", "97"])
             self.assertEqual(render_atelier.arguments(cmd + walk + roles).repertoire, actor)
             for flags in (walk, roles, pack + roles, walk + pack):
                 with self.assertRaises(SystemExit):

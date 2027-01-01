@@ -162,10 +162,17 @@ import_module(package+'.muse_control').studio(node.editableStage(),p)
     return path
 
 
-def turntable(folder, source, view, width, samples):
-    """Cook the KineFX pose once. Only the studio camera, lights and sweep orbit."""
+def silent_mix(folder, count):
     import wave
 
+    # Match the sample clock of the edited takes without introducing a seam.
+    with wave.open(str(folder / "Foley.wav"), "wb") as audio:
+        audio.setparams((2, 2, 48000, 0, "NONE", "not compressed"))
+        audio.writeframes(bytes(count * 2000 * 4))
+
+
+def turntable(folder, source, view, width, samples):
+    """Cook the KineFX pose once. Only the studio camera, lights and sweep orbit."""
     from . import passante, take
 
     stem, count = take.SHOOTS["turntable"]
@@ -195,10 +202,7 @@ def turntable(folder, source, view, width, samples):
     )
     solaris.save_stage(render, folder / "Theatre.usdc", end_frame=count)
 
-    # Match the sample clock of the edited takes without introducing a seam.
-    with wave.open(str(folder / "Foley.wav"), "wb") as audio:
-        audio.setparams((2, 2, 48000, 0, "NONE", "not compressed"))
-        audio.writeframes(bytes(count * 2000 * 4))
+    silent_mix(folder, count)
     return take.fixed(
         folder,
         {

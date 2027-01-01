@@ -17,10 +17,11 @@ FACE = [
     ("brow", "Brow lift change", -1.0, 1.0),
     ("across", "Look right (degrees)", -42.0, 42.0),
     ("up", "Look up (degrees)", -19.0, 19.0),
+    ("breeze", "Change in breeze", -2.0, 2.0),
 ]
 
 
-def expression(channels, source, smile=0.0, blink=0.0, brow=0.0, across=0.0, up=0.0):
+def expression(channels, source, smile=0.0, blink=0.0, brow=0.0, across=0.0, up=0.0, breeze=0.0):
     """Work relative to the performance. Preserve vergence, air, knees and sleeve folds."""
     values = np.array(source, dtype=np.float32, copy=True)
     weights = dict(zip(channels, values, strict=True))
@@ -31,6 +32,8 @@ def expression(channels, source, smile=0.0, blink=0.0, brow=0.0, across=0.0, up=
         weights.update(zip(muse_performance.POSES, face[: len(muse_performance.POSES)], strict=True))
         if muse_closeup.PRESS in weights:
             weights[muse_closeup.PRESS] = muse_closeup.pressure(opened)
+    if breeze:
+        weights["Breeze"] = np.clip(weights["Breeze"] + breeze, -1.0, 1.0)
     if brow:
         weights["LiftBrow"] = np.clip(weights["LiftBrow"] + brow, 0.0, 1.0)
     for prefix in ("", *muse_performance.EYE_KEYS):
@@ -78,8 +81,13 @@ def direction(node, roles, solo):
     for name in cast:
         if solo:
             actor = stage.DefinePrim(ROOT)
-            actor.GetReferences().AddReference(path, layerOffset=Sdf.LayerOffset(roles[name]["offset"]))
-            actor.GetVariantSet("performance").SetVariantSelection(name)
+            if "hold" in roles[name]:
+                actor.GetReferences().AddReference(
+                    (Path(path).parent / "Hold.usdc").as_posix(), "/World/" + name + "/Player"
+                )
+            else:
+                actor.GetReferences().AddReference(path, layerOffset=Sdf.LayerOffset(roles[name]["offset"]))
+                actor.GetVariantSet("performance").SetVariantSelection(name)
         else:
             actor = stage.GetPrimAtPath("/World/" + name + "/Player")
         vs = actor.GetVariantSets()
@@ -149,14 +157,14 @@ def marks(cues):
     return roles
 
 
-def graph(folder, roles):
+def graph(folder, roles, *, loop=None):
     import hou
 
     from . import doublure, live, muse_hip, solaris
 
-    path = folder / "Retake.hiplc"
+    path = folder / ("Stage.hiplc" if loop else "Retake.hiplc")
     live.package_sources(folder, [*muse_hip.LIVE_MODULES, "muse_closeup", "muse_retake"])
-    net = live.begin(path, doublure.FRAMES)
+    net = live.begin(path, loop or doublure.FRAMES)
     camera = [k for k in muse_hip.PARAMETERS[-1][1] if k[0] in ("size", "lift", "orbit", "clay")]
     director = live.controls(
         net,
@@ -208,15 +216,16 @@ def graph(folder, roles):
         controls.setComment(f"Frames {row['first']} to {row['last']}")
         controls.setGenericFlag(hou.nodeFlag.DisplayComment, True)
         controls.setPosition(origin + hou.Vector2(0, -2.0 - 1.45 * i))
+        time = str(row["hold"]) if loop else f"hou.frame()-({row['offset']})"
         driver = muse_hip.rig_graph(
             name,
             f"""
-import_module(package+'.muse_control').skeleton(node,hou.frame()-({row["offset"]}),True,source={COMPANY!r},role={name!r})
+import_module(package+'.muse_control').skeleton(node,{time},True,source={COMPANY!r},role={name!r})
 """,
         )
         driver.parent().setPosition(hou.Vector2((i % 3) * 3, -2 * (i // 3)))
     source = net.createNode("sublayer", "Studio")
-    source.parm("filepath1").set("$HIP/Company/La-Doublure.usdc")
+    source.parm("filepath1").set("$HIP/Company/Hold.usdc" if loop else "$HIP/Company/La-Doublure.usdc")
     source.setPosition(hou.Vector2(11, 0))
     code = live.local_imports() + "act=import_module(package+'.muse_retake')\n"
     for solo, branch, x in ((True, "Solo", 6), (False, "Film", 11)):
@@ -250,15 +259,15 @@ import_module(package+'.muse_control').skeleton(node,hou.frame()-({row["offset"]
         stage = render.stage()
         if not stage or render.errors() or not stage.GetPrimAtPath(camera):
             raise RuntimeError([str((n.name(), n.errors(), n.warnings())) for n in net.children()])
+    if loop:
+        return net
     director.parm("show_solo").pressButton()
     director.setCurrent(True, clear_all_selected=True)
     hou.hipFile.save(path.as_posix(), save_to_recent_files=False)
     return path
 
 
-def publish(folder, source):
-    import shutil
-
+def company(folder, source):
     from . import muse_component, take
 
     model, notes, digest = muse_component.read(source, folder, copy=True)
@@ -272,6 +281,13 @@ def publish(folder, source):
         raise ValueError("Retake needs a close-up component with the film set")
     take.copy_verified(source, dest, {scene: model["files"][scene]})
     (folder / "LICENSE").write_text(notes["LICENSE"], encoding="utf8")
+    return model, digest
+
+
+def publish(folder, source):
+    import shutil
+
+    model, digest = company(folder, source)
     roles = marks(model["performances"])
     hip = graph(folder, roles)
     shutil.copyfile(Path(__file__).with_name("Retake.md"), folder / "Notes.md")

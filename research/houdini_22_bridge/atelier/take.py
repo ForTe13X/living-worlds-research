@@ -19,7 +19,7 @@ FILMS = {
 }
 
 
-STUDIO = {"turntable": ("Turntable", 144), "doublure": ("La-Doublure", 360)}
+STUDIO = {"turntable": ("Turntable", 144), "doublure": ("La-Doublure", 360), "smile": ("Le-Sourire", 96)}
 SHOOTS = {**FILMS, **STUDIO}
 
 BOOKSHOP = ("passante", "signet", "miroir")
