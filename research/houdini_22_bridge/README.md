@@ -43,6 +43,10 @@ python -B $run --out-dir "$work/Negative/Houdini" tour --edition $work
 python -B $run --out-dir "$work/A-Ton-Tour" deliver --take "$work/Negative/Houdini"
 ```
 
+For the revised head, start the two-person take with `smile --sculpt`. Deliver it to `Le-Sourire-Refit`, with its own `Le-Sourire-Refit-Stage` and `Le-Sourire-Refit-Hero` exchange folders. Keep the original `Le-Sourire` alongside it. The gallery opens the revised sitting at `#visage/58`. Pause and choose **Split** to move the dividing line across both performances. **Original** and **Revised** keep the same frame.
+
+Add `--sculpt` to `tour` to use the new sitting at both ends. Frame 754 of the cut opens frame 58 in the revised take. Omitting this option keeps both cuts on the original sitting.
+
 Add `--emulsion` to `tour` for a unified print with editable exposure, grain and halation on the shared GPU. The default cut resizes and crops the existing prints with FFmpeg. Both versions retain the original frames in their source folders.
 
 The cut uses the original location sound. Add `--score path/to/score.wav` to `tour` to mix a 33-second stereo recording at 48 kHz. In `Conform.hiplc`, inspect frame 376 through `/Cameras/Projection`. It corresponds to frame 160 in `Second-Sitting`. The gallery follows this same edit list when you jump from the film to a source take.

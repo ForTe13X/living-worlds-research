@@ -855,6 +855,25 @@ class PremiereTests(unittest.TestCase):
         self.assertEqual(local(522), ("encore", 294))
         self.assertEqual(local(745), ("sourire", 49))
         self.assertEqual(local(792), ("sourire", 96))
+        # A replacement has to supply both halves, hashes, the same
+        # frame addresses and the actual close-up target in the viewer.
+        key, name = muse_cut.source_for("sourire", sculpt=True)
+        changed = record(self.root / name / "Houdini", {"Stage.hiplc": b"refit"})
+        assemblies[key] = {
+            "frames": [None] * 96,
+            "rehearsal": key + "/On-Set.html",
+            "centres": [[0.62, 0.39]] * 96,
+        }
+        for cue in (script[0], script[-1]):
+            cue.update(directory=f"../../{name}/Houdini", manifest_sha256=changed)
+            if cue is script[0]:
+                with self.assertRaisesRegex(ValueError, "source frame"):
+                    project()
+        view = project()
+        self.assertEqual(local(1), ("visage", 1))
+        self.assertEqual(local(754), ("visage", 58))
+        self.assertEqual(local(792), ("visage", 96))
+        self.assertAlmostEqual(view["centres"][753][0], (0.62 * 1926 - 3) / 1920)
         # A correct digest alone cannot establish the selected gesture.
         script[4]["source"] += 1
         with self.assertRaisesRegex(ValueError, "source frame"):

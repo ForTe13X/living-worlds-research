@@ -851,11 +851,19 @@ class Programme:
             or len(shots) != len(expected)
         ):
             raise ValueError("The short needs its original cast, framing and edit")
-        stages = []
+        # Resolve the edition once. The cut list names the actual source
+        # directory. Opening and closing shots must use the same sitting.
+        _, revised = muse_cut.source_for("sourire", sculpt=True)
+        refit = take_folder(self.root / revised).resolve()
+        sculpt = any(
+            cut["key"] == "sourire" and (archive / shot["directory"]).resolve() == refit
+            for shot, cut in zip(shots, expected, strict=True)
+        )
+        projected = []
         for shot, cut in zip(shots, expected, strict=True):
-            key = cut["key"]
+            key, folder = muse_cut.source_for(cut["key"], sculpt=sculpt)
             work = entries.get(key, {})
-            source = take_folder(self.root / muse_cut.REELS[key][0]).resolve()
+            source = take_folder(self.root / folder).resolve()
             if (
                 any(shot.get(k) != v for k, v in cut.items())
                 or Path(shot["directory"]).is_absolute()
@@ -865,10 +873,10 @@ class Programme:
                 or cut["source"] + cut["last"] - cut["first"] > len(work["frames"])
             ):
                 raise ValueError("Wrong take, source frame or rehearsal for " + key)
-            stages.append({k: cut[k] for k in ("key", "first", "last", "source")})
+            projected.append({**shot, "key": key})
         film["files"].append(["Cut list", self.url(path)])
-        film["stages"] = stages
-        film["centres"] = muse_cut.cut_path(shots, entries)
+        film["stages"] = [{k: cut[k] for k in ("key", "first", "last", "source")} for cut in projected]
+        film["centres"] = muse_cut.cut_path(projected, entries)
         if "score_sha256" not in record["sound"]:
             film["foleyOnly"] = True
         return film

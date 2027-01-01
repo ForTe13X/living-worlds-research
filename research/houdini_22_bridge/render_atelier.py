@@ -207,6 +207,7 @@ def arguments(argv=None):
         action="store_true",
         help="Reprint the cut with an editable Copernicus grade on the shared GPU",
     )
+    tour.add_argument("--sculpt", action="store_true", help="Open and close on the revised Le sourire take")
     tour.add_argument("--score", type=Path, help="Optional 33-second, stereo 48 kHz WAV")
     dame = studies.add_parser("dame", help="Cut the park, bookmark and walk on one native timeline")
     for name in ("poste", "signet", "passante"):
@@ -507,11 +508,12 @@ def arguments(argv=None):
                 root.error("Supply a local --painting together with --modules for the comparison")
         return args
     if args.study == "tour":
-        from showcases.muse_cut import REELS
+        from showcases.muse_cut import REELS, source_for
 
         root_dir = args.edition.resolve()
         args.sources = {}
-        for key, (name, _, _) in REELS.items():
+        for key in REELS:
+            _, name = source_for(key, sculpt=args.sculpt)
             source = (root_dir / name / "Houdini").resolve()
             if (
                 not source.is_relative_to(root_dir)
@@ -520,6 +522,12 @@ def arguments(argv=None):
                 or args.out_dir.anchor != source.anchor
             ):
                 root.error(f"Keep the edit beside the complete {name} delivery")
+            if args.sculpt and key == "sourire":
+                record = json.loads((source / "manifest.json").read_bytes())
+                if record.get("structure") != "Company/Anatomy.usdc" or record[
+                    "structure"
+                ] not in record.get("inputs", {}):
+                    root.error("Use the revised Le sourire take with its fitted head")
             args.sources[key] = source
         if args.score is not None:
             args.score = args.score.resolve()

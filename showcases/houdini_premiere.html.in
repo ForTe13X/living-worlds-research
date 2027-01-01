@@ -1094,7 +1094,7 @@ function count(n) {
     const key = segment?.key || entry.stages?.[0]?.key || id;
     const local = segment ? frame - segment.first + (segment.source ?? 1) : entry.stages ? 0 : exposure(frame);
     const subject = {poste:"garden", signet:"hand", passante:"walk", miroir:"mirror",
-      bleue:"arcade", sourire:"sitting", encore:"studio"}[key];
+      bleue:"arcade", sourire:"sitting", visage:"sitting", encore:"studio"}[key];
     byId("inspect").textContent = !local ? "Inspect the " + subject
       : entry.stages ? "Inspect " + subject + " frame " : "Inspect frame ";
     byId("pose").textContent = local ? pad(local) : "";

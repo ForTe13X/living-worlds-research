@@ -22,6 +22,12 @@ REELS = {
 }
 
 
+def source_for(key, *, sculpt=False):
+    """Keep the cue and its timing stable when replacing both ends of Le sourire."""
+    name = REELS[key][0]
+    return ("visage", name + "-Refit") if sculpt and key == "sourire" else (key, name)
+
+
 # The stills retain the original camera and gate for each film.
 STILLS = {
     "doublure": ("La-Doublure", 360, (3888, 2160)),
