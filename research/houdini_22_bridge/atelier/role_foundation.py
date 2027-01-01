@@ -145,6 +145,7 @@ def build(component, levels=("Stage", "Hero")):
                 item = face.GetChild(name)
                 if item:
                     dress(item, pivot, scale * 0.001, fields)
+            role_expression.smile_paint(mask, pivot, scale)
             # Wear the same outer fibres under all individual style fits.
             # A later change of volume moves those layers along with the locks.
             for style in ("Loose", "Fedora"):

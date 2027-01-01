@@ -162,11 +162,35 @@ def design(actor, role, level, pivot, scale):
                             reshape(obj, body)
 
 
+def performance(channels, samples, role, *, walking):
+    """Delay only the mouth. Eye closures, eyelines and limb keys stay on the set clock."""
+    from . import muse_closeup, muse_retake
+    from .forms import fade
+
+    times = np.array([t for t, _ in samples])
+    original = np.array([muse_closeup.smile_weight(channels, s) for _, s in samples], dtype=float)
+    voiced = original
+    peak = 1.0
+    if walking:
+        peak = role.walk.smile_peak
+        # Ease the offset to zero at both editorial handles. At the largest
+        # supported delay the time derivative is still positive everywhere.
+        edge = fade(0.0, 18.0, np.minimum(times - times[0], times[-1] - times))
+        voiced = np.interp(times - role.walk.smile_delay_frames * edge, times, original)
+    rest = 0.32 * role.smile
+    # Ease out of the resting expression without overshooting either
+    # endpoint, including a requested peak below the resting expression.
+    arc = peak - rest
+    opened = rest + voiced * (arc - min(rest, abs(arc)) * (1.0 - voiced))
+    for (time, sample), delta in zip(samples, opened - original, strict=True):
+        yield time, muse_retake.expression(channels, sample, smile=delta, brow=0.43 * role.brow)
+
+
 def stature(actor, role):
     """Scale at the floor. The insert and three-person set also have stage marks."""
     from pxr import Gf, Usd, UsdGeom, UsdSkel, Vt
 
-    from . import muse_closeup, muse_performance, muse_retake, role_stride
+    from . import muse_performance, role_stride
 
     v = actor.GetVariantSets()
     mask = actor.GetChild("Face").GetChild("Mask")
@@ -198,7 +222,9 @@ def stature(actor, role):
             anim = UsdSkel.Animation.Get(stage, path)
             if name == "Promenade":
                 role_stride.perform(actor, anim, role.walk)
-                if not (role.smile or role.brow):
+                if not (
+                    role.smile or role.brow or role.walk.smile_delay_frames or role.walk.smile_peak != 1
+                ):
                     continue
             channels = list(anim.GetBlendShapesAttr().Get())
             weights = anim.GetBlendShapeWeightsAttr()
@@ -206,11 +232,7 @@ def stature(actor, role):
             if not samples:
                 raise ValueError("Missing expression curves for " + name)
             tint = muse_performance.tint_driver(stage, actor.GetPath(), channels)
-            for time, sample in samples:
-                rest = 1.0 - muse_closeup.smile_weight(channels, sample)
-                pose = muse_retake.expression(
-                    channels, sample, smile=role.smile * 0.32 * rest**2, brow=0.43 * role.brow
-                )
+            for time, pose in performance(channels, samples, role, walking=name == "Promenade"):
                 weights.Set(Vt.FloatArray.FromNumpy(pose), time)
                 tint(pose, time)
     moves.SetVariantSelection("Promenade")

@@ -33,6 +33,21 @@ def part(fringe):
     return (-0.867, 0.904) if fringe else (0.742, TAU - 0.735)
 
 
+def fringe_tips(angle):
+    """Soft groups crossing the forehead, in the original comb coordinates.
+
+    The finer teeth belong to the backing only. Fibres extend beyond the
+    edge of each group with their own length and taper.
+    """
+    a = angle
+    comb = 41.0 * a + 1.39 * np.sin(9.7 * a) + 0.53 * np.sin(15.1 * a - 0.36)
+    point = 0.5 + 0.5 * np.cos(comb)
+    split = np.exp(-(((a - 0.176) / 0.095) ** 2))
+    fringe = 5.27 * (point - 0.45) + 1.53 * np.cos(2.27 * comb + 0.21) - 2.7 * split
+    notches = 2.42 * np.cos(163.2 * a) + 1.75 * np.sin(231.4 * a + 2.9 * np.cos(62.3 * a))
+    return fringe, notches
+
+
 def comb(a, t, fringe, held, distance=0.0, arc=0.0, length=0.0):
     """Evaluate the lining and all visible fibres on the same curved block."""
     s = t * (0.492 if fringe else 1.0)
@@ -51,15 +66,19 @@ def comb(a, t, fringe, held, distance=0.0, arc=0.0, length=0.0):
     # A shallow spiral at the crown opens onto either side of the temples.
     turn = 0.57 * crown + 0.112 * bow * np.sin(3.64 * a + 0.81) + 0.073 * end * np.cos(6 * a + 3 * t)
     if fringe:
-        turn += -0.131 * bow + 0.06 * end + 0.045 * end * np.tanh(21 * (a - 0.167))
+        turn += -0.149 * bow + 0.073 * end + 0.032 * end * np.tanh(17 * (a - 0.173))
+        turn += 0.013 * np.sin(17.0 * a + 6.6 * t) * end
+        tip, _ = fringe_tips(a)
+        length = length + tip
         y = y + end * (
-            8.6
-            - 9.5 * a * a
+            7.21
+            + 3.16 * a
+            - 10.4 * a * a
             + 2.27 * np.sin(13.4 * a + 1.0)
             + 3.1 * np.sin(5.1 * a + 1.7)
             + 5.8 * np.exp(-(((a - 0.166) / 0.071) ** 2))
         )
-        b -= 9.4 * curl
+        b -= 8.9 * curl
     else:
         turn += end * (0.075 * np.sin(2 * a + 0.92) - 0.019)
         y = y + end * (
@@ -99,7 +118,7 @@ def locks(fringe, held, hero):
     # Neighbouring fibres belong to small families. A handful leave the
     # comb at a grazing angle, then rejoin it just before the rolled hem.
     low, high = part(fringe)
-    families = (458 if fringe else 1234) if hero else (189 if fringe else 502)
+    families = (497 if fringe else 1234) if hero else (316 if fringe else 502)
     n = 16 if hero else 11
     count = families * n
 
@@ -124,16 +143,23 @@ def locks(fringe, held, hero):
         t * 16.44 + phase
     )
     arc += fly * (tuft() - 0.5) * 30 * t
-    length = ((tuft() - 0.4) * 7.1 + (pick() - 0.5) * 7.3 + 4.91 * d + fly * 8.1) * (0.65 if fringe else 1)
+    if fringe:
+        # Follow a shared lick, then break up the last centimetre.
+        arc += 2.51 * np.sin(a * 13.5 + 1.24 * np.cos(2.7 * t)) * fade(0.47, 1.0, t)
+        arc += 1.61 * (pick() - 0.5) * fade(0.76, 1.0, t)
+    length = ((tuft() - 0.4) * 7.1 + (pick() - 0.5) * 7.3 + 4.91 * d + fly * 8.1) * (0.83 if fringe else 1)
     q = comb(a, t, fringe, held, lift, arc * growth, length)
     # Tiny disagreement in the roots prevents a single dark pin at the part.
     q[:, :, 0] += (pick() - 0.5) * 9.1 * fade(0.16, 0.0, t)
     q[:, :, 2] += (pick() - 0.5) * 15.1 * fade(0.16, 0.0, t)
     width = (0.094 + 0.112 * pick() ** 1.66) * (0.972 if hero else 1.61) * (1.0 - 0.59 * fly)
-    width = width * (0.24 + 0.76 * fade(0, 0.09, t)) * fade(1.032, 0.83, t)
+    width = width * (0.24 + 0.76 * fade(0, 0.09, t)) * fade(1.032, 0.923 if fringe else 0.83, t)
     value = (0.42 + 0.61 * tuft() + 0.84 * pick() ** 1.71) * (0.33 + 0.67 * fade(0.06, 0.43, t))
     value *= 0.93 + 0.17 * np.sin(phase + 3.43 * t) + 0.23 * d
     value *= 0.87 + 0.17 * np.cos(17 * a + 2 * t) + 0.17 * fly
+    # Broad reflected light changes with the direction of each lock.
+    value *= 0.84 + 0.18 * np.sin(9.1 * a - 4.73 * t) + 0.11 * np.cos(53 * a + 5.0 * t)
+    value *= 1.0 + 0.34 * np.exp(-(((t - 0.51 + 0.081 * np.cos(3.2 * a)) / 0.113) ** 2))
     motion = movement(t, fringe, held) * (0.59 + 0.63 * tuft() + fly)
     wind = v3(
         2.74 * motion,
@@ -152,15 +178,22 @@ def cut(actor, role, level, pivot, scale, held):
     for fringe, tag in [(True, "Fringe"), (False, "Bob")]:
         low, high = part(fringe)
         rows = 64 if hero else 31
-        cols = (360 if hero else 152) * (1 if fringe else 3)
+        cols = (407 if hero else 215) if fringe else (1080 if hero else 456)
         # Columns run from right to left to keep normals pointing outwards.
         a, t = np.meshgrid(
             np.linspace(high, low, cols), np.linspace(0.001, 0.937 if fringe else 0.948, rows)
         )
+        if fringe:
+            # End most of the lining a few millimetres before the fibres.
+            # Short gaps at the part and between locks show the skin.
+            tip, teeth = fringe_tips(a)
+            t += fade(0.78, 0.937, t) * (0.029 + 0.004 * teeth + 0.0021 * tip)
         shell = comb(a, t, fringe, held, -2.03)
         tint = (0.46 + 0.18 * noise(84 * a, t * 3, 65) + 0.063 * noise(182 * a, t * 7.0, 13)) * fade(
             -0.27, 0.41, t
         )
+        if fringe:
+            tint += 0.22 * fade(0.71, 0.95, t)
         lining = role_crop.backing(
             actor,
             parent,

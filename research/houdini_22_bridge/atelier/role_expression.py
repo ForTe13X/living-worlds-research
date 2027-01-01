@@ -93,6 +93,44 @@ def orbital_tone(chart, colours, end):
     strip[:] = mix(strip, repaired, contrast)
 
 
+def fold_light(points, neutral, raised, smile):
+    """Keep the photographic smile fold from doubling its own occlusion.
+
+    The moving cheek already turns away from a side light. Limit only
+    the extra attenuation relative to the same patch of neutral skin.
+    A smooth shoulder in stops preserves gentle folds, colour and pores.
+    Units are head millimetres in the raised pose.
+    """
+    x, y, z = points.T
+    a = np.abs(x)
+    corner = 21.5 + 10.5 * smile
+    region = (a > corner) & (a < 53) & (y > -67) & (y < -28) & (z > -16)
+    a, y, z = (axis[region] for axis in (a, y, z))
+    cheeks = fade(corner, corner + 4.0, a) * fade(53, 44, a) * fade(-16, -2, z)
+    cheeks *= fade(-67, -56, y) * fade(-28, -39, y)
+    luma = np.array([0.2126, 0.7152, 0.0722])
+    base, ink = neutral[region] @ luma, raised[region] @ luma
+    stops = np.log2(np.maximum(0.82 * base, 1e-6) / np.maximum(ink, 1e-6))
+    excess = np.maximum(stops, 0.0)
+    knee = 0.583
+    gain = excess + knee * np.expm1(-excess / knee)
+    out = raised.copy()
+    out[region] *= np.exp2(gain * cheeks)[:, None]
+    return out
+
+
+def smile_paint(mask, pivot, scale):
+    from . import muse_closeup
+    from .stage import _vec
+
+    neutral = np.array(mask.GetAttribute("primvars:displayColor").Get(), dtype=float)
+    for name, amount in (("HalfSmile", 0.5), ("Smile", 1.0)):
+        paint = mask.GetAttribute("primvars:" + name + "Paint")
+        pigment = np.array(paint.Get(), dtype=float)
+        positions = (muse_closeup.pose(mask, name) - 1000 * pivot) / scale
+        paint.Set(_vec(fold_light(positions, neutral, pigment, amount)))
+
+
 def eyelid_paint(mask):
     from . import muse_swatches
     from .stage import _vec

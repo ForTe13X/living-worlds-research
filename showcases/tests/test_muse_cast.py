@@ -26,6 +26,31 @@ from atelier import (
 
 
 class HeadStructure(unittest.TestCase):
+    def test_film_fill_follows_the_raised_cheek_and_preserves_detail(self):
+        from atelier.role_expression import fold_light
+
+        # A mark on the photographed cheek moved from 0.28 to 0.054
+        # before the light was applied. A neighbouring row and the mouth
+        # corner should retain their original pigments.
+        positions = np.array(
+            [
+                [38.0, -48.0, 1.5],
+                [-38.0, -48.0, 1.5],
+                [38.0, -48.0, 1.5],
+                [30.0, -56.0, 1.5],
+                [38.0, -48.0, -46.0],
+                [38.0, -15.0, 2.0],
+            ]
+        )
+        tone = np.array([1.53, 0.87, 0.61])
+        base = np.array([0.28, 0.24, 0.28, 0.29, 0.27, 0.31])[:, None] * tone
+        smile = np.array([0.054, 0.035, 0.232, 0.035, 0.053, 0.056])[:, None] * tone
+        ink = fold_light(positions, base, smile, 1.0)
+        ratio = ink[:2] / base[:2]
+        self.assertTrue(np.all((ratio > 0.54) & (ratio < 0.59)))
+        np.testing.assert_allclose(ink[:2, 0] / ink[:2, 2], tone[0] / tone[2])
+        np.testing.assert_array_equal(ink[2:], smile[2:])
+
     def test_dental_light_depends_on_the_opening_and_orientation_of_the_crown(self):
         from atelier.role_mouth import projected
 
@@ -122,6 +147,32 @@ class WalkingTake(unittest.TestCase):
         self.assertNotEqual(role_reuse.fitting(first), role_reuse.fitting(actor))
         with self.assertRaises(ValueError):
             role_sheet.role({"role_id": "A", "animation_profile": {"pelvis_bob_m": 0.38}})
+
+    def test_delayed_smile_rolls_the_lip_at_the_current_blink(self):
+        from atelier import muse_closeup, role_cast
+        from atelier import muse_performance as film
+
+        role = role_sheet.role(
+            {"role_id": "M", "animation_profile": {"smile_peak": 0.75, "smile_delay_frames": 4}}
+        )
+        self.assertEqual(role_sheet.role(role_book.record(role)), role)
+        channels = list(film.CONTROLS) + [muse_closeup.PRESS, "KneeL"]
+        samples = [
+            (t, np.r_[film.expression(max(0.0, 1.0 - abs(t - 30) / 10), t == 34, 2, -3), 0.0, t / 60])
+            for t in range(1, 61)
+        ]
+        adjusted = dict(role_cast.performance(channels, samples, role, walking=True))
+        opened = np.array([muse_closeup.smile_weight(channels, v) for v in adjusted.values()])
+        self.assertEqual(opened.argmax() + 1, 34)
+        self.assertAlmostEqual(opened.max(), 0.75)
+        self.assertAlmostEqual(adjusted[34][channels.index("BlinkHalf")], 0.5)
+        self.assertAlmostEqual(adjusted[34][channels.index("BlinkSmile")], 0.5)
+        self.assertAlmostEqual(adjusted[28][-2], muse_closeup.pressure(opened[27]), places=5)
+        for t, sample in samples:
+            np.testing.assert_allclose(adjusted[t][5:-2], sample[5:-2])
+            self.assertAlmostEqual(adjusted[t][-1], sample[-1])
+        with self.assertRaises(ValueError):
+            role_sheet.role({"role_id": "M", "animation_profile": {"smile_delay_frames": 8.5}})
 
     def test_pole_steering_cannot_change_leg_lengths_or_move_a_foot(self):
         from atelier import role_stride

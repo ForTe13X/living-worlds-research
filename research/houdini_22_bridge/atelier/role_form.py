@@ -69,18 +69,33 @@ def portrait(face, age, frame=0):
         def pair(x, y, z, rx, ry, rz, dx=0, dy=0, dz=0, side=sign):
             return (x * side, y, z), (rx, ry, rz), (dx * side, dy, dz)
 
-        # Keep the ramus, oral vault and chin connected.
+        # The angle of the mandible is posterior to the mouth. A single
+        # wide control at lip height also flattens the cheek, particularly
+        # on a heavy frame. Carry the turn forward under the masseter.
+        broad = max(face.jaw_square, 0.0)
+        slim = min(face.jaw_square, 0.0)
         yield pair(
             51,
-            -72,
-            -29,
-            29,
-            37,
-            59,
-            6.46 * face.jaw_square + 3.75 * frame,
-            -2.5 * face.jaw_square - 3.36 * frame,
+            -60,
+            -48,
+            28,
+            35,
+            47,
+            4.83 * broad + 5.96 * slim + 2.81 * frame,
+            -1.62 * broad - 1.97 * slim - 2.37 * frame,
         )
-        yield pair(22, -98, 2, 20, 22, 38, 2.93 * face.jaw_square + 2.11 * frame)
+        yield pair(
+            40,
+            -78,
+            -17,
+            25,
+            22,
+            36,
+            1.88 * broad + 3.14 * slim + 1.11 * frame,
+            -0.85 * face.jaw_square - 0.78 * frame,
+            -0.83 * broad - 0.91 * frame,
+        )
+        yield pair(22, -98, 2, 20, 22, 38, 2.34 * broad + 2.73 * slim + 1.86 * frame)
         yield pair(55, 1, -37, 42, 81, 73, 5.29 * face.face_width + 2.55 * frame)
         yield pair(37, -42, -3, 29, 30, 31, 3.64 * face.cheek_full, -2.7 * mature, 5.1 * face.cheek_full)
         yield pair(
@@ -120,7 +135,30 @@ def portrait(face, age, frame=0):
             1.36 * mature + 1.69 * face.eye_bag,
         )
         # Keep the nostril openings and the lining inside the moving wings.
-        yield pair(12, -39, 18, 11, 14, 19, 3.21 * face.nose_width + 1.51 * frame)
+        # The scroll of each wing and the tip share a wider base than
+        # the bridge. Let the tip rotate around the alae independently.
+        yield pair(
+            12,
+            -39,
+            18,
+            11,
+            14,
+            19,
+            2.93 * face.nose_width + 1.33 * frame,
+            -0.68 * face.nose_length,
+            0.74 * face.nose_width + 0.44 * frame,
+        )
+        yield pair(
+            6,
+            -33,
+            26,
+            7,
+            8,
+            13,
+            0.67 * frame + 0.53 * face.nose_width,
+            0.84 * face.nose_tip,
+            0.64 * frame + 0.36 * face.nose_width,
+        )
         yield pair(
             26,
             -67,
@@ -138,14 +176,14 @@ def portrait(face, age, frame=0):
         (49, 34, 47),
         (0, -5.72 * face.chin_length - 2.87 * frame, 5.38 * face.chin_depth + 3.82 * frame),
     )
-    yield (0, -24, 14), (10.8, 24, 17), (0, 0, 3.95 * face.bridge + 3.69 * frame)
+    yield (0, -24, 14), (10.8, 24, 17), (0, 0, 3.95 * face.bridge + 3.44 * frame)
     yield (
         (0, -37, 25),
         (17, 20, 23),
         (
             1.13 * face.asymmetry,
-            -4.2 * face.nose_length + 2.84 * face.nose_tip - 1.96 * frame,
-            1.53 * face.nose_length + 2.42 * frame,
+            -3.57 * face.nose_length + 1.99 * face.nose_tip - 1.49 * frame,
+            1.36 * face.nose_length + 1.82 * frame,
         ),
     )
     yield (

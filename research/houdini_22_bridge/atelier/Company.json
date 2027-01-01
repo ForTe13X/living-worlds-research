@@ -77,6 +77,8 @@
       }
     },
     "animation_profile": {
+      "smile_peak": 0.87,
+      "smile_delay_frames": -2.25,
       "resting_facs": {
         "Smile": 0.44,
         "BrowRaise": 0.18
@@ -146,6 +148,8 @@
       "trouser_rgb": [0.028, 0.031, 0.049]
     },
     "animation_profile": {
+      "smile_peak": 0.545,
+      "smile_delay_frames": 6.25,
       "resting_facs": {
         "Smile": 0.11,
         "BrowRaise": 0.32
@@ -215,6 +219,8 @@
       }
     },
     "animation_profile": {
+      "smile_peak": 0.74,
+      "smile_delay_frames": 3.5,
       "resting_facs": {
         "Smile": 0.63
       },
@@ -281,6 +287,8 @@
       }
     },
     "animation_profile": {
+      "smile_peak": 0.965,
+      "smile_delay_frames": -4.25,
       "resting_facs": {
         "BrowRaise": 0.48
       },

@@ -39,6 +39,8 @@ Edit these fields directly in `animation_profile` and fit again. Values guide th
 | --- | --- |
 | `arm_swing_deg`, `arm_clearance_deg`, `elbow_base_deg` | Reach and separation of the arms |
 | `mood_hand_curl` | Grip during the swing |
+| `smile_peak` | Mouth opening at the height of each smile in the walk, from 0 to 1 |
+| `smile_delay_frames` | Lead or delay the smile by up to eight frames at 24 fps. Positive values delay it. |
 | `pelvis_bob_m`, `pelvis_sway_deg`, `pelvis_twist_deg` | Rise, transfer of weight and rotation |
 | `spine_pitch_deg`, `chest_twist_deg`, `head_pitch_deg` | Lean, counter-rotation and carriage |
 
@@ -98,6 +100,6 @@ Edit a copy of `Measurements.json` and pass it as `--roles`. The same reader acc
 | `grooming.eye_color` | Deep-Chestnut, Warm-Brown, Amber-Brown, Amber-Hazel, Hazel-Green, Steel-Blue or Grey-Green |
 | `wardrobe.outer_rgb`, `inner_rgb`, `trouser_rgb` | Three linear RGB components per swatch from 0 to 1 |
 | `wardrobe.accessories` | `headwear` accepts `fedora` or `none`. `glasses` accepts `tortoiseshell_round`, `thin_metal_rect` or `none`. |
-| `animation_profile.resting_facs` | Smile, BrowRaise and BrowFurrow bias the recorded actions. A fully open smile retains its end pose. |
+| `animation_profile.resting_facs` | Smile, BrowRaise and BrowFurrow bias the recorded actions. Earlier sheets with active resting cues also suggest a peak and delay for the walk. Set the two values above to 1 and 0 to keep the recorded peak and timing. |
 
 The v3 adapter translates named deformation targets into controls in this rig. It reads no target files. The old male block sets `figure.frame` to 1 unless overridden. Population labels are ignored. The same studio wardrobe is tailored to each body. Check `players` in `manifest.json` for the list of requested cuts, patterns, props and expressions that were left out. The fit checks the mouth lining against the outer cheek at five openings. Inspect extreme combinations and large KineFX edits in a turn before filming.

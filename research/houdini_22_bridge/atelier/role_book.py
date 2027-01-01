@@ -116,6 +116,8 @@ def players(count, seed):
                     "chest_twist_deg": between(6, 11),
                     "head_pitch_deg": between(-4.5, 4.7),
                     "mood_hand_curl": between(17.0, 34.0),
+                    "smile_peak": between(0.5, 1.0),
+                    "smile_delay_frames": between(-5.25, 5.25),
                 },
             }
         )

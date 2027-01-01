@@ -62,6 +62,8 @@ class Walk:
     chest_twist_deg: float = 8.0
     head_pitch_deg: float = -1.25
     mood_hand_curl: float = 23.0
+    smile_peak: float = 1.0
+    smile_delay_frames: float = 0.0
 
 
 def walk_style(profile):
@@ -76,8 +78,19 @@ def walk_style(profile):
         "chest_twist_deg": (0, 18),
         "head_pitch_deg": (-12, 18),
         "mood_hand_curl": (0, 75),
+        "smile_peak": (0, 1),
+        "smile_delay_frames": (-8, 8),
     }
-    return Walk(**{key: value(profile[key], *bounds[key]) for key in profile if key in bounds})
+    settings = {key: value(profile[key], *bounds[key]) for key in profile if key in bounds}
+    # Interpret an earlier sheet's positive resting cues as direction for
+    # the walk. Resolved measurements always record the two explicit dials.
+    cues = section(profile, "resting_facs")
+    if any(cues.get(k) for k in ("Smile", "BrowRaise", "BrowFurrow")):
+        smile = value(cues.get("Smile", 0))
+        brow = value(cues.get("BrowRaise", 0)) - value(cues.get("BrowFurrow", 0))
+        settings.setdefault("smile_peak", round(min(1.0, 0.62 + 0.45 * smile + 0.09 * brow), 4))
+        settings.setdefault("smile_delay_frames", round(3.6 - 7.6 * smile - 1.2 * brow, 4))
+    return Walk(**settings)
 
 
 @dataclass(frozen=True)
