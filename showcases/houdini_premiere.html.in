@@ -298,10 +298,10 @@ h1 {
 }
 #onSet #pose { color: var(--gold); font-family: var(--mono); }
 #onSet:hover, #openModel:hover, #openFigure:hover { color: var(--gold); }
-#openFigure { margin-right: 22px; }
+.inspections { display:flex; flex-wrap:wrap; column-gap:22px; }
 #onSet svg, #openModel svg, #openFigure svg { width: 16px; height: 16px; }
 #chapters, #studies { margin: clamp(28px, 4vh, 55px) 0; }
-.shots #onSet:not([hidden]) + #chapters { margin-top: 7px; }
+.shots .inspections:has(#onSet:not([hidden])) + #chapters { margin-top: 7px; }
 .notes h2 { margin: 0 0 11px; }
 #cues { display: grid; }
 #cues button, #studies a, #resources a {
@@ -514,55 +514,39 @@ dialog p { color: var(--stone); font-size: 15px; margin: 18px 0 24px; }
   nav:has(a:nth-child(5)) a { grid-column: span 2; justify-content: center; height: 42px; }
   nav:has(a:nth-child(5):last-child) a:nth-child(-n+2) { grid-column: span 3; }
 }
-@media (min-width: 701px) and (max-width: 1100px) {
-  nav:has(a:nth-child(6)) span { display:none; }
-  nav:has(a:nth-child(6)) { gap:1.5vw; }
-}
-@media (max-width: 700px) {
-  nav:has(a:nth-child(6)) { display:grid; grid-template-columns:repeat(3,1fr); gap:0; }
-  nav:has(a:nth-child(6)) a { grid-column:span 1; justify-content:center; height:42px; }
+/* The number of films changes as takes and alternate sittings arrive.
+   Give each title a whole hit area, even on the last, shorter row. */
+@media (min-width: 701px) and (max-width: 1710px) {
+  header:has(nav a:nth-child(6)) .identity .label { display:none; }
+  nav:has(a:nth-child(6)) { gap:1.35vw; }
   nav:has(a:nth-child(6)) span { display:none; }
 }
-/* All seven entries stay reachable when both films and their studies
-   are present. Short films lead, followed by the cut and model views. */
-@media (min-width: 701px) and (max-width: 1380px) {
-  header:has(nav a:nth-child(7)) .identity .label { display:none; }
-  nav:has(a:nth-child(7)) { gap:1.4vw; }
-  nav:has(a:nth-child(7)) span { display:none; }
-}
-@media (min-width: 701px) and (max-width: 940px) {
+@media (min-width: 701px) and (max-width: 1210px) {
   header:has(nav a:nth-child(7)) { display:block; }
   header:has(nav a:nth-child(7)) .identity { min-height:58px; }
-  nav:has(a:nth-child(7)) { justify-content:space-between; height:46px; }
+  nav:has(a:nth-child(7)) { justify-content:space-between; min-height:46px; }
+  nav:has(a:nth-child(7)) a { height:46px; }
 }
-@media (max-width: 700px) {
-  nav:has(a:nth-child(7)) { grid-template-columns:repeat(12,1fr); }
-  nav:has(a:nth-child(7)) a { grid-column:span 3; }
-  nav:has(a:nth-child(7)) a:nth-child(-n+3) { grid-column:span 4; }
+@media (max-width: 840px) {
+  header:has(nav a:nth-child(6)) { display:block; }
+  header:has(nav a:nth-child(6)) .identity { min-height:58px; }
+  nav:has(a:nth-child(6)) { display:flex; flex-wrap:wrap; gap:0; }
+  nav:has(a:nth-child(6)) a { flex:1 0 32%; justify-content:center; height:42px; }
+  nav:has(a:nth-child(6)) span { display:none; }
 }
-@media (max-width: 435px) {
-  nav:has(a:nth-child(7)) { grid-template-columns:repeat(6,1fr); }
-  nav:has(a:nth-child(7)) a:nth-child(n) { grid-column:span 3; height:37px; }
-  nav:has(a:nth-child(7)) a:nth-child(-n+3) { grid-column:span 2; }
+@media (max-width: 466px) {
+  nav:has(a:nth-child(7):last-child) a:nth-child(n+4) { flex-basis:45%; }
 }
-@media (min-width: 941px) and (max-width: 1475px) {
-  header:has(nav a:nth-child(8)) .identity .label { display:none; }
-  nav:has(a:nth-child(8)) { gap:1.35vw; }
-  nav:has(a:nth-child(8)) span { display:none; }
+@media (min-width: 467px) and (max-width: 840px) {
+  nav:has(a:nth-child(7)) a { flex-basis:24%; }
+  nav:has(a:nth-child(9)) a:nth-child(n) { flex-basis:32%; }
 }
-@media (min-width: 701px) and (max-width: 1050px) {
-  header:has(nav a:nth-child(8)) { display:block; }
-  header:has(nav a:nth-child(8)) .identity { min-height:58px; }
-  nav:has(a:nth-child(8)) { justify-content:space-between; height:46px; }
-}
-@media (max-width: 700px) {
-  nav:has(a:nth-child(8)) { grid-template-columns:repeat(4,1fr); }
-  nav:has(a:nth-child(8)) a:nth-child(n) { grid-column:span 1; }
+@media (min-width: 610px) and (max-width: 840px) {
+  nav:has(a:nth-child(9)) a:nth-child(n) { flex-basis:19%; }
 }
 @media (max-width: 435px) {
-  nav:has(a:nth-child(8)) { grid-template-columns:repeat(6,1fr); margin-inline:-13px; }
-  nav:has(a:nth-child(8)) a:nth-child(n) { grid-column:span 2; }
-  nav:has(a:nth-child(8)) a:nth-child(-n+2) { grid-column:span 3; }
+  nav:has(a:nth-child(6)) { margin-inline:-13px; }
+  nav:has(a:nth-child(6)) a { height:40px; }
 }
 @media (max-height: 440px) and (min-width: 551px) {
   :root { --bar: 48px; }
@@ -797,9 +781,11 @@ dialog p { color: var(--stone); font-size: 15px; margin: 18px 0 24px; }
     <h1 id="title" aria-live="polite"></h1>
     <p id="synopsis"></p>
     <p id="format"></p>
-    <a id="openFigure" target="_blank" rel="noopener" hidden><span>Figure in 3D</span><svg aria-hidden="true"><use href="#external"/></svg></a>
-    <a id="openModel" target="_blank" rel="noopener" hidden><span>Explore the model in 3D</span><svg aria-hidden="true"><use href="#external"/></svg></a>
-    <a id="onSet" target="_blank" rel="noopener" hidden><span><span id="inspect">Inspect frame </span><span id="pose"></span> in 3D</span><svg aria-hidden="true"><use href="#external"/></svg></a>
+    <div class="inspections">
+      <a id="onSet" target="_blank" rel="noopener" hidden><span><span id="inspect">Inspect frame </span><span id="pose"></span> in 3D</span><svg aria-hidden="true"><use href="#external"/></svg></a>
+      <a id="openFigure" target="_blank" rel="noopener" hidden><span>Figure in 3D</span><svg aria-hidden="true"><use href="#external"/></svg></a>
+      <a id="openModel" target="_blank" rel="noopener" hidden><span>Explore the model in 3D</span><svg aria-hidden="true"><use href="#external"/></svg></a>
+    </div>
     <div id="chapters">
       <h2 id="cueTitle" class="label"></h2>
       <div id="cues"></div>
@@ -854,11 +840,18 @@ const edition = byId("edition"), nav = document.querySelector("nav");
 const reels = programme.dame ? ["dame", ...programme.dame.reels]
   : programme.muse.figureOnly ? ["poste", "signet", "passante", "miroir"].filter(key => key in programme)
   : programme.signet ? ["poste", "signet", "passante"].filter(key => key in programme) : [];
-const paired = programme.encore && programme.doublure;
-const sittingFilm = key => !!paired && (key === "doublure" || key === "encore");
-const portraits = programme.sourire && programme.closeup;
+const sittings = new Map();
+for (const [first, last] of [["doublure", "encore"], ["sourire", "visage"]]) {
+  if (!programme[first] || !programme[last]) continue;
+  const films = {first, last};
+  sittings.set(first, films);
+  sittings.set(last, films);
+}
+const sittingFilm = key => sittings.get(key);
+const smile = programme.visage ? "visage" : "sourire";
+const portraits = programme[smile] && programme.closeup;
 const order = Object.keys(programme).filter(key =>
-  !reels.slice(1).includes(key) && !(paired && key === "doublure") && !(portraits && key === "closeup")
+  !reels.slice(1).includes(key) && sittingFilm(key)?.first !== key && !(portraits && key === "closeup")
 );
 const loops = new Map();
 const offsets = {};
@@ -918,7 +911,7 @@ const glass = byId("loupe"), field = byId("framing"), panel = byId("screen");
 let zoomed = false, aim;
 function focusPoint() {
   // Use the same registered crop for both sculpts, even in split view.
-  const measured = sittingFilm(id) ? programme.encore.centres : entry.centres;
+  const measured = programme[sittingFilm(id)?.last]?.centres ?? entry.centres;
   return aim || measured?.[positions[id] - 1] || [.5,.42];
 }
 function sourceAt(work, i) {
@@ -997,23 +990,30 @@ field.onkeydown = e => {
 new ResizeObserver(alignCrop).observe(panel);
 
 function partnerAt(i) {
-  return sittingFilm(id) ? sourceAt(programme.doublure, i) : entry.filmed?.[i];
+  return sittingFilm(id) ? sourceAt(programme[sittingFilm(id).first], i) : entry.filmed?.[i];
 }
 
 function comparePrints() {
   const screen = byId("screen");
   const i = positions[id] - 1;
   const partner = partnerAt(i);
-  const mode = sittingFilm(id) ? (splitFilm ? "split" : id === "doublure" ? "filmed" : "latest")
+  const mode = sittingFilm(id) ? (splitFilm ? "split" : id === sittingFilm(id).first ? "filmed" : "latest")
     : partner ? finish : "latest";
   const cut = mode === "split" ? wipe.valueAsNumber : mode === "filmed" ? 100 : 0;
   screen.dataset.finish = mode;
   screen.style.setProperty("--cut", cut + "%");
   wipe.hidden = mode !== "split";
-  wipe.setAttribute("aria-valuetext", cut + "% filmed on the left, " + (100 - cut) + "% close-up on the right");
+  const revised = sittingFilm(id)?.last === "visage";
+  const left = revised ? "Original" : "Filmed";
+  const right = revised ? "Revised" : "Close-up";
+  wipe.setAttribute("aria-label", "Compare " + left.toLowerCase() + " and " + right.toLowerCase() + " finishes");
+  wipe.setAttribute("aria-valuetext", cut + "% " + left.toLowerCase() + " on the left, " +
+    (100 - cut) + "% " + right.toLowerCase() + " on the right");
   finishes.hidden = !partner;
   for (const button of finishes.children) {
     button.setAttribute("aria-pressed", button.dataset.finish === mode);
+    if (button.dataset.finish === "filmed") button.textContent = left;
+    if (button.dataset.finish === "latest") button.textContent = right;
   }
   mate.hidden = !partner || mode === "latest" || (entry.movie && !splitFilm);
   if (entry.movie) return;
@@ -1044,7 +1044,7 @@ for (const option of finishes.children) {
     // Split compares the two lossless plates while paused. Playback uses one decoder.
     if (running) hold();
     splitFilm = mode === "split";
-    const next = mode === "filmed" ? "doublure" : "encore";
+    const next = mode === "filmed" ? sittingFilm(id).first : sittingFilm(id).last;
     if (id === next) hold(positions[id], true);
     else location.hash = next;
   };
@@ -1082,7 +1082,14 @@ function count(n) {
   const progress = posters.has(id) ? 0 : (frame - 1) / Math.max(1, entry.frames.length - 1);
   seek.style.setProperty("--position", progress * 100 + "%");
   byId("number").textContent = entry.spreads || entry.exposures ? frame : pad(frame);
-  if (!entry.exposures && !byId("onSet").hidden) {
+  if (entry.entrances) {
+    // The player keeps the same absolute time through all six entrances.
+    const actor = entry.entrances.find(c => frame >= c.first && frame <= c.last);
+    const view = frame <= entry.entrances[2].last ? "figure" : "portrait";
+    byId("inspect").textContent = actor.name + " · ";
+    byId("pose").textContent = pad(frame);
+    byId("onSet").href = entry.casting + "#" + actor.player + "/" + view + "/" + frame;
+  } else if (!entry.exposures && !byId("onSet").hidden) {
     const segment = entry.stages?.find(s => frame >= s.first && frame <= s.last);
     const key = segment?.key || entry.stages?.[0]?.key || id;
     const local = segment ? frame - segment.first + (segment.source ?? 1) : entry.stages ? 0 : exposure(frame);
@@ -1120,7 +1127,8 @@ function count(n) {
   const buttons = byId("cues").children;
   for (const [i, [start]] of entry.cues.entries()) {
     const end = entry.shots ? (entry.cues[i + 1]?.[0] ?? entry.frames.length + 1) : start + 1;
-    current(buttons[i], start <= frame && frame < end);
+    const change = entry.entrances?.[i];
+    current(buttons[i], change ? change.first <= frame && frame <= change.last : start <= frame && frame < end);
   }
 }
 function transport(playing) {
@@ -1242,7 +1250,7 @@ function sound(enabled) {
 byId("sound").onclick = () => sound(movie.muted);
 
 function cues(points) {
-  byId("cueTitle").textContent = entry.spreads || entry.exposures ? "Studio prints" : entry.silent ? "Expressions" : id === "tour" ? "Chapters" : entry.shots ? "Shot list" : "Key frames";
+  byId("cueTitle").textContent = entry.spreads || entry.exposures ? "Studio prints" : entry.entrances ? "Entrances" : entry.silent ? "Expressions" : id === "tour" ? "Chapters" : entry.shots ? "Shot list" : "Key frames";
   byId("cues").replaceChildren();
   for (const [n, title] of points) {
     const button = document.createElement("button");
@@ -1448,15 +1456,14 @@ function select() {
   }
   if (archive.open) archive.close();
   stop();
-  if (sittingFilm(id) && sittingFilm(next)) {
-    if (next === "doublure") splitFilm = false;
+  const samePair = sittingFilm(id) && sittingFilm(id) === sittingFilm(next);
+  if (samePair) {
+    if (next === sittingFilm(id).first) splitFilm = false;
     positions[next] = positions[id];
     if (posters.has(id)) posters.add(next);
     else posters.delete(next);
   } else {
     splitFilm = false;
-  }
-  if (!(sittingFilm(id) && sittingFilm(next))) {
     inspectPrint(false);
   }
   id = next;
@@ -1485,10 +1492,11 @@ function select() {
   if (grouped) edition.value = id;
   const link = byId("sittingLink");
   const showPrints = portraits && id === "closeup";
-  link.hidden = !portraits || !(showPrints || id === "sourire");
-  link.href = showPrints ? "#sourire" : "#closeup";
+  const inSmile = id === "sourire" || id === "visage";
+  link.hidden = !portraits || !(showPrints || inSmile);
+  link.href = showPrints ? "#" + smile : "#closeup";
   link.textContent = showPrints ? "Watch Le sourire" : "Compare the prints";
-  const section = grouped ? reels[0] : sittingFilm(id) ? "encore" : showPrints ? "sourire" : id;
+  const section = grouped ? reels[0] : showPrints ? smile : sittingFilm(id)?.last ?? id;
   for (const link of nav.children) current(link, link.hash === "#" + section);
   for (const label of ["title", "synopsis", "tech"]) byId(label).textContent = entry[label];
   const number = nav.querySelector("[aria-current] span").textContent;
@@ -1496,7 +1504,7 @@ function select() {
   byId("format").textContent = (album ? width / 2 : width) + " × " + height + (film
     ? "  ·  " + Number((entry.frames.length / entry.fps).toFixed(2)) + " s  ·  " + entry.fps + " fps"
     : "  ·  per print");
-  byId("onSet").hidden = !entry.rehearsal && !entry.stages?.length;
+  byId("onSet").hidden = !entry.rehearsal && !entry.stages?.length && !entry.entrances;
   byId("openFigure").hidden = !album && (!entry.mate || !entry.sculpture);
   byId("openFigure").querySelector("span").textContent = "Figure in 3D";
   byId("openFigure").removeAttribute("href");
@@ -1511,6 +1519,18 @@ function select() {
   if (wardrobe) byId("openModel").href = wardrobe;
   else if (entry.mate && entry.avatar) byId("openModel").href = entry.avatar;
   else byId("openModel").removeAttribute("href");
+  if (entry.casting && !entry.entrances) {
+    const company = byId("openFigure");
+    company.hidden = false;
+    company.href = entry.casting;
+    company.querySelector("span").textContent = "La compagnie · 3D";
+  }
+  if (entry.spectrum) {
+    const extra = byId("openModel");
+    extra.hidden = false;
+    extra.href = entry.spectrum;
+    extra.querySelector("span").textContent = "Spectrum cast · 3D";
+  }
   byId("fitting").hidden = !entry.avatar;
   if (entry.avatar) byId("fitting").href = entry.avatar;
   const opening = byId("open");

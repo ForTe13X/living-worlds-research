@@ -4,6 +4,7 @@
 import hashlib
 import io
 import json
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
@@ -859,6 +860,112 @@ class PremiereTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "source frame"):
             project()
 
+    def test_each_entrance_returns_to_the_photographed_actor(self):
+        name = "La-Compagnie"
+        folder = self.root / name
+        base = self.root / "Tailored"
+        release = record(base, {"Rebel-Muse.usdz": b"body"})
+        keys = ("Muse", "Anais", "Maurice", "Esther", "Lou")
+        players = {}
+        cards = []
+        props = {
+            "Company/Rebel-Muse.usdz": b"body",
+            "Company/manifest.json": (base / "manifest.json").read_bytes(),
+            "Company/Anatomy.usdc": b"sculpt",
+            "Cast.usda": b"assembly",
+            "Measurements.json": json.dumps([{"role_id": key} for key in keys]).encode(),
+        }
+        desk = {"Casting.hiplc": b"cast", "Notes.md": b"measurements"}
+        for i, key in enumerate(keys, 1):
+            stem = f"Actor-{key}"
+            layer = f"Players/{stem}.usdc"
+            props[layer] = key.encode()
+            model = f"{stem}.glb"
+            payload = b"glb" + key.encode()
+            players[key] = {"name": key, "layer": layer, "glb": {"file": model, "joints": 104}}
+            desk[f"Players/{model}"] = payload
+            desk[f"Cards/{i}/1.js"] = b"card"
+            cards.append(
+                {
+                    "key": key,
+                    "name": key,
+                    "pages": 1,
+                    "size": len(payload),
+                    "sha256": hashlib.sha256(payload).hexdigest(),
+                }
+            )
+
+        def prepare():
+            desk["Casting.html"] = (
+                '<script type="application/json" id="players">' + json.dumps(cards) + "</script>"
+            ).encode()
+            return record(
+                folder,
+                {**props, **desk},
+                study="cast",
+                viewer="Casting.html",
+                asset="Cast.usda",
+                scene="Casting.hiplc",
+                component_sha256=release,
+                players=players,
+                structure="Company/Anatomy.usdc",
+            )
+
+        receipt = prepare()
+        company = self.programme.casting(name)
+        self.assertEqual(company["url"], "La-Compagnie/Casting.html")
+        self.assertEqual(company["receipt"], receipt)
+        archive = self.root / "Le-Relais" / "Houdini"
+        film(archive, "Le-Relais", "relais", (40, 20))
+        path = archive / "manifest.json"
+        data = json.loads(path.read_bytes())
+        recorded = {k: (archive / k).read_bytes() for k in data.pop("files")}
+        recorded.update(props)
+        recorded.update(
+            {
+                "Cast.json": (folder / "manifest.json").read_bytes(),
+                "Backstage.usdc": b"set",
+                "shoot.json": b"clock",
+                **{f"Pass{i}.usda": b"entrance" for i in range(1, 7)},
+            }
+        )
+        order = (*keys, keys[0])
+        data.update(
+            cast_sha256=receipt,
+            component_sha256=release,
+            detail="Hero",
+            camera="/Cameras/Dolly",
+            entrances=[
+                {"first": 1 + i * 24, "last": (i + 1) * 24, "player": k} for i, k in enumerate(order)
+            ],
+            players=order,
+            centres=[[0.53, 0.41]] * 144,
+        )
+        recorded["shoot.json"] = json.dumps(data).encode()
+        record(archive, recorded, **data)
+        entry = self.programme.relay(company)
+        self.assertEqual([x["name"] for x in entry["entrances"]], list(order))
+        self.assertEqual(len(entry["frames"]), len(entry["centres"]))
+        self.assertEqual(entry["casting"], company["url"])
+        info = json.loads(path.read_bytes())
+        info["entrances"][3]["first"] -= 1
+        path.write_text(json.dumps(info), encoding="utf8")
+        with self.assertRaisesRegex(ValueError, "change of player"):
+            self.programme.relay(company)
+        info["entrances"][3]["first"] += 1
+        info["centres"][40] = [0.21, 0.62]
+        path.write_text(json.dumps(info), encoding="utf8")
+        with self.assertRaisesRegex(ValueError, "recorded by the camera"):
+            self.programme.relay(company)
+        recorded[layer] = b"earlier face"
+        record(archive, recorded, **data)
+        with self.assertRaisesRegex(ValueError, "different fitting"):
+            self.programme.relay(company)
+        cards[-1]["sha256"] = cards[0]["sha256"]
+        prepare()
+        with self.assertRaisesRegex(ValueError, "mismatched fitting"):
+            self.programme.casting(name)
+
     def test_short_films_bind_each_glb_to_the_same_actor_and_exposure_clock(self):
         actor = {"receipt": "studio"}
         for study, stem, count, size, cast, kind, model in (
@@ -929,6 +1036,24 @@ class PremiereTests(unittest.TestCase):
                     record(pack, payloads, **dict(release, samples=144))
                     with self.assertRaisesRegex(ValueError, "GLB"):
                         self.programme.short(actor, study)
+                if study == "smile":
+                    refit = self.root / "Le-Sourire-Refit"
+                    shutil.copytree(archive, refit / "Houdini")
+                    with self.assertRaisesRegex(ValueError, "own fitted head"):
+                        self.programme.short(actor, study, refit=True)
+                    head = "Company/Anatomy.usdc"
+                    (refit / "Houdini" / head).write_bytes(b"revision")
+                    data["structure"] = head
+                    files[head] = hashlib.sha256(b"revision").hexdigest()
+                    (refit / "Houdini" / "manifest.json").write_text(json.dumps(data), encoding="utf8")
+                    revision = self.programme.short(actor, study, refit=True)
+                    self.assertTrue(revision["frames"][57].startswith("Le-Sourire-Refit/"))
+                    self.assertNotIn(f"{stem}-Stage/{asset}", dict(revision["files"]).values())
+                    record(self.root / "Le-Sourire-Refit-Stage", payloads, **release)
+                    self.assertIn(
+                        f"{stem}-Refit-Stage/{asset}",
+                        dict(self.programme.short(actor, study, refit=True)["files"]).values(),
+                    )
                 record(pack, payloads, **dict(release, shoot_sha256="other"))
                 with self.assertRaisesRegex(ValueError, "GLB"):
                     self.programme.short(actor, study)

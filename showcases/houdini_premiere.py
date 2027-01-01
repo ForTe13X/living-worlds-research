@@ -6,7 +6,7 @@
 
 La dame de cœur leads the programme when the cut and all its sources are present.
 The character programme opens on À ton tour when the complete edit is available.
-Pause La doublure to compare its two sittings at the same frame with a wipe.
+Pause Le sourire or La doublure to compare the two sittings on the same frame.
 Select an individual take to inspect the original framing. Use --without-poste
 to omit the opening and the combined cut.
 The film directories each contain a Houdini take. The portrait directory
@@ -41,6 +41,13 @@ PAGE = "Houdini-Premiere.html"
 # Keep the shot list beside the poster selection. Every frame number is one-based,
 # just like the source sequence, including the first frame after a cut.
 NOTES = {
+    "relais": {
+        "title": "Le relais",
+        "synopsis": "Five players cross a moonlit stage in a single stride. Watch the boots as the curtains pass.",
+        "tech": "Karma XPU  ·  2:1  ·  Original score",
+        "poster": 141,
+        "shots": True,
+    },
     "tour": {
         "title": "À ton tour",
         "synopsis": "A card drifts onto a bench. By nightfall, the woman in the hat has borrowed her walk.",
@@ -866,15 +873,166 @@ class Programme:
             film["foleyOnly"] = True
         return film
 
-    def short(self, actor: dict, study: str) -> dict:
+    def casting(self, name):
+        """Follow the same local card, downloadable mesh and layered Houdini actor."""
+        folder = self.root / name
+        if not (folder / "manifest.json").is_file():
+            return
+        data = manifest(folder / "manifest.json")
+        receipt = self.root / "Tailored" / "manifest.json"
+        component = file_digest(receipt)
+        records = data["files"]
+        if (
+            data.get("study") != "cast"
+            or data.get("structure") != "Company/Anatomy.usdc"
+            or data.get("asset") != "Cast.usda"
+            or data.get("scene") != "Casting.hiplc"
+            or data.get("viewer") != "Casting.html"
+            or not data.get("players")
+            or data.get("component_sha256") != component
+            or records.get("Company/manifest.json") != component
+            or records.get("Company/Rebel-Muse.usdz") != manifest(receipt)["files"]["Rebel-Muse.usdz"]
+        ):
+            raise ValueError(f"Missing fitted casting room in {folder}")
+        assets = {key: self.asset(folder, data, key) for key in records}
+        page = assets["Casting.html"]
+        text = page.read_text(encoding="utf8")
+        header = '<script type="application/json" id="players">'
+        cards = json.loads(text.partition(header)[2].partition("</script>")[0])
+        roster = json.loads(assets["Measurements.json"].read_bytes())
+        if (
+            [c["key"] for c in cards] != list(data["players"])
+            or [r.get("role_id") for r in roster] != list(data["players"])
+            or data["structure"] not in records
+        ):
+            raise ValueError("The player menu has changed")
+        for index, card in enumerate(cards, 1):
+            key = card["key"]
+            actor = data["players"][key]
+            model = actor["glb"]
+            stem = f"Actor-{key}"
+            glb = f"Players/{stem}.glb"
+            if (
+                actor["layer"] != f"Players/{stem}.usdc"
+                or actor["layer"] not in records
+                or model["file"] != stem + ".glb"
+                or model["joints"] != 104
+                or glb not in records
+                or records[glb] != card.get("sha256")
+                or assets[glb].stat().st_size != card["size"]
+                or actor["name"] != card["name"]
+                or not 1 <= card["pages"] <= len(records)
+                or any(f"Cards/{index}/{i}.js" not in records for i in range(1, card["pages"] + 1))
+            ):
+                raise ValueError("Missing or mismatched fitting for " + key)
+        title = "La compagnie" if name == "La-Compagnie" else name
+        files = [
+            (title + " · " + label, self.url(assets[key]))
+            for label, key in (
+                ("3D cast", "Casting.html"),
+                ("Houdini", "Casting.hiplc"),
+                ("USD", "Cast.usda"),
+                ("Measurements", "Measurements.json"),
+                ("Fitting notes", "Notes.md"),
+            )
+        ]
+        return {
+            "url": self.url(page),
+            "files": files,
+            "data": data,
+            "receipt": file_digest(folder / "manifest.json"),
+        }
+
+    def relay(self, company):
+        """Bind the dolly and every entrance to the photographed company."""
+        folder = Path("Le-Relais")
+        archive = take_folder(self.root / folder)
+        info = manifest(archive / "manifest.json")
+        if not company or (
+            info.get("cast_sha256") != company["receipt"]
+            or info["files"].get("Cast.json") != company["receipt"]
+            or info.get("component_sha256") != company["data"]["component_sha256"]
+            or info.get("camera") != "/Cameras/Dolly"
+            or info.get("detail") != "Hero"
+        ):
+            raise ValueError("The cast does not belong to Le relais")
+        roster = company["data"]["players"]
+        schedule = info["entrances"]
+        centres = info["centres"]
+        first = 1
+        if len(schedule) != 6:
+            raise ValueError("Expected the six entrances")
+        for cut in schedule:
+            if cut["player"] not in roster or cut["first"] != first or not first <= cut["last"] <= 144:
+                raise ValueError("Invalid change of player")
+            first = cut["last"] + 1
+        if (
+            first != 145
+            or [c["player"] for c in schedule] != info["players"]
+            or len(centres) != 144
+            or any(
+                not isinstance(p, list) or len(p) != 2 or not all(0 <= v <= 1 for v in p) for p in centres
+            )
+        ):
+            raise ValueError("The camera and cast must share the full shot")
+        # Only the cast layers travel to the stage. A different wardrobe or
+        # changed head must not lead back to a convincing but stale card.
+        fitted = company["data"]["files"]
+        for key in [
+            "Cast.usda",
+            "Measurements.json",
+            "Company/Anatomy.usdc",
+            "Company/manifest.json",
+            "Company/Rebel-Muse.usdz",
+            *(r["layer"] for r in roster.values()),
+        ]:
+            if info["files"].get(key) != fitted[key]:
+                raise ValueError("The stage has a different fitting for " + key)
+            self.asset(archive, info, key)
+        for key in [
+            "Cast.json",
+            "Backstage.usdc",
+            *(f"Pass{i + 1}.usda" for i in range(len(schedule))),
+            *(k for k in info["files"] if k.startswith("source/")),
+        ]:
+            self.asset(archive, info, key)
+        shot = json.loads(self.asset(archive, info, "shoot.json").read_bytes())
+        if any(
+            shot.get(field) != info[field]
+            for field in ("cast_sha256", "players", "entrances", "centres", "camera", "detail")
+        ):
+            raise ValueError("The published entrances differ from those recorded by the camera")
+        work = self.film(folder, "relais", "Le-Relais", (2, 1))
+        work.update(
+            casting=company["url"],
+            entrances=[{**e, "name": roster[e["player"]]["name"]} for e in schedule],
+            centres=centres,
+            # Cut on velvet but show a face on the contact sheet.
+            cues=[
+                (e["first"] + round((e["last"] - e["first"]) * fraction), roster[e["player"]]["name"])
+                for e, fraction in zip(schedule, (0.53, 0.53, 0.49, 0.49, 0.53, 0.91), strict=True)
+            ],
+        )
+        work["files"].extend(company["files"])
+        if not info.get("sound", {}).get("source_sha256"):
+            work["foleyOnly"] = True
+        return work
+
+    def short(self, actor: dict, study: str, *, refit=False) -> dict:
         """Bind both GLB resolutions and the rehearsal to the filmed actor, set and clock."""
         evening = study == "bleue"
         stem, count, aspect = ("Heure-Bleue", 144, (2, 1)) if evening else ("Le-Sourire", 96, (9, 5))
         label, kind = ("Arcade", "passage") if evening else ("Pair", "pair")
         cast = ["Promenade"] if evening else ["Reader", "Conjuror"]
-        folder = Path(stem)
+        folder = Path(stem + ("-Refit" if refit else ""))
         source = take_folder(self.root / folder)
         info = manifest(source / "manifest.json")
+        if refit and (
+            evening
+            or info.get("structure") != "Company/Anatomy.usdc"
+            or info["structure"] not in info["files"]
+        ):
+            raise ValueError("The second smile needs its own fitted head")
         receipt = self.root / ("Tailored" if evening else "Close-Up") / "manifest.json"
         model = manifest(receipt)
         component = file_digest(receipt)
@@ -894,7 +1052,9 @@ class Programme:
                 self.asset(source, info, name)
         shot = file_digest(self.asset(source, info, "shoot.json"))
         entry = self.film(folder, study, stem, aspect, frame_count=count)
-        stills = self.print_set(self.root / (stem + "-Stills"), shot=shot, release=component, take=study)
+        stills = self.print_set(
+            self.root / (folder.name + "-Stills"), shot=shot, release=component, take=study
+        )
         if stills:
             w, h = muse_cut.STILLS[study][2]
             entry.update(stills=stills, stillSize=(w, h))
@@ -904,7 +1064,7 @@ class Programme:
                 entry["files"].append([title, self.url(self.asset(source, info, name))])
         guides = set()
         for level, size in (("Stage", 2048), ("Hero", 8192)):
-            pack = self.root / f"{stem}-{level}"
+            pack = self.root / f"{folder.name}-{level}"
             if not (pack / "manifest.json").is_file():
                 continue
             release = manifest(pack / "manifest.json")
@@ -1531,8 +1691,25 @@ def build(
                     if study and study.get("stills"):
                         work["stills"] = study["stills"]
                     screenings[key] = work
+            if (take_folder(root / "Le-Sourire-Refit") / "manifest.json").is_file():
+                screenings["visage"] = programme.short(alternate, "smile", refit=True)
             if (take_folder(root / "Le-Sourire") / "manifest.json").is_file():
                 screenings["sourire"] = programme.short(alternate, "smile")
+            company = programme.casting("La-Compagnie")
+            spectrum = programme.casting("Spectrum")
+            if company:
+                muse["files"].extend(company["files"])
+                muse["casting"] = company["url"]
+                if "visage" in screenings:
+                    screenings["visage"]["casting"] = company["url"]
+            if spectrum:
+                muse["files"].extend(spectrum["files"])
+            if (take_folder(root / "Le-Relais") / "manifest.json").is_file():
+                film = programme.relay(company)
+                if spectrum:
+                    film["spectrum"] = spectrum["url"]
+                    film["files"].extend(spectrum["files"])
+                screenings = {"relais": film, **screenings}
             entries = {**screenings, **entries}
             if not without_poste and (take_folder(root / muse_cut.STEM) / "manifest.json").is_file():
                 entries = {"tour": programme.tour(alternate, entries), **entries}
@@ -1566,8 +1743,14 @@ def build(
     lag = entries.get("miroir", {}).get("direction", {}).get("lag", 23)
     answer = "One hand stays" if lag >= 14 else "Withdrawal"
     for key, work in entries.items():
-        work.update(NOTES["doublure" if key == "encore" else key])
-        if key == "tour" and work.get("foleyOnly"):
+        work.update(NOTES[{"encore": "doublure", "visage": "sourire"}.get(key, key)])
+        if key == "visage":
+            work.update(
+                tech="Karma XPU  ·  Revised sculpt  ·  Silent loop",
+                poster=58,
+                cues=[(58 if f == 50 else f, text) for f, text in work["cues"]],
+            )
+        if key in ("tour", "relais") and work.get("foleyOnly"):
             work["tech"] = "Houdini  ·  Stereo foley"
         if key == "encore":
             work["tech"] = "Houdini  ·  Close-up model  ·  Stereo foley"
