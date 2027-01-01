@@ -62,7 +62,9 @@ To carry the walk, the six roles and a rest pose in one file, package the Muse f
 python -B $atelier --out-dir "E:/Takes/Component" component --repertoire "E:/Takes/Repertoire"
 ```
 
-Reference `Rebel-Muse.usdz` and select **performance**. Add `--doublure "E:/Takes/La-Doublure"` at export to include the optional film set. Sublayer `La-Doublure.usdc` next to its character and look through `/Cameras/Dolly`.
+Reference `Rebel-Muse.usdz` and select **performance**. Add `--doublure "E:/Takes/La-Doublure"` at export to include the optional film set. Keep `La-Doublure.usdc` next to its character, sublayer the set and look through `/Cameras/Dolly`.
+
+Rebuild the programme with the `Component` folder beside `Repertoire` to list the USDZ and its set under **Source files**. The same menu includes the large Karma stills when a matching `Stills` folder is present. **Watch rehearsal** opens the WebGL screening from `Rushes`. The finished film takes that spot once it arrives.
 
 | Variant | Shot | Source frames | Cue in the collection | Frame in La doublure |
 | --- | --- | --- | --- | --- |

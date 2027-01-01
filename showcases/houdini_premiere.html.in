@@ -1150,8 +1150,12 @@ function select() {
   else byId("openModel").removeAttribute("href");
   byId("fitting").hidden = !entry.avatar;
   if (entry.avatar) byId("fitting").href = entry.avatar;
-  byId("open").href = album ? entry.scene : film ? entry.movie : entry.anchor;
-  byId("open").querySelector("span").textContent = album ? "Houdini scene" : film ? "Open film" : "Open painting";
+  const opening = byId("open");
+  const screening = programme.doublure;
+  opening.href = album ? screening?.movie || entry.rushes || entry.scene : film ? entry.movie : entry.anchor;
+  opening.querySelector("span").textContent = album
+    ? screening ? "Watch La doublure" : entry.rushes ? "Watch rehearsal" : "Houdini scene"
+    : film ? "Open film" : "Open painting";
   pair.hidden = proof.hidden = byId("studies").hidden = plates;
   byId("screen").hidden = byId("transport").hidden = byId("chapters").hidden = !plates;
   byId("toggle").hidden = byId("loop").hidden = album;
@@ -1242,6 +1246,8 @@ byId("files").onclick = () => {
     files.unshift([left + " · PNG", entry.frames[n]], [right + " · PNG", entry.mate[n]]);
   } else if (entry.movie) {
     const label = "Frame " + pad(positions[id]) + " · ";
+    const still = entry.stills?.[positions[id]];
+    if (still) files.unshift([label + "3888 × 2160", still]);
     if (entry.mate) files.unshift([label + "Hair · PNG", entry.mate[positions[id] - 1]]);
     files.unshift([label + (entry.mate ? "Figure · PNG" : "PNG"), entry.frames[positions[id] - 1]]);
   }

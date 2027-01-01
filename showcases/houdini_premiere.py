@@ -465,6 +465,74 @@ class Programme:
         path = self.asset(folder, record, page)
         return {"player": self.url(path), "playerMB": round(path.stat().st_size / 1e6)}
 
+    def studio_files(self, actor: dict, library: Path, entry: dict) -> None:
+        """Link the portable actor and only proofs of the same studio take."""
+        component = self.root / "Component"
+        if not (component / "manifest.json").is_file():
+            return
+        record = manifest(component / "manifest.json")
+        if (
+            record.get("study") != "component"
+            or record.get("asset") != "Rebel-Muse.usdz"
+            or record.get("avatar_sha256") != actor["receipt"]
+            or record.get("repertoire_sha256") != file_digest(library)
+        ):
+            raise ValueError("The portable character belongs to a different performance library")
+        pack = self.asset(component, record, record["asset"])
+        files = [
+            [f"Rebel Muse · USDZ · {round(pack.stat().st_size / 1e6)} MB", self.url(pack)],
+            ["Reference in Solaris", self.url(self.asset(component, record, "Notes.md"))],
+        ]
+        if not record.get("scene"):
+            entry["files"][:0] = files
+            return
+        if record["scene"] != "La-Doublure.usdc" or not record.get("source_shoot_sha256"):
+            raise ValueError("Expected the original studio set")
+        shot = record["source_shoot_sha256"]
+        original = take_folder(self.root / "La-Doublure") / "shoot.json"
+        if original.is_file():
+            checked(original, shot)
+        scene = self.asset(component, record, record["scene"])
+        files.insert(1, ["La doublure · USD set", self.url(scene)])
+        stills = self.root / "Stills"
+        if (stills / "manifest.json").is_file():
+            photos = manifest(stills / "manifest.json")
+            if photos.get("take") != "doublure" or photos.get("source_shoot_sha256") != shot:
+                raise ValueError("Different take for the studio prints")
+            entry["stills"] = {}
+            for name in sorted(photos["files"]):
+                frame = int(Path(name).stem.split("-")[-1])
+                path = recorded(stills.resolve(), photos, name)
+                data = path.read_bytes()
+                if (
+                    hashlib.sha256(data).hexdigest() != photos["files"][name]
+                    or not 1 <= frame <= 360
+                    or name != f"La-Doublure-{frame:03d}.png"
+                    or image_size(path, data) != (3888, 2160)
+                ):
+                    raise ValueError(f"Unexpected studio print {name}")
+                entry["stills"][frame] = self.url(path)
+                files.append([f"Studio {frame:03d} · 3888 × 2160", self.url(path)])
+        rushes = self.root / "Rushes"
+        if (rushes / "Rushes.json").is_file():
+            screen = manifest(rushes / "Rushes.json")
+            layout = self.root / "Studio-Layout"
+            receipt = manifest(layout / "manifest.json")
+            camera = json.loads(self.asset(layout, receipt, "Camera.json").read_bytes())
+            if (
+                screen.get("source_shoot_sha256") != shot
+                or receipt.get("source_shoot_sha256") != shot
+                or screen.get("model_sha256") != receipt["glb_sha256"]
+                or screen.get("source_mix_sha256") != camera["foley_sha256"]
+                or screen.get("camera_grid") != camera["size"]
+            ):
+                raise ValueError("The WebGL rehearsal has a different set, cast, camera or mix")
+            film = self.asset(rushes, screen, "La-Doublure-Rehearsal.mp4")
+            inspect_master(film, (1890, 1050), 0.0, self.ffprobe, frame_count=360)
+            entry["rushes"] = self.url(film)
+            files.insert(3, ["La doublure · WebGL rehearsal", entry["rushes"]])
+        entry["files"][:0] = files
+
     def repertoire(self, actor: dict, released: dict) -> dict:
         """Match the acting to the dressed character and to every available film."""
         folder = self.root / "Repertoire"
@@ -523,6 +591,7 @@ class Programme:
             files.append(["Animation cues", self.url(self.asset(ensemble, pack, "Notes.md"))])
         files.append(["Performance manifest", self.url(index)])
         result = {"files": files, "scene": scene}
+        self.studio_files(actor, index, result)
         if pictures:
             if (ensemble / "manifest.json").is_file():
                 result.update(self.closeups(record["performances"]))
@@ -1062,6 +1131,8 @@ def build(
             )
             if (take_folder(root / "La-Doublure") / "manifest.json").is_file():
                 entries["doublure"] = programme.screen_test(alternate)
+                if roles.get("stills"):
+                    entries["doublure"]["stills"] = roles["stills"]
             if roles.get("spreads"):
                 entries["repertoire"] = roles
             else:

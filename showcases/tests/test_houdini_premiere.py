@@ -788,6 +788,53 @@ class PremiereTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Promenade"):
                 join(actor)
 
+    def test_portable_set_and_rehearsal_belong_to_the_shown_actor(self):
+        actor = {"receipt": "current"}
+        source = self.root / "Repertoire" / "manifest.json"
+        library = record(source.parent, {"Repertoire.usda": b"library"})
+        folder = self.root / "Component"
+        role = "Rebel-Muse.usdz"
+        record(
+            folder,
+            {role: b"actor", "Notes.md": b"guide", "La-Doublure.usdc": b"stage"},
+            study="component",
+            asset=role,
+            avatar_sha256="current",
+            repertoire_sha256=library,
+            scene="La-Doublure.usdc",
+            source_shoot_sha256="set",
+        )
+        record(
+            self.root / "Studio-Layout",
+            {"Camera.json": json.dumps({"foley_sha256": "mix", "size": [2160, 1200]}).encode()},
+            source_shoot_sha256="set",
+            glb_sha256={"model": "rig"},
+        )
+
+        def issue(mix):
+            record(
+                self.root / "Rushes",
+                {"La-Doublure-Rehearsal.mp4": b"mp4"},
+                manifest="Rushes.json",
+                source_shoot_sha256="set",
+                model_sha256={"model": "rig"},
+                source_mix_sha256=mix,
+                camera_grid=[2160, 1200],
+            )
+
+        issue("mix")
+        entry = {"files": []}
+        with patch.object(premiere, "inspect_master"):
+            self.programme.studio_files(actor, source, entry)
+        self.assertEqual(entry["files"][0][1], "Component/Rebel-Muse.usdz")
+        self.assertEqual(entry["rushes"], "Rushes/La-Doublure-Rehearsal.mp4")
+        issue("earlier")
+        with self.assertRaisesRegex(ValueError, "mix"):
+            self.programme.studio_files(actor, source, {"files": []})
+        (folder / role).write_bytes(b"another")
+        with self.assertRaisesRegex(ValueError, "changed file"):
+            self.programme.studio_files(actor, source, {"files": []})
+
     def test_performance_pairs_follow_the_actual_shot_and_share_the_studio_cast(self):
         folder = self.root / "Repertoire"
         actor = {"receipt": "Studio"}
