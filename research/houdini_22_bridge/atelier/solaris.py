@@ -207,10 +207,18 @@ _FAULT = re.compile(
 )
 
 
+# A wedged XPU kernel can still report a heartbeat every two minutes.
+# Check a repeated nonzero sample and the frame number, never the total
+# duration of a render or a silent interval building the scene.
+_SAMPLE = re.compile(rb"^\[[\d:]+\]\s+([\d.]+%(?: \(\d+/\d+, [\d.]+%\))?) Lap=")
+
+
 def _run_husk(cmd, logfile, *, env=None):
     """Stop only this child on device loss. Always reap it before a retry."""
     faults = []
     retry = False
+    progress = None
+    changed = 0.0
     with (
         logfile.open("wb", buffering=0) as log,
         subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env) as worker,
@@ -219,6 +227,16 @@ def _run_husk(cmd, logfile, *, env=None):
             for row in worker.stdout:
                 log.write(row)
                 retry = bool(_DEVICE.search(row))
+                if b"Lap=" in row and "xpu" in cmd and (sample := _SAMPLE.match(row)):
+                    mark = sample[1]
+                    now = time.monotonic()
+                    if mark != progress or mark.startswith(b"0.0%"):
+                        progress, changed = mark, now
+                    elif now - changed >= 235:
+                        message = f"Karma XPU stalled at {mark.decode()} for {now - changed:.0f}s"
+                        log.write((message + "\n").encode())
+                        faults.append(message)
+                        retry = True
                 if retry or _FAULT.search(row):
                     faults.append(row.decode("utf8", "replace").rstrip())
                 if retry:

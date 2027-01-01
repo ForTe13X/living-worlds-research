@@ -87,6 +87,24 @@ class ShortProof(unittest.TestCase):
             self.assertEqual(attempts[1].returncode, 0)
             self.assertIn(msg, next(folder.glob("*.failed")).read_text())
 
+    def test_xpu_heartbeat_without_progress_retries_only_the_wedged_child(self):
+        from unittest.mock import patch
+
+        from atelier import solaris
+
+        # A slow setup and two frames reaching the same sample are fine.
+        # The third observation on the SAME frame spent four minutes stuck.
+        samples = [(0, 1), (0, 1), (98.3, 1), (98.3, 2), (98.3, 2), (98.3, 2)]
+        rows = [f"[12:19:52]  {value:.1f}% ({frame}/6, 49.7%) Lap= 0:02:02.63" for value, frame in samples]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "husk.log"
+            cmd = [sys.executable, "-u", "-c", f"print(chr(10).join({rows!r}))", "xpu"]
+            with patch.object(solaris.time, "monotonic", side_effect=[0, 360, 361, 650, 770, 889]):
+                _, faults, retry = solaris._run_husk(cmd, path)
+            self.assertTrue(retry)
+            self.assertIn("stalled at 98.3% (2/6, 49.7%) for 239s", faults[0])
+            self.assertIn(faults[0], path.read_text())
+
     def test_one_wait_for_a_pair_and_separate_turns_for_long_jobs(self):
         from unittest.mock import patch
 
