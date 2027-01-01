@@ -19,6 +19,59 @@ from atelier import solaris, take
 
 
 class Entrances(unittest.TestCase):
+    def test_butterfly_take_accepts_a_cast_and_a_sparse_exposure(self):
+        from atelier import muse_relais
+
+        with tempfile.TemporaryDirectory() as place:
+            root = Path(place).resolve()
+            (root / "cast").mkdir()
+            (root / "cast" / "manifest.json").write_text("{}")
+            args = render_atelier.arguments(
+                [
+                    "--out-dir",
+                    str(root / "paper"),
+                    "papillon",
+                    "--company",
+                    str(root / "cast"),
+                    "--lead",
+                    "C",
+                    "--width",
+                    "1344",
+                    "--samples",
+                    "80",
+                    "--frames",
+                    "1,104,143",
+                ]
+            )
+            self.assertEqual((args.width, args.samples), (1344, 80))
+            cue = muse_relais.schedule(args.study, ["A", "B", "C"], args.lead)
+            self.assertEqual(cue.marks, (("Promenade", 1, take.STUDIO["papillon"][1]),))
+            self.assertEqual(cue.roles, ("C",))
+
+    def test_paper_lands_on_a_moving_surface_and_holds_through_the_focus_pull(self):
+        from atelier import muse_motion
+        from atelier.papillon_act import flight, reach
+
+        t = np.arange(1, 144.01, 0.25)
+        eyes = np.column_stack([0.01 * np.cos(t), 1.64 + 0.01 * np.sin(t), 0.021 * t])
+        shoulder = eyes + [-0.116, -0.241, -0.097]
+        target = eyes + [-0.266, -0.174, 0.165]
+        for lengths in ((0.253, 0.231), (0.306, 0.272)):
+            elbow, wrist = reach(shoulder, target, *lengths)
+            np.testing.assert_allclose(wrist, target, atol=1e-9)
+            np.testing.assert_allclose(np.linalg.norm(elbow - shoulder, axis=1), lengths[0])
+            np.testing.assert_allclose(np.linalg.norm(wrist - elbow, axis=1), lengths[1])
+            self.assertTrue((elbow[:, 0] < shoulder[:, 0]).all())
+        turn = muse_motion.axis_angle([-1, 1, 0], 21.0 - 0.53 * t)
+        contact = target + [0.064, 0.143, 0.117]
+        pos, attitude, wings = flight(t, eyes, contact, turn)
+        hold = (t >= 96) & (t <= 111)
+        np.testing.assert_allclose(pos[hold], contact[hold], atol=1e-9)
+        np.testing.assert_allclose(attitude[hold], turn[hold], atol=1e-9)
+        np.testing.assert_allclose(np.linalg.det(attitude), 1)
+        self.assertGreater(np.ptp(wings[hold]), 33)
+        self.assertGreater(np.linalg.norm(pos[t == 120] - contact[t == 120]), 0.08)
+
     def test_casting_and_shutter_on_each_side_of_a_handoff(self):
         self.assertEqual(cues.order("ABCDE"), list("AEBCDA"))
         self.assertEqual(cues.order(["A", "B", "C"]), list("ACBCBA"))

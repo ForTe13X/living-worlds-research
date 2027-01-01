@@ -44,12 +44,23 @@ class Shoot:
 def schedule(study, keys, lead=None):
     if not keys:
         raise ValueError("Supply at least one player")
-    if study == "verriere":
+    if study in ("verriere", "papillon"):
         from . import verriere_motion
 
         player = keys[0] if lead is None else lead
         if player not in keys:
             raise ValueError("Unknown player for the walk: " + player)
+        if study == "papillon":
+            return Shoot(
+                study,
+                "Papillon.md",
+                "Passage",
+                "OpalLamps",
+                "Skylight",
+                2.78,
+                (verriere_motion.MARK,),
+                (player,),
+            )
         return Shoot(
             study,
             "Verriere.md",
@@ -143,7 +154,22 @@ def graph(folder, roster, args, shoot):
 
     from . import live, solaris
 
-    live.package_sources(folder, ["relais_motion", "setpieces", shoot.motion, shoot.scenery])
+    modules = ["relais_motion", "setpieces", shoot.motion, shoot.scenery]
+    if shoot.study == "papillon":
+        modules.extend(
+            [
+                "verriere_motion",
+                "papillon_act",
+                "papillon_fold",
+                "muse_binding",
+                "muse_performance",
+                "muse_motion",
+                "muse_fit",
+                "muse_hands",
+                "mannequin",
+            ]
+        )
+    live.package_sources(folder, modules)
     net = live.begin(folder / "Stage.hiplc", COUNT)
     panel = live.controls(
         net,

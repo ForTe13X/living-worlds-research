@@ -332,8 +332,10 @@ def arguments(argv=None):
     )
     relay = studies.add_parser("relais", help="Le relais. A backstage walk shared by a fitted company")
     day = studies.add_parser("verriere", help="La verrière. Walk one player through the morning light")
-    day.add_argument("--lead", help="Player key for La verrière (default is the first in the cast)")
-    for walk_camera in (relay, day):
+    paper = studies.add_parser("papillon", help="Le papillon. Offer a finger to a paper butterfly")
+    for solo in (day, paper):
+        solo.add_argument("--lead", help="Player key for the solo (default is the first in the cast)")
+    for walk_camera in (relay, day, paper):
         cast_source = walk_camera.add_mutually_exclusive_group(required=True)
         cast_source.add_argument(
             "--company", type=Path, help="Completed cast with the Promenade performance"
@@ -406,6 +408,7 @@ def arguments(argv=None):
         (dusk, "2:1", 2048, 176, None),
         (relay, "2:1", 2160, 176, None),
         (day, "2:1", 2160, 176, None),
+        (paper, "2:1", 2160, 176, None),
         (walk, "37:20", 2220, 168, 135),
         (insert, "37:20", 2220, 168, 135),
         (mirror, "37:20", 2220, 168, 135),
@@ -728,7 +731,7 @@ def arguments(argv=None):
                 root.error("A resumed take keeps its original resolution, exposure and samples")
             if not (args.out_dir / "shoot.json").is_file():
                 root.error("Supply an unfinished take with shoot.json as --out-dir")
-        elif args.study in ("bleue", "relais", "verriere"):
+        elif args.study in ("bleue", "relais", "verriere", "papillon"):
             company_shot = args.study != "bleue"
             source = "company" if company_shot else "component"
             path = getattr(args, source).resolve()
@@ -1091,7 +1094,7 @@ def shoot(args):
         from atelier import doublure
 
         info = doublure.prepare(folder, args)
-    elif args.study in ("relais", "verriere"):
+    elif args.study in ("relais", "verriere", "papillon"):
         from atelier import muse_relais
 
         info = muse_relais.prepare(folder, args)

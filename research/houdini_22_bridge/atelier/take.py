@@ -26,6 +26,7 @@ STUDIO = {
     "bleue": ("Heure-Bleue", 144),
     "relais": ("Le-Relais", 144),
     "verriere": ("La-Verriere", 144),
+    "papillon": ("Le-Papillon", 144),
 }
 SHOOTS = {**FILMS, **STUDIO}
 
@@ -294,7 +295,7 @@ def plates(folder, info, husk, frames, lock, threads=None, batch=None, *, optix_
                 log=folder / f"batch-{group[0]:04d}.husk.log",
                 threads=threads,
                 optix_only=optix_only,
-                opaque=info["study"] in ("bleue", "relais", "verriere"),
+                opaque=info["study"] in ("bleue", "relais", "verriere", "papillon"),
             )
         released = time.monotonic()
         for f in group:

@@ -1,0 +1,83 @@
+# SPDX-License-Identifier: MIT
+"""Le papillon. Approach from the arcade and follow the landing to the fingertips."""
+
+from __future__ import annotations
+
+import numpy as np
+
+from . import papillon_act, papillon_fold, verriere_motion
+from .forms import unit
+from .papillon_act import ease
+from .relais_motion import LAST, SHUTTER, Walker
+
+MARK = verriere_motion.MARK
+
+
+def direction(node):
+    """Recook both joints and paper when the performer is changed."""
+    verriere_motion.direction(node)
+    stage = node.editableStage()
+    actor = stage.GetPrimAtPath(f"/World/{MARK[0]}/Player")
+    papillon_fold.animate(stage, *papillon_act.act(actor))
+
+
+def dolly(ticks, path, t, p, *, hat=False):
+    # Track in metres at both ends. The crane leaves the shoes only after
+    # the first weight transfer. Lead the paper, then move to her other side.
+    rise = ease(17, 78, t)
+    tiny = ease(72, 111, t)
+    release = ease(110, 144, t)
+    yaw = -29 + 13 * ease(3, 39, t) - 8 * ease(35, 61, t) + 38 * ease(55, 110, t) - 22 * release
+    sn, cs = np.sin(np.deg2rad(yaw)), np.cos(np.deg2rad(yaw))
+    right = np.array([cs, 0.0, -sn])
+    radius = 5.4 - 2.6 * rise
+    weights = np.exp(-0.5 * ((ticks - t) / radius) ** 2)
+    hips, eye = np.average(path, weights=weights, axis=0)
+    scale = np.mean(path[:, 1, 1]) / 1.675
+    lens = 38 + 26 * ease(22, 82, t) + 5 * release
+    portrait = 0.756 - 0.256 * tiny - 0.071 * release
+    height = 2.286 * scale * (1 - rise) + (portrait + 0.091 * hat) * rise
+    focus = hips * (1 - rise) + eye * rise
+    below = 0.143 - 0.100 * tiny - 0.042 * hat
+    focus[1] = 0.987 * scale * (1 - rise) + (eye[1] - below) * rise + p.rise
+    lead = 0.288 - 0.414 * ease(21, 60, t) + 0.014 * tiny + 0.155 * release
+    target = focus + right * lead
+    origin = target + np.array([sn, 0, cs]) * (height * lens / 18.0)
+    origin[1] += 0.123 - 0.046 * rise + 0.064 * tiny - 0.091 * release
+    return origin, target, lens * p.lens
+
+
+def follow(stage, p):
+    from pxr import UsdGeom
+
+    from .stage import camera
+
+    walker = Walker(stage.GetPrimAtPath(f"/World/{MARK[0]}/Player"))
+    butterfly = UsdGeom.Xformable(stage.GetPrimAtPath(papillon_fold.ROOT))
+    hat = walker.actor.GetVariantSet("styling").GetVariantSelection() == "Fedora"
+    ticks = np.arange(1, LAST + 1, dtype=float)
+    path = np.array([[walker.joints(f)[0], walker.gaze(f).mean(0)] for f in ticks])
+    for frame in ticks:
+        for offset in SHUTTER:
+            t = frame + offset
+            origin, target, lens = dolly(ticks, path, t, p, hat=hat)
+            axis = unit(target - origin)
+            eye = (walker.gaze(t) - origin) @ axis
+            face = 0.81 * min(eye) + 0.19 * max(eye) - 0.006
+            paper = np.asarray(butterfly.ComputeLocalToWorldTransform(t))[3, :3]
+            rack = ease(85, 98, t) * ease(117, 103, t)
+            focus = face + 0.87 * rack * ((paper - origin) @ axis - face)
+            stop = ease(73, 95, t) * ease(124, 108, t)
+            cam = camera(
+                stage,
+                "Dolly",
+                origin,
+                target,
+                lens=lens,
+                aspect=2.0,
+                focus=focus,
+                fstop=p.iris * (1 + 1.24 * stop),
+                frame=t,
+            )
+    cam.GetShutterOpenAttr().Set(SHUTTER[0])
+    cam.GetShutterCloseAttr().Set(SHUTTER[-1])
