@@ -6,6 +6,26 @@ Cleanroom, 100% MIT-licensed headless `hython` / `husk` bridge adapting **Houdin
 
 Begin with the [fitted character](atelier/Muse.md). Use the same Hero component for [the garden](atelier/Poste.md), [the bookmark](atelier/Signet.md), [the walk](atelier/Passante.md) and [the looking glass](atelier/Miroir.md). The [performance library](atelier/Muse.md#reuse-the-filmed-gestures) lifts the six roles from their original sets. [Le sourire](atelier/Smile.md) passes one smile between two women over four seconds. The [paired GLB](atelier/Pair.md) keeps their two rigs and the opening lens in one scene. [Direct a retake](atelier/Retake.md) to edit the close-up character in KineFX and compare the isolated actor with the cast on the same film frame. [La doublure](atelier/Doublure.md) brings them together in a new studio, with an editable lens, light and synchronized footsteps. [La dame de cœur](atelier/Montage.md) assembles the original shots.
 
+## A tracking shot with the tailored Muse
+
+[L’heure bleue](atelier/Bleue.md) follows the full figure into a close-up under a row of lamps. Use the [Tailored component](atelier/Component.md), a new output directory for each step and a local Three.js and esbuild installation. The shot, two exchange models and rehearsal share one performance. Keep the original numbered prints to resume it.
+
+```powershell
+$run = "research/houdini_22_bridge/render_atelier.py"
+$work = "E:/Takes"
+$modules = "E:/Tools/node_modules"
+python -B $run --out-dir "$work/Dusk" bleue --component "$work/Tailored" --frames 1,61,134 --optix-only
+python -B $run --out-dir "$work/Heure-Bleue-Stage" passage --bleue "$work/Dusk" --stage
+python -B $run --out-dir "$work/Heure-Bleue-Hero" passage --bleue "$work/Dusk"
+python -B $run --out-dir "$work/Heure-Bleue-Layout" continuity --take "$work/Dusk" --ensemble "$work/Heure-Bleue-Stage" --modules $modules
+python -B $run --out-dir "$work/Dusk" bleue --resume --optix-only
+python -B $run --out-dir "$work/Heure-Bleue" deliver --take "$work/Dusk" --ensemble "$work/Heure-Bleue-Stage" --modules $modules
+```
+
+The camera and shoes drive the stereo footfalls. Add `--foley path/to/rain.wav` on the first shoot to mix in six seconds of supplied 48 kHz stereo ambience. Omit `--optix-only` to use the default Karma devices. For a change of lighting, pose or lens, open the live stage and save a new take.
+
+The [GLB](atelier/Passage.md) carries the lamps, rain and moving camera. Open `Layout.html#frame=134` offline for the smile. The camera view approximates the changing depth of field on WebGL 2 hardware with a floating-point colour buffer. **Points** removes the blur to inspect the projections of 25 joints and surface marks. **Orbit 3D** isolates the figure. **Outside** keeps the set. The delivery adds the original frame sequence, synchronized wipe, H.264 copy and ProRes editing master.
+
 ## Reuse a Houdini exposure
 
 For changes to the Copernicus paint or grade, `proof` reads the existing EXRs and runs the current finishing graph with CPU OpenCL. A film can keep its GPU lease. Start in the repository root with ordinary Python. Point `$work` at a directory containing your own renders.

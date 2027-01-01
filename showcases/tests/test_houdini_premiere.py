@@ -788,49 +788,65 @@ class PremiereTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Promenade"):
                 join(actor)
 
-    def test_smile_requires_the_paired_glb_from_the_current_shutter_clock(self):
+    def test_short_films_bind_each_glb_to_the_same_actor_and_exposure_clock(self):
         actor = {"receipt": "studio"}
-        company = {"Rebel-Muse.usdz": b"actor", "La-Doublure.usdc": b"stage"}
-        folder = self.root / "Close-Up"
-        receipt = record(folder, company, finish="CloseUp")
-        archive = self.root / "Le-Sourire" / "Houdini"
-        film(archive, "Le-Sourire", "smile", (36, 20), count=96)
-        data = json.loads((archive / "manifest.json").read_bytes())
-        files = data["files"]
-        for path, value in {
-            **{"Company/" + key: payload for key, payload in company.items()},
-            "Company/manifest.json": (folder / "manifest.json").read_bytes(),
-            "shoot.json": b"sealed clock",
-        }.items():
-            output = archive / path
-            output.parent.mkdir(parents=True, exist_ok=True)
-            output.write_bytes(value)
-            files[path] = hashlib.sha256(value).hexdigest()
-        data.update(avatar_sha256="studio", component_sha256=receipt, finish="CloseUp")
-        (archive / "manifest.json").write_text(json.dumps(data), encoding="utf8")
-
-        def pair(shot):
-            record(
-                self.root / "Le-Sourire-Stage",
-                {"Le-Sourire.glb": b"couple", "Notes.md": b"notes"},
-                study="pair",
-                asset="Le-Sourire.glb",
-                shoot_sha256=shot,
-                component_sha256=receipt,
-                count=96,
-                fps=24,
-                roles=["Reader", "Conjuror"],
-                detail="Stage",
-                skin_size=2048,
-            )
-
-        pair(files["shoot.json"])
-        entry = self.programme.smile(actor)
-        self.assertEqual(len(entry["frames"]), 96)
-        self.assertIn("Le-Sourire-Stage/Le-Sourire.glb", dict(entry["files"]).values())
-        pair("a different performance")
-        with self.assertRaisesRegex(ValueError, "sitting"):
-            self.programme.smile(actor)
+        for study, stem, count, size, cast, kind, model in (
+            ("smile", "Le-Sourire", 96, (36, 20), ["Reader", "Conjuror"], "pair", "Close-Up"),
+            ("bleue", "Heure-Bleue", 144, (40, 20), ["Promenade"], "passage", "Tailored"),
+        ):
+            with self.subTest(study=study):
+                company = {"Rebel-Muse.usdz": b"actor"}
+                extra = {}
+                if study == "smile":
+                    company["La-Doublure.usdc"] = b"stage"
+                else:
+                    extra.update({"Arcade.usdc": b"set", "Sound.json": b"steps"})
+                folder = self.root / model
+                receipt = record(folder, company, finish="CloseUp", tieFit="Fitted" if extra else None)
+                archive = self.root / stem / "Houdini"
+                film(archive, stem, study, size, count=count)
+                data = json.loads((archive / "manifest.json").read_bytes())
+                files = data["files"]
+                for path, value in {
+                    **extra,
+                    **{"Company/" + key: payload for key, payload in company.items()},
+                    "Company/manifest.json": (folder / "manifest.json").read_bytes(),
+                    "shoot.json": b"sealed clock",
+                }.items():
+                    output = archive / path
+                    output.parent.mkdir(parents=True, exist_ok=True)
+                    output.write_bytes(value)
+                    files[path] = hashlib.sha256(value).hexdigest()
+                data.update(avatar_sha256="studio", component_sha256=receipt, finish="CloseUp")
+                (archive / "manifest.json").write_text(json.dumps(data), encoding="utf8")
+                pack = self.root / (stem + "-Stage")
+                asset = stem + ".glb"
+                release = {
+                    "study": kind,
+                    "asset": asset,
+                    "shoot_sha256": files["shoot.json"],
+                    "component_sha256": receipt,
+                    "count": count,
+                    "fps": 24,
+                    "roles": cast,
+                    "detail": "Stage",
+                    "skin_size": 2048,
+                    "camera": "Dolly",
+                    "samples": count * 3,
+                }
+                payloads = {asset: b"scene", "Notes.md": b"notes"}
+                record(pack, payloads, **release)
+                entry = self.programme.short(actor, study)
+                self.assertEqual(len(entry["frames"]), count)
+                self.assertIn(f"{stem}-Stage/{asset}", dict(entry["files"]).values())
+                if study == "bleue":
+                    self.assertIn("Arcade · USD", dict(entry["files"]))
+                    record(pack, payloads, **dict(release, samples=144))
+                    with self.assertRaisesRegex(ValueError, "GLB"):
+                        self.programme.short(actor, study)
+                record(pack, payloads, **dict(release, shoot_sha256="other"))
+                with self.assertRaisesRegex(ValueError, "GLB"):
+                    self.programme.short(actor, study)
 
     def test_close_ups_pair_by_exposure_and_favour_the_larger_matching_print(self):
         library = record(self.root / "Repertoire", {"Repertoire.usda": b"library"})

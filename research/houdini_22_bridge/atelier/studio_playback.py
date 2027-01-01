@@ -85,6 +85,35 @@ def face_marks(stage, actor, samples):
         yield name, "Mask", i, samples.surface(mask, i)
 
 
+def wardrobe_marks(stage, actor, samples):
+    """Retain actual sole contact, jewellery and silk across UV seam splits."""
+    from . import muse_silk
+
+    for label, path in (
+        ("Left sole", "Wardrobe/OutsoleL"),
+        ("Right sole", "Wardrobe/OutsoleR"),
+        ("Garnet", "Wardrobe/RightSignetGarnet"),
+        ("Knot", "Wardrobe/FourInHand"),
+        ("Silk", "Necktie/SpottedSilk"),
+    ):
+        prim = stage.GetPrimAtPath(actor + "/" + path)
+        points = np.asarray(prim.GetAttribute("points").Get())
+        _, _, faces, index = muse_gltf.chart(prim, points)
+        if prim.HasAttribute("primvars:silkST"):
+            index, *_ = muse_silk.exchange(prim, index, faces)
+        mesh = prim.GetName()
+        if mesh.startswith("Outsole"):
+            score = -points[index, 1]
+        elif mesh == "RightSignetGarnet":
+            score = points[index, 1]
+        elif mesh == "SpottedSilk":
+            score = points[index, 2] - abs(points[index, 1] - 1.29)
+        else:
+            score = points[index, 2]
+        exported = int(np.argmax(score))
+        yield label, mesh, exported, samples.surface(prim, int(index[exported]))
+
+
 def surface_marks(stage, mark, samples, pad):
     """Choose physical vertices once. Retain their identities through skinning and expressions."""
     from . import duet
@@ -101,6 +130,8 @@ def surface_marks(stage, mark, samples, pad):
             else int(np.argmax(np.asarray(prim.GetAttribute("points").Get())[:, 1]))
         )
         yield label, mesh, index, samples.surface(prim, index)
+    if mark.name == "Promenade":
+        yield from wardrobe_marks(stage, actor, samples)
     if mark.name == "Bookmark":
         return
     for label, mesh in (("Left iris", "LeftEye"), ("Right iris", "RightEye")):
@@ -130,10 +161,12 @@ def measurements(stage, info):
     size = (info["width"], info["height"])
     names, actors, paths, pads = [], {}, {}, {}
     smile = info["study"] == "smile"
-    if smile:
-        from . import muse_pair
+    evening = info["study"] == "bleue"
+    if smile or evening:
+        from . import muse_pair, muse_passage
 
-        marks = [doublure.Mark(k, 1, info["count"], 1, 0) for k in muse_pair.ROLES]
+        roles = muse_passage.ROLES if evening else muse_pair.ROLES
+        marks = [doublure.Mark(k, 1, info["count"], 1, 0) for k in roles]
         contact = {}
     else:
         # Opposite sides of the two index fingers touch.
@@ -141,12 +174,14 @@ def measurements(stage, info):
         marks = [doublure.Mark(**data) for data in info["cast"]]
     for mark in marks:
         name = mark.name
-        role = muse_repertoire.BY_NAME[name]
+        role = None if evening else muse_repertoire.BY_NAME[name]
         group = stage.GetPrimAtPath("/World/" + name)
         actor = "/World/" + name + "/Player"
         style = stage.GetPrimAtPath(actor).GetVariantSets().GetVariantSelection("styling")
         part = "Insert" if mark.name == "Bookmark" else style
         joints = ("head", "eye.L", "eye.R") if smile else GRIP if part == "Insert" else JOINTS
+        if evening:
+            joints = JOINTS + ("eye.L", "eye.R")
         offset = len(names)
         names.extend(name + " · " + joint for joint in joints)
         samples = duet.RigSamples(stage, actor, range(mark.start, mark.end + 1))
@@ -166,8 +201,8 @@ def measurements(stage, info):
             "start": mark.start,
             "end": mark.end,
             "source": mark.source,
-            "cue": info["roles"][name]["frame"] if smile else mark.frame(role.cue),
-            "orbit": mark.yaw + role.orbit,
+            "cue": 134 if evening else info["roles"][name]["frame"] if smile else mark.frame(role.cue),
+            "orbit": -27 if evening else mark.yaw + role.orbit,
             "matrix": np.asarray(matrix).ravel().tolist(),
             "joints": joints,
             "surfaces": surfaces,
@@ -208,13 +243,23 @@ def measurements(stage, info):
         if smile
         else CUES
     )
+    if evening:
+        cues = [
+            (1, "Arcade"),
+            (22, "First lamp"),
+            (61, "First glance"),
+            (81, "Second lamp"),
+            (117, "Recognition"),
+            (134, "Smile"),
+        ]
     return {
+        **({"evening": True} if evening else {}),
         **({"pair": True, "loop": True, "silent": True} if smile else {}),
         "names": names,
         "frames": frames,
         "studio": actors,
         "size": size,
-        "styling": "Loose / Fedora",
+        "styling": "Loose" if evening else "Loose / Fedora",
         "landings": [{"frame": f, "label": name} for f, name in cues],
     }
 
@@ -230,22 +275,23 @@ def publish(folder, source, ensemble, modules):
     receipt = source / ("shoot.json" if layout else "manifest.json")
     digest = take.digest(receipt)
     info = json.loads(receipt.read_bytes())
-    smile = info["study"] == "smile"
+    embedded_cast = info["study"] in ("smile", "bleue")
     library_path = ensemble / "manifest.json"
     library_sha = take.digest(library_path)
     library = json.loads(library_path.read_bytes())
-    if smile:
-        from . import muse_pair
+    if embedded_cast:
+        from . import muse_pair, muse_passage
 
+        troupe, kind = (muse_passage, "passage") if info["study"] == "bleue" else (muse_pair, "pair")
         keys = ("avatar_sha256", "component_sha256", "count")
-        files = (muse_pair.FILE,)
+        files = (troupe.FILE,)
         if (
-            library.get("study") != "pair"
-            or library.get("asset") != muse_pair.FILE
+            library.get("study") != kind
+            or library.get("asset") != troupe.FILE
             or library.get("shoot_sha256") != take.digest(source / "shoot.json")
             or library.get("detail") not in ("Hero", "Stage")
         ):
-            raise ValueError("Use the paired GLB from this sitting")
+            raise ValueError("Use the GLB from this take")
     else:
         keys = ("avatar_sha256", "repertoire_sha256")
         files = ("Fedora.glb", "Bookmark.glb")
@@ -263,9 +309,9 @@ def publish(folder, source, ensemble, modules):
     stage = Usd.Stage.Open(str(source / "Theatre.usdc"))
     if stage.GetCompositionErrors():
         raise ValueError("The studio is missing part of the cast")
-    if smile:
+    if embedded_cast:
         stage.SetEditTarget(stage.GetSessionLayer())
-        for name in muse_pair.ROLES:
+        for name in troupe.ROLES:
             player = stage.GetPrimAtPath("/World/" + name + "/Player")
             player.GetVariantSet("detail").SetVariantSelection(library["detail"])
     shot = measurements(stage, info)
@@ -275,8 +321,8 @@ def publish(folder, source, ensemble, modules):
         shot.update(take="../" + quote(source.name, safe="") + "/", movie=info["movie"]["mp4_path"])
     take.write(folder / "Camera.json", shot)
     with TemporaryDirectory(dir=folder) as tmp:
-        if smile:
-            models = {"model": ensemble / muse_pair.FILE}
+        if embedded_cast:
+            models = {"model": ensemble / troupe.FILE}
             embedded = "model"
         else:
             model = Path(tmp) / "Players.glb"

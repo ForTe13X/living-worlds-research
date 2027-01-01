@@ -252,6 +252,8 @@ class Component(unittest.TestCase):
                 render_atelier.arguments(dusk + ["--resume", "--foley", "new.wav"])
             (actor / "Houdini").mkdir()
             (actor / "Houdini/shoot.json").touch()
+            passage = render_atelier.arguments([*cmd[:-1], "passage", "--bleue", str(actor), "--stage"])
+            self.assertEqual(passage.bleue, (actor / "Houdini").resolve())
             pair = render_atelier.arguments([*cmd[:-1], "pair", "--smile", str(actor), "--stage"])
             self.assertEqual(pair.smile, actor / "Houdini")
             self.assertTrue(pair.stage)

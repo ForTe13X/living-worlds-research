@@ -3,7 +3,7 @@
 // skeletons, actions and shader weights. The set stays in Houdini metres.
 import * as T from 'three';
 import {clone} from 'three/addons/utils/SkeletonUtils.js';
-import {openStage,overlay,readModel} from './muse_stage.mjs';
+import {openStage,overlay,readModel,footShadows,placeShadows} from './muse_stage.mjs';
 
 const vec=(...v)=>new T.Vector3(...v);
 // Turn the isolated head against a continuous studio sweep. The
@@ -72,7 +72,45 @@ function player(model,clips,look){
   }};
 }
 
-function sitters(world,roles){
+// Rehearse the practical cues on their filmed frames. The nine disks
+// become spots in glTF. One high source casts the contact shadows.
+function eveningSet(world){
+  const {model,scene}=world;
+  scene.background=new T.Color(0x283853);
+  scene.add(new T.HemisphereLight(0xb6d9ff,0xa77863,.47));
+  const room=model.getObjectByName('Arcade'),rain=model.getObjectByName('Drizzle');
+  const bulbs=[],lamps=[],floor=footShadows(room);
+  room.traverse(o=>{
+    if(!o.isMesh)return;
+    o.castShadow=false;
+    const m=o.material;
+    if(m.userData.emissionColor){
+      m.emissive.setRGB(...m.userData.emissionColor);
+      m.emissiveIntensity=m.userData.luminance;
+      if(m.userData.lamp)bulbs.push(m);
+    }
+  });
+  rain.traverse(o=>{o.castShadow=o.receiveShadow=false;});
+  model.traverse(o=>{
+    if(!o.isSpotLight)return;
+    if(o.userData.lamp)lamps.push(o);
+    if(o.name==='Read'){
+      o.castShadow=true;
+      o.shadow.mapSize.set(2048,2048);
+      o.shadow.focus=.61;
+      o.shadow.camera.near=.24;o.shadow.camera.far=10;
+      o.shadow.bias=-.00008;o.shadow.normalBias=.0018;
+    }
+  });
+  if(lamps.length!==2||bulbs.length!==2)throw Error('Lost an arcade lamp');
+  return {room,rain,light(n,company){
+    placeShadows(floor,name=>company.Loose.joints.get(name).getWorldPosition(vec()));
+    for(const o of lamps)o.intensity=o.userData.lamp[n-1];
+    for(const m of bulbs)m.emissiveIntensity=m.userData.lamp[n-1];
+  }};
+}
+
+function sitters(world,roles,evening=false){
   // Both performances run on one clock. Group each armature with only
   // its own skinned nodes so a reverse orbit can isolate either face.
   const {model,clips}=world;
@@ -92,7 +130,9 @@ function sitters(world,roles){
     groups[role.part]={model:group,joints,parts,cue(_,role,n){
       group.visible=true;
       if(n!==previous){
-        mixer.setTime((n-1)/24);
+        // The walk begins at the first open shutter. The looping
+        // double portrait begins on the centre of frame one.
+        mixer.setTime((n-1+(evening?role.opening:0))/24);
         model.updateMatrixWorld(true);
         previous=n;
       }
@@ -124,15 +164,16 @@ async function studioCast(world){
   return {company,room:room.scene,desk};
 }
 
-export async function openStudio(stage,names,roles,sitting=false){
+export async function openStudio(stage,names,roles,sitting=false,evening=false){
   const status=document.getElementById('status');
   const world=await openStage(stage,{studio:true,progress:p=>{
     if(status)status.textContent='Loading the cast · '+p+'%';
   }});
   const {scene,renderer}=world;
-  lights(scene);
+  if(!evening)lights(scene);
+  const {company,room,desk,rain,light}=evening?{company:sitters(world,roles,true),...eveningSet(world)}
+    :sitting?{company:sitters(world,roles)}:await studioCast(world);
   const background=scene.background,sweep=portraitBackdrop();
-  const {company,room,desk}=sitting?{company:sitters(world,roles)}:await studioCast(world);
   if(sitting)scene.background=sweep;
   const marks=names.map(()=>new T.Object3D());
   const pads={};
@@ -141,7 +182,7 @@ export async function openStudio(stage,names,roles,sitting=false){
     role.probes.forEach((probe,i)=>{
       const point=marks[role.first+i].userData;
       point.role=name;
-      point.head=sitting||probe==='head'||['LeftEye','RightEye','LTooth0','Curl00'].includes(probe.mesh);
+      point.head=sitting||probe==='head'||probe==='eye.L'||probe==='eye.R'||['Mask','LeftEye','RightEye','LTooth0','Curl00'].includes(probe.mesh);
       point.mesh=probe.mesh;
       if(probe.mesh==='RightHand')pads[name]=marks[role.first+i].position;
     });
@@ -182,6 +223,7 @@ export async function openStudio(stage,names,roles,sitting=false){
     meeting=row.active.includes('Answer');
     insert=row.active.includes('Bookmark');
     if(desk)desk.visible=insert;
+    light?.(n,company);
     return roles[row.active[0]].first+(insert?1:0);
   }
   function viewFrom(shot,mode,point){
@@ -195,9 +237,11 @@ export async function openStudio(stage,names,roles,sitting=false){
       if(player.visible!==show)renderer.shadowMap.needsUpdate=true;
       player.visible=show;
     }
-    if(room&&room.visible===Boolean(solo)){
-      room.visible=!solo;
-      scene.background=solo?sweep:background;
+    const isolate=Boolean(solo)||evening&&mode==='orbit';
+    if(room&&room.visible===isolate){
+      room.visible=!isolate;
+      if(rain)rain.visible=!isolate;
+      scene.background=isolate?sweep:background;
       renderer.shadowMap.needsUpdate=true;
     }
     if(solo)rig.geometry.setDrawRange(point.userData.index,roles[solo].probes.length);
@@ -212,6 +256,10 @@ export async function openStudio(stage,names,roles,sitting=false){
     if(sitting&&!wide){
       target.y=1.624;
       return {target,distance:1.28};
+    }
+    if(evening){
+      target.y=.93;
+      return {target,distance:wide?6.72:4.61};
     }
     if(meeting)target.multiplyScalar(.47);
     target.y=wide?.91:pair?1.445:1.03;

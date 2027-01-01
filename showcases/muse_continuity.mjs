@@ -3,10 +3,11 @@ import * as T from 'three';
 import { openStage } from './muse_stage.mjs';
 import { openGarden } from './muse_garden.mjs';
 import { openMirror } from './muse_mirror.mjs';
+import { trackingLens } from './muse_lens.mjs';
 import { openStudio } from './muse_doublure.mjs';
 
 const $=id=>document.getElementById(id);
-const {names,frames,size:[W,H],take,movie,landings,roles,studio,mirror,table,card,centreOffset=0,silent=false,loop=false,pair=false}=JSON.parse($('shot').textContent);
+const {names,frames,size:[W,H],take,movie,landings,roles,studio,mirror,table,card,centreOffset=0,silent=false,loop=false,pair=false,evening=false}=JSON.parse($('shot').textContent);
 const video=$('film'),still=$('still'),box=$('frameBox'),stage=$('stage');
 const clamp=T.MathUtils.clamp,vec=()=>new T.Vector3();
 const clip=(n,a,b)=>Number.isInteger(n)&&n>=a&&n<=b;
@@ -30,12 +31,13 @@ const missing='The print is missing. Keep this study beside its Houdini take.';
 if(still)still.onerror=()=>problem(missing);
 
 async function start(){
-  const world=studio?await openStudio(stage,names,studio,pair):mirror?await openMirror(stage,mirror,centreOffset)
+  const world=studio?await openStudio(stage,names,studio,pair,evening):mirror?await openMirror(stage,mirror,centreOffset)
     :roles?await openGarden(stage,names,frames,roles):await openStage(stage,{insert});
   const {renderer,model,scene,rig,nodes,mixer,action,contacts}=world;
   // All four rigs and their lights share the same shadow map while
   // the viewer orbits. Invalidate it at a pose or light change.
   renderer.shadowMap.autoUpdate=false;
+  const expose=evening?trackingLens(renderer):null;
   let extent='',turnPending=false;
   const marks=ensemble?world.marks:names.map(name=>nodes.get(name));
   if(marks.some(x=>!x))throw Error('The shot and rig name different joints');
@@ -112,7 +114,10 @@ async function start(){
       orbit.updateMatrixWorld();
     }
     readPoint();
-    if(mode!=='film')renderer.render(scene,free()?orbit:shot);
+    // The point overlay and free inspection always stay in sharp focus.
+    if(mode==='film')return;
+    if(expose&&!free()&&!inspect)expose(scene,shot,frames[n-1]);
+    else renderer.render(scene,free()?orbit:shot);
   }
 
   function pose(frame){
@@ -167,10 +172,10 @@ async function start(){
     const note={
       camera:'USD camera · F follows a point'+(silent?'':' · M toggles sound'),
       film:'Original film · Left and right arrows step a frame',
-      outside:studio?'Studio floor · Drag to look around the set':mirror?'Visitor and answer · The dotted line marks the glass':'The dotted line follows the card past the camera · Drag to turn',
+      outside:evening?'Under the arcade · Drag to look around':studio?'Studio floor · Drag to look around the set':mirror?'Visitor and answer · The dotted line marks the glass':'The dotted line follows the card past the camera · Drag to turn',
       split:ensemble?'Drag between the finished frame and its 3D set':insert?'Drag to compare the fingertip contact':'Film on the left · Drag to reveal the 3D figure',
       blend:'Move the slider to check alignment',
-      orbit:mirror?'The dotted line marks the glass · Drag to turn':'Drag to turn · Scroll to zoom · Double-click to reset',
+      orbit:evening?'Isolated figure · Drag to turn · Scroll to zoom':mirror?'The dotted line marks the glass · Drag to turn':'Drag to turn · Scroll to zoom · Double-click to reset',
     };
     const solo=studio&&following&&selected().userData.head;
     $('hint').textContent=solo?selected().userData.role+' solo · Drag to turn · Orbit 3D for the full shot':following?'Following in 3D · Drag to turn · Scroll to zoom':mode==='split'&&!insert&&!ensemble&&n<20?'She enters from the right.':note[mode];
@@ -198,7 +203,7 @@ async function start(){
     const name=names[Number(joint.value)];
     if(insert||/Index pad|Ring|Garnet|finger|metacarpal/.test(name))return .43;
     if(/iris/.test(name))return .54;
-    if(/ankle|foot|toe/.test(name))return .94;
+    if(/ankle|foot|toe|sole/.test(name))return .94;
     return /wrist/i.test(name) ? .72 : 1.02;
   }
   function resetOrbit(key=mode){
@@ -206,6 +211,10 @@ async function start(){
       const desk=world.atBench(),wide=key==='outside';
       const point=selected().userData;
       const angle=following&&(point.head||desk)?studio[point.role]?.orbit:null;
+      if(evening){
+        yaw=angle??(wide?-67:-14);pitch=wide?7:following?1:4;zoom=1;
+        return;
+      }
       yaw=angle??(desk?-130:wide?-39:8);pitch=desk?36:wide?15:4;zoom=1;
       return;
     }

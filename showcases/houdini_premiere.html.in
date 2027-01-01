@@ -520,6 +520,28 @@ dialog p { color: var(--stone); font-size: 15px; margin: 18px 0 24px; }
   nav:has(a:nth-child(6)) a { grid-column:span 1; justify-content:center; height:42px; }
   nav:has(a:nth-child(6)) span { display:none; }
 }
+/* All seven entries stay reachable when both films and their studies
+   are present. Short films lead, followed by the cut and model views. */
+@media (min-width: 701px) and (max-width: 1380px) {
+  header:has(nav a:nth-child(7)) .identity .label { display:none; }
+  nav:has(a:nth-child(7)) { gap:1.4vw; }
+  nav:has(a:nth-child(7)) span { display:none; }
+}
+@media (min-width: 701px) and (max-width: 940px) {
+  header:has(nav a:nth-child(7)) { display:block; }
+  header:has(nav a:nth-child(7)) .identity { min-height:58px; }
+  nav:has(a:nth-child(7)) { justify-content:space-between; height:46px; }
+}
+@media (max-width: 700px) {
+  nav:has(a:nth-child(7)) { grid-template-columns:repeat(12,1fr); }
+  nav:has(a:nth-child(7)) a { grid-column:span 3; }
+  nav:has(a:nth-child(7)) a:nth-child(-n+3) { grid-column:span 4; }
+}
+@media (max-width: 435px) {
+  nav:has(a:nth-child(7)) { grid-template-columns:repeat(6,1fr); }
+  nav:has(a:nth-child(7)) a:nth-child(n) { grid-column:span 3; height:37px; }
+  nav:has(a:nth-child(7)) a:nth-child(-n+3) { grid-column:span 2; }
+}
 @media (max-height: 440px) and (min-width: 551px) {
   :root { --bar: 48px; }
   #viewer:is(:fullscreen,.theatre) #proof { gap: 8px; }
