@@ -131,7 +131,12 @@ def solve(points, cells, move, freedom):
     active = (slice(None), slice(0, top), slice(rear, None))
     grid = density[active].shape[:3]
     pos = origin + (np.indices(grid).reshape(3, -1).T + [0, 0, rear]) * pitch
-    base = move(pos)
+    # The contour and tissue functions work independently on each site.
+    # Bound their temporary arrays on the full-resolution sculpt lattice.
+    base = np.empty_like(pos)
+    for start in range(0, len(pos), 24576):
+        block = slice(start, start + 24576)
+        base[block] = move(pos[block])
     fine, pad, wide = 1.84, 7.31, 13.9
     t = (pad / wide) ** 2
 
