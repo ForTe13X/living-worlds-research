@@ -57,6 +57,92 @@ def contour(q, amount):
     return q + np.column_stack([dx, dy, dz])
 
 
+def cheek_fold(x, y, z):
+    """Distance to a curved nasolabial crease, shared by shape and colour."""
+    side = np.tanh(x / 7.2)
+    reach = (-34 - y) / 27
+    distance = abs(x) - 15.2 - (30.6 + 1.42 * side) * reach + 9.55 * reach**2
+    depth = fade(-22, -3, z)
+    crease = fade(-70, -57, y) * fade(-30, -38, y) * depth
+    return side, distance, depth, crease
+
+
+class SmileArc:
+    """Turn the lips over the teeth using the measured opening.
+
+    The upper and lower loops do not have the same span, even in a
+    single expression. Fit one local frame to the opening, including
+    its cant, so a movement on a lip is also made on its inner lining.
+    All dimensions here are in millimetres in the head frame.
+    """
+
+    def __init__(self, ring, amount):
+        self.amount = amount
+        lower, upper = ring
+        free = np.linalg.norm(upper - lower, axis=-1) > 0.12
+        centres = ((lower + upper) * 0.5)[free]
+        if len(centres) < 4 or centres[-1, 0] <= centres[0, 0]:
+            raise ValueError("Expected an open lip arc from left to right")
+        left, right = centres[0, 0], centres[-1, 0]
+        self.x = 0.5 * (left + right)
+        self.width = 0.5 * (right - left)
+        u = (centres[:, 0] - self.x) / self.width
+        self.arc = np.polynomial.polynomial.polyfit(u, centres[:, 1:], deg=3)
+
+    def __call__(self, points):
+        x, y, z = points.T
+        area = (z > -24) & (y > -82) & (y < -10) & (abs(x) < 61)
+        if not np.any(area):
+            return points
+        x, y, z = (a[area] for a in (x, y, z))
+        u = (x - self.x) / self.width
+        a = abs(u)
+        h, d = np.polynomial.polynomial.polyval(np.clip(u, -1.34, 1.34), self.arc)
+        v = y - h
+        side, distance, depth, crease = cheek_fold(x, y, z)
+        # Turn the lip over the last visible crown. Fall off through the
+        # depth of the wall, leaving the sockets and lower arch rigid.
+        front = fade(-6.0, -0.33, z - d) * fade(-16, -7, z)
+        corners = fade(0.48, 0.93, a) * fade(1.28, 0.98, a)
+        press = front * corners * spot(v / 7.7)
+        dx = -side * 0.83 * press
+        dy = (0.39 - 0.414 * v) * press
+        # The filled band rotates around the line of contact. Ease the
+        # lower lip over the bottom teeth, retaining the central groove.
+        width = (6.66 - 4.6 * fade(0.44, 1.02, a)) * (0.59 + 0.41 * self.amount)
+        roll = spot((np.hypot(v, 1.06) - width) / 2.82) * fade(1.12, 0.84, a) * front
+        dz = roll * (0.48 + 0.91 * fade(0.29, 0.81, a))
+        dy += 1.54 * spot((v + width + 0.77) / 5.78) * front * fade(0.97, 0.51, a)
+        # The cheek mass travels obliquely over the fixed upper jaw.
+        # A shallow trough starts at the nasal wing and follows its edge.
+        bank = spot((distance - 6.6) / 8.42, (y + 44.6) / 18.0) * crease
+        line = spot(distance / 2.43) * crease
+        dx += side * (0.32 * bank - 0.57 * line)
+        dy += 1.54 * bank
+        dz += 2.17 * bank - 1.59 * line
+        knot = spot((a - 1.135) / 0.106, (v - 0.8 + 11 * (a - 1.13)) / 4.8) * depth
+        dz -= 1.56 * knot * fade(1.34, 1.23, a)
+        delta = np.column_stack((dx, dy, dz))
+        q = points.copy()
+        support = fade(-82, -77, y) * fade(-10, -15, y) * fade(61, 56, abs(x))
+        q[area] += self.amount * delta * support[:, None]
+        return q
+
+
+def smile_bloom(points, rgb, amount):
+    """Warm the malar pad, retaining a narrow shadow in the moving fold."""
+    x, y, z = points.T
+    a = abs(x)
+    side, distance, depth, crease = cheek_fold(x, y, z)
+    line = spot(distance / 1.96) * crease
+    blush = spot((a - 36) / 16, (y + 30) / 11) * depth
+    # Continue the shadow around the contact point.
+    fold = spot((a - 30.1 - side * 1.7) / 4.87, (y + 59.5 - 3.2 * amount) / 3.1) * depth
+    loss = np.outer(line, [0.22, 0.273, 0.247]) + np.outer(fold, [0.46, 0.61, 0.57])
+    loss += np.outer(blush, [-0.043, 0.065, 0.048])
+    rgb *= np.exp(-loss * amount)
+
+
 def nasal_support(neutral, posed, amount):
     """Limit the movement of the bridge. The nasal wings still flare on a smile."""
     x, y, z = neutral.T
@@ -180,6 +266,7 @@ def smile_paint(mask, pivot, scale):
         positions = (muse_closeup.pose(mask, name) - 1000 * pivot) / scale
         colour = fold_light(positions, neutral, pigment, amount).reshape(rows, cols, 3)
         corner_pigment(positions.reshape(colour.shape), cuts[1], colour)
+        smile_bloom(positions, colour.reshape(-1, 3), amount)
         paint.Set(_vec(colour))
 
 

@@ -26,6 +26,30 @@ from atelier import (
 
 
 class HeadStructure(unittest.TestCase):
+    def test_angled_smile_retains_the_centre_and_wraps_the_corners_without_folding(self):
+        from atelier.role_expression import SmileArc
+
+        u = np.linspace(-1, 1, 65)
+        centre = np.column_stack([1.6 + 28 * u, -63 + 7 * u**2 + 0.72 * u, 15 - 12 * u**2])
+        opening = np.outer(1 - u**4, [0, 5.5, 0.75])
+        lips = np.array([centre - opening, centre + opening])
+        arc = SmileArc(lips, 1.0)
+        lower, upper = (arc(points) for points in lips)
+        gap = upper[:, 1] - lower[:, 1]
+        self.assertTrue(np.all(gap[1:-1] > 0))
+        np.testing.assert_array_equal(gap[[0, -1]], 0)
+        reduced = gap[1:-1] / (2 * opening[1:-1, 1])
+        self.assertGreater(reduced[len(reduced) // 2], 0.82)
+        self.assertLess(max(reduced[3], reduced[-4]), 0.8)
+        # A thin lip can pass a triangle contact test while the tissue
+        # under the surface pinches. Sample the local volume on both walls.
+        points = np.vstack([*lips, centre, centre - [0, 1, 3]])
+        axes = [arc(points + d) - arc(points - d) for d in 0.01 * np.eye(3)]
+        jacobian = np.stack(axes, axis=2) / 0.02
+        self.assertGreater(np.min(np.linalg.det(jacobian)), 0.4)
+        with self.assertRaisesRegex(ValueError, "open lip arc"):
+            SmileArc([centre, centre], 0.5)
+
     def test_seating_moves_the_incisor_contact_without_shearing_the_cast(self):
         from atelier import role_dental
 

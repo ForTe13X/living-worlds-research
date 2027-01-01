@@ -50,7 +50,7 @@ def ears(face, pivot, scale):
                     attr.Set(_vec(np.zeros((len(attr.Get()), 3))))
 
 
-def dress(prim, pivot, scale, fields):
+def dress(prim, pivot, scale, fields, arcs):
     from .face import band_normals
     from .stage import _vec
 
@@ -73,7 +73,10 @@ def dress(prim, pivot, scale, fields):
     shapes = targets(prim)
     if muse_closeup.PRESS in shapes:
         half = (muse_closeup.pose(prim, "HalfSmile") * 0.001 - pivot) / scale
-    for name, target in shapes.items():
+    # The mask supplies the arc for each primary pose before any
+    # combination or sparse contact correction samples it.
+    for name in sorted(shapes, key=lambda k: k not in ("HalfSmile", "Smile")):
+        target = shapes[name]
         if name not in ("Smile", "HalfSmile", "BlinkSmile", "BlinkHalf", "Blink", muse_closeup.PRESS):
             continue
         pose = "Smile" if name in ("Smile", "BlinkSmile") else "HalfSmile"
@@ -88,13 +91,19 @@ def dress(prim, pivot, scale, fields):
         offsets = np.asarray(off.Get(), dtype=float) / scale
         if name == muse_closeup.PRESS:
             # An additive corrective is measured from the half-open pose.
-            delta = moved(half[idx] + offsets) - moved(half[idx])
+            bend = arcs[pose]
+            delta = bend(moved(half[idx] + offsets)) - bend(moved(half[idx]))
         else:
             source = base.copy()
             source[idx] += offsets
             q = role_expression.nasal_support(neutral, moved(source), field.amount)
             if mask:
                 q = fair(q)
+            if mask and name in ("Smile", "HalfSmile"):
+                ring = q.reshape(rows, cols, 3)[cuts[1] - 1 : cuts[1] + 1]
+                arcs[name] = role_expression.SmileArc(ring, field.amount)
+            if name != "Blink":
+                q = arcs[pose](q)
             delta = q[idx] - rest[idx]
             if mask:
                 target.GetNormalOffsetsAttr().Set(_vec(normal(q)[idx] - rest_n[idx]))
@@ -144,10 +153,11 @@ def build(component, levels=("Stage", "Hero")):
             # Even a small tail of the orbital field reaches the upper
             # lip. The skin and lining must sample every field together.
             shared = ("Mask", "Mouth", "LeftBuccal", "RightBuccal", "LeftNaris", "RightNaris", "Glazes")
+            arcs = {}
             for name in shared:
                 item = face.GetChild(name)
                 if item:
-                    dress(item, pivot, scale * 0.001, fields)
+                    dress(item, pivot, scale * 0.001, fields, arcs)
             # Change the opening around the existing globe. Carry the tear
             # meniscus and both lash fans with the lid through every blink.
             orbit = role_form.Field(pivot, scale * 0.001, role_form.orbital_frame())
