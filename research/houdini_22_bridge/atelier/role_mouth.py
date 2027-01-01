@@ -62,9 +62,22 @@ def shading(prim, index, pose, opening):
     return projected(opening, base[index] * 1000, unit(n[index]))
 
 
+def reflected(direct, window, pad):
+    """Soft light falling from the lip opening onto the cheek and its lining."""
+    exposure = 0.29 * direct + 0.71 * window
+    value = np.power(np.maximum(exposure, 0), 0.74)
+    # The inner cheek is lit across the opening. The lining leads back
+    # to the vault behind the teeth where only a soft return remains.
+    scale = 1.95 if pad else 0.91
+    diffuse = np.minimum(1.26, scale * value)
+    return diffuse[:, None] * [1.0, 0.93, 0.90]
+
+
 def tints(prim, index, pigment):
     name = prim.GetName()
-    if not ("Tooth" in name or name.endswith("Gingiva") or name == "Tongue"):
+    pad = name.endswith("Buccal")
+    lining = pad or name == "Mouth"
+    if not (lining or "Tooth" in name or name.endswith("Gingiva") or name == "Tongue"):
         return None
     face = prim.GetParent()
     lower = name.startswith("Lower") or "LowerTooth" in name or name == "Tongue"
@@ -73,11 +86,14 @@ def tints(prim, index, pigment):
     # local normal turns away from the window much faster than the light
     # field inside the tooth. Use the length of the same vector integral
     # for that soft lobe, falling off with depth and with lip closure.
-    bounce = np.array([0.103, 0.077, 0.065])
+    bounce = np.array([0.175, 0.109, 0.102] if lining else [0.103, 0.077, 0.065])
     neutral = pigment * bounce
     poses = {}
     for key in ("HalfSmile", "Smile"):
         direct, window = shading(prim, index, key, portal(face, key))
+        if lining:
+            poses[key] = np.clip(pigment * (bounce + reflected(direct, window, pad)), 0, 1) - neutral
+            continue
         if enamel:
             diffuse = (0.52 * direct + 0.48 * window) * (0.51 if lower else 0.99)
             spill = (window - direct)[:, None] * [0.119, 0.058, 0.022]

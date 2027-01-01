@@ -115,7 +115,7 @@ class HeadStructure(unittest.TestCase):
         np.testing.assert_allclose(field.apply(q * mirror)[0], posed * mirror, atol=1e-9)
 
     def test_dental_light_depends_on_the_opening_and_orientation_of_the_crown(self):
-        from atelier.role_mouth import projected
+        from atelier.role_mouth import projected, reflected
 
         # A circular aperture of radius 1 at a distance of 1 subtends a
         # 45-degree cone. Its cosine projection is half the hemisphere.
@@ -126,8 +126,14 @@ class HeadStructure(unittest.TestCase):
         direct, scatter = projected(ring, points, normals)
         np.testing.assert_allclose(direct, [0.5, 0.2, 0.0], atol=0.00007)
         np.testing.assert_allclose(scatter, [0.5, 0.2, 0.5], atol=0.00007)
+        for cheek in (False, True):
+            light = reflected(direct, scatter, cheek)
+            self.assertTrue((light[0] > light[2]).all())
+            self.assertTrue((light[2] > light[1]).all())
         ring[:, 1] = 0
-        np.testing.assert_allclose(projected(ring, points, normals), 0, atol=1.0e-12)
+        closed = projected(ring, points, normals)
+        np.testing.assert_allclose(closed, 0, atol=1.0e-12)
+        np.testing.assert_allclose(reflected(*closed, True), 0, atol=1e-10)
 
     def test_nose_follows_the_cheek_at_the_wing_and_stays_attached_at_the_bridge(self):
         from atelier.role_expression import nasal_support

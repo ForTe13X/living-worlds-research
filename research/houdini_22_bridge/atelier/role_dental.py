@@ -27,10 +27,26 @@ def axis(left, right, lower):
     return r, delta + np.array([mid, 0, depth]) @ (np.eye(3) - r)
 
 
+def cheeks(face):
+    """Let the key light determine which cheek is in shadow on a turn."""
+    from .stage import _vec
+
+    walls = [
+        face.GetChild(name).GetAttribute("primvars:displayColor") for name in ("LeftBuccal", "RightBuccal")
+    ]
+    colours = [np.asarray(wall.Get(), dtype=float) for wall in walls]
+    # Preserve hand-painted variation when the asset has a vertex chart.
+    if all(c.shape == (1, 3) for c in colours):
+        shade = _vec(0.5 * (colours[0] + colours[1]))
+        for wall in walls:
+            wall.Set(shade)
+
+
 def seat(face, pivot, scale):
     from . import role_cast, role_form, role_foundation, role_structure
     from .stage import _vec
 
+    cheeks(face)
     unit = scale * 0.001
 
     def points(prim):

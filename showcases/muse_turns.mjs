@@ -231,9 +231,20 @@ export function studioLighting({renderer,scene,nodes,position,parts},turns=true,
       key.shadow.radius=soft ? mix(11,16) : 3.5;
       key.shadow.blurSamples=11;
       const span=mix(1.64,.34);
-      Object.assign(key.shadow.camera,{left:-span,right:span,top:span,bottom:-span});
-      key.shadow.camera.updateProjectionMatrix();
+      const lens=key.shadow.camera;
+      Object.assign(lens,{left:-span,right:span,top:span,bottom:-span});
       key.shadow.bias=mix(-.00023,-.000073);
+      if(casting&&soft){
+        // The variance map stores both depth and spread. A full stage's
+        // depth range quantises the little shadow under a turning nose.
+        // Track the subject with the key and keep bias in metres.
+        const distance=key.position.distanceTo(pivot);
+        const reach=mix(1.76,tracking==='head'?.5:.93);
+        lens.near=distance-reach;
+        lens.far=distance+reach;
+        key.shadow.bias=-mix(.00188,.00062)/(2*reach);
+      }
+      lens.updateProjectionMatrix();
       key.shadow.normalBias=mix(.00142,.00054);
     }
   }
