@@ -58,6 +58,7 @@ class Audition(unittest.TestCase):
             (here / "role_form.py").write_bytes(b"jaw")
             layer, model = role_reuse.recipes(here)
             (here / "relais_motion.py").write_bytes(b"camera")
+            (here / "stills.py").write_bytes(b"photographic prints")
             self.assertEqual(role_reuse.recipes(here), (layer, model))
             (here / "role_mouth.py").write_bytes(b"enamel")
             updated, tinted = role_reuse.recipes(here)

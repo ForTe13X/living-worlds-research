@@ -23,6 +23,7 @@ PRESENTATION = {
     "verriere_motion.py",
     "verriere_set.py",
     "role_live.py",
+    "stills.py",
 }
 EXCHANGE = {"role_atlas.py", "role_mouth.py", "muse_gltf.py"}
 

@@ -17,7 +17,8 @@ def plan(source, selection):
     info = json.loads(path.read_bytes())
     study = info["study"]
     if study not in STILLS or info.get("detail") != "Hero" or info.get("fields"):
-        raise ValueError("Choose a Hero camera take of La doublure, Le sourire or L’heure bleue")
+        choices = ", ".join(item[0].replace("-", " ") for item in STILLS.values())
+        raise ValueError(f"Choose a Hero camera take from {choices}")
     stem, count, (w, h) = STILLS[study]
     if (
         (info["stem"], info["count"]) != (stem, count)
