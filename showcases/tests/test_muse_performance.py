@@ -447,6 +447,14 @@ class Promenade(unittest.TestCase):
             field[:, window, 2] = 10
             for a, b in zip(skin.finish(field, b""), skin._finish(field, b""), strict=True):
                 np.testing.assert_allclose(a, b, atol=2e-7)
+        # The exposed skin behind a short sideburn also needs the pore
+        # pass where the lateral surface is nearly parallel to depth.
+        side = field.copy()
+        side[..., 0] = 63.5
+        side[..., 2] = -76.0 + u * 0.3
+        tint, _, normals = skin.finish(side, b"")
+        self.assertGreater(np.std(tint[..., 0]), 0.001)
+        self.assertGreater(np.std(normals[..., 0]), 0.001)
         seams = (0, 7, 13, 19, 27)
         gain = (0.265, 0.327, 0.407)
         layers = skin.strips(field, seams, 64)

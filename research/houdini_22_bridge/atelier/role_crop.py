@@ -10,7 +10,7 @@ from __future__ import annotations
 import numpy as np
 
 from . import muse_hairline, role_colour
-from .forms import TAU, fade, gradient_normals, noise, quad_grid, unit, v3
+from .forms import TAU, fade, gradient_normals, noise, profile, quad_grid, unit, v3
 
 SHORT = ("short_textured", "neat_part", "curly_crop")
 
@@ -24,6 +24,18 @@ def border(a, style):
     y -= 17.4 * np.exp(-(((u - 1.29) / 0.14) ** 2))
     y += 4.1 * fade(0.61, 0.76, u) * fade(0.98, 0.78, u) - 5.4 * fade(0.83, 0.96, u) * fade(1.18, 1.04, u)
     y += np.sin(3 * a + 0.2) * 2.24 + np.sin(14 * a - 0.69) * 0.83 + np.sin(31 * a + 0.21) * 0.51
+    # Leave a crescent above the auricle. Taper the sideburn into the
+    # tragus and carry the comb down behind the free rim of the ear.
+    arc = profile(
+        u,
+        [
+            (1.25, -23.5), (1.32, -14.8), (1.38, -3.1), (1.42, 5.7), (1.47, 10.3),
+            (1.535, 12.0), (1.598, 9.2), (1.644, 3.8), (1.706, -13.7), (1.8, -23.4),
+            (1.97, -34.0), (2.24, -47.6), (2.55, -55.0),
+        ],
+    )
+    arc += 0.55 * np.sign(a) + 0.38 * np.sin(33.0 * a)
+    y += (arc - y) * fade(1.19, 1.348, u) * fade(2.64, 2.13, u)
     return y + {"curly_crop": 3.0, "neat_part": 5.5, "short_textured": 0.0}[style] * fade(1.35, 0.68, u)
 
 
@@ -329,6 +341,40 @@ def nape(scalp, style, count):
     return q, width, value[..., None] * np.array([0.071, 0.028, 0.012])
 
 
+def part_at_ears(ears, curves):
+    """Keep the short locks clear of the helix in both animation formats.
+
+    Test the entire span between the sampled ends of each fibre. A separating
+    plane must hold at both wind extremes, including the strand thickness.
+    """
+    q, widths, _, *motion = curves
+    keep = np.ones(len(q), dtype=bool)
+    # The denser chart skips every other vertex in the exchange mesh.
+    step = 2 if q.shape[1] > 19 else 1
+    theta = np.arange(32) * (TAU / 32)
+    axes = np.stack([np.sin(theta), np.cos(theta)])
+    low = np.min(q, axis=1)
+    high = np.max(q, axis=1)
+    pad = 0.12 + 0.5 * np.max(widths, axis=1)
+    sweep = pad[:, None]
+    if motion:
+        sweep = sweep + np.max(np.abs(motion[0]), axis=1)
+    for ear in ears:
+        near = (high + sweep >= ear.min(axis=0)) & (low - sweep <= ear.max(axis=0))
+        use = np.flatnonzero(near.all(axis=1))
+        if not len(use):
+            continue
+        limit = np.max(ear[:, 1:] @ axes, axis=0)
+        gap = q[use, :, 1:] @ axes - limit
+        if motion:
+            gap -= np.abs(motion[0][use, :, 1:] @ axes)
+        outside = gap > pad[use, None, None]
+        for delta in range(1, step + 1):
+            clear = outside[:, delta:] & outside[:, :-delta]
+            keep[use] &= clear.any(axis=2).all(axis=1)
+    return tuple(v[keep] for v in curves)
+
+
 def foundation(actor):
     """A new cut replaces the entire original groom inside this variant."""
     from pxr import UsdGeom
@@ -372,6 +418,10 @@ def cut(actor, role, level, pivot, scale, held):
     n = np.asarray(mask.GetAttribute("normals").Get()).reshape(q.shape)
     mm = scale * 0.001
     skull = Scalp((q - pivot) / mm, n)
+    ears = [
+        (np.asarray(actor.GetChild("Face").GetChild(side + "Ear").GetAttribute("points").Get()) - pivot) / mm
+        for side in ("Left", "Right")
+    ]
     hero = level == "Hero"
     shell, n, c = lining(skull, role.hair, held, (101, 333) if hero else (54, 168))
     press = Felt.sample(actor, pivot, mm).tuck if held else None
@@ -382,17 +432,21 @@ def cut(actor, role, level, pivot, scale, held):
     q, w, c = fringe(skull, role.hair, held, 3896 if hero else 1467)
     if press:
         q = press(q)
+    q, w, c = part_at_ears(ears, (q, w, c))
     edge = muse_hairline.fibres(actor, parent, "AtTheTemple", pivot + mm * q, mm * w, c)
     role_colour.colour(edge, role)
     counts = (2802, 17, 26) if hero else (1461, 10, 14)
     q, w, c, wind = locks(skull, role.hair, held, *counts)
     if press:
-        q = press(q)
+        q, w, c = part_at_ears(ears, (press(q), w, c))
+    else:
+        q, w, c, wind = part_at_ears(ears, (q, w, c, wind))
     strand = muse_hairline.fibres(actor, parent, "Curls", pivot + mm * q, mm * w, c)
     role_colour.colour(strand, role)
     if not held:
         muse_binding.morph(strand, "Breeze", (mm * wind).reshape(-1, 3))
 
     q, w, c = nape(skull, role.hair, 9417 if hero else 3132)
-    back = muse_hairline.fibres(actor, parent, "Nape", pivot + mm * (press(q) if press else q), mm * w, c)
+    q, w, c = part_at_ears(ears, (press(q) if press else q, w, c))
+    back = muse_hairline.fibres(actor, parent, "Nape", pivot + mm * q, mm * w, c)
     role_colour.colour(back, role)

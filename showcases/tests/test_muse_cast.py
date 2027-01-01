@@ -26,6 +26,52 @@ from atelier import (
 
 
 class HeadStructure(unittest.TestCase):
+    def test_ear_cut_allows_for_width_wind_and_reduced_strand_sampling(self):
+        # A tiny ear inside the outline. Only the last two hairs may pass.
+        ear = np.array([[x, y, z] for x in (62, 72) for y in (-1, 1) for z in (-1, 1)], float)
+        q = np.zeros((5, 22, 3))
+        q[..., 0] = 68
+        q[..., 1] = np.array([1.25, 2.5, 2.5, 2.5, 3.5])[:, None]
+        q[2, :3, 1:] = [[2, -2], [6, 6], [-2, 2]]
+        q[2, 3:] = q[2, 2]
+        widths = np.full(q.shape[:2], 0.30)
+        breeze = np.zeros_like(q)
+        breeze[1, :, 1] = 1.7
+        pigment = np.arange(len(q))[:, None, None]
+        curves = q, widths, pigment, breeze
+        static = role_crop.part_at_ears([ear], curves[:3])
+        np.testing.assert_array_equal(static[2].ravel(), [1, 3, 4])
+        for got, expected in zip(role_crop.part_at_ears([ear], curves), curves, strict=True):
+            np.testing.assert_array_equal(got, expected[3:])
+
+    def test_helix_keeps_its_relief_and_winding_in_both_exchange_charts(self):
+        from atelier import role_structure
+
+        rows, cols = 101, 165
+        grid = np.arange(rows * cols).reshape(rows, cols)
+        # The GLB keeps every third column and row, plus the lower pole.
+        sparse = grid[np.r_[0:rows:3, rows - 1], ::3]
+        for sign in (-1, 1):
+            p, n, colour = role_structure.auricle(rows, cols, sign)
+            np.testing.assert_allclose(np.linalg.norm(n, axis=1), 1, atol=1e-7)
+            self.assertTrue(np.all((colour > 0) & (colour < 1)))
+            self.assertGreater(p[:, 1].max(), 6)
+            self.assertLess(p[:, 1].min(), -47)
+            for indices in (grid, sparse):
+                faces = muse_gltf.quad_grid(indices.shape, True)
+                if sign > 0:
+                    faces = faces[:, ::-1]
+                tri = indices.ravel()[muse_gltf.triangles(faces)]
+                a, b, c = p[tri.T]
+                front = np.cross(b - a, c - a)
+                self.assertTrue(np.all(np.sum(front[:, None] * n[tri], axis=2) > 0))
+            # At the opening, the front ridge, canal and rear fold must
+            # stay distinct even after removing the colour information.
+            front = grid[55]
+            x = sign * p[front, 0]
+            self.assertGreater(x[68:73].max() - x[76:81].min(), 1.0)
+            self.assertGreater(x[89:98].max() - x[76:81].min(), 6.0)
+
     def test_angled_smile_retains_the_centre_and_wraps_the_corners_without_folding(self):
         from atelier.role_expression import SmileArc
 
@@ -183,6 +229,13 @@ class HeadStructure(unittest.TestCase):
         from atelier import role_structure as head
         from atelier.muse_motion import axis_angle
 
+        # The smile must also reject stray motion from the expression
+        # sculpt. Its cheek and moving chin remain free.
+        skull = np.array([[65, 1, -42], [35, -17, -141], [40, -34, -9], [19, -86, -43]], float)
+        posed = skull + [2.53, 0, 0]
+        anchored = head.cranial_anchor(skull, posed)
+        np.testing.assert_array_equal(anchored[:2], skull[:2])
+        np.testing.assert_array_equal(anchored[2:], posed[2:])
         # Six seats, unequal heights. Fit without relying on a centre tooth.
         cast = np.array(
             [(-17, -61, -22), (-13, -64, -8), (-3, -67, 6), (3, -67, 7), (13, -63, -9), (17, -61, -19)],

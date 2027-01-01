@@ -303,9 +303,14 @@ def face_paint(mask):
 
     rows, cols, _, cuts = muse_swatches.layout(mask)
     chart = muse_swatches.coordinates(mask).reshape(rows, cols, 3)
+    # The short cuts uncover the side of the head. Return a little
+    # of the cooler cheek colour beneath the ear and around the jaw.
+    x, y, z = np.moveaxis(chart, -1, 0)
+    temple = fade(-38.0, -73.0, z) * fade(34.0, 57.0, abs(x)) * fade(28.0, -6.0, y)
     for name in ("displayColor", "HalfSmilePaint", "SmilePaint"):
         pigment = mask.GetAttribute("primvars:" + name)
         rgb = np.array(pigment.Get(), dtype=float).reshape(chart.shape)
+        rgb *= 1.0 + temple[..., None] * np.array([0.018, 0.117, 0.393])
         orbital_tone(chart, rgb, cuts[3])
         perioral_tone(chart.reshape(-1, 3), rgb.reshape(-1, 3))
         pigment.Set(_vec(rgb))

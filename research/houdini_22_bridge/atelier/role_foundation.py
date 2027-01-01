@@ -62,18 +62,17 @@ def fringe(face, pivot, scale):
 
 
 def ears(face, pivot, scale):
-    """Use the intact helix as a template, with a small difference in insertion heights."""
+    """Resculpt both sides on their own charts without changing the facial rig."""
     from .stage import _vec
 
-    right = face.GetChild("RightEar")
-    source = (np.array(right.GetAttribute("points").Get(), float) - pivot) / scale
-    normal = np.array(right.GetAttribute("normals").Get(), float)
     for sign, name in ((-1, "LeftEar"), (1, "RightEar")):
         ear = face.GetChild(name)
-        if len(ear.GetAttribute("points").Get()) != len(source):
-            raise ValueError("Expected paired auricular charts")
-        positioned = role_structure.auricle(source, sign)
-        surface(ear, pivot + scale * positioned, role_structure.ear_normals(source, normal, sign))
+        rows, cols, wrap, _ = muse_swatches.layout(ear)
+        if not wrap or rows * cols != len(ear.GetAttribute("points").Get()):
+            raise ValueError("Expected a wrapped auricular chart")
+        positioned, normals, pigment = role_structure.auricle(rows, cols, sign)
+        surface(ear, pivot + scale * positioned, normals)
+        ear.GetAttribute("primvars:displayColor").Set(_vec(pigment))
         # The ear stays mounted at the temple when the jaw opens.
         for shape in targets(ear).values():
             for attr in (shape.GetOffsetsAttr(), shape.GetNormalOffsetsAttr()):
@@ -135,6 +134,8 @@ def dress(prim, pivot, scale, fields, arcs):
                 arcs[name] = role_expression.SmileArc(ring, field.amount)
             if name != "Blink":
                 q = arcs[pose](q)
+                if mask:
+                    q = role_structure.cranial_anchor(rest, q)
             delta = q[idx] - rest[idx]
             if mask:
                 target.GetNormalOffsetsAttr().Set(_vec(normal(q)[idx] - rest_n[idx]))

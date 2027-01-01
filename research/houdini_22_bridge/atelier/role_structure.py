@@ -112,24 +112,64 @@ def smile_levers(q, amount):
     return q + np.column_stack([dx, dy, dz])
 
 
-def auricle(q, sign):
-    x, y, z = q.T
-    # Place the helix next to the temple and draw the lobe in towards the jaw.
-    k = np.clip((-y - 7.0) / 47.0, 0.0, 1.0)
-    x = sign * (63.86 + 0.758 * (x - 65.0) - 6.3 * k * k + sign * 0.42)
-    y = -6.13 + (y + 6.24) * 1.14 + 0.33 * sign
-    z = z + 6.7 + 3.06 * k - 0.82 * sign
-    return np.column_stack([x, y, z])
+def cranial_anchor(rest, posed):
+    """Keep the smile off the scalp and taper the hinge into the lower jaw."""
+    _, y, z = rest.T
+    jaw = fade(-22.0, -64.0, y) * fade(-125.0, -84.0, z)
+    lock = fade(-17.5, -36.0, z) * (1.0 - jaw)
+    return posed + lock[:, None] * (rest - posed)
 
 
-def ear_normals(source, normal, sign):
-    """Apply the inverse transpose of the auricular fit, including the shear."""
-    k = (-source[:, 1] - 7.0) / 47.0
-    slope = ((k > 0) & (k < 1)) / 47.0
-    nx, ny, nz = normal.T
-    nx = sign * nx / 0.758
-    ny = (ny - slope * (sign * 12.6 * k * nx - 3.06 * nz)) / 1.14
-    return unit(np.column_stack([nx, ny, nz]))
+def auricle(rows, cols, sign):
+    """A paired pinna in head space. u points back, v up and w outwards."""
+    angle = np.linspace(-np.pi, np.pi, cols, endpoint=False)[None]
+    latitude = np.linspace(1.0, -1.0, rows)[:, None] * (np.pi / 2 - 0.001)
+    v = np.sin(latitude)
+    u = np.sin(angle) * np.cos(latitude)
+    w = np.cos(angle) * np.cos(latitude)
+    front = fade(-0.01, 0.38, w)
+    r = np.hypot(u, v)
+
+    # Roll the rim over the scapha. Continue the lower stem of the
+    # antihelix around the bowl before it divides under the upper rim.
+    rim = fade(-0.76, -0.32, v + 0.24 * u) * fade(-0.76, -0.49, u + 1.21 * v)
+    helix = spot((r - 0.891) / 0.12) * rim
+    gutter = spot((r - 0.711) / 0.095) * rim
+    stem = 0.448 + 0.127 * v - 1.41 * v**2
+    roll = spot((u - stem) / 0.173) * fade(-0.62, -0.38, v) * fade(0.68, 0.18, v)
+    fork = spot((v - 0.34 + 0.189 * u - 0.085 * u**2) / 0.073, (u - 0.128) / 0.33)
+    fossa = spot((v - 0.495 + 0.164 * u) / 0.099, (u - 0.009) / 0.22)
+    crus = spot((v - 0.083 + 0.32 * (u + 0.16)) / 0.087, (u + 0.4) / 0.38)
+    bowl = spot((u + 0.033) / 0.377, (v + 0.055) / 0.325)
+    canal = spot((u + 0.224) / 0.156, (v + 0.15) / 0.166)
+    tragus = spot((u + 0.493 - 0.163 * v) / 0.203, (v + 0.144) / 0.157)
+    notch = spot((u + 0.289) / 0.185, (v + 0.389 - 0.318 * u) / 0.108)
+    antitragus = spot((u + 0.003) / 0.203, (v + 0.382 - 0.174 * u) / 0.126)
+    lobe = spot((u + 0.033) / 0.43, (v + 0.73) / 0.223)
+
+    # The shell sits on the mastoid. Keep the lobe close to the jaw,
+    # turn the top back and let the posterior rim stand off the scalp.
+    y = -21.31 + 30.05 * v + 0.47 * sign + 0.78 * u
+    z = -71.55 - 3.52 * v - (15.79 + 1.84 * v + 1.91 * fade(-0.55, -0.86, v)) * u - 0.64 * sign
+    base = 65.8 - 9.4 * fade(-11.0, -53.0, y)
+    x = base + 4.48 + 6.01 * u + 5.91 * w
+    x -= 2.53 * fade(-0.52, -0.88, u) + 0.77 * fade(0.23, -0.68, v)
+    x += front * (
+        3.54 * helix - 0.91 * gutter + 2.61 * roll + 2.18 * fork - 1.29 * fossa + 2.32 * crus
+        - 3.79 * bowl - 2.21 * canal + 3.7 * tragus + 2.48 * antitragus - 1.45 * notch + 2.68 * lobe
+    )
+    # Preserve a continuous turn around the free rim. Mirroring the
+    # surface also reverses the winding of the source chart.
+    p = np.stack([x * sign, y, z], axis=2)
+    along = np.roll(p, -1, axis=1) - np.roll(p, 1, axis=1)
+    n = sign * unit(np.cross(np.gradient(p, axis=0), along))
+
+    hollow = 0.22 * gutter + 0.18 * fossa + 0.35 * bowl + 0.73 * canal + 0.27 * notch
+    crest = 0.17 * helix + 0.112 * roll + 0.097 * (tragus + antitragus + crus + fork)
+    warmth = front * (0.16 * lobe + 0.17 * helix + 0.18 * bowl)
+    dye = np.array([0.61, 0.253, 0.112]) * np.exp(front * (crest - hollow))[..., None]
+    dye *= 1.0 + warmth[..., None] * np.array([0.59, -0.62, -0.43])
+    return tuple(value.reshape(-1, 3) for value in (p, n, dye))
 
 
 def round_alar(q, shape, cuts):

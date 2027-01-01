@@ -155,7 +155,8 @@ def relief(points, height):
 def finish(sample, sites):
     """Skip the grain outside the part of the chart reached by the finish."""
     y, z = sample[..., 1], sample[..., 2]
-    use = (z > -54.0) & (y < 67.0) & (y > -108.0)
+    side = (z > -126.0) & (np.abs(sample[..., 0]) > 43.0)
+    use = ((z > -54.0) | side) & (y < 67.0) & (y > -108.0)
     if sites:
         use |= z > -44.0
     cols = np.flatnonzero(use.any(axis=0))
@@ -183,7 +184,9 @@ def _finish(sample, sites):
     p = sample[..., :3]
     x, y, z = np.ascontiguousarray(np.moveaxis(p, -1, 0))
     a = abs(x)
-    mask = fade(-54.0, -17.0, z) * fade(67.0, 39.0, y) * fade(-108.0, -91.0, y)
+    front = fade(-54.0, -17.0, z)
+    side = 0.73 * fade(43.0, 61.0, a) * fade(-126.0, -97.0, z)
+    mask = np.maximum(front, side) * fade(67.0, 39.0, y) * fade(-108.0, -91.0, y)
     cheek = spot((a - 30.0) / 23.0, (y + 24.0) / 15.0)
     nose = spot(x / 14.0, (y + 24.0) / 21.0)
     red = sample[..., 3] / np.maximum(0.012, sample[..., 4])
@@ -191,7 +194,11 @@ def _finish(sample, sites):
     eye = spot((a - 31.2) / 17.2, (y + 0.46) / 6.7)
     # Turn the grain into the cheek. Apply a small warp to break up the
     # rows without moving freckles between expressions or resolutions.
-    s = x - 0.21 * z * np.tanh(x / 13.0)
+    # At the temple x stops increasing. Rotate the pore field onto
+    # depth so pores keep their spacing through a profile turn.
+    run = np.maximum(0.0, -z - 28.0)
+    turn = np.minimum(run, 36.0) ** 2 / 72.0 + np.maximum(0.0, run - 36.0)
+    s = x + (turn - 0.21 * z) * np.tanh(x / 13.0)
     t = y - 0.044 * z
     u = s + 0.33 * grain(0.5 * s + 43.0, 0.41 * t)
     v = t + 0.24 * grain(0.37 * s, 0.48 * t - 8.0)
@@ -200,6 +207,7 @@ def _finish(sample, sites):
     fleck = grain(4.4 * u + 2.46 * v, 4.23 * v - 2.73 * u)
     pit = pores(1.91 * u - 1.03 * v, 1.87 * v + 1.13 * u)
     sun = fade(0.49, 0.85, veil + 0.26 * fine) * sat(0.68 * cheek + 0.45 * nose)
+    sun *= fade(-54.0, -32.0, z)
     # The lower lip has fine, broken, predominantly vertical furrows.
     line = grain(2.34 * x + 0.28 * np.sin(y + 0.052 * x), 0.28 * y + 0.064 * x)
     strength = mask * (1.0 - 0.45 * eye)
