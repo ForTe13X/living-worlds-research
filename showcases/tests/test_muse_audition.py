@@ -68,6 +68,54 @@ class Audition(unittest.TestCase):
             self.assertNotEqual(recut, layer)
             self.assertNotEqual(exported, tinted)
 
+    def test_only_identical_hero_charts_can_borrow_the_three_sealed_pngs(self):
+        from unittest.mock import patch
+
+        import numpy as np
+        from atelier import muse_gltf, muse_skin, muse_swatches, role_atlas, take
+
+        with tempfile.TemporaryDirectory() as tmp, patch("builtins.print"):
+            src = Path(tmp).resolve()
+            dest = src.with_name("Next")
+            path = src / "Players" / "Actor-A.glb"
+            path.parent.mkdir()
+            # The receipt is independent of the pose. Derive it from
+            # the exact inputs received by the rasteriser.
+            request = (b"field", 4, (0, 3, 6, 9, 12), 8, b"sites", (1.0, 0.92, 0.78))
+            layers = [np.full((8, 8, 3), i / 4) for i in (1, 2, 3)]
+            maps = muse_skin.Maps(*muse_swatches.textures([layers], [True, False, False]))
+            cold = role_atlas.Baker(None, dest, {}, "A")
+            with patch.object(muse_skin, "bake", return_value=maps) as bake:
+                self.assertEqual(cold(*request), maps)
+                bake.assert_called_once_with(*request)
+
+            scene = muse_gltf.Scene()
+            scene.add("skins", {"joints": list(range(104))})
+            scene.doc["images"] = []
+            for label, data in zip(
+                ("_Film", "_Pores", ""), (maps.finish, maps.normal, maps.pigment), strict=True
+            ):
+                view = scene.view(np.frombuffer(data, dtype=np.uint8))
+                scene.add(
+                    "images", {"name": "Skin_Mask" + label, "bufferView": view, "mimeType": "image/png"}
+                )
+            scene.write(path)
+            model = {"file": path.name, "skin_sha256": cold.stamp, "skin_size": 8}
+            record = {"players": {"A": {"glb": model}}, "files": take.sealed(src)}
+            warm = role_atlas.Baker(src, dest, record, "A")
+            with patch.object(muse_skin, "bake", return_value=maps) as bake:
+                self.assertEqual(warm(*request), maps)
+                bake.assert_not_called()
+                for index, changed in enumerate((b"chart", 7, (0, 1, 7), 16, b"other", None)):
+                    args = list(request)
+                    args[index] = changed
+                    warm(*args)
+                    self.assertNotEqual(warm.stamp, cold.stamp)
+                self.assertEqual(bake.call_count, len(request))
+            path.write_bytes(b"changed")
+            with self.assertRaisesRegex(ValueError, "Unsealed"):
+                warm(*request)
+
     def test_refit_reuses_only_matching_models_and_checks_the_copy(self):
         from unittest.mock import patch
 
@@ -94,8 +142,9 @@ class Audition(unittest.TestCase):
                 "files": take.sealed(src),
             }
             take.write(src / "manifest.json", record)
-            self.assertFalse(role_reuse.previous(src, out, "body", "changed", "22.0"))
-            prev = role_reuse.previous(src, out, "body", "recipe", "22.0")
+            archive = role_reuse.archive(src, out)
+            self.assertFalse(role_reuse.previous(archive, "body", "changed", "22.0"))
+            prev = role_reuse.previous(archive, "body", "recipe", "22.0")
 
             def attempt(name, key=stamp, level="Stage", exchange="paint"):
                 info = {"fit_sha256": key}

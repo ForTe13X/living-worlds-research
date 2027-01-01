@@ -433,7 +433,7 @@ def iris(paint, side, width):
     return pigment
 
 
-def maps(primitive, albedo, cuts, size=2048, sites=b"", *, skin_gain=None):
+def maps(primitive, albedo, cuts, size=2048, sites=b"", *, skin_gain=None, baker=None):
     from .muse_swatches import coordinates
 
     rows, cols, _ = albedo.shape
@@ -442,4 +442,5 @@ def maps(primitive, albedo, cuts, size=2048, sites=b"", *, skin_gain=None):
         for key in ("moisture", "specularity")
     ]
     field = np.dstack((coordinates(primitive).reshape(albedo.shape), albedo, *gloss))
-    return bake(field.astype(np.float32, copy=False).tobytes(), cols, tuple(cuts), size, sites, skin_gain)
+    render = bake if baker is None else baker
+    return render(field.astype(np.float32, copy=False).tobytes(), cols, tuple(cuts), size, sites, skin_gain)

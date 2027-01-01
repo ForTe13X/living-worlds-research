@@ -244,7 +244,7 @@ def eye_layers(prim):
     )
 
 
-def chart(prim, high, *, skin_size=2048, skin_gain=None):
+def chart(prim, high, *, skin_size=2048, skin_gain=None, skin_baker=None):
     if not high:
         return
     name = prim.GetName()
@@ -315,7 +315,7 @@ def chart(prim, high, *, skin_size=2048, skin_gain=None):
             marks = prim.GetAttribute("muse:freckles")
             sites = np.asarray(marks.Get(), dtype=np.float32).tobytes() if marks else b""
             return muse_skin.uv(cols, cuts), muse_skin.maps(
-                high, pigment, seams, skin_size, sites, skin_gain=skin_gain
+                high, pigment, seams, skin_size, sites, skin_gain=skin_gain, baker=skin_baker
             )
         if skin_gain is not None:
             pigment = pigment * skin_gain

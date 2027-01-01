@@ -124,6 +124,7 @@ def arguments(argv=None):
         action="store_true",
         help="Use Stage geometry and default to 4K skin. Otherwise use Hero and 8K.",
     )
+    models.add_argument("--reuse", type=Path, help="Reuse matching skin maps from an earlier export")
     models.add_argument("--skin-size", type=int, choices=(2048, 4096, 8192))
     models.add_argument("--modules", type=Path, help="Add offline viewing with Three.js and esbuild")
     theatre = studies.add_parser(
@@ -454,6 +455,10 @@ def arguments(argv=None):
                 args.out_dir.is_relative_to(p) or not (p / "manifest.json").is_file() for p in args.company
             ):
                 root.error("Use a separate output and supply fitted casts at --company")
+        if args.study in ("cast", "cast-models") and args.reuse:
+            args.reuse = args.reuse.resolve()
+            if args.out_dir.is_relative_to(args.reuse) or not (args.reuse / "manifest.json").is_file():
+                root.error("Supply a published cast at --reuse and a separate new output")
         if args.study == "cast-models" and args.skin_size is None:
             args.skin_size = 4096 if args.stage else 8192
         if args.study == "cast":
@@ -461,10 +466,6 @@ def arguments(argv=None):
 
             if args.modules and args.glb == "none":
                 root.error("The browser casting room needs a GLB per player")
-            if args.reuse:
-                args.reuse = args.reuse.resolve()
-                if args.out_dir.is_relative_to(args.reuse) or not (args.reuse / "manifest.json").is_file():
-                    root.error("Supply a published cast at --reuse and a separate new output")
             args.sheet_sha = None
             try:
                 if args.roles:

@@ -13,25 +13,31 @@ import numpy as np
 from . import muse_gltf, muse_repertoire, take
 
 
+def header(stream, path, clips=("Promenade",)):
+    """Read the walking character and leave the stream at the start of its buffer."""
+    magic, version, size, length, tag = struct.unpack("<4sIII4s", stream.read(20))
+    if (magic, version, size, tag) != (b"glTF", 2, path.stat().st_size, b"JSON"):
+        raise ValueError(f"Invalid character file {path}")
+    doc = json.loads(stream.read(length))
+    length, tag = struct.unpack("<I4s", stream.read(8))
+    if (
+        tag != b"BIN\0"
+        or stream.tell() + length != size
+        or doc["buffers"] != [{"byteLength": length}]
+        or doc["asset"].get("generator") != "Living Worlds / Muse / UsdSkel"
+        or len(doc["skins"]) != 1
+        or len(doc["skins"][0]["joints"]) != 104
+        or tuple(a["name"] for a in doc["animations"]) != clips
+    ):
+        raise ValueError("Use the full walking character exported by the Muse studio")
+    return doc, length
+
+
 def issued(path, clips=("Promenade",)):
     """Extend only a Muse binary, retaining the original buffer and 8K textures."""
     scene = muse_gltf.Scene()
     with path.open("rb") as stream:
-        magic, version, size, length, tag = struct.unpack("<4sIII4s", stream.read(20))
-        if (magic, version, size, tag) != (b"glTF", 2, path.stat().st_size, b"JSON"):
-            raise ValueError(f"Invalid character file {path}")
-        doc = scene.doc = json.loads(stream.read(length))
-        length, tag = struct.unpack("<I4s", stream.read(8))
-        if (
-            tag != b"BIN\0"
-            or stream.tell() + length != size
-            or doc["buffers"] != [{"byteLength": length}]
-            or doc["asset"].get("generator") != "Living Worlds / Muse / UsdSkel"
-            or len(doc["skins"]) != 1
-            or len(doc["skins"][0]["joints"]) != 104
-            or tuple(a["name"] for a in doc["animations"]) != clips
-        ):
-            raise ValueError("Use the full walking character exported by the Muse studio")
+        scene.doc, length = header(stream, path, clips)
         scene.blob = bytearray(length)
         if stream.readinto(scene.blob) != length:
             raise ValueError("Incomplete character buffer")

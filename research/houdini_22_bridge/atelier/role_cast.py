@@ -239,16 +239,17 @@ def stature(actor, role):
     return factor
 
 
-def glb(source, path, role, level, skin_size):
+def glb(source, path, role, level, skin_size, *, reuse=None, archive=None):
     """The skinned mesh nodes stay at scene root. Scale only the armature."""
     from pxr import Usd, UsdGeom
 
-    from . import muse_gltf, role_mouth
+    from . import muse_gltf, role_atlas, role_mouth
 
     actor = Usd.Stage.Open(source.as_posix())
     model = actor.GetDefaultPrim()
     factor = UsdGeom.Xformable(model).GetLocalTransformation()[0][0]
     style = model.GetVariantSet("styling").GetVariantSelection()
+    baker = role_atlas.Baker(reuse, path.parent.parent, archive or {}, role.key)
     scene = muse_gltf.walker(
         source,
         style,
@@ -256,6 +257,7 @@ def glb(source, path, role, level, skin_size):
         skin_size=skin_size,
         inside=role_mouth.tints,
         skin_gain=role_colour.skin_gain(role),
+        skin_baker=baker,
     )
     tree = scene.doc["scenes"][0]
     tree["name"] = role.name
@@ -269,6 +271,7 @@ def glb(source, path, role, level, skin_size):
         "meshes": len(scene.doc["meshes"]),
         "detail": level,
         "skin_size": skin_size,
+        "skin_sha256": baker.stamp,
     }
 
 
@@ -410,9 +413,10 @@ def fitted(company, folder):
 
 def export_models(folder, args):
     """Issue one GLB per recorded actor without copying any native stages."""
-    from . import take
+    from . import role_reuse, take
 
     data, roles, signed = fitted(args.company, folder)
+    archive = role_reuse.archive(args.reuse, folder, models=True)
     take.copy_verified(args.company, folder, {"LICENSE": data["files"]["LICENSE"]})
     output = folder / "Players"
     output.mkdir()
@@ -423,7 +427,10 @@ def export_models(folder, args):
         layer = actor["layer"]
         print(f"Exporting {role.name}  {level}  {args.skin_size}", flush=True)
         source = args.company / layer
-        model = glb(source, output / source.with_suffix(".glb").name, role, level, args.skin_size)
+        model = glb(
+            source, output / source.with_suffix(".glb").name, role, level, args.skin_size,
+            reuse=args.reuse, archive=archive,
+        )
         players[role.key] = {
             "name": role.name,
             "fit_sha256": actor["fit_sha256"],
@@ -459,7 +466,8 @@ def publish(folder, args):
     shutil.copyfile(Path(__file__).with_name("Casting.md"), folder / "Notes.md")
     take.write(folder / "Measurements.json", [role_book.record(r) for r in roster])
     stamp, exchange = role_reuse.recipes()
-    old = role_reuse.previous(args.reuse, folder, digest, stamp, hou.applicationVersionString())
+    archive = role_reuse.archive(args.reuse, folder)
+    old = role_reuse.previous(archive, digest, stamp, hou.applicationVersionString())
     layer = "Company/" + role_foundation.FILE
     if old:
         if not take.local_entry(args.reuse, folder, layer) or layer not in old["files"]:
@@ -480,7 +488,10 @@ def publish(folder, args):
         if "reused" not in info:
             build(path, folder / layer, role)
         if args.glb != "none" and "glb" not in info:
-            info["glb"] = glb(path, path.with_suffix(".glb"), role, args.glb, args.skin_size)
+            info["glb"] = glb(
+                path, path.with_suffix(".glb"), role, args.glb, args.skin_size,
+                reuse=args.reuse, archive=archive,
+            )
         players[role.key] = info
     entry = menu(folder, roster)
     scene = role_live.graph(folder, roster, model["performances"])

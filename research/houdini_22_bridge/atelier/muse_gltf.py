@@ -27,6 +27,7 @@ class Scene:
     def __init__(self, *, pose_at_open=False, skin_size=2048):
         self.skin_size = skin_size
         self.skin_gain = None
+        self.skin_baker = None
         self.pose_at_open = pose_at_open
         self.blob = bytearray()
         self.doc = {
@@ -488,6 +489,7 @@ def surface(scene, prim, prefix="", *, namespace="", mirror_z=False, retained=No
             scene.hero.GetPrimAtPath(prim.GetPath()),
             skin_size=scene.skin_size,
             skin_gain=scene.skin_gain,
+            skin_baker=scene.skin_baker,
         )
         if tex is not None:
             grid, texture = tex
@@ -668,7 +670,9 @@ def tie_choices(scene, stage):
             scene.doc["nodes"][-1]["extras"]["tieFit"] = "Raised"
 
 
-def walker(source, style, level, *, viewer=False, skin_size=2048, inside=None, skin_gain=None):
+def walker(
+    source, style, level, *, viewer=False, skin_size=2048, inside=None, skin_gain=None, skin_baker=None
+):
     """Build the skinned walk once. An ensemble may append its other actions before writing."""
     from pxr import Usd, UsdGeom
 
@@ -683,6 +687,7 @@ def walker(source, style, level, *, viewer=False, skin_size=2048, inside=None, s
         ):
             raise ValueError(f"Missing variant {key}={value}")
     scene = Scene(skin_size=skin_size)
+    scene.skin_baker = skin_baker
     if skin_gain is not None:
         gain = np.asarray(skin_gain, dtype=float)
         if gain.shape != (3,) or not np.isfinite(gain).all() or (gain <= 0).any():

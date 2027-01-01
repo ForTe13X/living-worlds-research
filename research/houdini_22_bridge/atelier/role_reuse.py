@@ -24,7 +24,7 @@ PRESENTATION = {
     "verriere_set.py",
     "role_live.py",
 }
-EXCHANGE = {"role_mouth.py", "muse_gltf.py"}
+EXCHANGE = {"role_atlas.py", "role_mouth.py", "muse_gltf.py"}
 
 
 def recipes(here=None):
@@ -47,14 +47,21 @@ def recipes(here=None):
     return layer.hexdigest(), exchange.hexdigest()
 
 
-def previous(source, folder, component, stamp, houdini):
+def archive(source, folder, *, models=False):
     if not source:
         return {}
     if not take.local_entry(source, folder, "manifest.json"):
         raise ValueError("Use a local cast manifest")
     data = json.loads((source / "manifest.json").read_bytes())
-    if data.get("study") != "cast":
+    kinds = ("cast", "cast-models") if models else ("cast",)
+    if data.get("study") not in kinds:
         raise ValueError("Reuse a finished casting room")
+    return data
+
+
+def previous(data, component, stamp, houdini):
+    if not data:
+        return {}
     if (data.get("component_sha256"), data.get("recipe_sha256"), data.get("houdini")) != (
         component,
         stamp,

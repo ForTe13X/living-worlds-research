@@ -164,6 +164,14 @@ python -B $run --out-dir "$work/Second" cast --component $component --roles "$wo
 
 A matching component, Houdini build, fitting code, survey tables and resolved measurements allow the corresponding USD layer to be copied with its checksum verified. A change to the GLB exporter, enamel illumination, requested resolution or detail rebuilds the GLB from the fitted USD. Adjusting the camera or curtains in *Le relais* leaves both reusable. The browser cards, player menu and director are always fresh. See `players` in `manifest.json` for the files reused. The original and new deliveries have independent files.
 
+When a new walk or costume needs a fresh model, both exporters can still use the three skin maps in an earlier GLB. Match the player ID and atlas resolution. For an 8K close-up, give `cast-models` the previous Hero export.
+
+```powershell
+python -B $run --out-dir "$work/Second-Hero" cast-models --company "$work/Second" --reuse "$work/Company-Hero" --modules "$work/node_modules"
+```
+
+The exporter compares the high-resolution face chart, pigment, moisture, specularity, freckles, colour gain and baking code. A match lets it verify the earlier GLB and read just the colour, roughness and normal maps. The current skeleton and expressions still drive the new model. A changed chart or an older model without `skin_sha256` gets a fresh bake. No separate cache folder is needed.
+
 ## Measurements
 
 Edit a copy of `Measurements.json` and pass it as `--roles`. The same reader accepts an array or a single v3 role. Only `role_id` is required. Use an ASCII letter followed by up to 39 letters, digits, underscores or hyphens.
