@@ -120,9 +120,9 @@ def preview(stage):
         preview.CreateIdAttr("UsdPreviewSurface")
         attr = UsdShade.Shader.Define(stage, mat.GetPath().AppendChild("Colour"))
         attr.CreateIdAttr("UsdPrimvarReader_float3")
-        attr.CreateInput("varname", TYPE.Token).Set("displayColor")
-        attr.CreateInput("fallback", TYPE.Float3).Set(Gf.Vec3f(0.32))
-        attr.CreateOutput("result", TYPE.Float3)
+        attr.CreateInput("varname", TYPE.String).Set("displayColor")
+        attr.CreateInput("fallback", TYPE.Color3f).Set(Gf.Vec3f(0.32))
+        attr.CreateOutput("result", TYPE.Color3f)
         preview.CreateInput("diffuseColor", TYPE.Color3f).ConnectToSource(attr.ConnectableAPI(), "result")
         for target, source in [
             ("roughness", "specular_roughness"),

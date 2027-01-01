@@ -39,15 +39,15 @@ def dress(stage):
         bsdf.CreateInput("fuzz_weight", T.Float).Set(strength)
         bsdf.CreateInput("fuzz_color", T.Color3f).Set(Gf.Vec3f(*tint(rgb)))
         bsdf.CreateInput("fuzz_roughness", T.Float).Set(rough)
-        p = node("Cut", "geompropvalue_vector3", T.Vector3f, geomprop="clothRest")
-        coords = node("Gauge", "multiply_vector3FA", T.Vector3f, in1=p, in2=count)
+        p = node("Cut", "geompropvalue_vector3", T.Float3, geomprop="clothRest")
+        coords = node("Gauge", "multiply_vector3FA", T.Float3, in1=p, in2=count)
         relief = node("Nap", "fractal3d_float", T.Float, position=coords, octaves=2, diminish=0.29)
         depth = node("Dye", "multiply_float", T.Float, in1=relief, in2=contrast)
         mottling = node("Variation", "add_float", T.Float, in1=depth, in2=1.0)
         base = node("Yarn", "multiply_color3FA", T.Color3f, in1=network.pigment, in2=mottling)
         bsdf.GetInput("base_color").ConnectToSource(base)
-        normal = node("Twist", "bump_vector3", T.Vector3f, height=relief, scale=rise * 1.0e-6)
-        bsdf.CreateInput("geometry_normal", T.Vector3f).ConnectToSource(normal)
+        normal = node("Twist", "bump_vector3", T.Float3, height=relief, scale=rise * 1.0e-6)
+        bsdf.CreateInput("geometry_normal", T.Float3).ConnectToSource(normal)
 
 
 def weave(pigment, rest, closed, yarn, seed):
