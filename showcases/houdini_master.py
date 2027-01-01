@@ -36,6 +36,7 @@ PRINTS = {
     "miroir": ("Le-Miroir", 120),
     "doublure": ("La-Doublure", 360),
     "smile": ("Le-Sourire", 96),
+    "bleue": ("Heure-Bleue", 144),
 }
 CUTS = {"dame": ("La-Dame-de-Coeur", 432), "reprise": ("La-Dame-de-Coeur", 552)}
 AUDIO = "Foley.wav"

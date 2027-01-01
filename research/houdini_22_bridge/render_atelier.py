@@ -81,6 +81,11 @@ def arguments(argv=None):
         action="store_true",
         help="Include the close-up sculpt, combed Hero hair and the fitted tie",
     )
+    passage = studies.add_parser(
+        "passage", help="Carry L'heure bleue, its arcade and tracking camera into one GLB"
+    )
+    passage.add_argument("--bleue", type=Path, required=True, help="Sealed L'heure bleue shot or delivery")
+    passage.add_argument("--stage", action="store_true", help="Use the Stage body and 2K skin maps")
     pair = studies.add_parser("pair", help="Export Le sourire with both animated characters in one GLB")
     pair.add_argument("--smile", type=Path, required=True, help="Sealed Le sourire shot or delivery")
     pair.add_argument("--stage", action="store_true", help="Use the lighter Stage bodies and 2K skin maps")
@@ -205,7 +210,9 @@ def arguments(argv=None):
     for command in (continuity, deliver):
         cast = command.add_mutually_exclusive_group()
         cast.add_argument(
-            "--ensemble", type=Path, help="Use the Ensemble or Le sourire pair from this studio shoot"
+            "--ensemble",
+            type=Path,
+            help="Use the Ensemble, Pair or Passage GLB release from this studio shoot",
         )
         cast.add_argument(
             "--avatar",
@@ -255,6 +262,13 @@ def arguments(argv=None):
     original.add_argument("--resume", action="store_true", help="Complete an existing turntable")
     orbit.add_argument(
         "--view", choices=("figure", "hair"), help="Hold a full stride (default) or frame the bob"
+    )
+    dusk = studies.add_parser("bleue", help="L'heure bleue. Follow the Muse under the arcade at dusk")
+    evening = dusk.add_mutually_exclusive_group(required=True)
+    evening.add_argument("--component", type=Path, help="A close-up or tailored Rebel Muse component")
+    evening.add_argument("--resume", action="store_true", help="Finish an existing walk")
+    dusk.add_argument(
+        "--foley", type=Path, help="Optional stereo rain recording (48 kHz WAV, at least 6 s)"
     )
     smile = studies.add_parser(
         "smile", help="Le sourire. Direct a seamless exchange between the two sitters"
@@ -314,6 +328,7 @@ def arguments(argv=None):
         (orbit, "4:5", 1152, 160, None),
         (double, "9:5", 2160, 176, 135),
         (smile, "9:5", 1944, 176, None),
+        (dusk, "2:1", 2048, 176, None),
         (walk, "37:20", 2220, 168, 135),
         (insert, "37:20", 2220, 168, 135),
         (mirror, "37:20", 2220, 168, 135),
@@ -345,12 +360,13 @@ def arguments(argv=None):
         args.modules = args.modules.resolve()
         if not all((args.modules / k / "package.json").is_file() for k in ("three", "esbuild")):
             root.error("The viewer requires three and esbuild in --modules")
-    if args.study in ("sculpture", "repertoire", "ensemble", "component", "retake", "pair"):
+    if args.study in ("sculpture", "repertoire", "ensemble", "component", "retake", "pair", "passage"):
         if args.study == "ensemble" and bool(args.avatar) != bool(args.repertoire):
             root.error("Supply --component alone or --avatar and --repertoire together")
         inputs = {
             "retake": ("component",),
             "pair": ("smile",),
+            "passage": ("bleue",),
             "sculpture": ("avatar", "figure", "hair")
             + (("component",) if getattr(args, "component", None) else ()),
             "repertoire": ("avatar", "poste", "signet", "passante", "miroir"),
@@ -544,6 +560,20 @@ def arguments(argv=None):
                 root.error("A resumed take keeps its original resolution, exposure and samples")
             if not (args.out_dir / "shoot.json").is_file():
                 root.error("Supply an unfinished take with shoot.json as --out-dir")
+        elif args.study == "bleue":
+            args.component = args.component.resolve()
+            if not (args.component / "manifest.json").is_file() or args.out_dir.is_relative_to(
+                args.component
+            ):
+                root.error("Use a published component and a separate output")
+            if args.foley:
+                args.foley = args.foley.resolve()
+                if not args.foley.is_file() or args.foley.suffix.lower() != ".wav":
+                    root.error("Supply a local WAV for the rain")
+            args.width = 2048 if args.width is None else args.width
+            args.samples = 176 if args.samples is None else args.samples
+            if args.width < 4 or args.width % 4:
+                root.error("A 2:1 gate needs a positive width divisible by four")
         elif args.study in ("doublure", "smile"):
             source = (args.component or args.repertoire).resolve()
             if not (source / "manifest.json").is_file() or args.out_dir.is_relative_to(source):
@@ -887,6 +917,10 @@ def shoot(args):
         from atelier import doublure
 
         info = doublure.prepare(folder, args)
+    elif args.study == "bleue":
+        from atelier import muse_bleue
+
+        info = muse_bleue.prepare(folder, args)
     elif args.study == "smile":
         from atelier import muse_smile
 
@@ -1019,6 +1053,7 @@ def main():
             "component",
             "retake",
             "pair",
+            "passage",
         ) or getattr(args, "modules", None):
             env.update(HOUDINI_MAXTHREADS="10", OPENBLAS_NUM_THREADS="2")
         if args.study in ("workshop", "proof") or (args.study == "fittings" and args.cpu):
@@ -1077,6 +1112,11 @@ def main():
                 folder, args.repertoire, args.doublure, close_up=args.close_up, tailored=args.tailored
             ),
         )
+    elif args.study == "passage":
+        from atelier import muse_passage
+
+        folder = unique_folder(args.out_dir)
+        record(folder, muse_passage.publish(folder, args.bleue, args.stage))
     elif args.study == "pair":
         from atelier import muse_pair
 

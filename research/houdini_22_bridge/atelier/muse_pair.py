@@ -3,39 +3,12 @@
 
 from __future__ import annotations
 
-import json
-import shutil
-from pathlib import Path
-
 import numpy as np
 
-from . import duet, muse_component, muse_gltf, muse_smile, take
+from . import duet, muse_component, muse_gltf, muse_smile
 
 FILE = muse_smile.STEM + ".glb"
 ROLES = ("Reader", "Conjuror")
-
-
-def source_take(source, folder):
-    receipt = source / "shoot.json"
-    info = json.loads(receipt.read_bytes())
-    files = info["inputs"]
-    required = {
-        "Company/" + k for k in (muse_component.FILE, "manifest.json", "Hold.usdc", "La-Doublure.usdc")
-    }
-    if (
-        info.get("study") != "smile"
-        or info.get("finish") != "CloseUp"
-        or info["count"] != muse_smile.COUNT
-        or info["camera"] != "/Cameras/Dolly"
-        or not required.union({"Theatre.usdc"}).issubset(files)
-        or not all(take.local_entry(source, folder, k) for k in files)
-        or not take.match(source, files)
-    ):
-        raise ValueError("Expected a sealed Le sourire shoot or its Houdini delivery")
-    model, notices, digest = muse_component.read(source / "Company", folder)
-    if info["component_sha256"] != digest or info["avatar_sha256"] != model["avatar_sha256"]:
-        raise ValueError("The actor has changed since the sitting")
-    return info, notices, take.digest(receipt)
 
 
 def sitting(scene, stage):
@@ -116,23 +89,6 @@ def export(layer, path, light):
 
 
 def publish(folder, source, light):
-    shot, notices, sha = source_take(source, folder)
-    stats = export(source / "Theatre.usdc", folder / FILE, light)
-    if not take.match(source, {"shoot.json": sha, **shot["inputs"]}):
-        raise ValueError("The source shot changed during export")
-    for name in ("LICENSE", "notices/Anny.txt", "notices/MPFB2.txt"):
-        out = folder / name
-        out.parent.mkdir(exist_ok=True)
-        out.write_text(notices[out.stem], encoding="utf8")
-    shutil.copyfile(Path(__file__).with_name("Pair.md"), folder / "Notes.md")
-    return {
-        "study": "pair",
-        "asset": FILE,
-        "roles": list(ROLES),
-        "detail": "Stage" if light else "Hero",
-        "count": muse_smile.COUNT,
-        "fps": 24,
-        "shoot_sha256": sha,
-        **{name: shot[name] for name in ("finish", "component_sha256", "avatar_sha256")},
-        **stats,
-    }
+    return muse_component.capture(
+        folder, source, light, movie="smile", kind="pair", roles=ROLES, export=export
+    )

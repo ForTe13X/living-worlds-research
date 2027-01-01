@@ -201,6 +201,51 @@ def cast(source, folder):
     return data
 
 
+def capture(folder, source, light, *, movie, kind, roles, export):
+    """Carry one composed shot from a sealed Houdini take into a single animated GLB."""
+    stem, count = take.STUDIO[movie]
+    filename = stem + ".glb"
+    receipt = source / "shoot.json"
+    raw = receipt.read_bytes()
+    info = json.loads(raw)
+    files = info["inputs"]
+    sets = {"smile": {"Company/Hold.usdc", "Company/La-Doublure.usdc"}, "bleue": {"Arcade.usdc"}}
+    required = {"Company/" + FILE, "Company/manifest.json", "Theatre.usdc"} | sets[movie]
+    if (
+        info.get("study") != movie
+        or info.get("finish") != "CloseUp"
+        or info["count"] != count
+        or info["camera"] != "/Cameras/Dolly"
+        or not required.issubset(files)
+        or not all(take.local_entry(source, folder, k) for k in files)
+        or not take.match(source, files)
+    ):
+        raise ValueError("Expected the sealed " + stem + " shoot or its Houdini delivery")
+    model, notices, digest = read(source / "Company", folder)
+    if info["component_sha256"] != digest or info["avatar_sha256"] != model["avatar_sha256"]:
+        raise ValueError("The actor has changed since the sitting")
+    stats = export(source / "Theatre.usdc", folder / filename, light)
+    sha = hashlib.sha256(raw).hexdigest()
+    if not take.match(source, {"shoot.json": sha, **files}):
+        raise ValueError("The source shot changed during export")
+    for name in ("LICENSE", "notices/Anny.txt", "notices/MPFB2.txt"):
+        out = folder / name
+        out.parent.mkdir(exist_ok=True)
+        out.write_text(notices[out.stem], encoding="utf8")
+    shutil.copyfile(Path(__file__).with_name(kind.title() + ".md"), folder / "Notes.md")
+    return {
+        "study": kind,
+        "asset": filename,
+        "roles": list(roles),
+        "detail": "Stage" if light else "Hero",
+        "count": count,
+        "fps": 24,
+        "shoot_sha256": sha,
+        **{name: info[name] for name in ("finish", "component_sha256", "avatar_sha256")},
+        **stats,
+    }
+
+
 def recorded(path, role):
     """Open a packaged performance on the original clock, including shutter samples."""
     from pxr import Sdf, Usd

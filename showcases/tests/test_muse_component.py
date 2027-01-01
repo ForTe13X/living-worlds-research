@@ -239,6 +239,17 @@ class Component(unittest.TestCase):
             study = render_atelier.arguments([*cmd[:-1], "smile", *pack])
             self.assertEqual(len(study.frames), 96)
             self.assertEqual(study.width, 1944)
+            dusk = [*cmd[:-1], "bleue"]
+            evening = render_atelier.arguments(dusk + pack)
+            self.assertEqual((evening.width, evening.samples, len(evening.frames)), (2048, 176, 144))
+            for invalid in (["--width", "2046"], ["--frames", "145"], ["--foley", str(actor)]):
+                with self.assertRaises(SystemExit):
+                    render_atelier.arguments(dusk + pack + invalid)
+            (work / "Output").mkdir()
+            (work / "Output/shoot.json").touch()
+            self.assertTrue(render_atelier.arguments(dusk + ["--resume"]).resume)
+            with self.assertRaises(SystemExit):
+                render_atelier.arguments(dusk + ["--resume", "--foley", "new.wav"])
             (actor / "Houdini").mkdir()
             (actor / "Houdini/shoot.json").touch()
             pair = render_atelier.arguments([*cmd[:-1], "pair", "--smile", str(actor), "--stage"])
