@@ -26,4 +26,10 @@ Open `Rebel-Muse.html#tour/376` in the edition folder. Choose **Original take** 
 
 To share a paused moment with someone who has the edition, open **Source files** and copy the **Gallery link**. The fragment after `#` works on their local copy. For example, `#bleue/134` opens the arcade shot directly.
 
-`Cuts.json` records each source folder, receipt digest, first exposure, scale and top crop. The aperture and camera offsets match the 1920 × 1024 gate. The prints include the source film finishes. The 3D timeline shows their underlying light and geometry. Reopen a source delivery to change the acting or the grade.
+`Cuts.json` records each source folder, receipt digest, first exposure, scale and top crop. The aperture and camera offsets match the 1920 × 1024 gate. The prints include the source film finishes. The 3D timeline shows their underlying light and geometry. Reopen a source delivery to change the acting or its original finish.
+
+## Print a frame
+
+When `emulsion` is true in `Cuts.json`, select **Cut** inside `/obj/Screen`. **Printer exposure** and **Paper texture** hold their values until the next cut. **Print mix**, **Grain** and **Halation** start as common controls across the roll. Try lowering **Print mix** to zero to compare the cropped source.
+
+Dive into **Cut**, select **Print** and render the current frame. New prints go to `$HIP/rushes`. The **Film** node always reads the delivered frames. **Negative** follows the same switch as the Solaris camera. Its source prints have already been developed, so use a raw display when inspecting **Emulsion**.

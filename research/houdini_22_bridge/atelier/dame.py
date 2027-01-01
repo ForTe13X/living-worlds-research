@@ -171,7 +171,7 @@ def working_take(net, shot, name, info):
     return block
 
 
-def build(folder, shots, size, *, working=None):
+def build(folder, shots, size, *, working=None, printer=None):
     import hou
 
     from . import live
@@ -220,9 +220,6 @@ def build(folder, shots, size, *, working=None):
     # The exposed print and the 3D stage share the same playbar.
     obj = hou.node("/obj").createNode("geo", "Screen")
     cut = obj.createNode("copnet", "Cut")
-    roll = cut.createNode("file", "Film")
-    roll.parm("filename").set("$HIP/frames/shot.$F4.png")
-    roll.setDisplayFlag(True)
     audio = obj.createNode("chopnet", "Sound")
     track = audio.createNode("file", "Stereo")
     track.parm("file").set("$HIP/Foley.wav")
@@ -243,5 +240,11 @@ def build(folder, shots, size, *, working=None):
         ):
             raise RuntimeError(f"Failed to mount {shot['stem']}: {switch.errors()}")
     hou.setFrame(1)
+    if printer is not None:
+        printer(cut, shots, size)
+    roll = cut.createNode("file", "Film")
+    roll.parm("filename").set("$HIP/frames/shot.$F4.png")
+    roll.setDisplayFlag(True)
+    cut.layoutChildren()
     hou.hipFile.save(file_name=hip.as_posix(), save_to_recent_files=False)
     return hip.name

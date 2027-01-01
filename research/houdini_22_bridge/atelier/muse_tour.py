@@ -155,7 +155,7 @@ def prepare(sources, folder, rows, signatures):
     return shots
 
 
-def assemble(folder, sources, score):
+def assemble(folder, sources, score, *, emulsion=False):
     from showcases.houdini_master import load_take
 
     take.requirements()
@@ -169,14 +169,23 @@ def assemble(folder, sources, score):
     shots = prepare(sources, folder, rows, signatures)
     sound = mix(folder, audio, score)
     (folder / "frames").mkdir()
-    for shot in shots:
-        print(f"{shot['first']:03d} to {shot['last']:03d}  {shot['title']}", flush=True)
-        montage.conform(sources[shot["key"]], folder, shot, edit.SIZE)
+    printer = None
+    if emulsion:
+        from .emulsion import expose
+
+        printer = expose
+    else:
+        for shot in shots:
+            print(f"{shot['first']:03d} to {shot['last']:03d}  {shot['title']}", flush=True)
+            montage.conform(sources[shot["key"]], folder, shot, edit.SIZE)
+    scene = dame.build(folder, shots, edit.SIZE, printer=printer)
     take.measure_frames(folder, edit.SIZE, range(1, edit.COUNT + 1))
-    scene = dame.build(folder, shots, edit.SIZE)
     if signatures != {k: take.digest(p / "manifest.json") for k, p in sources.items()}:
         raise ValueError("A source manifest changed during editing")
-    take.write(folder / "Cuts.json", {"fps": 24, "size": edit.SIZE, "shots": shots, "live": False})
+    take.write(
+        folder / "Cuts.json",
+        {"fps": 24, "size": edit.SIZE, "shots": shots, "live": False, "emulsion": emulsion},
+    )
     shutil.copyfile(Path(__file__).with_name("Tour.md"), folder / "Notes.md")
     return {
         "study": "tour",

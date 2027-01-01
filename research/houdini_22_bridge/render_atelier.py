@@ -176,6 +176,11 @@ def arguments(argv=None):
     survey.add_argument("--data-only", action="store_true", help="Skip the standalone HTML inspector")
     tour = studies.add_parser("tour", help="Cut À ton tour from the seven finished performances")
     tour.add_argument("--edition", type=Path, required=True, help="Folder containing the seven deliveries")
+    tour.add_argument(
+        "--emulsion",
+        action="store_true",
+        help="Reprint the cut with an editable Copernicus grade on the shared GPU",
+    )
     tour.add_argument("--score", type=Path, help="Optional 33-second, stereo 48 kHz WAV")
     dame = studies.add_parser("dame", help="Cut the park, bookmark and walk on one native timeline")
     for name in ("poste", "signet", "passante"):
@@ -1240,7 +1245,7 @@ def main():
 
         folder = unique_folder(args.out_dir)
         if args.study == "tour":
-            info = muse_tour.assemble(folder, args.sources, args.score)
+            info = muse_tour.assemble(folder, args.sources, args.score, emulsion=args.emulsion)
         else:
             info = montage.assemble(folder, args.sources, args.foley, live=args.live)
         finish_film(folder, info, range(1, info["count"] + 1))

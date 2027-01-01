@@ -35,6 +35,8 @@ python -B $run --out-dir "$work/Negative/Houdini" tour --edition $work
 python -B $run --out-dir "$work/A-Ton-Tour" deliver --take "$work/Negative/Houdini"
 ```
 
+Add `--emulsion` to `tour` for a unified print with editable exposure, grain and halation on the shared GPU. The default cut resizes and crops the existing prints with FFmpeg. Both versions retain the original frames in their source folders.
+
 The cut uses the original location sound. Add `--score path/to/score.wav` to `tour` to mix a 33-second stereo recording at 48 kHz. In `Conform.hiplc`, inspect frame 376 through `/Cameras/Projection`. It corresponds to frame 160 in `Second-Sitting`. The gallery follows this same edit list when you jump from the film to a source take.
 
 ## Reuse a Houdini exposure
