@@ -295,7 +295,7 @@ def prepare(folder, args):
         for n, f in (("Reader", 50), ("Conjuror", 12))
     }
     held(folder)
-    net = muse_retake.graph(folder, roles, loop=COUNT)
+    net = muse_retake.graph(folder, roles, loop=COUNT, tailored=model.get("tieFit") == "Fitted")
     stage_controls(net)
     expose(net, folder, args)
     muse_hip.silent_mix(folder, COUNT)

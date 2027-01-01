@@ -166,12 +166,17 @@ def expression(smile, blink, yaw, pitch, brow=0.0, breeze=0.0, *, silk=None):
         brow,
     ]
     wind = np.clip(breeze, -1.0, 1.0)
-    lift = float(np.clip(wind if silk is None else silk, 0.0, 1.0))
+    return np.r_[np.clip(data, 0.0, 1.0), wind, silk_weights(wind if silk is None else silk)].astype("f4")
+
+
+def silk_weights(lift):
+    """Evaluate a new gust on the same cloth shapes used during the shot."""
+    lift = float(np.clip(lift, 0.0, 1.0))
     # Round the corner at the half cut. Preserve total lift, with a
     # continuous tip velocity as the third shape takes the load.
     distance = abs(2.0 * lift - 1.0)
     half_air = 1.0 - distance - max(0.17 - distance, 0.0) ** 2 / 0.34
-    return np.r_[np.clip(data, 0.0, 1.0), wind, half_air, lift - 0.5 * half_air].astype("f4")
+    return half_air, lift - 0.5 * half_air
 
 
 def drape(values, names, joints):

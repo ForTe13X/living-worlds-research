@@ -65,6 +65,13 @@ class Component(unittest.TestCase):
         for k in ("Breeze", "TakeAir", "InFlight", "KneeL", "KneeR", "SleeveTurn06"):
             self.assertEqual(w[k], original[channels.index(k)])
         self.assertFalse(np.shares_memory(original, take))
+        for change, lift in ((-1, 0), (-0.17, 0.50), (1, 1)):
+            gust = desk.expression(channels, original, silk=change)
+            self.assertAlmostEqual(
+                gust[channels.index("TakeAir")] * 0.5 + gust[channels.index("InFlight")], lift, places=6
+            )
+            unchanged = [j for j, k in enumerate(channels) if k not in ("TakeAir", "InFlight")]
+            np.testing.assert_array_equal(gust[unchanged], original[unchanged])
         roles = {name: part._asdict() for name, part in muse_repertoire.BY_NAME.items()}
         marks = desk.marks(
             muse_component.cue_sheet(roles, {"name": "Promenade", "start": 1, "end": 144, "fps": 24})

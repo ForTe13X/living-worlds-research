@@ -21,7 +21,7 @@ FACE = [
 ]
 
 
-def expression(channels, source, smile=0.0, blink=0.0, brow=0.0, across=0.0, up=0.0, breeze=0.0):
+def expression(channels, source, smile=0.0, blink=0.0, brow=0.0, across=0.0, up=0.0, breeze=0.0, silk=0.0):
     """Work relative to the performance. Preserve vergence, air, knees and sleeve folds."""
     values = np.array(source, dtype=np.float32, copy=True)
     weights = dict(zip(channels, values, strict=True))
@@ -34,6 +34,9 @@ def expression(channels, source, smile=0.0, blink=0.0, brow=0.0, across=0.0, up=
             weights[muse_closeup.PRESS] = muse_closeup.pressure(opened)
     if breeze:
         weights["Breeze"] = np.clip(weights["Breeze"] + breeze, -1.0, 1.0)
+    if silk:
+        lift = weights["InFlight"] + 0.5 * weights["TakeAir"]
+        weights["TakeAir"], weights["InFlight"] = muse_performance.silk_weights(lift + silk)
     if brow:
         weights["LiftBrow"] = np.clip(weights["LiftBrow"] + brow, 0.0, 1.0)
     for prefix in ("", *muse_performance.EYE_KEYS):
@@ -62,6 +65,7 @@ def direction(node, roles, solo):
     cast = [panel.parm("role").evalAsString()] if solo else list(roles)
     detail = "Hero" if panel.evalParm("hero") else "Stage"
     finish = "Filmed" if panel.evalParm("filmed") else "CloseUp"
+    raised = panel.parm("raised") and panel.evalParm("raised")
     path = (Path(hou.hipFile.path()).parent / COMPANY).as_posix()
     # Read SOPs and animated dials before acquiring the editable LOP stage.
     changes = {}
@@ -69,6 +73,8 @@ def direction(node, roles, solo):
         desk = net.node(name)
         pose = muse_control.rig_pose(hou.node("/obj/" + name + "/OUT")) if desk.evalParm("pose") else None
         face = [] if name == "Bookmark" else [desk.evalParm(k) for k, *_ in FACE]
+        if desk.parm("silk"):
+            face.append(desk.evalParm("silk"))
         if pose or any(face):
             changes[name] = (float(hou.frame()), pose, face)
     stage = node.editableStage()
@@ -96,6 +102,8 @@ def direction(node, roles, solo):
         for key, value in (("detail", detail), ("finish", finish)):
             if vs.GetVariantSelection(key) != value:
                 vs.SetSelection(key, value)
+        if raised and finish == "CloseUp":
+            vs.SetSelection("tieFit", "Raised")
         if name not in changes:
             continue
         frame, pose, face = changes[name]
@@ -157,25 +165,34 @@ def marks(cues):
     return roles
 
 
-def graph(folder, roles, *, loop=None):
+def graph(folder, roles, *, loop=None, tailored=False):
     import hou
 
-    from . import doublure, live, muse_hip, solaris
+    from . import doublure, live, muse_hip, muse_repertoire, solaris
 
     path = folder / ("Stage.hiplc" if loop else "Retake.hiplc")
     live.package_sources(folder, [*muse_hip.LIVE_MODULES, "muse_closeup", "muse_retake"])
     net = live.begin(path, loop or doublure.FRAMES)
     camera = [k for k in muse_hip.PARAMETERS[-1][1] if k[0] in ("size", "lift", "orbit", "clay")]
+    values = {"hero": True, "filmed": False, "orbit": 0.0, "size": 1.0, "lift": 0.0, "clay": False}
+    model = [("hero", "Hero detail", 0, 1), ("filmed", "Original finish", 0, 1)]
+    if tailored:
+        values["raised"] = False
+        model.append(("raised", "Earlier tie fit", 0, 1))
     director = live.controls(
         net,
         "Director",
-        {"hero": True, "filmed": False, "orbit": 0.0, "size": 1.0, "lift": 0.0, "clay": False},
+        values,
         [
-            ("Model", [("hero", "Hero detail", 0, 1), ("filmed", "Original finish", 0, 1)]),
+            ("Model", model),
             ("Solo camera", camera),
         ],
     )
     group = director.parmTemplateGroup()
+    if tailored:
+        toggle = group.find("raised")
+        toggle.setConditional(hou.parmCondType.DisableWhen, "{ filmed == 1 }")
+        group.replace("raised", toggle)
     names = tuple(roles)
     group.insertBefore(
         (0,), hou.MenuParmTemplate("role", "Solo role", names, names, default_value=names.index("Conjuror"))
@@ -209,7 +226,9 @@ def graph(folder, roles, *, loop=None):
     director.setPosition(origin)
     for i, (name, row) in enumerate(roles.items()):
         body = [("pose", "Apply /obj/" + name + "/Pose", 0, 1)]
-        face = [] if name == "Bookmark" else FACE
+        face = [] if name == "Bookmark" else list(FACE)
+        if face and muse_repertoire.BY_NAME[name].look == "Fedora":
+            face.append(("silk", "Tie lift change", -1.0, 1.0))
         controls = live.controls(
             net, name, {"pose": False, **{k: 0.0 for k, *_ in face}}, [("Performance", body + face)]
         )
@@ -289,7 +308,7 @@ def publish(folder, source):
 
     model, digest = company(folder, source)
     roles = marks(model["performances"])
-    hip = graph(folder, roles)
+    hip = graph(folder, roles, tailored=model.get("tieFit") == "Fitted")
     shutil.copyfile(Path(__file__).with_name("Retake.md"), folder / "Notes.md")
     return {
         "study": "retake",
