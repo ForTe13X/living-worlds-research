@@ -76,6 +76,25 @@ aside{top:3.1%;right:5%;width:auto;align-items:flex-end}#studio{display:block}.c
 #gate{z-index:1;position:absolute;pointer-events:none;inset:0;margin:auto;width:min(100%,80dvh);aspect-ratio:4/5;max-height:100%;border-inline:1px solid #fff6db38;box-shadow:0 0 0 100vmax #36201316}
 .orbiting header .hint{max-width:200px}
 @media(max-width:680px){.controls .buttons:has(#orbit:not([hidden])){gap:.43rem}#gate{border-block:1px solid #fff6db45}}
+/* Let the paper show through under the controls when the figure fills the lens. */
+.detail #stage canvas{
+  mask-image:linear-gradient(to right,#0002 4%,#0004 min(17%,168px),#000 min(37%,360px),
+    #000 calc(100% - min(39%,380px)),#0003 calc(100% - min(24%,242px)),#0001 98%),
+    linear-gradient(#000 80%,#0003 94%);
+  mask-composite:intersect;
+}
+.detail h1{font-size:clamp(34px,4vw,64px)}
+.detail .hint{display:none}
+.buttons:has(#raised:not([hidden])) button{letter-spacing:.075em;white-space:nowrap;font-size:.69rem}
+@media(min-width:681px) and (max-width:890px){
+  .buttons:has(#raised:not([hidden])){gap:.3rem}
+  .buttons:has(#raised:not([hidden])) button{font-size:.62rem}
+}
+@media(max-width:680px){
+  .detail h1{font-size:clamp(28px,7.8vw,39px)}
+  .detail #stage canvas{mask-image:linear-gradient(#0001 6%,#0004 max(16%,106px),#000 max(27%,156px),#000 72%,#0002 84%)}
+  #views:has([data-preset=tie]:not([hidden])) button{letter-spacing:.025em}
+}
 </style>
 </head>
 <body>
@@ -91,6 +110,7 @@ aside{top:3.1%;right:5%;width:auto;align-items:flex-end}#studio{display:block}.c
 <button data-preset="full" aria-pressed="true"><i></i>Full figure</button>
 <button data-preset="portrait" aria-pressed="false"><i></i>Portrait</button>
 <button data-preset="back" aria-pressed="false"><i></i>Tailoring</button>
+<button data-preset="tie" aria-pressed="false" hidden><i></i>Knot</button>
 <button data-preset="ring" aria-pressed="false"><i></i>Signet</button>
 <button data-preset="shoes" aria-pressed="false"><i></i>Shoes</button>
 </nav>
@@ -100,7 +120,7 @@ aside{top:3.1%;right:5%;width:auto;align-items:flex-end}#studio{display:block}.c
 <div class="controls" id="panel">
 <div class="buttons"><button id="walk" aria-pressed="true">Walk</button><button id="orbit" aria-pressed="false" hidden>Orbit</button><button id="rest" aria-pressed="false">Bind pose</button></div>
 <!-- SLIDERS -->
-<div class="buttons"><button id="rig" aria-pressed="false">Joints</button><button id="reset">Reset</button></div>
+<div class="buttons"><button id="rig" aria-pressed="false">Joints</button><button id="raised" aria-pressed="false" title="Compare the earlier tie fit" hidden>Lift tie</button><button id="reset">Reset</button></div>
 </div>
 </aside>
 <footer>

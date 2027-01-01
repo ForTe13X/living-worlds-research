@@ -99,6 +99,9 @@ def arguments(argv=None):
     sculpture.add_argument(
         "--avatar", required=True, type=Path, help="Fitted character used for both turns"
     )
+    sculpture.add_argument(
+        "--component", type=Path, help="Use a close-up or tailored edition of the same body"
+    )
     sculpture.add_argument("--figure", required=True, type=Path, help="Full figure turntable")
     sculpture.add_argument("--hair", required=True, type=Path, help="Close-up turntable")
     sculpture.add_argument("--modules", required=True, type=Path, help="Node modules for the local viewer")
@@ -348,7 +351,8 @@ def arguments(argv=None):
         inputs = {
             "retake": ("component",),
             "pair": ("smile",),
-            "sculpture": ("avatar", "figure", "hair"),
+            "sculpture": ("avatar", "figure", "hair")
+            + (("component",) if getattr(args, "component", None) else ()),
             "repertoire": ("avatar", "poste", "signet", "passante", "miroir"),
             "ensemble": ("component",) if getattr(args, "component", None) else ("avatar", "repertoire"),
             "component": ("repertoire", "doublure") if getattr(args, "doublure", None) else ("repertoire",),

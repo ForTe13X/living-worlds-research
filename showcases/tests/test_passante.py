@@ -217,7 +217,13 @@ class Passage(unittest.TestCase):
             ]
             cmd = render_atelier.arguments(["--out-dir", str(folder / "Viewer"), *cli])
             self.assertEqual(cmd.hair, (folder / "hair").resolve())
-            for key in ("avatar", "figure", "hair"):
+            package = folder / "component"
+            package.mkdir()
+            (package / "manifest.json").touch()
+            cli.extend(["--component", str(package)])
+            cmd = render_atelier.arguments(["--out-dir", str(folder / "Viewer"), *cli])
+            self.assertEqual(cmd.component, package.resolve())
+            for key in ("avatar", "figure", "hair", "component"):
                 with self.assertRaises(SystemExit):
                     render_atelier.arguments(["--out-dir", str(getattr(cmd, key) / "Viewer"), *cli])
 

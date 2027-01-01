@@ -55,6 +55,18 @@ Add `--close-up` to build the two finishes. Omit `--doublure` and its path to pa
 
 Use `--tailored` to include the close-up finish with the knot fitted to the blouse. On **cut → Studio** and **finish → CloseUp**, switch **tieFit** between **Fitted** and **Raised** to compare against the earlier costume in exactly the same pose. The short blade stays under the waistcoat when the hair is loose. The fedora look keeps both free blades and their wind shapes.
 
+## Inspect the moving figure
+
+Use the same **Studio** actor and the two studio turntables for the full-body viewer. Both printed camera paths remain available. The embedded model has one skeleton, both hairstyles, the walk and the 8K face maps.
+
+```powershell
+python -B research/houdini_22_bridge/render_atelier.py --out-dir "E:/Takes/Dressing-Room" sculpture --avatar "E:/Takes/Rebel-Muse-Studio" --figure "E:/Takes/Revolution" --hair "E:/Takes/Coiffure" --component "E:/Takes/Tailored" --modules "E:/Tools/node_modules"
+```
+
+Open `Sculpture.html`. Choose **Knot** and toggle **Lift tie** to compare the two fits from the same camera. Try **Walk** at frame 61½ with the fedora, or turn the model under **Orbit**. Moving **Breeze** directs the cloth. Playing the walk restores the separate wind timing in the original action. Leave out `--component` for the filmed actor.
+
+## Film another take
+
 To stage a new performance with this actor, use the whole component directory as the source. This builds a new `Stage.hiplc` with a **Character** node for the variants and **Direction** controls for the camera and lights.
 
 ```powershell

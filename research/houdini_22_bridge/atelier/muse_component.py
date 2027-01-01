@@ -190,6 +190,7 @@ def read(source, folder, *, copy=False):
         or notes["avatar"] != data["avatar_sha256"]
         or notes["repertoire"] != data["repertoire_sha256"]
         or notes["performances"] != data["performances"]
+        or stage.GetDefaultPrim().GetVariantSet("tieFit").GetVariantSelection() != data.get("tieFit", "")
         or stage.GetDefaultPrim().GetVariantSet("finish").GetVariantSelection() != data.get("finish", "")
     ):
         raise ValueError("The actor does not match the selected release")

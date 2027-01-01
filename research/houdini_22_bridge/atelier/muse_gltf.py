@@ -587,6 +587,30 @@ def instance(scene, mesh, source, *, alternative=False, shared=None, namespace="
         )
 
 
+def tie_choices(scene, stage):
+    """Carry only the changed silk into the viewer, sharing its active skeleton."""
+    switches = stage.GetDefaultPrim().GetVariantSets()
+    if switches.GetVariantSelection("tieFit") != "Fitted":
+        return
+    original = list(scene.doc["nodes"])
+    for loose, style in enumerate(("Fedora", "Loose")):
+        for source in (stage, scene.hero if scene.hero is not stage else None):
+            if source:
+                available = source.GetDefaultPrim().GetVariantSets()
+                available.SetSelection("styling", style)
+                available.SetSelection("tieFit", "Raised")
+        for node in original:
+            info = node.get("extras", {})
+            path = info.get("sourcePath", "")
+            if info.get("alternative") != bool(loose) or not path.startswith(
+                ("/Muse/Necktie/", "/Muse/Wardrobe/SilkBand", "/Muse/Wardrobe/FourInHand")
+            ):
+                continue
+            info["tieFit"] = "Fitted"
+            surface(scene, stage.GetPrimAtPath(path), "Loose_" if loose else "", namespace="Raised_")
+            scene.doc["nodes"][-1]["extras"]["tieFit"] = "Raised"
+
+
 def walker(source, style, level, *, viewer=False, skin_size=2048):
     """Build the skinned walk once. An ensemble may append its other actions before writing."""
     from pxr import Usd, UsdGeom
@@ -626,6 +650,7 @@ def walker(source, style, level, *, viewer=False, skin_size=2048):
         for group in ("Hair", "Necktie"):
             for prim in stage.GetPrimAtPath("/Muse/" + group).GetChildren():
                 surface(scene, prim, "Loose_")
+        tie_choices(scene, stage)
     return scene
 
 

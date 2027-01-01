@@ -8,7 +8,7 @@ const view=$('stage'), status=$('status');
 const clamp=T.MathUtils.clamp, rad=T.MathUtils.degToRad;
 const vec=(...a)=>new T.Vector3(...a);
 const press=(id,on)=>$(id).setAttribute('aria-pressed',String(on));
-const state={frame:61.5,style:'Fedora',playing:false,bound:false,rig:false,preset:'full',yaw:-66,pitch:0,zoom:1};
+const state={frame:61.5,style:'Fedora',playing:false,bound:false,rig:false,preset:'full',tieFit:'Fitted',yaw:-66,pitch:0,zoom:1};
 const turns=studioTurns();
 const overrides=new Map();
 const clock=()=>state.orbit?state.angle:state.frame;
@@ -17,6 +17,7 @@ const presets={
   full:{span:2.46,yaw:-66,pitch:0},
   portrait:{span:.502,yaw:-17,pitch:0},
   back:{span:1.09,yaw:153,pitch:6},
+  tie:{span:.252,yaw:-62,pitch:4},
   ring:{span:.249,yaw:-115,pitch:-9},
   shoes:{span:.762,yaw:57,pitch:15},
 };
@@ -27,6 +28,8 @@ async function start(){
     status.textContent=percent<100?'Unpacking the sculpt · '+percent+'%':'Lighting the studio…';
   }:null});
   const enamel=turns?studioMaterials(parts):null;
+  const knot=parts.find(o=>o.userData.tieFit==='Fitted'&&o.userData.sourcePath.endsWith('/FourInHand'));
+  $('raised').hidden=document.querySelector('[data-preset=tie]').hidden=!knot;
   if(turns){
     renderer.shadowMap.type=renderer.extensions.has('EXT_color_buffer_float') ? T.VSMShadowMap : T.PCFShadowMap;
     const bounce=scene.children.find(o=>o.isHemisphereLight);
@@ -41,7 +44,7 @@ async function start(){
   function studioLight(yaw,face){
     // The 2K shadow map normally covers a whole figure. In close-up give
     // those samples to the lashes, the enamel and the edge of the hat.
-    const pivot=face?position("head"):centre;
+    const pivot=face?position(!state.orbit&&state.preset==='tie'?'spine01':'head'):centre;
     if(turns){
       const intensities=face?[2.06,.76,.43,3.14,1.08]:[1.94,.82,.47,3.28,1.16];
       lights.forEach(([lamp],i)=>{lamp.intensity=intensities[i]??lamp.intensity;});
@@ -66,7 +69,11 @@ async function start(){
   // includes the bone's own axes, so remove them before measuring yaw.
   const head=nodes.get('head'), neck=new T.Matrix4();
   const skin=parts.find(p=>p.skeleton?.bones.includes(head)).skeleton;
-  const bindInverse=skin.boneInverses[skin.bones.indexOf(head)];
+  function heading(bone){
+    const bind=skin.boneInverses[skin.bones.indexOf(bone)];
+    const forward=vec(0,0,1).transformDirection(neck.multiplyMatrices(bone.matrixWorld,bind));
+    return Math.atan2(forward.x,forward.z);
+  }
   const weight=key=>{
     const o=shapes.find(g=>Object.hasOwn(g.morphTargetDictionary,key));
     return o?o.morphTargetInfluences[o.morphTargetDictionary[key]]:0;
@@ -90,12 +97,23 @@ async function start(){
     };
     if(enamel)enamel(values.smile);
     const half=1-Math.abs(values.smile*2-1),full=values.smile-.5*half;
-    const k=values.blink,wind=Math.max(0,values.air),billow=1-Math.abs(2*wind-1);
+    const k=values.blink;
+    // An animated shirt and tie have separate wind keys. Keep their phase
+    // offset until the user actually directs a new gust.
+    if(overrides.has('air')){
+      const lift=Math.max(0,values.air),d=Math.abs(2*lift-1);
+      const billow=1-d-Math.max(0,.17-d)**2/.34;
+      setWeight('TakeAir',billow);
+      setWeight('InFlight',lift-.5*billow);
+    }
+    if(overrides.has('smile')){
+      const t=clamp((.405-values.smile)/(.405-.161),0,1);
+      setWeight('LipPressure',2*values.smile*t*t*(3-2*t));
+    }
     for(const [key,v] of Object.entries({
       Smile:full*(1-k),HalfSmile:half*(1-k),Blink:(1-half-full)*k,
       BlinkSmile:full*k,BlinkHalf:half*k,LookRight:Math.max(values.gaze,0),LookLeft:Math.max(-values.gaze,0),LiftBrow:values.brow,
-      LookUp:Math.max(values.tilt,0),LookDown:Math.max(-values.tilt,0),Breeze:values.air,
-      TakeAir:billow,InFlight:wind-.5*billow
+      LookUp:Math.max(values.tilt,0),LookDown:Math.max(-values.tilt,0),Breeze:values.air
     }))setWeight(key,v);
     for(const name of sliders){
       $(name).value=Math.round(values[name]*100);
@@ -246,11 +264,19 @@ async function start(){
     rig.visible=state.rig;
     for(const piece of parts){
       const alt=!!piece.userData.alternative, path=piece.userData.sourcePath;
+      const fit=piece.userData.tieFit;
+      if(fit&&fit!==state.tieFit){piece.visible=false;continue;}
       piece.visible=alt?state.style==='Loose':(state.style==='Fedora'||!/^\/Muse\/(Fedora|Hair|Necktie)\//.test(path));
     }
     contacts();
     const heads=position("head"),feet=position("foot.L").lerp(position("foot.R"),.5);
     const targets={full:vec(0,.92,0),portrait:heads.add(vec(0,.029,0)),back:position("spine03").add(vec(0,.099,0)),ring:position("finger4-1.R").lerp(position("finger4-2.R"),.25),shoes:vec(feet.x,.18,feet.z+.043)};
+    if(state.preset==='tie'){
+      // Track a fixed point on the fitted knot in both views. Moving
+      // the camera with the raised mesh would cancel part of the change.
+      targets.tie=knot.getVertexPosition(0,vec()).applyMatrix4(knot.matrixWorld);
+      targets.tie.y+=.021;
+    }
     const target=targets[state.preset];
     const wide=view.clientWidth>680;
     const preset=presets[state.preset];
@@ -261,10 +287,8 @@ async function start(){
     span/=state.zoom;
     const distance=span/(2*Math.tan(rad(camera.fov/2)));
     let azimuth=rad(state.yaw);
-    if(state.preset==='portrait'){
-      const forward=vec(0,0,1).transformDirection(neck.multiplyMatrices(head.matrixWorld,bindInverse));
-      azimuth+=Math.atan2(forward.x,forward.z);
-    }
+    if(state.preset==='portrait')azimuth+=heading(head);
+    if(state.preset==='tie')azimuth+=heading(nodes.get('spine01'));
     camera.position.setFromSphericalCoords(distance,Math.PI/2-rad(state.pitch),azimuth).add(target);
     camera.lookAt(target);
     camera.setViewOffset(camera.aspect,1,0,wide?(state.preset==='full'?.042:.005):.039,camera.aspect,1);
@@ -274,7 +298,8 @@ async function start(){
     $('scrub').value=time;
     $('scrub').style.setProperty('--amount',((time-1)/143*100)+'%');
     const active=state.orbit?turns.align(state,camera.aspect):review.open?matchProjection():camera;
-    const close=state.orbit?state.style==='Loose':state.preset==='portrait'&&!review.open;
+    const close=state.orbit?state.style==='Loose':['portrait','tie'].includes(state.preset)&&!review.open;
+    main.classList.toggle('detail',!state.orbit&&!review.open&&(state.preset!=='full'||state.zoom>1.18));
     const direction=vec(0,0,1).applyQuaternion(active.quaternion);
     const lightYaw=state.orbit?Math.atan2(direction.x,direction.z):close?azimuth:0;
     if(turns)studioLight(lightYaw,close);
@@ -363,7 +388,13 @@ async function start(){
     press('hat',hat);press('loose',!hat);
     redraw();
   }
+  function tieFit(raised){
+    state.tieFit=raised?'Raised':'Fitted';
+    press('raised',raised);
+    if(knot)view.dataset.tieFit=state.tieFit;
+  }
   function restart(){
+    tieFit(false);
     setPlaying(false);bind(false);dress(true);select('full');
     state.rig=false;press('rig',false);state.frame=61.5;
     redraw();
@@ -383,6 +414,8 @@ async function start(){
   }
   $('studio').onclick=()=>showControls($('studio').getAttribute('aria-expanded')!=='true');
   $('scrub').oninput=()=>scrub(Number($('scrub').value));
+  tieFit(false);
+  $('raised').onclick=()=>{tieFit(state.tieFit!=='Raised');redraw();};
   $('hat').onclick=()=>dress(true);
   $('loose').onclick=()=>dress(false);
   $('rest').onclick=()=>{if(state.orbit)match(false);bind(true);};

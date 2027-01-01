@@ -88,13 +88,35 @@ def publish(folder, args):
         lenses[key], stages[key] = read_turn(path, key, programme, actor)
     take.write(folder / "Lenses.json", lenses)
     page = folder / "Sculpture.html"
+    source = args.avatar / actor["data"]["component"]
+    binding = {}
+    if getattr(args, "component", None):
+        from . import muse_component
+
+        chosen, _, signature = muse_component.read(args.component, folder)
+        if chosen.get("avatar_sha256") != actor["receipt"] or chosen.get("finish") != "CloseUp":
+            raise ValueError("Use the same fitted body and its close-up component")
+        source = args.component / muse_component.FILE
+        binding = {
+            "component_sha256": signature,
+            "finish": "CloseUp",
+            "tieFit": chosen.get("tieFit", "Raised"),
+        }
     with TemporaryDirectory(dir=folder) as tmp:
         model = Path(tmp) / "Sculpture.glb"
-        source = args.avatar / actor["data"]["component"]
         info = muse_gltf.export(source, model, level="Hero", viewer=True, skin_size=8192)
+        if binding and not take.match(
+            args.component,
+            {
+                "manifest.json": binding["component_sha256"],
+                muse_component.FILE: chosen["files"][muse_component.FILE],
+            },
+        ):
+            raise ValueError("The actor changed during the sculpture export")
         muse_viewer.build(model, page, args.modules, args.painting, lenses=lenses)
     return {
         "study": "sculpture",
+        **binding,
         "page": page.name,
         "avatar_sha256": actor["receipt"],
         "stages": stages,
