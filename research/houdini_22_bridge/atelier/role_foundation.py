@@ -105,7 +105,7 @@ def dress(prim, pivot, scale, fields):
 def build(component, levels=("Stage", "Hero")):
     from pxr import Gf, Usd, UsdGeom
 
-    from . import muse_blocking, role_cast, role_colour, role_fibres, role_form
+    from . import muse_blocking, role_cast, role_colour, role_dental, role_fibres, role_form
 
     output = component.parent / FILE
     stage = Usd.Stage.CreateNew(output.as_posix())
@@ -164,6 +164,7 @@ def build(component, levels=("Stage", "Hero")):
                 item = face.GetChild(part)
                 if item:
                     role_cast.reshape(item, orbit)
+            role_dental.seat(face, pivot, scale)
             role_expression.smile_paint(mask, pivot, scale)
             # Wear the same outer fibres under all individual style fits.
             # A later change of volume moves those layers along with the locks.

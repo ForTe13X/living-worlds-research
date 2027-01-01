@@ -26,6 +26,42 @@ from atelier import (
 
 
 class HeadStructure(unittest.TestCase):
+    def test_seating_moves_the_incisor_contact_without_shearing_the_cast(self):
+        from atelier import role_dental
+
+        for lower, mid, depth in ((False, 5.1, 12.0), (True, 2.35, 7.4)):
+            # Central contact and two opposing molars in the same arch.
+            incisor = np.array([mid, -65, depth])
+            left = np.array([incisor, incisor - [7, 0, 2]])
+            right = np.array([incisor, incisor + [7, 0, -2]])
+            r, shift = role_dental.axis(left, right, lower)
+            self.assertAlmostEqual(np.linalg.det(r), 1)
+            np.testing.assert_allclose(r.T @ r, np.eye(3), atol=1e-12)
+            centre = incisor @ r + shift
+            self.assertTrue(0.0 < centre[0] < 1.0)
+            self.assertLess(centre[2], incisor[2])
+            molars = np.array([[-22, -66, -23], [22, -66, -23]])
+            travel = molars @ r + shift - molars
+            self.assertLess(abs(travel[:, 0]).max(), mid / 2)
+
+    def test_mouth_colour_reaches_both_open_corners_and_stays_at_the_surface(self):
+        from atelier.role_expression import corner_pigment
+
+        x, y = np.meshgrid(np.arange(-40, 41), np.arange(-14, 14))
+        face = np.stack([x, np.where(y < 0, y + 1, y), x * 0], axis=-1).astype(float)
+        raw = np.full_like(face, [0.48, 0.24, 0.12])
+        closed = raw.copy()
+        corner_pigment(face, 14, closed)
+        np.testing.assert_array_equal(raw, closed)
+        # Two different opening widths. Every upper row rides with the lip.
+        face[14:, 16:70, 1] += 7
+        open_ = raw.copy()
+        corner_pigment(face, 14, open_)
+        for i in (18, 67):
+            self.assertTrue((open_[13:15, i, 1] < 0.16).all())
+        np.testing.assert_array_equal(open_[[0, -1]], raw[[0, -1]])
+        np.testing.assert_array_equal(open_[:, [11, 40, 73]], raw[:, [11, 40, 73]])
+
     def test_face_pigment_retains_the_lip_and_unrelated_skin(self):
         from atelier.role_expression import perioral_tone
 

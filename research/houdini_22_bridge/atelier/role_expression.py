@@ -126,16 +126,61 @@ def fold_light(points, neutral, raised, smile):
     return out
 
 
+def corner_pigment(chart, line, rgb):
+    """Extend the vermilion to the moving corners of the mouth.
+
+    Measure from the skin edge on each side of the opening. During a
+    smile the meridians at the corner travel up and around the canine,
+    several millimetres from the neutral pigment.
+    """
+    rows, cols = rgb.shape[:2]
+    hi = chart[line]
+    lo = chart[line - 1]
+    gap = np.linalg.norm(hi - lo, axis=-1)
+    free = np.flatnonzero(gap > 0.12)
+    if not len(free):
+        return
+    centre = cols // 2
+    # Asymmetric faces can release a different number of meridians on
+    # each side. End the taper one interval into the joined skin.
+    axis = np.arange(cols) - centre
+    ends = np.where(axis < 0, centre - free[0], free[-1] - centre)
+    u = abs(axis) / (ends + 0.55)
+    outer = fade(0.51, 0.803, u) * fade(1.074, 0.926, u)
+    for side, multiplier in (
+        (slice(0, line), 1.19),
+        (slice(line, rows), 1.0),
+    ):
+        # The lip rolls back over itself. Measure the distance along
+        # the meridian to avoid bleeding across a fold in projection.
+        strip = chart[side]
+        order = -1 if side.start == 0 else 1
+        strip = strip[::order]
+        paint = rgb[side][::order]
+        step = np.linalg.norm(np.diff(strip, axis=0), axis=-1)
+        distance = np.zeros(strip.shape[:2])
+        distance[1:] = np.cumsum(step, axis=0)
+        breadth = multiplier * (1.35 + 2.84 * fade(1.03, 0.67, u))
+        band = outer * fade(breadth + 1.5, breadth - 0.52, distance)
+        # Keep existing lip ridges and the tiny dark contact at the cut.
+        skin = fade(0.19, 0.43, paint[..., 1] / np.maximum(1e-6, paint[..., 0]))
+        pigment = band * (0.12 + 0.88 * skin)
+        paint *= np.exp(-pigment[..., None] * np.array([0.284, 0.959, 0.721]))
+
+
 def smile_paint(mask, pivot, scale):
-    from . import muse_closeup
+    from . import muse_closeup, muse_swatches
     from .stage import _vec
 
+    rows, cols, _, cuts = muse_swatches.layout(mask)
     neutral = np.array(mask.GetAttribute("primvars:displayColor").Get(), dtype=float)
     for name, amount in (("HalfSmile", 0.5), ("Smile", 1.0)):
         paint = mask.GetAttribute("primvars:" + name + "Paint")
         pigment = np.array(paint.Get(), dtype=float)
         positions = (muse_closeup.pose(mask, name) - 1000 * pivot) / scale
-        paint.Set(_vec(fold_light(positions, neutral, pigment, amount)))
+        colour = fold_light(positions, neutral, pigment, amount).reshape(rows, cols, 3)
+        corner_pigment(positions.reshape(colour.shape), cuts[1], colour)
+        paint.Set(_vec(colour))
 
 
 def perioral_tone(chart, pigment):
