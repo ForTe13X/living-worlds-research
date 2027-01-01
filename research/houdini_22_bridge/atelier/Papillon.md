@@ -15,4 +15,6 @@ The `Entrances` layer adds a performance to the selected actor for this shot. It
 
 In the screening room choose **Index nail**, **Paper keel** or either wing. `Blocking.json` carries the world position in metres, image position in pixels and depth of each point. Compare the nail and the keel through the landing. The survey tracks their actual positions, including moments when a wing hides a point.
 
+In the casting room, select **Passage** or press **B**. Try `Casting.html#Muse/passage/104//hero/scope`, then use **H** to repeat the landing with the lighter nail mesh. Press **P** for a clean still. See [Casting](Casting.md#follow-the-butterfly) for the set export.
+
 Keep `source`, `Players`, `Company`, the native scene and the neighbouring layers together when moving the shot.

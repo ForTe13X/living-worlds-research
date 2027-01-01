@@ -24,6 +24,7 @@ PRESENTATION = {
     "papillon_fold.py",
     "papillon_motion.py",
     "papillon_set.py",
+    "papillon_view.py",
     "verriere_motion.py",
     "verriere_set.py",
     "role_live.py",

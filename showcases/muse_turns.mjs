@@ -107,7 +107,13 @@ function castingMaterials(parts){
       vec3 wrap=vec3(0.23,0.126,0.09);
       vec3 scatter=max((vec3(mu)+wrap)/(1.0+wrap),vec3(0.0));
       float front=smoothstep(-.65,.12,dot(directLight.direction,geometryViewDir));
-      vec3 irradiance=mix(vec3(dotNL),scatter,.59*front)*directLight.color*mix(.23,1.0,front);
+      // Wrap only the diffuse response. The microfacet visibility term
+      // relies on the cosine going to zero at grazing angles. Without it,
+      // one bright sample can fill a whole aperture disk at the silhouette.
+      vec3 incident=directLight.color*mix(.23,1.0,front);
+      vec3 irradiance=dotNL*incident;
+      vec3 bounce=(scatter-vec3(dotNL))*(.59*front)*incident;
+      reflectedLight.directDiffuse+=bounce*BRDF_Lambert(material.diffuseColor);
     `:`
       float front=smoothstep(.01,.37,dot(directLight.direction,geometryViewDir));
       vec3 irradiance=dotNL * directLight.color * front;

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-"""One continuous walk per performer on a recorded theatre or glasshouse set."""
+"""Rehearse each performer on the set saved by the camera crew."""
 
 from __future__ import annotations
 
@@ -11,10 +11,14 @@ import numpy as np
 from . import relais_motion as motion
 from . import role_cast, take
 
-NAME = "Theatre.glb"
+VENUES = {
+    "relais": ("Theatre", "Le relais"),
+    "verriere": ("Glasshouse", "La verrière"),
+    "papillon": ("Passage", "Le papillon"),
+}
 
 
-def backdrop(path, destination, *, garden=False):
+def backdrop(path, study):
     """Keep the set and its moving curtains, leaving the cast to the player."""
     from pxr import Usd, UsdGeom, UsdSkel, Vt
 
@@ -22,7 +26,12 @@ def backdrop(path, destination, *, garden=False):
     from .forms import unit
 
     mask = Usd.StagePopulationMask()
-    location = "/Glasshouse" if garden else "/Theatre"
+    name, title = VENUES[study]
+    location = "/" + name
+    if study == "papillon":
+        from . import papillon_view
+
+        mask.Add(papillon_view.papillon_fold.ROOT)
     for prefix in (location, "/Looks"):
         mask.Add(prefix)
     stage = Usd.Stage.OpenMasked(path.as_posix(), mask)
@@ -33,7 +42,10 @@ def backdrop(path, destination, *, garden=False):
         or stage.GetTimeCodesPerSecond() != 24.0
     ):
         raise ValueError("Expected the metre-scale theatre at 24 fps")
-    scene = billet.scene_for("La verrière" if garden else "Le relais")
+    scene = billet.scene_for(title)
+    if study == "papillon":
+        return scene, papillon_view.prepare(scene, stage)
+    garden = study == "verriere"
     parts = ("Scenery", "Velvet1", "Velvet2", "Velvet3", "Velvet4")
     if garden:
         parts = ("Paris", "Pavilion", "Orangerie")
@@ -63,11 +75,10 @@ def backdrop(path, destination, *, garden=False):
         q[1:] *= np.cumprod(np.where((q[:-1] * q[1:]).sum(1) < 0, -1.0, 1.0))[:, None]
         scene.channel(index, "translation", time, np.asarray(tr))
         scene.channel(index, "rotation", time, q)
-    scene.write(destination)
-    return sum(len(m["primitives"]) for m in scene.doc["meshes"])
+    return scene, None
 
 
-def solo(actor, *, garden=False):
+def solo(actor, *, garden=False, paper=None, detail="Hero"):
     """Use the dolly of the finished shot, following just this actor's hips and eyes."""
     from pxr import Usd
 
@@ -75,20 +86,39 @@ def solo(actor, *, garden=False):
     stage.SetEditTarget(stage.GetSessionLayer())
     root = stage.GetDefaultPrim()
     if (
-        not root.GetVariantSet("detail").SetVariantSelection("Hero")
+        not root.GetVariantSet("detail").SetVariantSelection(detail)
         or root.GetVariantSet("performance").GetVariantSelection() != "Promenade"
         or stage.GetCompositionErrors()
     ):
         raise ValueError("Expected an intact walking performance")
+    if paper:
+        from . import papillon_view
+
+        scene, prop, stamp = paper
+        flight = papillon_view.perform(scene, prop, root, stamp + "-" + detail)
     walker = motion.Walker(root)
     ticks = np.arange(1, motion.LAST + 1, dtype=float)
     path = np.array([[walker.joints(t)[0], walker.gaze(t).mean(0)] for t in ticks])
     settings = SimpleNamespace(lens=1.0, rise=0.0)
     result = []
-    if garden:
+    hat = root.GetVariantSet("styling").GetVariantSelection() == "Fedora"
+    if paper:
+        from . import papillon_motion
+
+        for i, t in enumerate(ticks):
+            origin, target, lens = papillon_motion.dolly(ticks, path, t, settings, hat=hat)
+            # Only used in a narrow gate. Keep the eyes on screen and
+            # leave some space on the side of the approaching paper.
+            right = np.cross(target - origin, [0, 1, 0])
+            right /= np.linalg.norm(right)
+            eyes = path[i, 1]
+            lead = right @ (target - eyes) - np.clip(0.42 * (right @ (flight[i] - eyes)), -0.13, 0.13)
+            axis = (target - origin) / np.linalg.norm(target - origin)
+            mark, stop = papillon_motion.focus_mark(t, walker.gaze(t), flight[i], axis)
+            result.append(np.r_[origin, target, lens, lead, mark, stop])
+    elif garden:
         from . import verriere_motion as day
 
-        hat = root.GetVariantSet("styling").GetVariantSelection() == "Fedora"
         for t in ticks:
             origin, target, lens = day.dolly(ticks, path, t, settings, hat=hat)
             result.append(np.r_[origin, target, lens, day.lead_room(t)])
@@ -106,25 +136,36 @@ def publish(folder, args):
     if not take.local_entry(src, folder, "shoot.json"):
         raise ValueError("Expected a local shoot receipt")
     shot = json.loads((src / "shoot.json").read_bytes())
-    if shot["study"] not in ("relais", "verriere") or shot["count"] != motion.LAST:
-        raise ValueError("Use a recorded relay or glasshouse take")
-    garden = shot["study"] == "verriere"
-    model = "Glasshouse.glb" if garden else NAME
+    study = shot["study"]
+    if study not in VENUES or shot["count"] != motion.LAST:
+        raise ValueError("Use a recorded promenade take")
+    model = VENUES[study][0] + ".glb"
     inputs = shot["inputs"]
     for key in ("Backstage.usdc", "LICENSE"):
         if not take.local_entry(src, folder, key) or not take.match(src, {key: inputs[key]}):
             raise ValueError("Missing or changed theatre asset " + key)
     take.copy_verified(src, folder, {"LICENSE": inputs["LICENSE"]})
+    scene, prop = backdrop(src / "Backstage.usdc", study)
     cameras = {}
     for company in args.company:
         data, _, _ = role_cast.fitted(company, folder)
         for actor in data["players"].values():
             path = actor["layer"]
             stamp = data["files"][path]
-            if stamp not in cameras:
-                cameras[stamp] = solo(company / path, garden=garden)
+            if stamp in cameras:
+                continue
+            if prop:
+                # The nail has 338 points on the light model and 1442 on
+                # the close-up. Solve on the surface the viewer will see.
+                cameras[stamp] = {
+                    detail: solo(company / path, paper=(scene, prop, stamp), detail=detail)
+                    for detail in ("Stage", "Hero")
+                }
+            else:
+                cameras[stamp] = solo(company / path, garden=study == "verriere")
     take.write(folder / "Dolly.json", cameras)
-    count = backdrop(src / "Backstage.usdc", folder / model, garden=garden)
+    scene.write(folder / model)
+    count = sum(len(m["primitives"]) for m in scene.doc["meshes"])
     size, digest, pages = casting_room.card(folder / "Cards", folder / model)
     return {
         "study": "theatre",

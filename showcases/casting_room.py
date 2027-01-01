@@ -105,7 +105,7 @@ def combine(companies):
     return items
 
 
-def write_page(folder, items, modules, *, theatre=None, garden=None):
+def write_page(folder, items, modules, *, theatre=None, garden=None, passage=None):
     template = (HERE / "casting_room.html.in").read_text(encoding="utf8")
     script = muse_viewer.bundle_script(Path(modules).resolve(), "casting_room.mjs")
 
@@ -117,6 +117,7 @@ def write_page(folder, items, modules, *, theatre=None, garden=None):
         "PLAYERS": payload(items),
         "THEATRE": payload(theatre),
         "GARDEN": payload(garden),
+        "PASSAGE": payload(passage),
     }
     page = re.sub(r"@@([A-Z]+)@@", lambda match: fields[match[1]], template)
     path = folder / "Casting.html"

@@ -128,9 +128,9 @@ def arguments(argv=None):
     models.add_argument("--skin-size", type=int, choices=(2048, 4096, 8192))
     models.add_argument("--modules", type=Path, help="Add offline viewing with Three.js and esbuild")
     theatre = studies.add_parser(
-        "theatre", help="Export either set and one uncut camera move per fitted actor"
+        "theatre", help="Export a set and one uncut camera move per fitted actor"
     )
-    theatre.add_argument("--take", type=Path, required=True, help="Le relais or La verrière take with shoot.json")
+    theatre.add_argument("--take", type=Path, required=True, help="Promenade take with shoot.json")
     theatre.add_argument(
         "--company", type=Path, nargs="+", required=True, help="One or more fitted companies"
     )

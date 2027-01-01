@@ -9,7 +9,8 @@ import {studioLighting,studioMaterials} from './muse_turns.mjs';
 
 const $=id=>document.getElementById(id),view=$('stage'),message=$('status');
 const cast=JSON.parse($('players').textContent);
-const venues={theatre:JSON.parse($('theatre').textContent),garden:JSON.parse($('garden').textContent)};
+const locations={theatre:'theatre',garden:'glasshouse',passage:'passage'};
+const venues=Object.fromEntries(Object.keys(locations).map(k=>[k,JSON.parse($(k).textContent)]));
 const {clamp,degToRad:rad}=T.MathUtils;
 const mark=(button,value)=>button.setAttribute('aria-pressed',String(value));
 const el=(kind,text='')=>Object.assign(document.createElement(kind),{textContent:text});
@@ -209,11 +210,11 @@ async function openTheatre(mode){
   const venue=venues[mode];
   const source=pages(-1,venue);
   const report=progress=>{
-    if(state.mode===mode)message.textContent=(mode==='garden'?'Opening the glasshouse':'Opening the theatre')+' · '+progress+'%';
+    if(state.mode===mode)message.textContent='Opening the '+locations[mode]+' · '+progress+'%';
   };
   report(0);
   const set=await unpackModel(venue.size,async()=>(await source.next()).value,report);
-  return theatreSet(set,mode==='garden');
+  return theatreSet(set,mode);
 }
 
 // Serial loading bounds both peak decode memory and retained rigs. A rapid
@@ -322,12 +323,19 @@ function compare(){
   else{state.pin=null;choose(state.current);}
 }
 
-function pose(player,gateHeight){
+function pose(player,gateHeight,stamp){
   const {stage,wardrobe,clay,flex}=player;
-  const {model,action,mixer,position,contacts,rig}=stage;
+  const {model,mixer,position,contacts,rig}=stage;
+  const action=scenery.get(state.mode)?.paper?.action(stage,stamp)??stage.action;
+  if(player.live!==action){
+    player.live?.stop();
+    player.live=action;
+  }
   model.position.set(0,0,0);
   action.reset().play();
-  mixer.setTime((state.frame-1)/24);
+  // glTF stores key times as floats. Land exactly on the quarter-frame
+  // samples, including the contact at the end of the shot.
+  mixer.setTime(Math.fround((state.frame-1)/24));
   model.updateMatrixWorld(true);
   const root=state.mode==='figure'?player.dolly(state.frame):position('root');
   model.position.set(-root.x,0,-root.z);
@@ -433,6 +441,7 @@ function paint(limit=0){
   if(!ready)return;
   const venue=venues[state.mode],stage=!!venue,scope=document.body.classList.contains('cinema');
   if(view.dataset.mode!==state.mode)view.dataset.mode=state.mode;
+  view.toggleAttribute('data-venue',stage);
   const chosen=selections(),w=view.clientWidth,h=view.clientHeight;
   if(!w||!h)return;
   const stacked=stage&&chosen.length===2&&w/h<(scope?2:1.21);
@@ -463,7 +472,9 @@ function paint(limit=0){
   renderer.setScissorTest(true);
   for(const [slot,i] of chosen.entries()){
     const player=lights.get(i);
-    pose(player,print?print.y:height*renderer.getPixelRatio());
+    const detail=state.hero?'Hero':'Stage';
+    const stamp=venue?.layers?venue.layers[i]+'-'+detail:null;
+    pose(player,print?print.y:height*renderer.getPixelRatio(),stamp);
     const marks=$('labels').children[slot].firstElementChild;
     marks.hidden=state.mode!=='figure'||!state.rig;
     if(!marks.hidden)player.boots(marks);
@@ -472,7 +483,10 @@ function paint(limit=0){
     const gate=print?[stacked?0:slot*print.x,stacked?(1-slot)*print.y:0,print.x,print.y]:[left,bottom,width,height];
     renderer.setViewport(...gate);
     renderer.setScissor(...gate);
-    if(stage)scenery.get(state.mode).rehearse(player,venue.cameras[i],state,width,height,print);
+    if(stage){
+      const route=venue.cameras[i];
+      scenery.get(state.mode).rehearse(player,stamp?route[detail]:route,state,width,height,print,stamp,scope);
+    }
     else renderer.render(player.stage.scene,camera(player,cast[i],width,height));
     if(!slot)measure(player,width,height);
   }
@@ -609,6 +623,7 @@ function start(){
       case 'arrowright':step(1);break;
       case 't':framing(state.mode==='theatre'?'portrait':'theatre');break;
       case 'v':framing(state.mode==='garden'?'portrait':'garden');break;
+      case 'b':framing(state.mode==='passage'?'portrait':'passage');break;
       case 'f':if(venues[state.mode])$('cinema').click();break;
       case 'escape':cinema(false);share();break;
       case 'c':compare();break;

@@ -41,6 +41,12 @@ else:
 
 PAGE = "Houdini-Premiere.html"
 
+SETS = {
+    "theatre": ("relais", "Theatre"),
+    "garden": ("verriere", "Glasshouse"),
+    "passage": ("papillon", "Passage"),
+}
+
 # Keep the shot list beside the poster selection. Every frame number is one-based,
 # just like the source sequence, including the first frame after a cut.
 NOTES = {
@@ -1050,10 +1056,11 @@ class Programme:
             files.insert(1, (title + " · Hero", hero["url"]))
         return room
 
-    def theatre(self, companies, *, prefix="", glasshouse=False):
+    def theatre(self, companies, *, prefix="", venue="theatre"):
         """Match each uninterrupted dolly move by the native layer it was measured on."""
-        name = "Glasshouse" if glasshouse else "Theatre"
-        title = "La-Verriere" if glasshouse else "Le-Relais"
+        study, name = SETS[venue]
+        title = muse_cut.STILLS[study][0]
+        width = {"relais": 7, "verriere": 8, "papillon": 12}[study]
         model = name + ".glb"
         folder = self.root / prefix / name
         receipt = folder / "manifest.json"
@@ -1069,7 +1076,7 @@ class Programme:
         files = data["files"]
         if (
             data.get("study") != "theatre"
-            or data.get("set", "relais") != ("verriere" if glasshouse else "relais")
+            or data.get("set", "relais") != study
             or data["count"] != 144
             or glb["file"] != model
             or "Dolly.json" not in files
@@ -1080,6 +1087,14 @@ class Programme:
             raise ValueError("Incomplete rehearsal stage")
         assets = {key: self.asset(folder, data, key) for key in files}
         rails = json.loads(assets["Dolly.json"].read_bytes())
+
+        def paths(item):
+            if study != "papillon":
+                return (item,)
+            if not isinstance(item, dict) or item.keys() != {"Hero", "Stage"}:
+                raise ValueError("Both fittings need a measured butterfly landing")
+            return item.values()
+
         if (
             assets[model].stat().st_size != glb["size"]
             or not isinstance(rails, dict)
@@ -1089,23 +1104,25 @@ class Programme:
                 or len(path) != 144
                 or any(
                     not isinstance(frame, list)
-                    or len(frame) != (8 if glasshouse else 7)
+                    or len(frame) != width
                     or not all(type(v) in (int, float) and math.isfinite(v) for v in frame)
                     or frame[6] <= 0
-                    or (glasshouse and abs(frame[7]) >= 1)
+                    or (width >= 8 and abs(frame[7]) >= 1)
+                    or (study == "papillon" and frame[11] <= 0)
                     or frame[:3] == frame[3:6]
                     for frame in path
                 )
-                for path in rails.values()
+                for row in rails.values()
+                for path in paths(row)
             )
         ):
             raise ValueError("Invalid theatre camera or geometry")
-        cameras = []
+        layers = []
         for company in companies:
             native = company["data"]
             for actor in native["players"].values():
-                key = native["files"][actor["layer"]]
-                cameras.append(rails.get(key))
+                layers.append(native["files"][actor["layer"]])
+        cameras = [rails.get(key) for key in layers]
         if not any(cameras):
             raise ValueError("The theatre has no camera for this cast")
         return {
@@ -1113,6 +1130,7 @@ class Programme:
             "size": glb["size"],
             "pages": glb["pages"],
             "cameras": cameras,
+            **({"layers": layers} if study == "papillon" else {}),
             "download": self.url(assets[model]),
         }
 
@@ -1825,12 +1843,11 @@ def audition(root: Path, names, modules: Path) -> Path:
         if not room:
             raise ValueError(f"No recorded cast in {folder}")
         companies.append(room)
-    venue = programme.theatre(companies)
-    garden = programme.theatre(companies, glasshouse=True)
+    stages = {key: programme.theatre(companies, venue=key) for key in SETS}
     roster = casting_room.combine(companies)
     programme.verify_links()
     with tempfile.TemporaryDirectory(dir=programme.root) as scratch:
-        viewer = casting_room.write_page(Path(scratch), roster, modules, theatre=venue, garden=garden)
+        viewer = casting_room.write_page(Path(scratch), roster, modules, **stages)
         return (Path(scratch) / viewer).replace(programme.root / viewer)
 
 
@@ -1858,7 +1875,7 @@ def build(
     if cast_modules and not character:
         raise ValueError("Use --character with --cast-modules")
     roster = []
-    venue = garden = None
+    stages = {}
     entries = {}
     first = poste or Path("Poste-Restante")
     cast = avatar or Path("Rebel-Muse-Avatar")
@@ -1952,13 +1969,12 @@ def build(
                 companies = [refit] if refit else [item for item in (company, spectrum) if item]
                 roster = casting_room.combine(companies)
                 prefix = "Promenade" if refit else ""
-                venue = programme.theatre(companies, prefix=prefix)
-                garden = programme.theatre(companies, prefix=prefix, glasshouse=True)
                 lead = companies[0]
-                if venue:
-                    lead["files"].append(("Theatre · 3D set", venue["download"]))
-                if garden:
-                    lead["files"].append(("Glasshouse · 3D set", garden["download"]))
+                for key, (_, name) in SETS.items():
+                    venue = programme.theatre(companies, prefix=prefix, venue=key)
+                    if venue:
+                        stages[key] = venue
+                        lead["files"].append((name + " · 3D set", venue["download"]))
                 lead["url"] = "Casting.html"
                 lead["files"].insert(0, ["Combined cast · 3D", lead["url"]])
             if refit:
@@ -2054,9 +2070,7 @@ def build(
         tmp = Path(scratch) / PAGE
         tmp.write_text(page, encoding="utf8", newline="\n")
         if roster:
-            viewer = casting_room.write_page(
-                Path(scratch), roster, cast_modules, theatre=venue, garden=garden
-            )
+            viewer = casting_room.write_page(Path(scratch), roster, cast_modules, **stages)
             (Path(scratch) / viewer).replace(root / viewer)
         tmp.replace(destination)
     return destination

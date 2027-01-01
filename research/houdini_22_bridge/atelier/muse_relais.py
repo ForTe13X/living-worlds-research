@@ -51,13 +51,15 @@ def schedule(study, keys, lead=None):
         if player not in keys:
             raise ValueError("Unknown player for the walk: " + player)
         if study == "papillon":
+            from . import papillon_motion
+
             return Shoot(
                 study,
                 "Papillon.md",
                 "Passage",
                 "OpalLamps",
                 "Skylight",
-                2.78,
+                papillon_motion.IRIS,
                 (verriere_motion.MARK,),
                 (player,),
             )

@@ -11,6 +11,7 @@ from .papillon_act import ease
 from .relais_motion import LAST, SHUTTER, Walker
 
 MARK = verriere_motion.MARK
+IRIS = 2.78
 
 
 def direction(node):
@@ -84,6 +85,15 @@ def paper_marks(walker):
     return marks
 
 
+def focus_mark(t, eyes, paper, axis, iris=IRIS):
+    """Carry the focus point in world space so a second camera can orbit it."""
+    near, far = eyes[np.argsort(eyes @ axis)]
+    face = 0.81 * near + 0.19 * far - 0.006 * axis
+    rack = ease(85, 98, t) * ease(117, 103, t)
+    stop = ease(73, 95, t) * ease(124, 108, t)
+    return face + 0.87 * rack * (paper - face), iris * (1 + 1.24 * stop)
+
+
 def follow(stage, p):
     from pxr import UsdGeom
 
@@ -99,12 +109,8 @@ def follow(stage, p):
             t = frame + offset
             origin, target, lens = dolly(ticks, path, t, p, hat=hat)
             axis = unit(target - origin)
-            eye = (walker.gaze(t) - origin) @ axis
-            face = 0.81 * min(eye) + 0.19 * max(eye) - 0.006
             paper = np.asarray(butterfly.ComputeLocalToWorldTransform(t))[3, :3]
-            rack = ease(85, 98, t) * ease(117, 103, t)
-            focus = face + 0.87 * rack * ((paper - origin) @ axis - face)
-            stop = ease(73, 95, t) * ease(124, 108, t)
+            mark, stop = focus_mark(t, walker.gaze(t), paper, axis, p.iris)
             cam = camera(
                 stage,
                 "Dolly",
@@ -112,8 +118,8 @@ def follow(stage, p):
                 target,
                 lens=lens,
                 aspect=2.0,
-                focus=focus,
-                fstop=p.iris * (1 + 1.24 * stop),
+                focus=(mark - origin) @ axis,
+                fstop=stop,
                 frame=t,
             )
     cam.GetShutterOpenAttr().Set(SHUTTER[0])

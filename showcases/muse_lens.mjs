@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: MIT
-// L'heure bleue. The actor crosses the lamps, with the rain behind her.
-// Expose the entire street behind the silhouette before closing the iris.
+// Expose the complete street and a transparent performance separately.
+// Each layer has its own depth. A far lamp never samples the actor's face.
 import * as T from 'three';
 
-export function trackingLens(renderer,{actor,room,rain}){
+export function splitLens(renderer,{samples=4,shader='',finish=''}={}){
   if(!renderer.extensions.has('EXT_color_buffer_float'))return null;
   const size=new T.Vector2();
   function layer(){
     return new T.WebGLRenderTarget(1,1,{
       type:T.HalfFloatType,generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter,
-      samples:Math.min(4,renderer.capabilities.maxSamples),
+      samples:Math.min(samples,renderer.capabilities.maxSamples),
       depthTexture:new T.DepthTexture(1,1)
     });
   }
@@ -30,6 +30,7 @@ export function trackingLens(renderer,{actor,room,rain}){
         gl_Position=vec4(position,1.);
       }`,
     fragmentShader:`
+      ${shader}
       uniform sampler2D figure,street,actorZ,streetZ;
       uniform vec2 size,clip;
       uniform float focus,radius;
@@ -85,6 +86,7 @@ export function trackingLens(renderer,{actor,room,rain}){
           result+=(1.-fg.a)*bg;
         }
         gl_FragColor=vec4(result,1.);
+        ${finish}
         #include <colorspace_fragment>
       }`
   });
@@ -92,8 +94,9 @@ export function trackingLens(renderer,{actor,room,rain}){
   screen.frustumCulled=false;
   const ortho=new T.OrthographicCamera(-1,1,1,-1,0,1);
 
-  return function expose(scene,camera,row){
-    renderer.getDrawingBufferSize(size);
+  function prepare(camera,row,w,h){
+    if(w&&h)size.set(w,h);
+    else renderer.getDrawingBufferSize(size);
     figure.setSize(size.x,size.y);
     street.setSize(size.x,size.y);
     const p=camera.projectionMatrix.elements;
@@ -103,6 +106,20 @@ export function trackingLens(renderer,{actor,room,rain}){
     uniforms.radius.value=size.x*p[0]*focal/(4*row.stop*(row.focus-focal));
     uniforms.focus.value=row.focus;
     uniforms.clip.value.set(p[10],p[14]);
+  }
+  return {
+    figure,street,prepare,
+    project(){renderer.render(screen,ortho);},
+    park(){figure.setSize(1,1);street.setSize(1,1);}
+  };
+}
+
+export function trackingLens(renderer,{actor,room,rain}){
+  const lens=splitLens(renderer);
+  if(!lens)return null;
+  const {figure,street}=lens;
+  return function expose(scene,camera,row){
+    lens.prepare(camera,row);
     const sky=scene.background;
     // The figure alone casts the moving shadow. Render it first with
     // transparent black, then let the set receive the same shadow map.
@@ -121,6 +138,6 @@ export function trackingLens(renderer,{actor,room,rain}){
       scene.background=sky;
       renderer.setRenderTarget(null);
     }
-    renderer.render(screen,ortho);
+    lens.project();
   };
 }

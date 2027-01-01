@@ -973,34 +973,45 @@ class PremiereTests(unittest.TestCase):
         self.assertEqual(rehearsal["download"], "Theatre/Theatre.glb")
         # A glasshouse uses the same actors and clock. The eighth
         # value is signed lead room, and can cross zero during the turn.
-        glass = self.root / "Glasshouse"
         daylight = {b: [row + [-0.061] for row in paths[b]]}
 
-        def spring():
+        def solo(venue="garden", rails=daylight):
+            study, folder = premiere.SETS[venue]
+            name = folder + ".glb"
             record(
-                glass,
-                {"Cards/1.js": b"card", "Glasshouse.glb": theatre, "Dolly.json": json.dumps(daylight).encode()},
-                glb=dict(glb, file="Glasshouse.glb"),
+                self.root / folder,
+                {"Cards/1.js": b"card", name: theatre, "Dolly.json": json.dumps(rails).encode()},
+                glb=dict(glb, file=name),
                 study="theatre",
-                set="verriere",
+                set=study,
                 count=144,
                 players=1,
                 source_sha256=b,
             )
 
-        spring()
-        window = self.programme.theatre(casts, glasshouse=True)
+        # Keep both contact solves on the same performer even in a partial roster.
+        camera = [step + [0, 1.37, 2.4, 2.78] for step in daylight[b]]
+        solo("passage", {b: {"Stage": camera, "Hero": camera}})
+        paper = self.programme.theatre(casts, venue="passage")
+        self.assertEqual(paper["layers"], [a, b, c])
+        self.assertEqual(paper["cameras"][1]["Stage"][103][-1], 2.78)
+        solo("passage", {b: {"Hero": camera}})
+        with self.assertRaisesRegex(ValueError, "Both fittings"):
+            self.programme.theatre(casts, venue="passage")
+
+        solo()
+        window = self.programme.theatre(casts, venue="garden")
         self.assertEqual(window["cameras"], [None, daylight[b], None])
         self.assertEqual(window["download"], "Glasshouse/Glasshouse.glb")
         daylight[b][57].pop()
-        spring()
+        solo()
         with self.assertRaisesRegex(ValueError, "camera"):
-            self.programme.theatre(casts, glasshouse=True)
+            self.programme.theatre(casts, venue="garden")
         daylight[b][57].append(0.0)
-        spring()
+        solo()
         record(self.root / "La-Verriere" / "Houdini", {"Backstage.usdc": b"A"})
         with self.assertRaisesRegex(ValueError, "different sets"):
-            self.programme.theatre(casts, glasshouse=True)
+            self.programme.theatre(casts, venue="garden")
         (room / "Dolly.json").write_bytes(b"{}")
         with self.assertRaisesRegex(ValueError, "changed file"):
             self.programme.theatre(casts)

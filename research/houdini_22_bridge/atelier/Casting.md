@@ -24,7 +24,8 @@ The address records the player, framing, frame, camera angle, zoom, study settin
 | H | Switch between Stage and Hero meshes when both are present |
 | T | Enter the theatre or return to Portrait |
 | V | Rehearse in the glasshouse or return to the portrait |
-| F, Esc | Show or leave the 2:1 film view in Theatre or Garden |
+| B | Follow the butterfly in the Passage or return to the portrait |
+| F, Esc | Show or leave the 2:1 film view on any set |
 | +, −, R | Zoom in, zoom out or reset the camera |
 
 Use the camera button or press **P** to inspect a pose without the controls or captions. The viewer renders both sides of a comparison together, keeping the current lighting and detail level. The longest edge is up to 3,840 pixels with a total budget of 8.3 megapixels. In the theatre or garden, press **F** first to save the full 2:1 film frame. The PNG comes from the live WebGL model. Use the Karma prints for the film lighting and depth of field.
@@ -85,6 +86,17 @@ Build the garden from a recorded take and fit the camera to the current company.
 python -B $run --out-dir "$edition/Promenade/Glasshouse" theatre --take "$work/Glass" --company "$edition/Promenade/Studio"
 python -B showcases/houdini_premiere.py "$edition/Promenade" --cast-only Studio --cast-modules "$work/node_modules"
 ```
+
+## Follow the butterfly
+
+Open `Casting.html#Muse/passage/104//hero/scope` for the landing. Start at 58 to see the glance before the reach. **F** opens the film gate. On devices with floating point render targets, the lens follows the focus pull from her eyes to the nail. Leave film view to examine the whole pose in focus. Pin a second player to see how the same direction changes with reach, height and the brim of a hat.
+
+```powershell
+python -B $run --out-dir "$edition/Promenade/Passage" theatre --take "$work/Paper" --company "$edition/Promenade/Studio"
+python -B showcases/houdini_premiere.py "$edition/Promenade" --cast-only Studio --cast-modules "$work/node_modules"
+```
+
+Use the recorded folder with `shoot.json` and `Backstage.usdc` for `$work/Paper`. Each detail level has its own nail surface, eye lines, flight, camera and focus mark. The Passage download includes the arcade and articulated paper in standard glTF. The browser joins their motion to the selected actor using the fitted layer digest and bone names. The player's own GLB retains the library walk.
 
 ## Inspect a fit before directing a close-up
 
