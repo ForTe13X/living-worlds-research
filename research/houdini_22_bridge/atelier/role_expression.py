@@ -138,7 +138,30 @@ def smile_paint(mask, pivot, scale):
         paint.Set(_vec(fold_light(positions, neutral, pigment, amount)))
 
 
-def eyelid_paint(mask):
+def perioral_tone(chart, pigment):
+    """Return the skin above the lip to the cheek's diffuse range.
+
+    Work in the unworn pigment chart. The lifted cut already has a
+    shadow on one side, and the red of the lip must retain its ridges.
+    """
+    x, y, z = chart.T
+    a = np.abs(x)
+    mask = (a < 37) & (z > -14) & (y > -68) & (y < -39)
+    x, y, z = a[mask], y[mask], z[mask]
+    patch = pigment[mask]
+    r, g, _ = patch.T
+    skin = fade(0.218, 0.395, g / np.maximum(r, 1e-6))
+    bow = fade(-39, -48, y) * fade(-68, -58, y) * fade(-14, 0, z) * fade(37, 26, x)
+    corner = spot((x - 22.4) / 7.8, (y + 54.3) / 8.2)
+    width = bow * skin
+    # Compress painted highlights before the surface catches the key.
+    # A wider shoulder on the red channel retains the warm flush.
+    gain = np.minimum(np.maximum(np.log(np.maximum(g, 0.001) / 0.211), 0.0), 0.68)
+    strength = width * (0.179 + 0.058 * corner + 0.61 * gain)
+    pigment[mask] = patch * np.exp(-strength[:, None] * np.array([0.622, 1.04, 1.13]))
+
+
+def face_paint(mask):
     from . import muse_swatches
     from .stage import _vec
 
@@ -148,6 +171,7 @@ def eyelid_paint(mask):
         pigment = mask.GetAttribute("primvars:" + name)
         rgb = np.array(pigment.Get(), dtype=float).reshape(chart.shape)
         orbital_tone(chart, rgb, cuts[3])
+        perioral_tone(chart.reshape(-1, 3), rgb.reshape(-1, 3))
         pigment.Set(_vec(rgb))
 
 

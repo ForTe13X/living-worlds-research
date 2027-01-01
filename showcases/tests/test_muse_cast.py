@@ -26,6 +26,21 @@ from atelier import (
 
 
 class HeadStructure(unittest.TestCase):
+    def test_face_pigment_retains_the_lip_and_unrelated_skin(self):
+        from atelier.role_expression import perioral_tone
+
+        p = np.array(
+            [[22, -54, 11], [-22, -54, 11], [11, -59, 19], [20, -54, -96], [11, 6, 0]], dtype=float
+        )
+        pigment = np.tile([0.678, 0.37, 0.246], (5, 1))
+        pigment[2] = [0.35, 0.068, 0.082]
+        before = pigment.copy()
+        perioral_tone(p, pigment)
+        np.testing.assert_array_equal(pigment[2:], before[2:])
+        np.testing.assert_allclose(pigment[0], pigment[1])
+        self.assertTrue(0.19 < pigment[0, 1] < 0.24)
+        self.assertTrue(0.43 < pigment[0, 0] < 0.52)
+
     def test_film_fill_follows_the_raised_cheek_and_preserves_detail(self):
         from atelier.role_expression import fold_light
 

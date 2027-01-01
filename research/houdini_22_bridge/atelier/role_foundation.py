@@ -138,7 +138,7 @@ def build(component, levels=("Stage", "Hero")):
             if fields is None:
                 fields = role_structure.fields(face, pivot, scale)
             ears(face, pivot, scale * 0.001)
-            role_expression.eyelid_paint(mask)
+            role_expression.face_paint(mask)
             for side in ("LeftEye", "RightEye"):
                 role_colour.glaze(face.GetChild(side))
             for name in ("Mask", "Mouth", "LeftBuccal", "RightBuccal", "LeftNaris", "RightNaris", "Glazes"):
