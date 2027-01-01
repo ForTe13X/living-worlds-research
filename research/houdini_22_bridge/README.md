@@ -4,7 +4,7 @@ Cleanroom, 100% MIT-licensed headless `hython` / `husk` bridge adapting **Houdin
 
 ## Rebel Muse Studio
 
-Begin with the [fitted character](atelier/Muse.md). Use the same Hero component for [the garden](atelier/Poste.md), [the bookmark](atelier/Signet.md), [the walk](atelier/Passante.md) and [the looking glass](atelier/Miroir.md). The [performance library](atelier/Muse.md#reuse-the-filmed-gestures) lifts the six roles from their original sets. [La doublure](atelier/Doublure.md) brings them together in a new studio, with an editable lens, light and synchronized footsteps. [La dame de cœur](atelier/Montage.md) assembles the original shots.
+Begin with the [fitted character](atelier/Muse.md). Use the same Hero component for [the garden](atelier/Poste.md), [the bookmark](atelier/Signet.md), [the walk](atelier/Passante.md) and [the looking glass](atelier/Miroir.md). The [performance library](atelier/Muse.md#reuse-the-filmed-gestures) lifts the six roles from their original sets. [Direct a retake](atelier/Retake.md) to edit the close-up character in KineFX and compare the isolated actor with the cast on the same film frame. [La doublure](atelier/Doublure.md) brings them together in a new studio, with an editable lens, light and synchronized footsteps. [La dame de cœur](atelier/Montage.md) assembles the original shots.
 
 ## Reuse a Houdini exposure
 

@@ -35,6 +35,42 @@ class Component(unittest.TestCase):
             self.assertEqual(1 + mark.source - role.first + shift, mark.start)
             self.assertEqual(1 + role.cue - role.first + shift, mark.frame(role.cue))
 
+    def test_retake_respects_a_blink_independent_eyes_and_cloth_channels(self):
+        import numpy as np
+        from atelier import muse_closeup as mouth
+        from atelier import muse_performance as act
+        from atelier import muse_retake as desk
+
+        channels = (*act.CHANNELS, *act.GLANCE, "SleeveTurn06", mouth.PRESS)
+        original = np.r_[
+            act.expression(0.1, 0.25, 3.0, 2.0, 0.3, 0.67),
+            0.08,
+            0.45,
+            act.aim_weights(-4.0, 2.0),
+            act.aim_weights(-6.0, 1.0),
+            0.302,
+            mouth.pressure(0.1),
+        ].astype("f")
+        self.assertTrue(np.array_equal(desk.expression(channels, original), original))
+        take = desk.expression(channels, original, 0.12, 0.75, -0.5, 7.0, -3.0)
+        w = dict(zip(channels, take, strict=True))
+        self.assertAlmostEqual(w["BlinkHalf"], 0.44)
+        self.assertAlmostEqual(w["Blink"], 0.56)
+        self.assertAlmostEqual(w[mouth.PRESS], mouth.pressure(0.22))
+        self.assertEqual(w["LiftBrow"], 0.0)
+        self.assertAlmostEqual(w["LeftEyeLookRight"], 3 / 21)
+        self.assertAlmostEqual(w["RightEyeLookRight"], 1 / 21)
+        self.assertAlmostEqual(w["RightEyeLookDown"], 0.2)
+        self.assertAlmostEqual(w["LeftEyeLookDown"], 0.1)
+        for k in ("Breeze", "TakeAir", "InFlight", "KneeL", "KneeR", "SleeveTurn06"):
+            self.assertEqual(w[k], original[channels.index(k)])
+        self.assertFalse(np.shares_memory(original, take))
+        roles = {name: part._asdict() for name, part in muse_repertoire.BY_NAME.items()}
+        marks = desk.marks(
+            muse_component.cue_sheet(roles, {"name": "Promenade", "start": 1, "end": 144, "fps": 24})
+        )
+        self.assertEqual([m["frame"] for m in marks.values()], [7, 40, 101, 240, 337, 304])
+
     def test_lacquer_follows_the_shot_when_repainted_on_a_lighter_hand(self):
         import numpy as np
         from atelier import muse_blocking, signet

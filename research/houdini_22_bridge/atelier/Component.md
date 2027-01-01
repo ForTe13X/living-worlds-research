@@ -35,6 +35,14 @@ When supplied, `La-Doublure.usdc` opens the entire film set. Keep it beside `Reb
 
 Try frame 72 for the two expressions, 101 for the garnet, 181 for the stride, 240 for the hat, 306 for the meeting of hands and 360 for the last look. The camera, lights and scene geometry travel in the set. Sound is mixed into the film.
 
+## Direct a retake
+
+A close-up package that includes the set can drive both a solo model and the entire film on one clock. In Houdini, open the new `Retake.hiplc` and choose **Director**. Key a change on **Conjuror** and switch between the model and the pair at frame 40. Each role has its own KineFX Rig Pose and recorded action.
+
+```powershell
+python -B research/houdini_22_bridge/render_atelier.py --out-dir "E:/Takes/Retake" retake --component "E:/Takes/Close-Up"
+```
+
 ## Rebuild
 
 Run from the project root with the Studio performance library.

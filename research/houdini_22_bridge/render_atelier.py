@@ -76,6 +76,10 @@ def arguments(argv=None):
     component.add_argument(
         "--close-up", action="store_true", help="Offer the close-up sculpt alongside the filmed finish"
     )
+    retake = studies.add_parser("retake", help="Direct the packaged actor on the original 360-frame set")
+    retake.add_argument(
+        "--component", type=Path, required=True, help="Close-up component with La-Doublure.usdc"
+    )
     ensemble = studies.add_parser("ensemble", help="Carry the Studio performances into animated Hero GLBs")
     models = ensemble.add_mutually_exclusive_group(required=True)
     models.add_argument("--avatar", type=Path, help="Original walking avatar with both GLBs")
@@ -323,10 +327,11 @@ def arguments(argv=None):
         args.modules = args.modules.resolve()
         if not all((args.modules / k / "package.json").is_file() for k in ("three", "esbuild")):
             root.error("The viewer requires three and esbuild in --modules")
-    if args.study in ("sculpture", "repertoire", "ensemble", "component"):
+    if args.study in ("sculpture", "repertoire", "ensemble", "component", "retake"):
         if args.study == "ensemble" and bool(args.avatar) != bool(args.repertoire):
             root.error("Supply --component alone or --avatar and --repertoire together")
         inputs = {
+            "retake": ("component",),
             "sculpture": ("avatar", "figure", "hair"),
             "repertoire": ("avatar", "poste", "signet", "passante", "miroir"),
             "ensemble": ("component",) if getattr(args, "component", None) else ("avatar", "repertoire"),
@@ -988,6 +993,7 @@ def main():
             "repertoire",
             "ensemble",
             "component",
+            "retake",
         ) or getattr(args, "modules", None):
             env.update(HOUDINI_MAXTHREADS="10", OPENBLAS_NUM_THREADS="2")
         if args.study in ("workshop", "proof") or (args.study == "fittings" and args.cpu):
@@ -1043,6 +1049,11 @@ def main():
         record(
             folder, muse_component.publish(folder, args.repertoire, args.doublure, close_up=args.close_up)
         )
+    elif args.study == "retake":
+        from atelier import muse_retake
+
+        folder = unique_folder(args.out_dir)
+        record(folder, muse_retake.publish(folder, args.component))
     elif args.study == "ensemble":
         from atelier import muse_ensemble
 

@@ -15,15 +15,19 @@ from .muse_binding import matrices
 MUSE = "/World/Muse"
 
 
-@lru_cache(maxsize=1)
-def reader(path, revision):
+@lru_cache(maxsize=2)
+def reader(path, revision, role=""):
     # Open in a private session. Never change a variant in the shared
     # asset layer while a second instance is using it.
     stage = Usd.Stage.Open(path)
     stage.SetEditTarget(stage.GetSessionLayer())
     root = stage.GetDefaultPrim()
     choices = root.GetVariantSets()
-    choices.SetSelection("motion", "Promenade")
+    if role:
+        if not choices.SetSelection("performance", role):
+            raise ValueError("Missing performance " + role)
+    else:
+        choices.SetSelection("motion", "Promenade")
     choices.SetSelection("detail", "Stage")
     data = UsdSkel.Skeleton(root.GetChild("Rig"))
     cache = UsdSkel.Cache()
@@ -35,11 +39,11 @@ def reader(path, revision):
     return stage, cache, query, names, list(parents), rest
 
 
-def skeleton(node, frame, perform):
+def skeleton(node, frame, perform, *, source="Rebel-Muse.usda", role=""):
     import hou
 
-    path = Path(hou.hipFile.path()).with_name("Rebel-Muse.usda")
-    _, _, query, names, parents, rest = reader(path.as_posix(), path.stat().st_mtime_ns)
+    path = Path(hou.hipFile.path()).parent / source
+    _, _, query, names, parents, rest = reader(path.as_posix(), path.stat().st_mtime_ns, role)
     transforms = np.asarray(query.ComputeJointSkelTransforms(float(frame))) if perform else rest
     g = node.geometry()
     g.clear()
@@ -73,14 +77,35 @@ def choose(stage, p):
             raise ValueError(f"Failed to switch {name}")
 
 
-def from_sop(node, panel, driver, frame):
-    # Cook the SOP *before* taking the stage lock. Read only the point
-    # transforms here. The composed USD owns all materials and weights.
+def rig_pose(driver):
     geom = driver.geometry()
     names = list(geom.pointStringAttribValues("name"))
     world = np.broadcast_to(np.eye(4), (len(names), 4, 4)).copy()
     world[:, :3, :3] = np.asarray(geom.pointFloatAttribValues("transform")).reshape(-1, 3, 3)
     world[:, 3, :3] = np.asarray(geom.pointFloatAttribValues("P")).reshape(-1, 3)
+    return names, world
+
+
+def transfer(rig, anim, frame, names, world):
+    """Author the skeleton in local joint space and preserve the clip's binding order."""
+    expected = list(rig.GetJointNamesAttr().Get())
+    if len(names) != len(expected) or set(names) != set(expected):
+        raise ValueError("Rig Pose changed the joint set")
+    world = world[[names.index(n) for n in expected]]
+    paths = rig.GetJointsAttr().Get()
+    parents = UsdSkel.Topology(paths).GetParentIndices()
+    local = world.copy()
+    local[1:] = world[1:] @ np.linalg.inv(world[np.asarray(parents)[1:]])
+    if list(paths) != list(anim.GetJointsAttr().Get()):
+        raise ValueError("Unexpected joint order in the performance")
+    if not anim.SetTransforms(matrices(local[:, 3, :3], local[:, :3, :3].transpose(0, 2, 1)), frame):
+        raise ValueError("Could not publish the KineFX pose")
+
+
+def from_sop(node, panel, driver, frame):
+    # Cook the SOP *before* taking the stage lock. Read only the point
+    # transforms here. The composed USD owns all materials and weights.
+    names, world = rig_pose(driver)
     override = panel.evalParm("manual")
     if override:
         fields = [panel.evalParm(k) for k in ("smile", "blink", "gaze", "elevation", "brow", "breeze")]
@@ -94,21 +119,13 @@ def from_sop(node, panel, driver, frame):
     values = muse_performance.drape(values, names, world[:, 3, :3])
     stage = node.editableStage()
     rig = UsdSkel.Skeleton.Get(stage, MUSE + "/Rig")
-    expected = list(rig.GetJointNamesAttr().Get())
-    if len(names) != len(expected) or set(names) != set(expected):
-        raise ValueError("Rig Pose changed the joint set")
-    world = world[[names.index(n) for n in expected]]
     paths = rig.GetJointsAttr().Get()
-    parents = UsdSkel.Topology(paths).GetParentIndices()
-    local = world.copy()
-    local[1:] = world[1:] @ np.linalg.inv(world[np.asarray(parents)[1:]])
     anim = UsdSkel.Animation.Define(stage, MUSE + "/Directed")
     anim.CreateJointsAttr(paths)
     anim.CreateBlendShapesAttr(muse_performance.CHANNELS)
     anim.CreateBlendShapeWeightsAttr().Set(Vt.FloatArray.FromNumpy(values), frame)
     muse_performance.tint_driver(stage, MUSE)(values, frame)
-    if not anim.SetTransforms(matrices(local[:, 3, :3], local[:, :3, :3].transpose(0, 2, 1)), frame):
-        raise ValueError("Could not publish the KineFX pose")
+    transfer(rig, anim, frame, names, world)
     UsdSkel.BindingAPI.Apply(rig.GetPrim()).CreateAnimationSourceRel().SetTargets([anim.GetPath()])
 
 

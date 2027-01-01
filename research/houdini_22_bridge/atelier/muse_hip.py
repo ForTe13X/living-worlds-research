@@ -63,18 +63,21 @@ DEFAULTS = {
 LIVE_MODULES = ["mannequin", "muse_fit", "muse_control", "muse_performance", "muse_motion", "muse_binding"]
 
 
-def rig_graph():
-    net = hou.node("/obj").createNode("geo", "KineFX")
+def rig_graph(network="KineFX", reader=None):
+    net = hou.node("/obj").createNode("geo", network)
     net.setDisplayFlag(False)
     init = live.local_imports()
     animated = net.createNode("python", "Read_skeleton")
     animated.parm("python").set(
         init
-        + """
+        + (
+            reader
+            or """
 panel=hou.node('/stage/Director')
 controls=import_module(package+'.muse_control')
 controls.skeleton(node,controls.frame_of_pose(panel,hou.frame()),panel.evalParm('walk'))
 """
+        )
     )
     clean = net.createNode("kinefx::rigdoctor", "Joint_frames")
     clean.setInput(0, animated)
