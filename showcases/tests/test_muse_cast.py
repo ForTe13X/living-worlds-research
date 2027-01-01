@@ -351,6 +351,44 @@ class WalkingTake(unittest.TestCase):
         self.assertLess(abs(p[28, 2, 0] - 0.1), 0.01)
         np.testing.assert_allclose(np.linalg.det(r), 1.0)
 
+    def test_swing_joins_two_stances_without_moving_the_supports(self):
+        from atelier import role_sole
+
+        t = np.arange(41)
+        fixed = (t <= 7) | (t >= 33)
+        ankle = np.zeros((len(t), 3))
+        ankle[:, 1] = 0.09
+        ankle[:, 2] = np.clip((t - 7) / 26.0, 0.0, 1.0) * 0.44
+        # Two contacts with a small sideways drift, a scuff and a
+        # piecewise linear ankle trajectory.
+        ankle[:, 0] = 0.001 * t
+        floor = ankle[:, None] + [[0, -0.09, -0.035], [0, -0.09, 0.11]]
+        path = role_sole.plant(floor, ankle, fixed)
+        np.testing.assert_allclose(path[:8], np.broadcast_to(ankle[0], (8, 3)), atol=1e-10)
+        np.testing.assert_allclose(path[-8:], np.broadcast_to(ankle[-1], (8, 3)))
+        self.assertTrue((path[~fixed, 1] > 0.09).all())
+        self.assertGreater(path[20, 1], 0.108)
+        self.assertLess(np.abs(np.diff(path[:, 2], n=2)).max(), np.abs(np.diff(ankle[:, 2], n=2)).max())
+
+    def test_leg_twist_keeps_the_knee_and_ankle_fixed(self):
+        from atelier import muse_motion, role_sole, role_stride
+
+        bones = ("upperleg01", "upperleg02", "lowerleg01", "lowerleg02", "foot")
+        names = [k + "." + side for side in "LR" for k in bones]
+        p = np.zeros((29, len(names), 3))
+        p[:, :, 1] = [1, 0.78, 0.56, 0.33, 0.1] * 2
+        p[:, [1, 3, 6, 8], 0] = 0.012
+        angles = np.where(np.arange(len(p)) == 14, 9.0, 0.0)
+        r = np.repeat(muse_motion.axis_angle([0, 1, 0], angles)[:, None], len(names), axis=1)
+        old = p.copy()
+        role_sole.settle({"names": names}, p, r, role_stride.follow)
+        np.testing.assert_array_equal(p[:, ::5], old[:, ::5])
+        np.testing.assert_array_equal(p[:, 2::5], old[:, 2::5])
+        np.testing.assert_array_equal(p[:, 4::5], old[:, 4::5])
+        np.testing.assert_allclose(np.linalg.norm(p, axis=2), np.linalg.norm(old, axis=2))
+        np.testing.assert_allclose(np.linalg.det(r), 1)
+        self.assertLess(abs(r[14, 0, 0, 2]), 0.07)
+
     def test_first_roll_keeps_the_toe_on_the_floor(self):
         from atelier import role_stride
 

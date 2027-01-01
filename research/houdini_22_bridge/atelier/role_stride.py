@@ -232,7 +232,9 @@ def gesture(bind, p, r, t, style, stride, active):
     soften_spread(bind, p, r, t, active)
 
 
-def rehearse(bind, positions, rotations, times, style, sole):
+def rehearse(bind, positions, rotations, times, style, soles):
+    from . import role_sole
+
     if len(times) != 573 or not np.allclose(times, 1.0 + np.arange(573) * 0.25):
         raise ValueError("Expected 144 frames of the walking take at quarter frames")
     x, a = motion.local(bind, positions, rotations)
@@ -247,9 +249,11 @@ def rehearse(bind, positions, rotations, times, style, sole):
             a[:, j] = motion.project(follow(a[:, j], 1.21))
     balance(bind, positions, x, a, times, style, right, stride, side, walk)
     p, r = motion.world(bind, x, a)
-    targets, spin = push_off(bind, positions, rotations, times, sole)
+    targets, spin = push_off(bind, positions, rotations, times, soles["R"])
+    targets, spin = role_sole.roll(bind, targets, spin, soles, follow)
     plant(bind, targets, p, r)
     guide_knees(bind, p, r)
+    role_sole.settle(bind, p, r, follow)
     keep = [i for i, k in enumerate(bind["names"]) if k.startswith(("foot.", "toe"))]
     r[:, keep] = spin[:, keep]
     gesture(bind, p, r, times, style, stride, walk)
@@ -323,7 +327,7 @@ def perform(actor, anim, style):
     bind["bind_P"], bind["bind_R"] = split(np.asarray(rig.GetBindTransformsAttr().Get()))
     times = np.array(anim.GetRotationsAttr().GetTimeSamples())
     p, r = split(np.stack([np.asarray(query.ComputeJointSkelTransforms(t)) for t in times]))
-    p, r = rehearse(bind, p, r, times, style, fittings.shoe_points(actor, cache)["R"])
+    p, r = rehearse(bind, p, r, times, style, fittings.shoe_points(actor, cache))
     dress(actor, cache, bind, p, r)
     offsets, turns = motion.local(bind, p, r)
     channels = list(anim.GetBlendShapesAttr().Get())
