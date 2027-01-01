@@ -73,6 +73,31 @@ def roots(scalp, a, t, style):
     return scalp.surface(a, y)
 
 
+def tucked(points):
+    """Pack short fibre tips into the same last used to block the felt.
+
+    Lift depends on the root. A lock that starts below the hat can *end*
+    above the band, so constrain whole curves after curling. Work radially
+    about the skull instead of dropping a high tip down across the ear.
+    """
+    from .muse_groom import BLOCK, RADII, SIZE, SKULL, TILT
+
+    y = (points - BLOCK) @ TILT[:, 1] / SIZE[1]
+    ray = points - SKULL
+    radius = np.linalg.norm(ray / RADII, axis=-1)
+    # The facing is about 3 mm inside the last. Give it a further 1 mm
+    # for the width of the fibres. Release the comb below the flange.
+    limit = 0.951 + 0.025 * fade(6.0, 25.0, y)
+    limit += 0.151 * fade(-10.0, -20.0, y) + 0.139 * fade(-20.0, -31.0, y)
+    # A rational roll-off is tangent to the untouched section and keeps
+    # a little depth between neighbouring strands under pressure.
+    cushion = 0.026
+    excess = np.maximum(radius - limit + cushion, 0.0)
+    squeeze = excess**2 / (excess + cushion)
+    squeeze *= fade(-44.0, -31.0, y)
+    return points - ray * (squeeze / np.maximum(radius, 1.0e-6))[..., None]
+
+
 def lining(scalp, style, held, samples):
     h, w = samples
     a, t = np.meshgrid(
@@ -88,6 +113,11 @@ def lining(scalp, style, held, samples):
     )
     tint = (0.48 + 0.17 * grain + 0.064 * noise(50 * a, t * 9.0, 42)) * fade(-0.11, 0.17, t)
     q = base + d[..., None] * n
+    if held:
+        q = tucked(q)
+        s = np.roll(q, -1, axis=1) - np.roll(q, 1, axis=1)
+        t = np.gradient(q, axis=0)
+        n = unit(np.cross(s, t))
     return q, n, tint[..., None] * np.array([0.084, 0.031, 0.013])
 
 
@@ -174,6 +204,8 @@ def locks(scalp, style, held, tufts, strands, steps, seed=1273):
             9.25 * np.sin(2.51 * s) + 2.8 * s + radius * 0.29 * np.sin(phi + 0.44),
         )
         q += (p + lobe - q) * roll[..., None]
+    if held:
+        q = tucked(q)
     w = (
         (0.111 + 0.171 * random() ** 1.41)
         * (0.57 + 0.43 * short)
@@ -212,7 +244,7 @@ def fringe(scalp, style, held, count):
     q += n * (ridge * (0.68 if held else 1.0))[..., None]
     width = (0.041 + 0.085 * pick() ** 1.57) * fade(-0.09, 0.32, s) * fade(1.083, 0.72, s)
     level = (0.41 + 0.98 * pick()) * (0.71 + 0.24 * s + 0.23 * pick())
-    return q, width, level[..., None] * np.array([0.096, 0.039, 0.016])
+    return tucked(q) if held else q, width, level[..., None] * np.array([0.096, 0.039, 0.016])
 
 
 def cut(actor, role, level, pivot, scale, held):

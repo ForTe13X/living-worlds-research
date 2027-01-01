@@ -188,3 +188,18 @@ class CastSheet(unittest.TestCase):
             np.testing.assert_allclose(
                 role_crop.locks(shifted, style, False, 34, 8, 12)[0], q + displacement, atol=1.0e-9
             )
+
+    def test_a_lock_can_start_below_the_ribbon_and_end_behind_the_crown(self):
+        from atelier.muse_groom import BLOCK, RADII, SIZE, SKULL, TILT
+
+        roots = np.array([[64.0, -19.0, -65.0], [-74.0, -47.0, -69.0]])
+        tips = np.array([[47.5, 84.4, -29.0], [26.7, 90.2, -7.7]])
+        t = np.linspace(0, 1, 51)[None, :, None]
+        locks = roots[:, None] * (1.0 - t) + tips[:, None] * t
+        fitted = role_crop.tucked(locks)
+        np.testing.assert_array_equal(fitted[:, 0], roots)
+        above = (fitted - BLOCK) @ TILT[:, 1] / SIZE[1] > 0
+        self.assertTrue(above[:, -1].all())
+        self.assertLess(np.linalg.norm((fitted[above] - SKULL) / RADII, axis=-1).max(), 0.98)
+        # The last two stations must not collapse onto a flat clipped tip.
+        self.assertGreater(np.linalg.norm(fitted[:, -1] - fitted[:, -2], axis=1).min(), 0.1)
