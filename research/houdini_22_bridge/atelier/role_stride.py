@@ -162,6 +162,46 @@ def guide_knees(bind, p, r):
         r[:, chain] = turn[:, None] @ r[:, chain]
 
 
+def soften_spread(bind, p, r, t, active):
+    """Let the separate knuckles converge in the plane of the palm."""
+    from . import muse_hands
+
+    rest = dict(zip(bind["names"], bind["bind_P"], strict=True))
+    release = fade(41, 58, t) * fade(83, 63, t)
+    for side, sign in zip("LR", (1, -1), strict=True):
+        _, palm, _ = muse_hands.local_frame(rest, side)
+        wrist = bind["names"].index("wrist." + side)
+        axis = r[:, wrist] @ bind["bind_R"][wrist].T
+        weight = 0.936 - 0.073 * active - (0.078 + 0.04 * sign) * release
+        for i, arc in enumerate((18.2, 15.1, 1.71, -8.03, -16.52), 1):
+            motion._turn(bind, p, r, axis, f"finger{i}-1.{side}", palm[:, 2], weight * sign * arc)
+
+
+def finger_curl(stride, active, times, curl):
+    """Let each hand change shape as that arm passes the hip.
+
+    Resolve one curve per joint. The outer fingers settle more deeply
+    than the index, and the fingertip follows the knuckle. A small,
+    asymmetric release accompanies the glance and the final stop.
+    """
+    curl = 0.67 + 0.008 * (curl - 23.0)
+    settle = 1.0 - active
+    glance = fade(42.0, 59.0, times) * fade(91.0, 67.0, times)
+    profile = np.array([0.68, 0.76, 0.97, 1.075, 1.12])
+    out = np.empty((len(times), 2, 5, 3))
+    for joint in range(3):
+        for digit in range(5):
+            # The index leads the release. Delay is in frames at 24 fps.
+            delay = 1.94 + 0.29 * digit + 0.52 * joint
+            trail = follow(stride, 1.73, delay)
+            for hand, side in enumerate((1.0, -1.0)):
+                rest = 0.043 * side - 0.11 * settle
+                relax = (0.172 - side * 0.084) * glance if digit < 2 else 0.04 * glance
+                flex = side * 0.104 * trail - relax
+                out[:, hand, digit, joint] = profile[digit] * (curl + rest + flex)
+    return np.clip(out, 0.125, 1.265)
+
+
 def gesture(bind, p, r, t, style, stride, active):
     """Let the elbow follow the shoulder and the hand follow the forearm."""
     chest = bind["names"].index("spine02")
@@ -188,9 +228,8 @@ def gesture(bind, p, r, t, style, stride, active):
         turn(wrist, [1, 0, 0], 3.18 * follow(lobe, 1.3, 2.35) + 2.15 * s * accent)
         turn(wrist, [0, 1, 0], s * (1.95 * relax + 3.15 * lag))
         turn(wrist, [0, 0, 1], s * (1.65 - 2.47 * lobe))
-    grip = 0.57 + 0.009 * (style.mood_hand_curl - 23.0) + 0.085 * follow(stride, 1.82, 2.27)
-    grip -= 0.16 * (1.0 - active)
-    motion.hands(bind, p, r, grip)
+    motion.hands(bind, p, r, finger_curl(stride, active, t, style.mood_hand_curl))
+    soften_spread(bind, p, r, t, active)
 
 
 def rehearse(bind, positions, rotations, times, style, sole):

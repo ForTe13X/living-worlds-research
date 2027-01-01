@@ -164,6 +164,62 @@ class HeadStructure(unittest.TestCase):
 
 
 class WalkingTake(unittest.TestCase):
+    def test_the_hands_release_in_opposition_and_distal_joints_follow_the_knuckle(self):
+        from atelier import muse_motion, role_stride
+
+        t = 1 + np.arange(573) * 0.25
+        # An isolated swing, clear of the glance and the brakes.
+        lead = np.exp(-(((t - 27) / 4) ** 2))
+        f = role_stride.finger_curl(lead, np.ones_like(t), t, 23)
+        self.assertEqual(f.shape, (len(t), 2, 5, 3))
+        self.assertTrue(f[116, 0, 2, 0] > f[0, 0, 2, 0])
+        self.assertTrue(f[116, 1, 2, 0] < f[0, 1, 2, 0])
+        self.assertGreater(f[:, 0, 2, 2].argmax(), f[:, 0, 2, 0].argmax())
+        self.assertGreater(f[0, 0, 4, 0], f[0, 0, 1, 0])
+
+        # Exercise the actual local transforms on both sides. Retain the
+        # scalar and shared curve interfaces used by the older films.
+        names = ["root", "finger3-1.L", "finger3-1.R"]
+        bind = {
+            "names": names,
+            "parents": [-1, 0, 0],
+            "bind_R": np.tile(np.eye(3), (3, 1, 1)),
+            "bind_P": np.array([[0, 0, 0], [1, 0, 0], [-1, 0, 0]]),
+        }
+
+        def rotate(grip):
+            p = np.zeros((len(t), 3, 3))
+            r = np.tile(np.eye(3), (len(t), 3, 1, 1))
+            muse_motion.hands(bind, p, r, grip)
+            return r
+
+        np.testing.assert_allclose(rotate(0.64), rotate(np.full(len(t), 0.64)), atol=1e-10)
+        turn = rotate(f)
+        for i in (0, 1):
+            np.testing.assert_allclose(turn[:, 1 + i], rotate(f[:, i, 2, 0])[:, 1 + i])
+        with self.assertRaisesRegex(ValueError, "sample"):
+            rotate(f[:10])
+
+    def test_vest_keeps_the_front_plane_over_the_broad_pattern_block(self):
+        build = role_sheet.Build(frame=1, chest=0.61, shoulder=0.45, seat=0.29, waist=0.56)
+        field = role_form.Field(np.zeros(3), 1, role_form.body(build))
+        # Vest front from waist to upper chest, then a boot and the other cuff.
+        sample = np.array(
+            [
+                [0.07, 1.15, 0.12],
+                [0.07, 1.27, 0.157],
+                [0.07, 1.33, 0.155],
+                [0.09, 0.08, 0.1],
+                [-0.59, 1.07, 0.09],
+            ]
+        )
+        revised, _ = field.apply(sample, np.tile([0, 0, 1.0], (len(sample), 1)))
+        self.assertLess(np.ptp(revised[:3, 2]), 0.014)
+        self.assertGreater(revised[2, 0], sample[2, 0])
+        np.testing.assert_allclose(sample[-2:], revised[-2:], atol=1e-5)
+        base = role_form.Field(np.zeros(3), 1, role_form.body(role_sheet.Build()))
+        np.testing.assert_array_equal(sample, base.apply(sample)[0])
+
     def test_profile_replays_after_export_and_distinguishes_a_refit(self):
         from atelier import role_reuse
 

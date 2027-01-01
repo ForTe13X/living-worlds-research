@@ -332,12 +332,16 @@ def lower_sleeves(bind, wardrobe, positions, rotations):
 
 
 def hands(bind, positions, rotations, grip=1.0):
-    """Articulate fifteen phalanges per hand, relative to a moving wrist."""
+    """Curl fingers relative to a moving wrist using one or thirty curves."""
     from .muse_hands import FLEX
 
     flex = np.array(
         [[6.0, 11.0, 9.0], [13.0, 21.0, 12.0], [17.0, 26.0, 13.0], [21.0, 31.0, 15.0], [23.0, 34.0, 18.0]]
     )
+    scales = np.asarray(grip)
+    individual = scales.ndim == 4
+    if individual and scales.shape != (len(positions), 2, 5, 3):
+        raise ValueError("Expected one curl per sample, hand, digit and joint")
     for i, name in enumerate(bind["names"]):
         if not name.startswith("finger"):
             continue
@@ -345,7 +349,8 @@ def hands(bind, positions, rotations, grip=1.0):
         hinge = int(name[8]) - 1
         side = 1.0 if name.endswith(".L") else -1.0
         axis = FLEX[finger, hinge] * [1.0, side, side]
-        angle = flex[finger, hinge] * grip
+        weight = scales[:, int(side < 0), finger, hinge] if individual else scales
+        angle = flex[finger, hinge] * weight
         parent = bind["parents"][i]
         base = rotations[:, parent] @ bind["bind_R"][parent].T
         rotations[:, i] = base @ axis_angle(axis, angle) @ bind["bind_R"][i]

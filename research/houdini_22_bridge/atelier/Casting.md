@@ -31,14 +31,14 @@ The fitter recovers the jaw arc from the lower crowns in three authored poses. I
 
 ## Direct the walk
 
-The company shares the 144-frame **Promenade**. Watch the first step at 14–24, the half-turn around 61 and the stop at 121–139. The right heel rises around the moving contact patch before the toe lifts. Pelvic height is limited by both leg lengths. Each knee follows a smoothed direction around the hip-to-ankle line. Shoulder, elbow and wrist follow with increasing delays. The fitter samples the hands, cuffs and sleeves against that player's clothes and drives each trouser fold from the final bend.
+The company shares the 144-frame **Promenade**. Watch the first step at 14–24, the half-turn around 61 and the stop at 121–139. The right heel rises around the moving contact patch before the toe lifts. Pelvic height is limited by both leg lengths. Each knee follows a smoothed direction around the hip-to-ankle line. Shoulder, elbow and wrist follow with increasing delays. Each hand responds to its own swing. The outer fingers curl deeper than the index and the fingertips follow the knuckles. As the arm slows, the fingers converge in the plane of the palm. The fitter samples the hands, cuffs and sleeves against that player's clothes and drives each trouser fold from the final bend.
 
 Edit these fields directly in `animation_profile` and fit again. Values guide the performance. The solver blends them with the recorded motion, so an angle is not a hard limit on the result.
 
 | Measurements | Effect |
 | --- | --- |
 | `arm_swing_deg`, `arm_clearance_deg`, `elbow_base_deg` | Reach and separation of the arms |
-| `mood_hand_curl` | Grip during the swing |
+| `mood_hand_curl` | Base curl for both hands from 0 to 75. Each of the thirty finger joints follows its own curve. |
 | `smile_peak` | Mouth opening at the height of each smile in the walk, from 0 to 1 |
 | `smile_delay_frames` | Lead or delay the smile by up to eight frames at 24 fps. Positive values delay it. |
 | `pelvis_bob_m`, `pelvis_sway_deg`, `pelvis_twist_deg` | Rise, transfer of weight and rotation |

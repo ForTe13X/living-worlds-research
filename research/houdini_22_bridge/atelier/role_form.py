@@ -215,6 +215,19 @@ def portrait(face, age, frame=0):
 def body(build):
     """Dress form in metres. Leave the planted shoes, wrists and collar still."""
     stock = build.frame
+    # A broad rib cage carries the fullness of the vest towards its
+    # upper edge. Ease the silhouette into the placket so extra chest
+    # depth doesn't restore the fitted darts of the original pattern.
+    broad = max(0, stock)
+    yield (0, 1.188, 0.135), (0.149, 0.09, 0.126), (0, 0, 0.009 * broad)
+    yield (0, 1.278, 0.138), (0.039, 0.057, 0.093), (0, 0, 0.004 * broad)
+    for s in (-1, 1):
+        yield (
+            (0.079 * s, 1.302, 0.143),
+            (0.068, 0.083, 0.105),
+            (0.003 * s * broad, 0.006 * broad, -0.013 * broad),
+        )
+        yield (0.084 * s, 1.361, 0.107), (0.086, 0.089, 0.143), (0.007 * s * broad, 0, 0)
     for sign in (-1, 1):
         yield (0.164 * sign, 1.369, 0.008), (0.119, 0.174, 0.24), (0.021 * stock * sign, 0.012 * stock, 0)
         yield (0.066 * sign, 1.27, 0.147), (0.068, 0.072, 0.066), (0, 0, -0.022 * stock)
