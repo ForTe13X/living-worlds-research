@@ -68,8 +68,10 @@ NOTES = {
             (22, "First light"),
             (61, "Over her shoulder"),
             (81, "Second light"),
+            (92, "In passing"),
             (117, "Recognition"),
             (134, "The smile"),
+            (143, "The last look"),
         ],
     },
     "sourire": {
@@ -554,12 +556,16 @@ class Programme:
         ]
         return record, files
 
-    def print_set(self, folder, *, shot=None, release=None):
+    def print_set(self, folder, *, shot=None, release=None, take="doublure"):
+        stem, count, size = {
+            "doublure": ("La-Doublure", 360, (3888, 2160)),
+            "bleue": ("Heure-Bleue", 144, (3840, 1920)),
+        }[take]
         if not (folder / "manifest.json").is_file():
             return {}
         photos = manifest(folder / "manifest.json")
         if (
-            photos.get("take") != "doublure"
+            photos.get("take") != take
             or not photos.get("source_shoot_sha256")
             or (shot and photos.get("source_shoot_sha256") != shot)
             or (
@@ -570,9 +576,9 @@ class Programme:
         result = {}
         for name in sorted(photos["files"]):
             frame = int(Path(name).stem.split("-")[-1])
-            if not 1 <= frame <= 360 or name != f"La-Doublure-{frame:03d}.png":
+            if not 1 <= frame <= count or name != f"{stem}-{frame:03d}.png":
                 raise ValueError(f"Unexpected studio print {name}")
-            result[frame] = self.plate(folder, photos, name, (3888, 2160))
+            result[frame] = self.plate(folder, photos, name, size)
         return result
 
     def plate(self, folder, record, name, size):
@@ -714,6 +720,9 @@ class Programme:
                 or (film.is_file() and proof.get("source_shoot_sha256") != file_digest(film))
             ):
                 raise ValueError("Use the close-up rehearsal from this set")
+            if "Camera.json" in proof["files"]:
+                camera = json.loads(self.asset(layout, proof, "Camera.json").read_bytes())
+                entry["centres"] = muse_cut.detail_path("doublure", camera, frames)
             page = self.asset(layout, proof, "Layout.html")
             entry.update(rehearsal=self.url(page), playerMB=round(page.stat().st_size / 1e6))
         return entry
@@ -845,6 +854,7 @@ class Programme:
             stages.append({k: cut[k] for k in ("key", "first", "last", "source")})
         film["files"].append(["Cut list", self.url(path)])
         film["stages"] = stages
+        film["centres"] = muse_cut.cut_path(shots, entries)
         if "score_sha256" not in record["sound"]:
             film["foleyOnly"] = True
         return film
@@ -878,6 +888,12 @@ class Programme:
         shot = file_digest(self.asset(source, info, "shoot.json"))
         entry = self.film(folder, study, stem, aspect, frame_count=count)
         if evening:
+            stills = self.print_set(
+                self.root / "Heure-Bleue-Stills", shot=shot, release=component, take=study
+            )
+            if stills:
+                entry.update(stills=stills, stillSize=(3840, 1920))
+                entry["files"].extend([f"Arcade {f:03d} · 3840 × 1920", url] for f, url in stills.items())
             for title, name in (("Arcade · USD", "Arcade.usdc"), ("Footsteps", "Sound.json")):
                 entry["files"].append([title, self.url(self.asset(source, info, name))])
         guides = set()
@@ -1358,6 +1374,7 @@ class Programme:
             ):
                 raise ValueError("Gesture differs from the insert")
             files.append(["Gesture and café table · GLB", self.url(self.asset(rehearsal, record, name))])
+        entry["centres"] = muse_cut.detail_path(data.get("study"), shot)
         entry["rehearsal"] = self.url(self.asset(rehearsal, record, record["page"]))
         files.extend(
             [

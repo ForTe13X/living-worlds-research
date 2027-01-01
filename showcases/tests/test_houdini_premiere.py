@@ -818,6 +818,12 @@ class PremiereTests(unittest.TestCase):
         for key, (name, _, _) in muse_cut.REELS.items():
             takes[key] = record(self.root / name / "Houdini", {"Stage.hiplc": key.encode()})
             assemblies[key] = {"frames": [None] * 360, "rehearsal": key + "/On-Set.html"}
+        camera = {
+            "size": [2280, 1368],
+            "names": ["Centre", "Left eye", "Right eye"],
+            "frames": [{"marks": [1140, 684, 1, 1090, 684, 1, 1190, 684, 1]}] * 216,
+        }
+        assemblies["poste"]["centres"] = muse_cut.detail_path("poste", camera)
         script = list(muse_cut.plan())
         for cut in script:
             key = cut["key"]
@@ -834,6 +840,10 @@ class PremiereTests(unittest.TestCase):
 
         view = project()
         self.assertTrue(view["foleyOnly"])
+        self.assertEqual(len(view["centres"]), 792)
+        self.assertIsNone(view["centres"][47])
+        self.assertAlmostEqual(view["centres"][95][1], (576 - 82) / 1024)
+        self.assertAlmostEqual(view["centres"][96][1], (576 - 24) / 1024)
 
         def local(f):
             item = next(s for s in view["stages"] if s["first"] <= f <= s["last"])
@@ -897,17 +907,34 @@ class PremiereTests(unittest.TestCase):
                 }
                 payloads = {asset: b"scene", "Notes.md": b"notes"}
                 record(pack, payloads, **release)
+                if study == "bleue":
+                    photo = self.root / (stem + "-Stills")
+                    name = "Heure-Bleue-143.png"
+                    image = {name: png((3840, 1920))}
+                    record(
+                        photo,
+                        image,
+                        source_shoot_sha256=files["shoot.json"],
+                        component_sha256=receipt,
+                        finish="CloseUp",
+                        take=study,
+                    )
                 entry = self.programme.short(actor, study)
                 self.assertEqual(len(entry["frames"]), count)
                 self.assertIn(f"{stem}-Stage/{asset}", dict(entry["files"]).values())
                 if study == "bleue":
                     self.assertIn("Arcade · USD", dict(entry["files"]))
+                    self.assertEqual(entry["stills"], {143: f"{stem}-Stills/{name}"})
+                    self.assertEqual(entry["stillSize"], (3840, 1920))
                     record(pack, payloads, **dict(release, samples=144))
                     with self.assertRaisesRegex(ValueError, "GLB"):
                         self.programme.short(actor, study)
                 record(pack, payloads, **dict(release, shoot_sha256="other"))
                 with self.assertRaisesRegex(ValueError, "GLB"):
                     self.programme.short(actor, study)
+
+        with self.assertRaisesRegex(ValueError, "Different take"):
+            self.programme.print_set(self.root / "Heure-Bleue-Stills", shot="other", take="bleue")
 
     def test_close_ups_pair_by_exposure_and_favour_the_larger_matching_print(self):
         library = record(self.root / "Repertoire", {"Repertoire.usda": b"library"})

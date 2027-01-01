@@ -28,6 +28,14 @@ Run the same command again when both rotations above have finished at equal reso
 
 As the takes arrive, the same page adds `Poste-Restante`, `Le-Signet`, `La-Passante`, `Le-Miroir` and their edit `La-Dame-de-Coeur`. Each shot must use the same Studio release. Keep all folders together when moving the page.
 
+### Inspect a performance at full detail
+
+Open `Rebel-Muse.html#closeup/240` in an edition with the studio stills. Choose **Split** and press **Z**. The two sides hold the same area under the hat brim. Drag the dividing line to compare the sculpt, hair and eyes. Try `#closeup/306` for the fingertips.
+
+The small overview shows the area in view. Drag inside it to pan, or focus it and use the arrow keys. Hold Shift for finer steps. **Enter** returns to the point tracked by the shot. The image comes from the high-resolution print when available. Press **Z** again to fit the whole frame.
+
+On a film, the magnifier pauses playback. Step through the frames with the transport buttons. The automatic centre follows points projected from the rig, including the ring, eyes and fingertips. The same coordinates follow each crop in [À ton tour](Tour.md). A frame without a visible target opens in the centre.
+
 ### Open the sculpture at a photographed angle
 
 Both turns store their cameras in USD when the studio is built. The high-resolution viewer can be prepared while the frames are rendering.

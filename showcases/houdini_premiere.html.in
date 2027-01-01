@@ -664,6 +664,33 @@ dialog p { color: var(--stone); font-size: 15px; margin: 18px 0 24px; }
 @media(max-width:350px) {
   #finishes button { padding-inline:3px; font-size:12px; }
 }
+#screen[data-loupe] { overflow: hidden; }
+#screen[data-loupe] img {
+  width: var(--stock);
+  height: auto;
+  inset: var(--pan-y) auto auto var(--pan-x);
+}
+#screen[data-loupe] #mate { clip-path: inset(0 var(--mask) 0 0); }
+#framing {
+  position: absolute;
+  width: clamp(94px, 20%, 190px);
+  aspect-ratio: var(--aspect);
+  inset: auto 2% 4% auto;
+  cursor: crosshair;
+  touch-action: none;
+  overflow: hidden;
+  box-shadow: 0 0 0 1px #fbefcf96, 0 2px 12px #08050680;
+  background: #120e0a;
+}
+#framing:focus-visible { outline: 1px solid var(--gold); outline-offset: 3px; }
+#framing img { width: 100%; height: 100%; display: block; pointer-events: none; }
+#framing span { position: absolute; border: 1px solid #fff3ce; box-shadow: 0 0 0 250px #130e0a7a; }
+@media (max-width: 380px) {
+  #transport:has(#loupe:not([hidden])) .extent,
+  #transport:has(#loupe:not([hidden])) .posterLabel { display:none; }
+  #transport:has(#loupe:not([hidden])) .counter { min-width: 4ch; text-align: center; }
+  #transport:has(#finishes:not([hidden])) button[data-finish] { padding-inline: 3px; font-size: 12px; }
+}
 </style>
 </head>
 <body>
@@ -680,6 +707,8 @@ dialog p { color: var(--stone); font-size: 15px; margin: 18px 0 24px; }
   <symbol id="silent" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3Zm13 1 5 5m-5 0 5-5"/></symbol>
   <symbol id="speaker" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3Zm13 0a5.4 5.4 0 0 1 0 6m3-9a9.3 9.3 0 0 1 0 12"/></symbol>
   <symbol id="repeat" viewBox="0 0 24 24"><path d="M3 12V9a3 3 0 0 1 3-3h13m-3-3 3 3-3 3m5 3v3a3 3 0 0 1-3 3H5m3 3-3-3 3-3"/></symbol>
+  <symbol id="reduce" viewBox="0 0 24 24"><circle cx="10.1" cy="10.1" r="6.9"/><path d="m15.1 15.1 6 6M7 10h6"/></symbol>
+  <symbol id="magnify" viewBox="0 0 24 24"><circle cx="10.1" cy="10.1" r="6.9"/><path d="m15.1 15.1 6 6M7 10h6M10 7v6"/></symbol>
   <symbol id="expand" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></symbol>
   <symbol id="contract" viewBox="0 0 24 24"><path d="M4 9h5V4m6 0v5h5m0 6h-5v5m-6 0v-5H4"/></symbol>
   <symbol id="external" viewBox="0 0 24 24"><path d="M5 19 18 6M6.5 6H18v11.5" stroke-width="1.9"/></symbol>
@@ -720,6 +749,9 @@ dialog p { color: var(--stone); font-size: 15px; margin: 18px 0 24px; }
           <input type="range" min="0" max="100" value="50" aria-label="Smiling portrait comparison" aria-describedby="splitHint">
         </div>
       </div>
+      <div id="framing" role="group" aria-label="Drag or use arrows to pan. Hold Shift for fine movement. Enter follows the shot again." tabindex="0" title="Drag to pan · Enter to follow the shot" hidden>
+        <img alt="" draggable="false"><span></span>
+      </div>
       <p id="issue" role="alert" hidden></p>
     </div>
     <div class="bar">
@@ -734,6 +766,7 @@ dialog p { color: var(--stone); font-size: 15px; margin: 18px 0 24px; }
           <button data-finish="split" aria-pressed="false">Split</button>
           <button data-finish="latest" aria-pressed="true">Close-up</button>
         </div>
+        <button id="loupe" aria-label="Full detail" title="See full detail (Z)" aria-keyshortcuts="Z" aria-pressed="false" hidden><svg aria-hidden="true"><use href="#magnify"/></svg></button>
         <button id="loop" title="Loop film" aria-label="Loop film" aria-pressed="false"><svg aria-hidden="true"><use href="#repeat"/></svg></button>
         <button id="sound" title="Turn on sound (M)" aria-label="Sound" aria-pressed="false"><svg aria-hidden="true"><use href="#silent"/></svg></button>
       </div>
@@ -879,8 +912,92 @@ function current(button, selected) {
 const finishes = byId("finishes"), wipe = byId("finishWipe");
 const exposure = n => entry.exposures?.[n - 1] ?? n;
 let finish = "latest", splitFilm = false;
+// The overview tracks the same part of the negative on both sides of
+// the wipe. Keep the point in image space through a jog or a resize.
+const glass = byId("loupe"), field = byId("framing"), panel = byId("screen");
+let zoomed = false, aim;
+function focusPoint() {
+  // Use the same registered crop for both sculpts, even in split view.
+  const measured = sittingFilm(id) ? programme.encore.centres : entry.centres;
+  return aim || measured?.[positions[id] - 1] || [.5,.42];
+}
+function sourceAt(work, i) {
+  return (zoomed && work.movie && work.stills?.[i + 1]) || work.frames[i];
+}
+function alignCrop() {
+  if (!zoomed) return;
+  const box = panel.getBoundingClientRect();
+  if (!box.width) return;
+  const n = positions[id];
+  const mode = panel.dataset.finish;
+  const native = entry.exposures ? (mode === "filmed" ? 3888 : entry.widths[n - 1])
+    : entry.stills?.[n] ? entry.stillSize?.[0] ?? 3888 : entry.size[0];
+  const w = Math.max(native, box.width), h = w * entry.size[1] / entry.size[0];
+  const [cx, cy] = focusPoint();
+  const x = Math.max(0, Math.min(w - box.width, Math.round(w * cx - box.width / 2)));
+  const y = Math.max(0, Math.min(h - box.height, Math.round(h * cy - box.height / 2)));
+  const edge = mode === "split" ? wipe.valueAsNumber / 100 : mode === "filmed" ? 1 : 0;
+  const set = (key, value) => panel.style.setProperty("--" + key, value + "px");
+  set("stock", w);
+  set("pan-x", -x);
+  set("pan-y", -y);
+  set("mask", Math.max(0, w - x - box.width * edge));
+  const crop = field.lastElementChild;
+  crop.style.width = box.width / w * 100 + "%";
+  crop.style.height = box.height / h * 100 + "%";
+  crop.style.left = x / w * 100 + "%";
+  crop.style.top = y / h * 100 + "%";
+  const thumb = field.firstElementChild;
+  const src = entry.exposures && mode === "filmed" ? partnerAt(n - 1) : sourceAt(entry, n - 1);
+  if (thumb.getAttribute("src") !== src) thumb.src = src;
+}
+function inspectPrint(active) {
+  zoomed = active;
+  panel.toggleAttribute("data-loupe", active);
+  field.hidden = !active;
+  glass.setAttribute("aria-pressed", active);
+  glass.title = active ? "Fit frame (Z)" : "See full detail (Z)";
+  icon(glass, active ? "reduce" : "magnify");
+  if (!active) {
+    field.firstElementChild.removeAttribute("src");
+    aim = null;
+  }
+}
+glass.onclick = () => {
+  if (glass.hidden) return;
+  inspectPrint(!zoomed);
+  hold(positions[id], true);
+  if (zoomed) field.focus({preventScroll:true});
+  else glass.focus({preventScroll:true});
+};
+function panTo(x, y) {
+  aim = [x, y].map(v => Math.max(0, Math.min(1, v)));
+  alignCrop();
+}
+field.onpointerdown = field.onpointermove = e => {
+  if (e.type === "pointerdown") field.setPointerCapture(e.pointerId);
+  if (!field.hasPointerCapture(e.pointerId)) return;
+  const box = field.getBoundingClientRect();
+  panTo((e.clientX - box.left) / box.width, (e.clientY - box.top) / box.height);
+};
+field.onkeydown = e => {
+  if (e.key === "Enter") {
+    aim = null;
+    alignCrop();
+    e.preventDefault();
+    return;
+  }
+  const vector = {ArrowUp:[0,-1], ArrowDown:[0,1], ArrowLeft:[-1,0], ArrowRight:[1,0]}[e.key];
+  if (!vector) return;
+  e.preventDefault();
+  const step = e.shiftKey ? .01 : .05;
+  const [x,y] = focusPoint();
+  panTo(x + step * vector[0], y + step * vector[1]);
+};
+new ResizeObserver(alignCrop).observe(panel);
+
 function partnerAt(i) {
-  return sittingFilm(id) ? programme.doublure.frames[i] : entry.filmed?.[i];
+  return sittingFilm(id) ? sourceAt(programme.doublure, i) : entry.filmed?.[i];
 }
 
 function comparePrints() {
@@ -916,7 +1033,7 @@ function comparePrints() {
   open.href = mode === "filmed" ? partner : entry.frames[i];
   open.querySelector("span").textContent = mode === "split" ? "Open close-up" : "Open print";
 }
-wipe.oninput = comparePrints;
+wipe.oninput = () => { comparePrints(); alignCrop(); };
 for (const option of finishes.children) {
   option.onclick = () => {
     const mode = option.dataset.finish;
@@ -1031,7 +1148,8 @@ function hold(frame = positions[id], keepPoster = false) {
   report("");
   count(frame);
   if (sittingFilm(id)) comparePrints();
-  const source = entry.frames[positions[id] - 1];
+  const source = sourceAt(entry, positions[id] - 1);
+  alignCrop();
   if (still.getAttribute("src") !== source) still.src = source;
   if (mate.hidden) {
     still.hidden = false;
@@ -1055,6 +1173,7 @@ function play() {
   if (entry.spreads || entry.exposures) return hold(positions[id] % entry.frames.length + 1);
   if (!entry.movie) return;
   if (running) return hold();
+  inspectPrint(false);
   if (splitFilm) {
     splitFilm = false;
     comparePrints();
@@ -1312,8 +1431,10 @@ function sitting(name) {
 function select() {
   const fragment = /^#([^/]+)(?:\/(\d+))?$/.exec(location.hash);
   const key = fragment?.[1];
-  const at = Number(fragment?.[2]);
-  const pinned = programme[key]?.movie && at >= 1 && at <= programme[key].frames.length;
+  const target = Number(fragment?.[2]);
+  const work = programme[key];
+  const at = work?.exposures ? work.exposures.indexOf(target) + 1 : target;
+  const pinned = (work?.movie || work?.exposures) && at >= 1 && at <= work.frames.length;
   const showFigure = key === "muse-figure" && !!programme.muse.figure;
   const next = showFigure ? "muse" : Object.hasOwn(programme, key) ? key : order[0];
   const pose = showFigure || programme.muse.figureOnly ? "figure" : pair.dataset.view === "figure" ? "both" : pair.dataset.view;
@@ -1335,8 +1456,12 @@ function select() {
   } else {
     splitFilm = false;
   }
+  if (!(sittingFilm(id) && sittingFilm(next))) {
+    inspectPrint(false);
+  }
   id = next;
   entry = programme[id];
+  glass.hidden = !entry.frames || !!entry.mate;
   if (pinned) {
     positions[id] = at;
     posters.delete(id);
@@ -1433,6 +1558,7 @@ function select() {
   }
 }
 for (const image of viewer.querySelectorAll("img")) image.onerror = () => {
+  if (image.parentElement === field) return;
   if ((image === still || image === mate) === !!entry.frames) report("Image unavailable. Keep the review folders together.");
 };
 edition.addEventListener("change", () => {
@@ -1489,12 +1615,12 @@ byId("files").onclick = () => {
     const n = positions[id] - 1;
     const title = "Frame " + pad(entry.exposures[n]) + " · ";
     if (entry.filmed[n]) files.unshift([title + "Filmed", entry.filmed[n]]);
-    files.unshift([title + "Close-up", entry.frames[n]]);
+    files.unshift([title + "Gallery link", filmFrame(id, entry.exposures[n])], [title + "Close-up", entry.frames[n]]);
   } else if (entry.movie) {
     const label = "Frame " + pad(positions[id]) + " · ";
     files.unshift([label + "Gallery link", filmFrame(id, positions[id])]);
     const still = entry.stills?.[positions[id]];
-    if (still) files.unshift([label + "3888 × 2160", still]);
+    if (still) files.unshift([label + (entry.stillSize || [3888, 2160]).join(" × "), still]);
     if (entry.mate) files.unshift([label + "Hair · PNG", entry.mate[positions[id] - 1]]);
     files.unshift([label + (entry.mate ? "Figure · PNG" : "PNG"), entry.frames[positions[id] - 1]]);
   }
@@ -1519,6 +1645,11 @@ document.addEventListener("keydown", event => {
   if (event.target === wipe && /^(Arrow|Home|End|Page)/.test(event.key)) return;
   if (event.target === pairing || event.target === edition || archive.open || event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey) return;
   const key = event.key.toLowerCase();
+  if ((key === "z" || (key === "escape" && zoomed)) && !glass.hidden) {
+    event.preventDefault();
+    if (!event.repeat) glass.click();
+    return;
+  }
   if (key === "escape" && viewer.classList.contains("theatre")) return theatre(false);
   if (key === "f" && !event.repeat) return full();
   if (/^[1-9]$/.test(key) && order[Number(key) - 1]) {

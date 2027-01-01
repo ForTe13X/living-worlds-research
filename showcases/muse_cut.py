@@ -68,3 +68,64 @@ def plan():
         first = last + 1
     if first != COUNT + 1:
         raise ValueError("Unexpected running time")
+
+
+def detail_path(study, camera, frames=None):
+    """Follow points projected from the actor in the uncut camera gate."""
+    if study not in {spec[1] for spec in REELS.values()} or not camera.get("size"):
+        return []
+    width, height = camera["size"]
+    offsets = {name: 3 * i for i, name in enumerate(camera["names"])}
+
+    def subject(n):
+        if study == "poste":
+            return ("Centre",) if n < 49 else ("Left eye", "Right eye", "Nose")
+        if study == "signet":
+            return ("finger2-3.R", "finger4-1.R")
+        if study == "passante":
+            return ("foot.L", "foot.R") if n < 28 else ("eye.L", "eye.R")
+        if study == "doublure" and 73 <= n <= 120:
+            return ("Bookmark · Index pad", "Bookmark · Garnet")
+        if study == "doublure" and 265 <= n <= 328:
+            return ("Answer · Index pad", "Visitor · Index pad")
+        if study == "bleue":
+            role = "Promenade"
+        elif study == "miroir" or n > 264:
+            role = "Answer"
+        elif n > 120:
+            role = "Salute"
+        else:
+            role = "Conjuror" if study == "smile" and n > 48 else "Reader"
+        return (role + " · Left iris", role + " · Right iris")
+
+    points = []
+    for n in frames if frames is not None else range(1, len(camera["frames"]) + 1):
+        marks = camera["frames"][n - 1].get("marks", ())
+        visible = []
+        for label in subject(n):
+            j = offsets.get(label)
+            if j is None or j + 3 > len(marks):
+                continue
+            x, y, depth = marks[j : j + 3]
+            if depth > 0 and 0 <= x < width and 0 <= y < height:
+                visible.append((x / width, y / height))
+        points.append([round(sum(axis) / len(axis), 7) for axis in zip(*visible)] if visible else None)
+    return points
+
+
+def cut_path(shots, entries):
+    """Carry the point through the edit at its original exposure, including the low camera."""
+    result = []
+    w, h = SIZE
+    for shot in shots:
+        points = entries[shot["key"]].get("centres")
+        sx, sy = shot["scale"]
+        for n in range(shot["first"], shot["last"] + 1):
+            point = points and points[n - shot["first"] + shot["source"] - 1]
+            if not point:
+                result.append(None)
+                continue
+            top = next(y for f, y in reversed(shot["tops"]) if f <= n)
+            x, y = point
+            result.append([round((x * sx - (sx - w) // 2) / w, 7), round((y * sy - top) / h, 7)])
+    return result
