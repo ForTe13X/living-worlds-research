@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import io
 import json
 import tempfile
 from pathlib import Path
@@ -175,8 +176,18 @@ def checked(path: Path, expected: str) -> Path:
     return path
 
 
-def image_size(path: Path) -> tuple[int, int]:
-    with Image.open(path) as image:
+def recorded(root: Path, data: dict, name: str) -> Path:
+    """Resolve each entry inside its already resolved take, including nested frames."""
+    if not isinstance(name, str) or name not in data["files"]:
+        raise ValueError(f"Unrecorded take asset {name!r} in {root}")
+    path = (root / name).resolve()
+    if not path.is_relative_to(root) or path.relative_to(root).as_posix() != name:
+        raise ValueError(f"Unsafe take asset {name!r}")
+    return path
+
+
+def image_size(path: Path, content: bytes | None = None) -> tuple[int, int]:
+    with Image.open(path if content is None else io.BytesIO(content)) as image:
         if image.format != "PNG" or image.n_frames != 1 or image.mode not in ("RGB", "RGBA"):
             raise ValueError(f"Expected a still RGB or RGBA print at {path}")
         size = image.size
@@ -200,19 +211,14 @@ class Programme:
 
     @staticmethod
     def asset(folder: Path, data: dict, name: str) -> Path:
-        if not isinstance(name, str) or name not in data["files"]:
-            raise ValueError(f"Unrecorded take asset {name!r} in {folder}")
-        folder = folder.resolve()
-        path = (folder / name).resolve()
-        if not path.is_relative_to(folder) or path.relative_to(folder).as_posix() != name:
-            raise ValueError(f"Unsafe take asset {name!r}")
+        path = recorded(folder.resolve(), data, name)
         return checked(path, data["files"][name])
 
     def film(
         self, folder: Path, study: str, stem: str, aspect: tuple[int, int], *, frame_count: int = 144
     ) -> dict:
         package = self.root / folder
-        archive = take_folder(package)
+        archive = take_folder(package).resolve(strict=True)
         archive_url = self.url(archive)
         path = archive / "manifest.json"
         data = manifest(path)
@@ -232,12 +238,18 @@ class Programme:
         if package != archive and (package / name).exists():
             movie = checked(package / name, data["files"][name])
         inspect_master(movie, size, 0.0, self.ffprobe, frame_count=frame_count)
+        # Numbered prints dominate the work. Read each PNG once so both
+        # checks see the same bytes and keep only one frame in memory.
         frames = []
         for i in range(1, frame_count + 1):
-            frame = self.asset(archive, data, f"frames/shot.{i:04d}.png")
-            if image_size(frame) != size:
+            name = f"frames/shot.{i:04d}.png"
+            frame = recorded(archive, data, name)
+            content = frame.read_bytes() if frame.is_file() else b""
+            if not content or hashlib.sha256(content).hexdigest() != data["files"][name]:
+                raise ValueError(f"Missing or changed file {frame}")
+            if image_size(frame, content) != size:
                 raise ValueError(f"Unexpected dimensions at frame {i} of {stem}")
-            frames.append(self.url(frame))
+            frames.append(archive_url + name)
         files = [
             ["Take folder", archive_url],
             [scene.name, self.url(scene)],

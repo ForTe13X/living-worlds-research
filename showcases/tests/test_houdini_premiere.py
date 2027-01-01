@@ -309,6 +309,8 @@ class PremiereTests(unittest.TestCase):
         self.probe.side_effect = None
         frame = "frames/shot.0002.png"
         (folder / frame).write_bytes(png((16, 9)))
+        with self.assertRaisesRegex(ValueError, "changed file .*shot.0002.png"):
+            premiere.build(self.root)
         receipt = folder / "manifest.json"
         data = premiere.manifest(receipt)
         data["files"][frame] = premiere.file_digest(folder / frame)
