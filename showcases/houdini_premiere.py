@@ -44,7 +44,7 @@ NOTES = {
         "title": "À ton tour",
         "synopsis": "A card drifts onto a bench. By nightfall, the woman in the hat has borrowed her walk.",
         "tech": "Houdini  ·  Stereo  ·  Original score",
-        "poster": 734,
+        "poster": 743,
         "shots": True,
         "cues": [
             (1, "Two sitters"),
@@ -60,7 +60,7 @@ NOTES = {
         "title": "L’heure bleue",
         "synopsis": "The lamps come on as she passes. By the second light, she knows who is following her.",
         "tech": "Karma XPU  ·  2:1  ·  Stereo foley",
-        "poster": 134,
+        "poster": 143,
         "shots": True,
         "cues": [
             (1, "Under cover"),

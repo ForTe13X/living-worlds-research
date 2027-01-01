@@ -257,9 +257,12 @@ main {
 .notes { min-width: 0; }
 #kind, #format { color: var(--gold); }
 .takeLine { display: flex; gap: 6px 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
-#sittingLink { display:inline-flex; align-items:center; gap:8px; text-decoration:none; }
+#sittingLink, #match { display:inline-flex; align-items:center; gap:8px; text-decoration:none; }
+#match[data-return]::before { content:"←"; color:var(--gold); }
+#match:not([data-return])::after { content:"→"; color:var(--gold); }
+.takeLine:has(#match[data-return]) { min-height:34px; }
 #sittingLink::after { content:"→"; color:var(--gold); }
-#edition, #pairing, #sittingLink {
+#edition, #pairing, #sittingLink, #match {
   font: 14px/1.4 "Segoe UI", system-ui, sans-serif;
   border: 0;
   border-bottom: 1px solid var(--rule);
@@ -269,8 +272,8 @@ main {
   max-width: 100%;
   cursor: pointer;
 }
-#edition:hover, #pairing:hover, #sittingLink:hover { color: var(--gold); border-color: var(--gold); }
-@media (pointer: coarse) { #edition, #pairing, #sittingLink { min-height: 44px; font-size: 16px; } }
+#edition:hover, #pairing:hover, #sittingLink:hover, #match:hover { color: var(--gold); border-color: var(--gold); }
+@media (pointer: coarse) { #edition, #pairing, #sittingLink, #match { min-height: 44px; font-size: 16px; } }
 h1 {
   font: normal clamp(47px, 4.3vw, 76px)/1.07 var(--serif);
   letter-spacing: -.045em;
@@ -754,6 +757,7 @@ dialog p { color: var(--stone); font-size: 15px; margin: 18px 0 24px; }
   <section class="notes" aria-labelledby="title">
     <div class="takeLine">
       <div id="kind" class="label"></div>
+      <a id="match" hidden></a>
       <a id="sittingLink" hidden></a>
       <select id="edition" aria-label="Full film or individual shot" hidden></select>
     </div>
@@ -929,6 +933,29 @@ for (const option of finishes.children) {
   };
 }
 
+const match = byId("match");
+const filmFrame = (key, frame) => "#" + key + "/" + frame;
+function inCut(key, frame) {
+  const shot = programme.tour?.stages.find(s =>
+    s.key === key && frame >= s.source && frame - s.source <= s.last - s.first);
+  return shot ? shot.first + frame - shot.source : 0;
+}
+function matchTake(key, frame) {
+  const back = key === "tour";
+  match.hidden = !frame;
+  byId("kind").hidden = back && !!frame;
+  match.toggleAttribute("data-return", back);
+  if (!frame) return;
+  match.href = filmFrame(key, frame);
+  match.title = programme[key].title + " · Frame " + pad(frame);
+  match.setAttribute("aria-label", "Open " + match.title);
+}
+match.onclick = () => {
+  if (running) hold();
+  // Browser Back should hold the actual frame, even from a fresh poster.
+  history.replaceState(null, "", filmFrame(id, positions[id]));
+};
+
 function count(n) {
   positions[id] = Math.min(entry.frames.length, Math.max(1, n));
   const frame = positions[id];
@@ -948,6 +975,10 @@ function count(n) {
       : entry.stages ? "Inspect " + subject + " frame " : "Inspect frame ";
     byId("pose").textContent = local ? pad(local) : "";
     byId("onSet").href = programme[key].rehearsal + (local ? "#frame=" + local : "");
+    if (programme.tour && entry.movie) {
+      if (id === "tour") matchTake(key, local);
+      else matchTake("tour", inCut(id, frame));
+    }
   }
   if (entry.spreads) {
     const [left, right] = entry.spreads[frame - 1];
@@ -1279,11 +1310,18 @@ function sitting(name) {
   prints();
 }
 function select() {
-  const key = location.hash.slice(1);
+  const fragment = /^#([^/]+)(?:\/(\d+))?$/.exec(location.hash);
+  const key = fragment?.[1];
+  const at = Number(fragment?.[2]);
+  const pinned = programme[key]?.movie && at >= 1 && at <= programme[key].frames.length;
   const showFigure = key === "muse-figure" && !!programme.muse.figure;
   const next = showFigure ? "muse" : Object.hasOwn(programme, key) ? key : order[0];
   const pose = showFigure || programme.muse.figureOnly ? "figure" : pair.dataset.view === "figure" ? "both" : pair.dataset.view;
   if (id === next) {
+    if (pinned) {
+      if (archive.open) archive.close();
+      hold(at);
+    }
     if (id === "muse" && pose !== pair.dataset.view) sitting(pose);
     return;
   }
@@ -1299,6 +1337,14 @@ function select() {
   }
   id = next;
   entry = programme[id];
+  if (pinned) {
+    positions[id] = at;
+    posters.delete(id);
+  }
+  match.hidden = true;
+  match.removeAttribute("data-return");
+  match.textContent = id === "tour" ? "Original take" : "À ton tour";
+  byId("kind").hidden = false;
   report("");
   const film = !!entry.movie, plates = !!entry.frames, album = !!entry.spreads;
   const series = album || !!entry.exposures;
@@ -1446,6 +1492,7 @@ byId("files").onclick = () => {
     files.unshift([title + "Close-up", entry.frames[n]]);
   } else if (entry.movie) {
     const label = "Frame " + pad(positions[id]) + " · ";
+    files.unshift([label + "Gallery link", filmFrame(id, positions[id])]);
     const still = entry.stills?.[positions[id]];
     if (still) files.unshift([label + "3888 × 2160", still]);
     if (entry.mate) files.unshift([label + "Hair · PNG", entry.mate[positions[id] - 1]]);

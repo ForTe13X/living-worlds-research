@@ -20,4 +20,10 @@ This 33-second film runs at 24 fps. Keep the seven original deliveries beside `A
 
 The two changes into the studio preserve the clock of the original gestures. The bookshop footsteps continue across the cut. The second walk brings the rain forward under the mirror. The last frame leads back to the first.
 
+## Follow a cut into the original scene
+
+Open `Rebel-Muse.html#tour/376` in the edition folder. Choose **Original take** to hold frame 160 in the uncropped studio picture. Advance one frame, then choose **À ton tour** to return to frame 377. The link appears where the source frame occurs in the edit. **Inspect** opens the corresponding 3D pose. The frame number in the film starts at one.
+
+To share a paused moment with someone who has the edition, open **Source files** and copy the **Gallery link**. The fragment after `#` works on their local copy. For example, `#bleue/134` opens the arcade shot directly.
+
 `Cuts.json` records each source folder, receipt digest, first exposure, scale and top crop. The aperture and camera offsets match the 1920 × 1024 gate. The prints include the source film finishes. The 3D timeline shows their underlying light and geometry. Reopen a source delivery to change the acting or the grade.
