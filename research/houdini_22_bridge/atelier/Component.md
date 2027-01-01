@@ -21,10 +21,18 @@ The native materials use MaterialX and OpenPBR. USD Preview Surface uses vertex 
 
 The root layer’s `customLayerData["rebelMuse"]` stores the cue sheet, source digests and license notices. The actor can travel as the single USDZ file. Keep the manifest for verification.
 
+## On the soundstage
+
+When supplied, `La-Doublure.usdc` opens the entire film set. Keep it beside `Rebel-Muse.usdz`. In Solaris, use a **Sublayer** LOP for the set. Look through `/Cameras/Dolly`, set the playbar to 1–360 at 24 fps and scrub the five shots. Each `/World/<role>/Player` references the same character. Its **performance** selection and time offset return the actor to the filmed gesture.
+
+Try frame 72 for the two expressions, 101 for the garnet, 181 for the stride, 240 for the hat, 306 for the meeting of hands and 360 for the last look. The camera, lights and scene geometry travel in the set. Sound is mixed into the film.
+
 ## Rebuild
 
 Run from the project root with the Studio performance library.
 
 ```powershell
-python -B research/houdini_22_bridge/render_atelier.py --out-dir "E:/Takes/Component" component --repertoire "E:/Takes/Repertoire"
+python -B research/houdini_22_bridge/render_atelier.py --out-dir "E:/Takes/Component" component --repertoire "E:/Takes/Repertoire" --doublure "E:/Takes/La-Doublure"
 ```
+
+Omit `--doublure` and its path to package just the actor.

@@ -152,7 +152,57 @@ def verify(path, cues):
             raise ValueError(f"Incomplete animation range for {name}")
 
 
-def publish(folder, source):
+def reference_offset(mark, cue):
+    """The local performance starts at 1, even if the shot started in the middle."""
+    return mark.frame(cue["sourceFirst"]) - 1
+
+
+def scene(folder, shot, receipt, cues):
+    """Put six references to one packaged actor back on their original camera marks."""
+    from pxr import Sdf, Usd, UsdSkel
+
+    from . import doublure
+
+    shot_info = (shot / "shoot.json").read_bytes()
+    data = json.loads(shot_info)
+    film = shot / "Theatre.usdc"
+    if (
+        data.get("study") != "doublure"
+        or data.get("repertoire_sha256") != receipt
+        or data["inputs"]["Theatre.usdc"] != take.digest(film)
+        or data.get("cast") != [mark._asdict() for mark in doublure.CAST]
+    ):
+        raise ValueError("Use La doublure filmed with this performance library")
+    layer = Sdf.Layer.OpenAsAnonymous(film.as_posix())
+    for mark in doublure.CAST:
+        path = "/World/" + mark.name + "/Player"
+        player = layer.GetPrimAtPath(path)
+        original = Sdf.Reference(
+            "./Company/Acting/" + mark.name + ".usdc", layerOffset=Sdf.LayerOffset(mark.frame(0))
+        )
+        if not player or player.referenceList.GetAppliedItems() != (original,):
+            raise ValueError(f"Different reference or cue for {mark.name}")
+        offset = reference_offset(mark, cues[mark.name])
+        player.referenceList.prependedItems = [
+            Sdf.Reference("./" + FILE, layerOffset=Sdf.LayerOffset(offset))
+        ]
+        player.variantSelections["performance"] = mark.name
+    name = "La-Doublure.usdc"
+    if layer.GetExternalReferences() != ("./" + FILE,) or not layer.Export((folder / name).as_posix()):
+        raise ValueError("Unable to save the studio")
+    stage = Usd.Stage.Open((folder / name).as_posix())
+    if stage.GetCompositionErrors() or not stage.GetPrimAtPath(doublure.CAMERA):
+        raise ValueError("Could not restore the studio and its camera")
+    for mark in doublure.CAST:
+        actor = stage.GetPrimAtPath("/World/" + mark.name + "/Player")
+        rig = UsdSkel.BindingAPI(actor.GetChild("Rig"))
+        sources = rig.GetAnimationSourceRel().GetTargets()
+        if len(sources) != 1 or sources[0].name != muse_repertoire.BY_NAME[mark.name].action:
+            raise ValueError(f"Unexpected acting take for {mark.name}")
+    return {"scene": name, "source_shoot_sha256": hashlib.sha256(shot_info).hexdigest()}
+
+
+def publish(folder, source, studio=None):
     from pxr import Sdf
 
     receipt = take.digest(source / "manifest.json")
@@ -192,7 +242,7 @@ def publish(folder, source):
             raise ValueError("Repertoire changed while packaging")
         bundle.replace(folder / FILE)
     shutil.copyfile(Path(__file__).with_name("Component.md"), folder / "Notes.md")
-    return {
+    result = {
         "study": "component",
         "asset": FILE,
         "repertoire_sha256": receipt,
@@ -200,3 +250,6 @@ def publish(folder, source):
         "performances": cues,
         "layers": len(layers) + 1,
     }
+    if studio:
+        result.update(scene(folder, studio, receipt, cues))
+    return result

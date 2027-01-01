@@ -70,6 +70,9 @@ def arguments(argv=None):
         "component", help="Pack the fitted character and performances into one USDZ"
     )
     component.add_argument("--repertoire", required=True, type=Path, help="Published Studio performances")
+    component.add_argument(
+        "--doublure", type=Path, help="Recast the optional La doublure stage with this one character"
+    )
     ensemble = studies.add_parser("ensemble", help="Add the filmed gestures to the walking Hero GLBs")
     ensemble.add_argument(
         "--avatar", required=True, type=Path, help="Original walking avatar with both GLBs"
@@ -317,7 +320,7 @@ def arguments(argv=None):
             "sculpture": ("avatar", "figure", "hair"),
             "repertoire": ("avatar", "poste", "signet", "passante", "miroir"),
             "ensemble": ("avatar", "repertoire"),
-            "component": ("repertoire",),
+            "component": ("repertoire", "doublure") if getattr(args, "doublure", None) else ("repertoire",),
         }[args.study]
         for key in inputs:
             path = getattr(args, key).resolve()
@@ -1024,7 +1027,7 @@ def main():
         from atelier import muse_component
 
         folder = unique_folder(args.out_dir)
-        record(folder, muse_component.publish(folder, args.repertoire))
+        record(folder, muse_component.publish(folder, args.repertoire, args.doublure))
     elif args.study == "ensemble":
         from atelier import muse_ensemble
 

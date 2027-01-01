@@ -26,6 +26,15 @@ class Component(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Reader"):
             muse_component.cue_sheet(roles, walk)
 
+    def test_studio_uses_local_time_even_when_the_actress_enters_mid_take(self):
+        from atelier import doublure
+
+        for mark in doublure.CAST:
+            role = muse_repertoire.BY_NAME[mark.name]
+            shift = muse_component.reference_offset(mark, {"sourceFirst": role.first})
+            self.assertEqual(1 + mark.source - role.first + shift, mark.start)
+            self.assertEqual(1 + role.cue - role.first + shift, mark.frame(role.cue))
+
     def test_changed_inactive_layer_and_reordered_root_fail_closed(self):
         data = io.BytesIO()
         expected = {}
