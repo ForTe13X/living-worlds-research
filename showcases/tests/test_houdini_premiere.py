@@ -1124,9 +1124,9 @@ class PremiereTests(unittest.TestCase):
             stages[view] = premiere.file_digest(self.root / roll / "Theatre.usdc")
             lenses[view] = {"pose": pose, "camera": [[0] * 16] * 144}
 
-        def inspect():
+        def inspect(component=None):
             record(
-                self.root / "Sculpture",
+                self.root / ("Dressing-Room" if component else "Sculpture"),
                 {"Sculpture.html": b"page", "Lenses.json": json.dumps(lenses).encode()},
                 study="sculpture",
                 avatar_sha256="Studio",
@@ -1135,10 +1135,31 @@ class PremiereTests(unittest.TestCase):
                 joints=104,
                 skin_size=8192,
                 stages=stages,
+                **(
+                    {"component_sha256": component, "finish": "CloseUp", "tieFit": "Fitted"}
+                    if component
+                    else {}
+                ),
             )
-            return self.programme.sculpture(actor, True)
+            return self.programme.sculpture(actor, True, component=component)
 
         self.assertEqual(inspect()["url"], "Sculpture/Sculpture.html")
+        library = record(self.root / "Repertoire", {"Roles": b"walk"})
+        tailored = record(
+            self.root / "Tailored",
+            {"Rebel-Muse.usdz": b"actor", "Notes.md": b"notes"},
+            study="component",
+            asset="Rebel-Muse.usdz",
+            avatar_sha256=actor["receipt"],
+            repertoire_sha256=library,
+            finish="CloseUp",
+            tieFit="Fitted",
+        )
+        inspect(tailored)
+        self.assertEqual(self.programme.dressing_room(actor, True)["url"], "Dressing-Room/Sculpture.html")
+        inspect("earlier fit")
+        with self.assertRaisesRegex(ValueError, "release"):
+            self.programme.dressing_room(actor, True)
         with patch.dict(actor, {"receipt": "Original"}), self.assertRaisesRegex(ValueError, "release"):
             inspect()
         with patch.dict(lenses["figure"], {"pose": 118}), self.assertRaisesRegex(ValueError, "lens"):

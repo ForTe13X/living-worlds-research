@@ -557,27 +557,9 @@ class Programme:
                 files.append([" / ".join(clips[1:] or clips) + f" · GLB · {mb} MB", self.url(path)])
             files.append(["Animation cues", self.url(self.asset(ensemble, pack, "Notes.md"))])
 
-    def detail(self, actor, roles):
-        """Keep the same camera, action and frame on each side of the comparison."""
-        component = self.root / "Close-Up"
-        if not (component / "manifest.json").is_file():
-            return
-        records = self.root / "Repertoire" / "manifest.json"
-        record, files = self.portable(component, actor, records)
-        receipt = file_digest(component / "manifest.json")
-        if record.get("finish") != "CloseUp":
-            raise ValueError("Expected the close-up character")
-        if record.get("scene"):
-            original = self.root / "Component" / "manifest.json"
-            shot = record["source_shoot_sha256"]
-            if original.is_file() and manifest(original).get("source_shoot_sha256") != shot:
-                raise ValueError("Use both finishes from the same studio take")
-            files.insert(
-                1, ["La doublure · USD set", self.url(self.asset(component, record, record["scene"]))]
-            )
-        ensemble = self.root / "Close-Up-Ensemble"
-        self.performances(ensemble, actor, records, files, receipt)
-        retake = self.root / "Retake"
+    def retake(self, folder, record, receipt, files):
+        """Keep the editable rigs with the exact portable release used to pose them."""
+        retake = self.root / folder
         if (retake / "manifest.json").is_file():
             rig = manifest(retake / "manifest.json")
             if (
@@ -598,6 +580,42 @@ class Programme:
                 ["Direct all six roles · HIP", self.url(self.asset(retake, rig, rig["scene"]))],
                 ["KineFX controls", self.url(self.asset(retake, rig, "Notes.md"))],
             ]
+
+    def dressing_room(self, actor: dict, printed: bool) -> dict:
+        """Offer the later model separately from the actor used to film the two rotations."""
+        folder = self.root / "Tailored"
+        record, files = self.portable(folder, actor, self.root / "Repertoire/manifest.json")
+        receipt = file_digest(folder / "manifest.json")
+        if record.get("finish") != "CloseUp" or record.get("tieFit") != "Fitted":
+            raise ValueError("Expected the tailored character")
+        if record.get("scene"):
+            files.append(["Studio set", self.url(self.asset(folder, record, record["scene"]))])
+        self.retake("Tailored-Retake", record, receipt, files)
+        viewer = self.sculpture(actor, printed, component=receipt)
+        viewer["files"].extend(files)
+        return viewer
+
+    def detail(self, actor, roles):
+        """Keep the same camera, action and frame on each side of the comparison."""
+        component = self.root / "Close-Up"
+        if not (component / "manifest.json").is_file():
+            return
+        records = self.root / "Repertoire" / "manifest.json"
+        record, files = self.portable(component, actor, records)
+        receipt = file_digest(component / "manifest.json")
+        if record.get("finish") != "CloseUp":
+            raise ValueError("Expected the close-up character")
+        if record.get("scene"):
+            original = self.root / "Component" / "manifest.json"
+            shot = record["source_shoot_sha256"]
+            if original.is_file() and manifest(original).get("source_shoot_sha256") != shot:
+                raise ValueError("Use both finishes from the same studio take")
+            files.insert(
+                1, ["La doublure · USD set", self.url(self.asset(component, record, record["scene"]))]
+            )
+        ensemble = self.root / "Close-Up-Ensemble"
+        self.performances(ensemble, actor, records, files, receipt)
+        self.retake("Retake", record, receipt, files)
         prints = self.root / "Close-Up-Stills"
         film = take_folder(self.root / "Second-Sitting") / "shoot.json"
         big = self.print_set(prints, shot=file_digest(film) if film.is_file() else None, release=receipt)
@@ -845,13 +863,15 @@ class Programme:
         self.rehearsal(self.root / folder, entry, info, actor)
         return entry
 
-    def sculpture(self, actor: dict, printed: bool) -> dict:
+    def sculpture(self, actor: dict, printed: bool, *, component: str | None = None) -> dict:
         """Match a high-resolution browser rig to both original camera stages."""
-        folder = self.root / "Sculpture"
+        folder = self.root / ("Dressing-Room" if component else "Sculpture")
         path = folder / "manifest.json"
         record = manifest(path)
         if (
             record.get("study") != "sculpture"
+            or record.get("component_sha256") != component
+            or (component and (record.get("finish"), record.get("tieFit")) != ("CloseUp", "Fitted"))
             or record.get("avatar_sha256") != actor["receipt"]
             or (record.get("detail"), record.get("joints"), record.get("skin_size")) != ("Hero", 104, 8192)
             or record.get("page") != "Sculpture.html"
@@ -1402,6 +1422,13 @@ def build(
                     item["sculpture"] = sculpture["url"]
                     item["sculptureMB"] = sculpture["mb"]
                     item["files"].extend(sculpture["files"])
+        if (root / "Dressing-Room/manifest.json").is_file():
+            wardrobe = programme.dressing_room(alternate, bool(rotations))
+            for item in (muse, entries.get("closeup"), entries.get("sourire"), entries.get("encore")):
+                if item:
+                    item["dressing"] = wardrobe["url"] + "#figure=1"
+                    item["dressingMB"] = wardrobe["mb"]
+            muse["files"][:0] = [["Tailored · " + label, path] for label, path in wardrobe["files"]]
         entries["muse"] = muse
     lag = entries.get("miroir", {}).get("direction", {}).get("lag", 23)
     answer = "One hand stays" if lag >= 14 else "Withdrawal"

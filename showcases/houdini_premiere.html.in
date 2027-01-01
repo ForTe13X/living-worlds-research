@@ -1177,10 +1177,13 @@ function prints() {
   byId("open").querySelector("span").textContent = changes ? "Open original" : "Open painting";
   const actor = work.avatar || entry.avatar;
   if (actor) byId("fitting").href = actor;
-  byId("fullModel").hidden = !entry.sculpture || original;
-  if (entry.sculpture) {
-    byId("fullModel").href = entry.sculpture;
-    byId("fullModel").querySelector("span").textContent = "Sculpture · 8K · " + entry.sculptureMB + " MB";
+  const sculpt = entry.dressing || entry.sculpture;
+  byId("fullModel").hidden = !sculpt || original;
+  if (sculpt) {
+    byId("fullModel").href = sculpt;
+    byId("fullModel").querySelector("span").textContent = entry.dressing
+      ? "Tailored figure · 8K · " + entry.dressingMB + " MB"
+      : "Sculpture · 8K · " + entry.sculptureMB + " MB";
   }
   const [width, height] = work.size;
   const [front, reference, description] = figure
@@ -1284,12 +1287,16 @@ function select() {
   byId("openFigure").hidden = !album && (!entry.mate || !entry.sculpture);
   byId("openFigure").querySelector("span").textContent = "Figure in 3D";
   byId("openFigure").removeAttribute("href");
-  byId("openModel").hidden = !entry.mate;
-  byId("openModel").querySelector("span").textContent = entry.sculpture ? "Hair in 3D" : "Explore the model in 3D";
+  const wardrobe = id !== "muse" && entry.dressing;
+  byId("openModel").hidden = !entry.mate && !wardrobe;
+  byId("openModel").querySelector("span").textContent = wardrobe
+    ? "Tailored figure · 8K · " + entry.dressingMB + " MB"
+    : entry.sculpture ? "Hair in 3D" : "Explore the model in 3D";
   if (entry.mate && (entry.sculpture || entry.player)) {
     byId("format").textContent += "  ·  3D " + (entry.playerMB ?? entry.sculptureMB) + " MB";
   }
-  if (entry.mate && entry.avatar) byId("openModel").href = entry.avatar;
+  if (wardrobe) byId("openModel").href = wardrobe;
+  else if (entry.mate && entry.avatar) byId("openModel").href = entry.avatar;
   else byId("openModel").removeAttribute("href");
   byId("fitting").hidden = !entry.avatar;
   if (entry.avatar) byId("fitting").href = entry.avatar;
