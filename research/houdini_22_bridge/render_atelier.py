@@ -76,11 +76,13 @@ def arguments(argv=None):
     component.add_argument(
         "--close-up", action="store_true", help="Offer the close-up sculpt alongside the filmed finish"
     )
-    ensemble = studies.add_parser("ensemble", help="Add the filmed gestures to the walking Hero GLBs")
-    ensemble.add_argument(
-        "--avatar", required=True, type=Path, help="Original walking avatar with both GLBs"
+    ensemble = studies.add_parser("ensemble", help="Carry the Studio performances into animated Hero GLBs")
+    models = ensemble.add_mutually_exclusive_group(required=True)
+    models.add_argument("--avatar", type=Path, help="Original walking avatar with both GLBs")
+    models.add_argument(
+        "--component", type=Path, help="Packaged USDZ character with its performance library"
     )
-    ensemble.add_argument("--repertoire", required=True, type=Path, help="Six roles on that character")
+    ensemble.add_argument("--repertoire", type=Path, help="Six roles on the original walking avatar")
     sculpture = studies.add_parser("sculpture", help="Inspect both turns with the full Hero model")
     sculpture.add_argument(
         "--avatar", required=True, type=Path, help="Fitted character used for both turns"
@@ -322,17 +324,20 @@ def arguments(argv=None):
         if not all((args.modules / k / "package.json").is_file() for k in ("three", "esbuild")):
             root.error("The viewer requires three and esbuild in --modules")
     if args.study in ("sculpture", "repertoire", "ensemble", "component"):
+        if args.study == "ensemble" and bool(args.avatar) != bool(args.repertoire):
+            root.error("Supply --component alone or --avatar and --repertoire together")
         inputs = {
             "sculpture": ("avatar", "figure", "hair"),
             "repertoire": ("avatar", "poste", "signet", "passante", "miroir"),
-            "ensemble": ("avatar", "repertoire"),
+            "ensemble": ("component",) if getattr(args, "component", None) else ("avatar", "repertoire"),
             "component": ("repertoire", "doublure") if getattr(args, "doublure", None) else ("repertoire",),
         }[args.study]
         for key in inputs:
             path = getattr(args, key).resolve()
-            if key not in ("avatar", "repertoire") and (path / "Houdini" / "shoot.json").is_file():
+            shot = key not in ("avatar", "repertoire", "component")
+            if shot and (path / "Houdini" / "shoot.json").is_file():
                 path /= "Houdini"
-            receipt = "manifest.json" if key in ("avatar", "repertoire") else "shoot.json"
+            receipt = "shoot.json" if shot else "manifest.json"
             if args.out_dir.is_relative_to(path) or not (path / receipt).is_file():
                 root.error(f"Use a separate output and supply the published {key} at --{key}")
             setattr(args, key, path)

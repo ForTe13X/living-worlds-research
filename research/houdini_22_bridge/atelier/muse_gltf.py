@@ -370,6 +370,13 @@ def tints(prim, index, base, textured):
         if textured:
             # A little reflected light bounds the ratio at the mouth corners.
             paint = [neutral * (value + 0.043) / (base + 0.043) for value in paint]
+        flecks = prim.GetAttribute("primvars:complexion")
+        if flecks:
+            # The MaterialX multiplier belongs on both moving colours.
+            # Keep the same 8K maps and their original UV border.
+            stain = np.asarray(flecks.Get())[index]
+            neutral = np.clip(neutral * stain, 0.0, 1.0)
+            paint = [value * stain for value in paint]
     return neutral, {
         key: np.clip(pigment, 0, 1) - neutral for key, pigment in zip(keys, paint, strict=True)
     }
@@ -555,21 +562,28 @@ def instance(scene, mesh, source, *, alternative=False):
         )
 
 
-def export(source, path, style="Fedora", level="Stage", *, viewer=False, skin_size=2048):
+def walker(source, style, level, *, viewer=False, skin_size=2048):
+    """Build the skinned walk once. An ensemble may append its other actions before writing."""
     from pxr import Usd, UsdGeom
 
     stage = Usd.Stage.Open(Path(source).as_posix())
     stage.SetEditTarget(stage.GetSessionLayer())
     switches = stage.GetDefaultPrim().GetVariantSets()
+    if "performance" in switches.GetNames():
+        switches.SetSelection("performance", "Promenade")
     for key, value in (("detail", level), ("motion", "Promenade"), ("styling", style)):
         if value not in switches.GetVariantSet(key).GetVariantNames() or not switches.SetSelection(
             key, value
         ):
             raise ValueError(f"Missing variant {key}={value}")
     scene = Scene(skin_size=skin_size)
-    if "Hero" in switches.GetVariantSet("detail").GetVariantNames():
+    if level == "Hero":
+        scene.hero = stage
+    elif "Hero" in switches.GetVariantSet("detail").GetVariantNames():
         scene.hero = Usd.Stage.Open(Path(source).as_posix())
         scene.hero.SetEditTarget(scene.hero.GetSessionLayer())
+        if "performance" in switches.GetNames():
+            scene.hero.GetDefaultPrim().GetVariantSets().SetSelection("performance", "Promenade")
         scene.hero.GetDefaultPrim().GetVariantSets().SetSelection("detail", "Hero")
         scene.hero.GetDefaultPrim().GetVariantSets().SetSelection("styling", style)
     rig(scene, stage)
@@ -587,6 +601,11 @@ def export(source, path, style="Fedora", level="Stage", *, viewer=False, skin_si
         for group in ("Hair", "Necktie"):
             for prim in stage.GetPrimAtPath("/Muse/" + group).GetChildren():
                 surface(scene, prim, "Loose_")
+    return scene
+
+
+def export(source, path, style="Fedora", level="Stage", *, viewer=False, skin_size=2048):
+    scene = walker(source, style, level, viewer=viewer, skin_size=skin_size)
     scene.write(path)
     return {
         "file": Path(path).name,

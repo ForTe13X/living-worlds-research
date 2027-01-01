@@ -160,8 +160,8 @@ def reference_offset(mark, cue):
     return mark.frame(cue["sourceFirst"]) - 1
 
 
-def cast(source, folder):
-    """Bring a single-file asset onto a new set, preserving its local action clock."""
+def read(source, folder, *, copy=False):
+    """Validate the single-file actor and its cue sheet for the scene and exchange model."""
     from pxr import Usd
 
     dest = folder / "Company"
@@ -176,8 +176,12 @@ def cast(source, folder):
         or data.get("finish") not in (None, "CloseUp")
     ):
         raise ValueError("Expected a Rebel Muse USDZ release")
-    take.copy_verified(source, dest, {FILE: data["files"][FILE], receipt: sha})
-    stage = Usd.Stage.Open((dest / FILE).as_posix())
+    files = {FILE: data["files"][FILE], receipt: sha}
+    if copy:
+        take.copy_verified(source, dest, files)
+    elif not take.match(source, files):
+        raise ValueError("The packaged character has changed")
+    stage = Usd.Stage.Open(((dest if copy else source) / FILE).as_posix())
     notes = stage.GetRootLayer().customLayerData["rebelMuse"]
     if (
         stage.GetCompositionErrors()
@@ -189,7 +193,13 @@ def cast(source, folder):
         or stage.GetDefaultPrim().GetVariantSet("finish").GetVariantSelection() != data.get("finish", "")
     ):
         raise ValueError("The actor does not match the selected release")
-    (folder / "LICENSE").write_text(notes["notices"]["LICENSE"], encoding="utf8")
+    return data, notes["notices"], sha
+
+
+def cast(source, folder):
+    """Bring a single-file asset onto a new set, preserving its local action clock."""
+    data, notices, _ = read(source, folder, copy=True)
+    (folder / "LICENSE").write_text(notices["LICENSE"], encoding="utf8")
     return data
 
 

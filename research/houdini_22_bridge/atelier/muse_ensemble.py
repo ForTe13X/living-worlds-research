@@ -182,9 +182,7 @@ def surfaces(scene):
     }
 
 
-def costume(folder, avatar, style, roles):
-    path = style + ".glb"
-    scene = issued(avatar / path)
+def costume(path, scene, roles):
     meshes = surfaces(scene)
     for role, stage, offset in roles:
         if role.action == "Garden":
@@ -195,20 +193,15 @@ def costume(folder, avatar, style, roles):
             sleeve(scene, meshes[key][1], stage.GetPrimAtPath(key))
     for role, stage, offset in roles:
         animate(scene, role, stage, meshes, offset)
-    scene.write(folder / path)
+    scene.write(path)
     return [a["name"] for a in scene.doc["animations"]]
 
 
-def publish(folder, args):
-    from pxr import Usd, UsdGeom
-
-    from . import tabletop
-
-    avatar, library = args.avatar, args.repertoire
+def original(folder, avatar, library):
+    """Reuse an issued walking GLB only for its own recorded parts."""
     data, files = muse_repertoire.company(library, folder)
     release = json.loads((avatar / "manifest.json").read_bytes())
     receipt = take.digest(avatar / "manifest.json")
-    roles = [part for group in muse_repertoire.ROLES.values() for part in group]
     models = ["Fedora.glb", "Loose.glb"]
     if (
         release["study"] != "avatar"
@@ -223,10 +216,36 @@ def publish(folder, args):
         or not take.match(avatar, {n: release["files"][n] for n in models})
     ):
         raise ValueError("Use the verified performance library and its own walking model")
+    notices = ("LICENSE", "notices/Anny.txt", "notices/MPFB2.txt")
+    take.copy_verified(library / "Cast", folder, {n: files["Cast/" + n] for n in notices})
+    return {"avatar_sha256": receipt, "repertoire_sha256": take.digest(library / "manifest.json")}
+
+
+def publish(folder, args):
+    from pxr import Usd, UsdGeom
+
+    from . import muse_component, tabletop
+
+    component = args.component
+    if component:
+        info, notices, receipt = muse_component.read(component, folder)
+        package = component / muse_component.FILE
+        source = {k: info[k] for k in ("avatar_sha256", "repertoire_sha256")}
+        source.update(component_sha256=receipt, finish=info.get("finish", "Filmed"), skin_size=8192)
+        for name in ("LICENSE", "notices/Anny.txt", "notices/MPFB2.txt"):
+            path = folder / name
+            path.parent.mkdir(exist_ok=True)
+            path.write_text(notices[path.stem], encoding="utf8")
+    else:
+        source = original(folder, args.avatar, args.repertoire)
+
     groups = {"Fedora": [], "Loose": []}
     indexed = {}
-    for role in roles:
-        s = Usd.Stage.Open(str(library / "Acting" / (role.name + ".usdc")))
+    for role in muse_repertoire.BY_NAME.values():
+        if component:
+            s = muse_component.recorded(package, role)
+        else:
+            s = Usd.Stage.Open(str(args.repertoire / "Acting" / (role.name + ".usdc")))
         if (
             s.GetCompositionErrors()
             or s.GetTimeCodesPerSecond() != 24
@@ -251,13 +270,20 @@ def publish(folder, args):
         else:
             groups[role.look].append((role, s, shift))
     for style, parts in groups.items():
-        indexed[style + ".glb"] = costume(folder, avatar, style, parts)
+        name = style + ".glb"
+        if component:
+            scene = muse_gltf.walker(package, style, "Hero", skin_size=source["skin_size"])
+        else:
+            scene = issued(args.avatar / name)
+        indexed[name] = costume(folder / name, scene, parts)
+        del scene
+    if component and not take.match(
+        component, {"manifest.json": receipt, muse_component.FILE: info["files"][muse_component.FILE]}
+    ):
+        raise ValueError("The source character changed during export")
     shutil.copyfile(Path(__file__).with_name("Ensemble.md"), folder / "Notes.md")
-    notices = ("LICENSE", "notices/Anny.txt", "notices/MPFB2.txt")
-    take.copy_verified(library / "Cast", folder, {n: files["Cast/" + n] for n in notices})
     return {
         "study": "ensemble",
         "clips": indexed,
-        "avatar_sha256": receipt,
-        "repertoire_sha256": take.digest(library / "manifest.json"),
+        **source,
     }

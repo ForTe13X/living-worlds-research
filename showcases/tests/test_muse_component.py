@@ -88,6 +88,51 @@ class Component(unittest.TestCase):
         self.assertTrue(np.all((extra >= 0) & (extra < widths[ids])))
         np.testing.assert_allclose(extra[:, -1], 0.0)
 
+    def test_ensemble_has_one_source_for_the_walk_and_all_six_actions(self):
+        from contextlib import redirect_stderr
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+
+        import render_atelier
+
+        with TemporaryDirectory() as folder, redirect_stderr(io.StringIO()):
+            work = Path(folder).resolve()
+            actor = work / "Actor"
+            actor.mkdir()
+            (actor / "manifest.json").touch()
+            cmd = ["--out-dir", str(work / "Output"), "ensemble"]
+            pack = ["--component", str(actor)]
+            walk = ["--avatar", str(actor)]
+            roles = ["--repertoire", str(actor)]
+            self.assertEqual(render_atelier.arguments(cmd + pack).component, actor)
+            self.assertEqual(render_atelier.arguments(cmd + walk + roles).repertoire, actor)
+            for flags in (walk, roles, pack + roles, walk + pack):
+                with self.assertRaises(SystemExit):
+                    render_atelier.arguments(cmd + flags)
+
+    def test_complexion_tracks_the_smile_and_duplicates_the_uv_seam(self):
+        from unittest.mock import Mock
+
+        import numpy as np
+        from atelier import muse_gltf
+
+        base = np.array([[0.54, 0.31, 0.19], [0.42, 0.23, 0.13]])
+        paint = base * 0.8
+        stain = np.array([[0.82, 0.62, 0.57], [1.03, 1.02, 1.01]])
+        face = Mock()
+        face.GetName.return_value = "Mask"
+        face.HasAttribute.return_value = True
+        border = np.array([0, 1, 0])
+        face.GetAttribute.side_effect = lambda key: Mock(
+            Get=lambda: stain if key == "primvars:complexion" else paint
+        )
+        neutral, changes = muse_gltf.tints(face, border, base[border], True)
+        np.testing.assert_allclose(neutral, stain[border] / muse_gltf.muse_swatches.TINT_ROOM)
+        for delta in changes.values():
+            np.testing.assert_allclose(
+                neutral + delta, neutral * ((paint + 0.043) / (base + 0.043))[border]
+            )
+
     def test_changed_inactive_layer_and_reordered_root_fail_closed(self):
         data = io.BytesIO()
         expected = {}

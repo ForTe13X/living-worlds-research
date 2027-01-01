@@ -39,7 +39,7 @@ The default mix uses the shoes. To include a room, shutter and paper, add `--fol
 
 ## Rehearse and deliver
 
-For an interactive rehearsal, export the animated models from that same cast as described in `research/houdini_22_bridge/atelier/Ensemble.md`. Point `$modules` at the directory containing Three 0.180.0 and esbuild 0.25.12. After the first proof, this command builds a self-contained `Layout.html` with the full camera move, action and sound. It works while the rest of the frames render.
+For an interactive rehearsal, export the animated models from that same cast as described in `research/houdini_22_bridge/atelier/Ensemble.md`. For a component take use `ensemble --component` on the same component directory. Point `$modules` at the directory containing Three 0.180.0 and esbuild 0.25.12. After the first proof, this command builds a self-contained `Layout.html` with the full camera move, action and sound. It works while the rest of the frames render.
 
 ```powershell
 $modules = "E:/Tools/node_modules"

@@ -26,4 +26,14 @@ $work = "E:/Takes"
 python -B $run --out-dir "$work/Ensemble" ensemble --avatar "$work/Rebel-Muse-Studio" --repertoire "$work/Repertoire"
 ```
 
+## Rebuild from one USDZ
+
+If you have the component distribution, use the folder containing `Rebel-Muse.usdz` and its manifest. This route rebuilds the Hero geometry and the three 8192-pixel skin maps directly from the live USD surfaces. Each look opens on **Promenade**. The six filmed actions keep their original shutter samples.
+
+```powershell
+python -B $run --out-dir "$work/Close-Up-Ensemble" ensemble --component "$work/Close-Up"
+```
+
+For a **CloseUp** release the new hair, chin and lip pressure are present in the geometry. The complexion follows the colour morphs. MaterialX highlights and subsurface scattering remain specific to the Houdini version. Use the same component folder for the shot and this export when making an interactive rehearsal.
+
 Keep the Anny and MPFB2 notices with the models. The source component in Houdini remains the place to edit the fitted proportion, hair and wardrobe.
