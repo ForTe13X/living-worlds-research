@@ -26,6 +26,23 @@ from atelier import (
 
 
 class HeadStructure(unittest.TestCase):
+    def test_neck_light_rolls_over_the_join_and_leaves_distant_normals_alone(self):
+        from atelier.role_structure import SkinContact
+
+        x, y = np.meshgrid(np.linspace(-16.0, 16.0, 33), np.linspace(-16.0, 16.0, 33))
+        skin = np.column_stack([x.ravel(), y.ravel(), np.zeros(x.size)])
+        probes = np.array([[0, 0, 0], [0, 0, 4], [0, 0, 32]], float)
+        normal = np.tile([1.0, 0.0, 0.0], (len(probes), 1))
+        patch = SkinContact(skin, muse_gltf.quad_grid(x.shape, False), 3.5, probes)
+        turned, shadow = patch.turn(probes, normal)
+        np.testing.assert_allclose(np.linalg.norm(turned, axis=1), 1.0)
+        self.assertGreater(turned[0, 2], turned[1, 2])
+        self.assertGreater(turned[1, 2], 0.1)
+        self.assertTrue(np.all(np.diff(shadow) < 0))
+        np.testing.assert_array_equal(turned[2], normal[2])
+        self.assertEqual(shadow[2], 0)
+        np.testing.assert_array_equal(probes[:, 2], [0.0, 4.0, 32.0])
+
     def test_ear_cut_allows_for_width_wind_and_reduced_strand_sampling(self):
         # A tiny ear inside the outline. Only the last two hairs may pass.
         ear = np.array([[x, y, z] for x in (62, 72) for y in (-1, 1) for z in (-1, 1)], float)

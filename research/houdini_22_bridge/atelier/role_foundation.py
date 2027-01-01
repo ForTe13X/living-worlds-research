@@ -143,6 +143,58 @@ def dress(prim, pivot, scale, fields, arcs):
     surface(prim, pivot + rest * scale, rest_n)
 
 
+def join_skin(actor, pivot, scale):
+    """Round the light across the jaw hinge, preserving the two skin bindings."""
+    from .stage import _vec
+
+    def surface_data(part):
+        p = (np.asarray(part.GetAttribute("points").Get(), dtype=float) - pivot) / scale
+        n = np.asarray(part.GetAttribute("normals").Get(), dtype=float)
+        quads = np.asarray(part.GetAttribute("faceVertexIndices").Get()).reshape(-1, 4)
+        return p, n, quads
+
+    def tint(part, name, amount):
+        paint = part.GetAttribute("primvars:" + name)
+        rgb = np.asarray(paint.Get()) * np.exp(-amount[:, None] * [0.79, 1.0, 1.06])
+        paint.Set(_vec(rgb))
+
+    face = actor.GetChild("Face")
+    mask = face.GetChild("Mask")
+    neck = actor.GetChild("Wardrobe").GetChild("Neck")
+    p, n, skull = surface_data(mask)
+    q, r, throat = surface_data(neck)
+    # Measure in millimetres, before the character-specific field moves
+    # both sides together. The skin under the ear also loses some bounce.
+    jaw = role_structure.SkinContact(p, skull, 5.87, q)
+    stem = role_structure.SkinContact(q, throat, 5.87, p)
+    turned, shade = jaw.turn(q, r)
+    neck.GetAttribute("normals").Set(_vec(turned))
+    tint(neck, "displayColor", shade)
+    ambient = np.zeros(len(p))
+    for side in ("LeftEar", "RightEar"):
+        ear, _, folds = surface_data(face.GetChild(side))
+        rim = role_structure.SkinContact(ear, folds, 3.94, p)
+        ambient += 0.171 * np.minimum(rim.sample(p)[:, 0], 1.6)
+    rest, shade = stem.turn(p, n)
+    mask.GetAttribute("normals").Set(_vec(rest))
+    tint(mask, "displayColor", shade + ambient)
+    # The blink adds no motion at the throat. Its combination targets
+    # still need normals relative to the new rest pose.
+    for name, shape in targets(mask).items():
+        if name not in ("Smile", "HalfSmile", "BlinkSmile", "BlinkHalf"):
+            continue
+        indices = shape.GetPointIndicesAttr().Get()
+        index = slice(None) if indices is None else np.asarray(indices)
+        points = p[index] + np.asarray(shape.GetOffsetsAttr().Get()) / scale
+        normal = shape.GetNormalOffsetsAttr()
+        bent, shade = stem.turn(points, n[index] + np.asarray(normal.Get()))
+        normal.Set(_vec(bent - rest[index]))
+        if name in ("Smile", "HalfSmile"):
+            tonal = ambient.copy()
+            tonal[index] += shade
+            tint(mask, name + "Paint", tonal)
+
+
 def build(component, levels=("Stage", "Hero")):
     from pxr import Gf, Usd, UsdGeom
 
@@ -209,6 +261,7 @@ def build(component, levels=("Stage", "Hero")):
             fringe(face, pivot, scale)
             role_dental.seat(face, pivot, scale)
             role_expression.smile_paint(mask, pivot, scale)
+            join_skin(actor, pivot, scale * 0.001)
             # Wear the same outer fibres under all individual style fits.
             # A later change of volume moves those layers along with the locks.
             for style in ("Loose", "Fedora"):

@@ -112,6 +112,54 @@ def smile_levers(q, amount):
     return q + np.column_stack([dx, dy, dz])
 
 
+class SkinContact:
+    """Area and oriented area of a nearby skin surface, sampled in head space."""
+
+    def __init__(self, points, quads, width, target):
+        self.pitch = 0.57 * width
+        pad = 4.0 * width
+        self.origin = np.maximum(points.min(axis=0), target.min(axis=0)) - pad
+        end = np.minimum(points.max(axis=0), target.max(axis=0)) + pad
+        self.dims = np.maximum(1, np.ceil((end - self.origin) / self.pitch).astype(int)) + 1
+        area = relief.cloud(points, quads, self.origin, self.pitch, self.dims, np.zeros((len(quads), 3)))
+        taps = area[..., [0, 4, 5, 6]]
+        # A plane through a point contributes one, regardless of its tessellation.
+        factor = width * np.sqrt(2.0 * np.pi) / self.pitch**3
+        self.volume = relief.diffuse(taps, width / self.pitch) * factor
+
+    def sample(self, points):
+        # Collect only the eight neighbours of each live sample. Limit
+        # the scratch space on the dense head and keep the rest unchanged.
+        out = np.zeros((len(points), 4))
+        f = (points - self.origin) / self.pitch
+        live = np.flatnonzero(((f >= 0) & (f < self.dims - 1)).all(axis=1))
+        stride = np.array([self.dims[2] * self.dims[1], self.dims[2], 1])
+        jumps = np.indices((2, 2, 2)).reshape(3, 8).T @ stride
+        data = self.volume.reshape(-1, 4)
+        for start in range(0, len(live), 8192):
+            at = live[start:start + 8192]
+            local = f[at]
+            ix = local.astype(int)
+            offset = (ix @ stride)[:, None] + jumps
+            h = local - ix
+            u, v, w = np.stack([1.0 - h, h], axis=2).transpose(1, 0, 2)
+            weight = (u[:, :, None, None] * v[:, None, :, None] * w[:, None, None, :]).reshape(-1, 8)
+            out[at] = np.einsum("ni,nij->nj", weight, data[offset])
+        return out
+
+    def turn(self, points, normal):
+        """Keep the plane break at the jaw while rounding a hard normal seam."""
+        density = self.sample(points)
+        near = np.minimum(density[:, 0], 1.0)
+        other = unit(density[:, 1:])
+        cosine = (normal * other).sum(axis=1)
+        strength = fade(-0.91, -0.49, cosine) * near
+        blend = 0.392 * strength
+        turned = unit(mix(normal, other, blend))
+        shadow = near * (0.168 - 0.124 * cosine)
+        return np.where((near > 0)[:, None], turned, normal), shadow
+
+
 def cranial_anchor(rest, posed):
     """Keep the smile off the scalp and taper the hinge into the lower jaw."""
     _, y, z = rest.T
