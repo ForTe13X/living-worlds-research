@@ -51,7 +51,15 @@ The films are computer-rendered studies. Names identify artistic references for 
 
 ## Rebel Muse Studio
 
-A loose bob, a felt hat and a pair of oxblood shoes connect six performances by one fictional character. The two full-length views show the clothes at rest and in stride. In the two close-ups the performer changes her gaze before the smile reaches her cheeks.
+[![La doublure. The Reader faces the lens while the Conjuror smiles under a felt hat](media/screenings/la-doublure-plate.jpg)](media/screenings/la-doublure-plate.jpg)
+
+*La doublure* opens with two women sharing the frame. A click, a card slipped between pages, a walk across the studio. At frame 306 the two index fingers meet. The women are separate performances of the same fictional character, each with her own timing.
+
+The title plate uses the [Karma camera](../research/houdini_22_bridge/atelier/Doublure.md) at frame 72. Look at the sliver of skin below the eye as the cheek lifts. The close-up sculpt carries the lip contact, freckles and fine hair through each turn. The [USDZ character](../research/houdini_22_bridge/atelier/Component.md) lets you switch back to the earlier sculpt on the same gesture.
+
+### Direct the character
+
+In [Retake](../research/houdini_22_bridge/atelier/Retake.md), cue **Conjuror** at frame 40, then switch from the solo camera to the film set. A smile adjustment changes her expression while the Reader holds her own pose. The KineFX rig exposes all 104 joints for each of the six roles.
 
 [![Two full-figure costume studies beside the Reader and the Conjuror in the Houdini studio](media/screenings/rebel-muse-studio-plate.jpg)](media/screenings/rebel-muse-studio-plate.jpg)
 
@@ -63,7 +71,7 @@ The [Houdini character](../research/houdini_22_bridge/atelier/Muse.md) carries a
 | Repertoire | The Reader and Conjuror use separate eye directions. The two women at the mirror let go at different times. | [Six USD performances](../research/houdini_22_bridge/atelier/Muse.md#reuse-the-filmed-gestures) |
 | Animation export | The sleeve changes shape for a salute and again for the reach. The insert keeps the ring, hand and card together. | [Three glTF files](../research/houdini_22_bridge/atelier/Ensemble.md) |
 
-The export keeps the original geometry and 8K skin maps. A local comparison checked the 104 joint tracks at 2,013 sampled times against the USD performances. All three GLBs passed the Khronos validator with zero errors and warnings. The display plate is included here. The working models and the source painting stay outside Git.
+The export keeps the original geometry and 8K skin maps. A local comparison checked the 104 joint tracks at 2,013 sampled times against the USD performances. All three GLBs passed the Khronos validator with zero errors and warnings. The two display plates are included here. The working models and the source painting stay outside Git.
 
 ---
 

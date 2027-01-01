@@ -41,11 +41,13 @@
 
 ### Rebel Muse Studio
 
-<a href="docs/SHOWCASE.md#rebel-muse-studio"><img src="docs/media/screenings/rebel-muse-studio-plate.jpg" width="100%" alt="Two full-length fittings and the same Houdini character as the Reader and the smiling Conjuror" /></a>
+<a href="docs/SHOWCASE.md#rebel-muse-studio"><img src="docs/media/screenings/la-doublure-plate.jpg" width="100%" alt="La doublure, a Houdini studio portrait of the Reader and her smiling double" /></a>
 
-One fitted figure plays six roles. Look for the change in the eyes and cheeks when the fedora appears, then follow the ring hand from the book to the brim.
+Two women sit for a photograph. A shutter clicks. Only one crosses the studio floor.
 
-[Screening room](docs/SHOWCASE.md#rebel-muse-studio) · [Direct the character in Houdini](research/houdini_22_bridge/atelier/Muse.md) · [Export the animated GLBs](research/houdini_22_bridge/atelier/Ensemble.md)
+In *La doublure*, one 104-joint character plays both parts. Follow the garnet ring from the book to the brim of the hat, then watch the two hands meet.
+
+[Inside the studio](docs/SHOWCASE.md#rebel-muse-studio) · [Direct a retake](research/houdini_22_bridge/atelier/Retake.md) · [Use the USDZ actor](research/houdini_22_bridge/atelier/Component.md) · [Export the animated GLBs](research/houdini_22_bridge/atelier/Ensemble.md)
 
 ### Locomotion v7 · Kinetic Action, Martial Battle Style &amp; 3D VFX
 
