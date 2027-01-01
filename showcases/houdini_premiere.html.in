@@ -575,6 +575,36 @@ dialog p { color: var(--stone); font-size: 15px; margin: 18px 0 24px; }
 @media (max-width: 365px) {
   #proof:has(#figureTab:not([hidden])) button { font-size: 13px; padding-inline: 2px; }
 }
+#screen[data-finish] #mate { clip-path: inset(0 calc(100% - var(--cut)) 0 0); }
+#screen[data-finish="split"]::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: clamp(0px, var(--cut), 100% - 1px);
+  height: 100%;
+  width: 1px;
+  background: #fff3d0;
+  box-shadow: 0 0 2px #110e0c;
+}
+#screen[data-finish="split"]:has(+ input:focus-visible)::after { width: 3px; }
+#finishWipe { position:absolute; inset:0; width:100%; height:100%; margin:0; cursor:ew-resize;
+  opacity:0; touch-action:pan-y; appearance:none; }
+#finishWipe::-webkit-slider-thumb { appearance:none; width:1px; }
+#finishWipe::-moz-range-thumb { width:1px; border:none; }
+#finishes { display:flex; gap:2px; margin-inline:auto 8px; }
+#finishes button { width:auto; font-size:14px; padding-inline:clamp(7px, .85vw, 18px); }
+#finishes button[aria-pressed="true"] { background:#383329; color:var(--gold); }
+@media(max-width:940px) {
+  #finishes button { padding-inline:7px; font-size:13px; }
+}
+@media(max-width:540px) {
+  #finishes { gap:0; margin-right:0; }
+  #finishes button { font-size:13px; padding-inline:6px; }
+  #transport:has(#finishes:not([hidden])) .counter { display:none; }
+}
+@media(max-width:350px) {
+  #finishes button { padding-inline:3px; font-size:12px; }
+}
 </style>
 </head>
 <body>
@@ -614,6 +644,7 @@ dialog p { color: var(--stone); font-size: 15px; margin: 18px 0 24px; }
         <img id="still" alt="" decoding="async" fetchpriority="high">
         <img id="mate" alt="" decoding="async" fetchpriority="high" hidden>
       </button>
+      <input type="range" id="finishWipe" min="0" max="100" value="50" aria-label="Compare filmed and close-up finishes" hidden>
       <div id="pair" data-view="both" data-mode="print" hidden>
         <div class="plate">
           <img class="print" alt="Front portrait with softly waved hair, a shirt, waistcoat and loose tie">
@@ -639,6 +670,11 @@ dialog p { color: var(--stone); font-size: 15px; margin: 18px 0 24px; }
         <button id="step" title="Next frame (Right arrow)" aria-label="Next frame"><svg aria-hidden="true"><use href="#next"/></svg></button>
         <span class="counter"><span class="posterLabel">Poster </span><span id="number"></span><span class="extent"> / <span id="total"></span></span></span>
         <input type="range" id="seek" min="1" value="1" aria-label="Current frame">
+        <div id="finishes" role="group" aria-label="Character finish" hidden>
+          <button data-finish="filmed" aria-pressed="false">Filmed</button>
+          <button data-finish="split" aria-pressed="false">Split</button>
+          <button data-finish="latest" aria-pressed="true">Close-up</button>
+        </div>
         <button id="loop" title="Loop film" aria-label="Loop film" aria-pressed="false"><svg aria-hidden="true"><use href="#repeat"/></svg></button>
         <button id="sound" title="Turn on sound (M)" aria-label="Sound" aria-pressed="false"><svg aria-hidden="true"><use href="#silent"/></svg></button>
       </div>
@@ -773,19 +809,54 @@ function current(button, selected) {
 
 // During playback the counter follows the frames presented by the decoder.
 // On every pause or jog we load the actual numbered PNG, including the last one.
+const finishes = byId("finishes"), wipe = byId("finishWipe");
+const exposure = n => entry.exposures?.[n - 1] ?? n;
+let finish = "latest";
+
+function comparePrints() {
+  const screen = byId("screen");
+  const i = positions[id] - 1;
+  const partner = entry.filmed?.[i];
+  const mode = partner ? finish : "latest";
+  const cut = mode === "split" ? wipe.valueAsNumber : mode === "filmed" ? 100 : 0;
+  screen.dataset.finish = mode;
+  screen.style.setProperty("--cut", cut + "%");
+  wipe.hidden = mode !== "split";
+  wipe.setAttribute("aria-valuetext", cut + "% filmed on the left, " + (100 - cut) + "% close-up on the right");
+  finishes.hidden = !partner;
+  for (const button of finishes.children) {
+    button.setAttribute("aria-pressed", button.dataset.finish === mode);
+  }
+  mate.hidden = !partner || mode === "latest";
+  if (partner && mate.getAttribute("src") !== partner) mate.src = partner;
+  const w = mode === "filmed" ? 3888 : entry.widths[i];
+  byId("format").textContent = "Frame " + pad(exposure(i + 1)) + "  ·  " + (mode === "split"
+    ? "Drag to compare" : w + " × " + w * 5 / 9);
+  const open = byId("open");
+  open.href = mode === "filmed" ? partner : entry.frames[i];
+  open.querySelector("span").textContent = mode === "split" ? "Open close-up" : "Open print";
+}
+wipe.oninput = comparePrints;
+for (const option of finishes.children) {
+  option.onclick = () => {
+    finish = option.dataset.finish;
+    hold(positions[id]);
+  };
+}
+
 function count(n) {
   positions[id] = Math.min(entry.frames.length, Math.max(1, n));
   const frame = positions[id];
   seek.value = frame;
-  const label = entry.spreads ? "Pair " : posters.has(id) ? "Poster, frame " : "Frame ";
+  const label = entry.exposures ? "Print " : entry.spreads ? "Pair " : posters.has(id) ? "Poster, frame " : "Frame ";
   seek.setAttribute("aria-valuetext", label + frame + " of " + entry.frames.length);
-  const progress = posters.has(id) ? 0 : (frame - 1) / (entry.frames.length - 1);
+  const progress = posters.has(id) ? 0 : (frame - 1) / Math.max(1, entry.frames.length - 1);
   seek.style.setProperty("--position", progress * 100 + "%");
-  byId("number").textContent = entry.spreads ? frame : pad(frame);
+  byId("number").textContent = entry.spreads || entry.exposures ? frame : pad(frame);
   if (!byId("onSet").hidden) {
     const segment = entry.stages?.find(s => frame >= s.first && frame <= s.last);
     const key = segment?.key || entry.stages?.[0]?.key || id;
-    const local = segment ? frame - segment.first + 1 : entry.stages ? 0 : frame;
+    const local = segment ? frame - segment.first + 1 : entry.stages ? 0 : exposure(frame);
     const subject = {poste:"garden", signet:"hand", passante:"walk", miroir:"mirror"}[key];
     byId("inspect").textContent = !local ? "Inspect the " + subject
       : entry.stages ? "Inspect " + subject + " frame " : "Inspect frame ";
@@ -801,6 +872,10 @@ function count(n) {
     roleLink(byId("openFigure"), left, entry.frames[frame - 1]);
     roleLink(byId("openModel"), right, entry.mate[frame - 1]);
     byId("screen").setAttribute("aria-label", left + " and " + right + ". Show next pair");
+  }
+  if (entry.exposures) {
+    comparePrints();
+    byId("screen").setAttribute("aria-label", "Studio frame " + exposure(frame) + ". Show next print");
   }
   if (entry.mate && entry.sculpture) {
     byId("openFigure").href = entry.sculpture + "#figure=" + frame;
@@ -840,13 +915,13 @@ function hold(frame = positions[id], keepPoster = false) {
   count(frame);
   const source = entry.frames[positions[id] - 1];
   if (still.getAttribute("src") !== source) still.src = source;
-  if (!entry.mate) {
+  if (!entry.mate && (!entry.exposures || mate.hidden)) {
     still.hidden = false;
     return;
   }
   // Present the two prints together even if the larger PNG decodes last.
   const token = revision;
-  const partner = entry.mate[positions[id] - 1];
+  const partner = (entry.mate || entry.filmed)[positions[id] - 1];
   if (mate.getAttribute("src") !== partner) mate.src = partner;
   still.hidden = true;
   Promise.all([still.decode(), mate.decode()]).then(() => {
@@ -859,7 +934,7 @@ for (const link of ["onSet", "openFigure", "openModel"]) {
   byId(link).addEventListener("click", () => { if (running) hold(); });
 }
 function play() {
-  if (entry.spreads) return hold(positions[id] % entry.spreads.length + 1);
+  if (entry.spreads || entry.exposures) return hold(positions[id] % entry.frames.length + 1);
   if (!entry.movie) return;
   if (running) return hold();
   // A fresh poster opens the film at the beginning. Jogging from the poster
@@ -925,14 +1000,14 @@ function sound(enabled) {
 byId("sound").onclick = () => sound(movie.muted);
 
 function cues(points) {
-  byId("cueTitle").textContent = entry.spreads ? "Studio prints" : entry.shots ? "Shot list" : "Key frames";
+  byId("cueTitle").textContent = entry.spreads || entry.exposures ? "Studio prints" : entry.shots ? "Shot list" : "Key frames";
   byId("cues").replaceChildren();
   for (const [n, title] of points) {
     const button = document.createElement("button");
     const image = document.createElement("img");
     const number = document.createElement("small");
     button.dataset.frame = n;
-    button.setAttribute("aria-label", entry.spreads ? entry.spreads[n - 1].join(" and ") : title + ", frame " + n);
+    button.setAttribute("aria-label", entry.spreads ? entry.spreads[n - 1].join(" and ") : title + ", frame " + exposure(n));
     image.alt = "";
     image.fetchPriority = "low";
     let thumb = image;
@@ -944,7 +1019,7 @@ function cues(points) {
       thumb.append(image, detail);
     }
     image.src = entry.frames[n - 1];
-    number.textContent = entry.spreads ? String(n).padStart(2, "0") : pad(n);
+    number.textContent = entry.spreads ? String(n).padStart(2, "0") : pad(exposure(n));
     button.append(thumb, title, number);
     button.onclick = event => {
       hold(n);
@@ -1123,6 +1198,9 @@ function select() {
   entry = programme[id];
   report("");
   const film = !!entry.movie, plates = !!entry.frames, album = !!entry.spreads;
+  const series = album || !!entry.exposures;
+  finishes.hidden = wipe.hidden = true;
+  delete byId("screen").dataset.finish;
   const [width, height] = entry.size;
   document.title = entry.title + " · Houdini Showcase · Living Worlds Research";
   document.body.classList.toggle("shots", !!entry.shots);
@@ -1133,7 +1211,7 @@ function select() {
   for (const link of nav.children) current(link, link.hash === "#" + section);
   for (const label of ["title", "synopsis", "tech"]) byId(label).textContent = entry[label];
   const number = nav.querySelector("[aria-current] span").textContent;
-  byId("kind").textContent = number + " / " + (entry.mate ? "Model study" : grouped ? (id === "dame" ? "Film" : "Shot") : film ? "Short film" : "Portrait diptych");
+  byId("kind").textContent = number + " / " + (entry.exposures ? "Character study" : entry.mate ? "Model study" : grouped ? (id === "dame" ? "Film" : "Shot") : film ? "Short film" : "Portrait diptych");
   byId("format").textContent = (album ? width / 2 : width) + " × " + height + (film
     ? "  ·  " + Number((entry.frames.length / entry.fps).toFixed(2)) + " s  ·  " + entry.fps + " fps"
     : "  ·  per print");
@@ -1152,17 +1230,17 @@ function select() {
   if (entry.avatar) byId("fitting").href = entry.avatar;
   const opening = byId("open");
   const screening = programme.doublure;
-  opening.href = album ? screening?.movie || entry.rushes || entry.scene : film ? entry.movie : entry.anchor;
+  opening.href = album ? screening?.movie || entry.rushes || entry.scene : film ? entry.movie : entry.exposures ? entry.frames[0] : entry.anchor;
   opening.querySelector("span").textContent = album
     ? screening ? "Watch La doublure" : entry.rushes ? "Watch rehearsal" : "Houdini scene"
     : film ? "Open film" : "Open painting";
   pair.hidden = proof.hidden = byId("studies").hidden = plates;
   byId("screen").hidden = byId("transport").hidden = byId("chapters").hidden = !plates;
-  byId("toggle").hidden = byId("loop").hidden = album;
-  byId("transport").setAttribute("aria-label", album ? "Compare performances" : "Film playback");
-  seek.setAttribute("aria-label", album ? "Current pair" : "Current frame");
+  byId("toggle").hidden = byId("loop").hidden = series;
+  byId("transport").setAttribute("aria-label", entry.exposures ? "Compare finishes" : album ? "Compare performances" : "Film playback");
+  seek.setAttribute("aria-label", entry.exposures ? "Current print" : album ? "Current pair" : "Current frame");
   for (const [key, verb] of [["back", "Previous"], ["step", "Next"]]) {
-    const label = verb + (album ? " pair" : " frame");
+    const label = verb + (entry.exposures ? " print" : album ? " pair" : " frame");
     byId(key).title = label + (key === "step" ? " (Right arrow)" : " (Left arrow)");
     byId(key).setAttribute("aria-label", label);
   }
@@ -1244,6 +1322,11 @@ byId("files").onclick = () => {
     const n = positions[id] - 1;
     const [left, right] = entry.spreads[n];
     files.unshift([left + " · PNG", entry.frames[n]], [right + " · PNG", entry.mate[n]]);
+  } else if (entry.exposures) {
+    const n = positions[id] - 1;
+    const title = "Frame " + pad(entry.exposures[n]) + " · ";
+    if (entry.filmed[n]) files.unshift([title + "Filmed", entry.filmed[n]]);
+    files.unshift([title + "Close-up", entry.frames[n]]);
   } else if (entry.movie) {
     const label = "Frame " + pad(positions[id]) + " · ";
     const still = entry.stills?.[positions[id]];
@@ -1269,6 +1352,7 @@ archive.onclick = event => {
       event.clientY < box.top || event.clientY > box.bottom) archive.close();
 };
 document.addEventListener("keydown", event => {
+  if (event.target === wipe && /^(Arrow|Home|End|Page)/.test(event.key)) return;
   if (event.target === pairing || event.target === edition || archive.open || event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey) return;
   const key = event.key.toLowerCase();
   if (key === "escape" && viewer.classList.contains("theatre")) return theatre(false);
@@ -1286,7 +1370,7 @@ document.addEventListener("keydown", event => {
     }
     return;
   }
-  if (key === "m" && !entry.mate && !event.repeat) return sound(movie.muted);
+  if (key === "m" && entry.movie && !entry.mate && !event.repeat) return sound(movie.muted);
   // After a keyboard jump, Space belongs to the transport even if closing
   // the archive returned focus to Sources. Keep a focused scrubber native.
   const jump = frame => {

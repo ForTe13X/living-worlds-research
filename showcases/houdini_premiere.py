@@ -36,6 +36,12 @@ PAGE = "Houdini-Premiere.html"
 # Keep the shot list beside the poster selection. Every frame number is one-based,
 # just like the source sequence, including the first frame after a cut.
 NOTES = {
+    "closeup": {
+        "title": "Close-ups",
+        "synopsis": "A smile gathers. Fingers slip a card between the pages. A hand rises to the brim.",
+        "tech": "Karma XPU  ·  Rebel Muse  ·  Two finishes",
+        "shots": True,
+    },
     "dame": {
         "title": "La dame de cœur",
         "synopsis": "A card on a bench, a hat out of thin air. She slips the trick between the pages of a book.",
@@ -465,11 +471,7 @@ class Programme:
         path = self.asset(folder, record, page)
         return {"player": self.url(path), "playerMB": round(path.stat().st_size / 1e6)}
 
-    def studio_files(self, actor: dict, library: Path, entry: dict) -> None:
-        """Link the portable actor and only proofs of the same studio take."""
-        component = self.root / "Component"
-        if not (component / "manifest.json").is_file():
-            return
+    def portable(self, component, actor, library):
         record = manifest(component / "manifest.json")
         if (
             record.get("study") != "component"
@@ -483,6 +485,138 @@ class Programme:
             [f"Rebel Muse · USDZ · {round(pack.stat().st_size / 1e6)} MB", self.url(pack)],
             ["Reference in Solaris", self.url(self.asset(component, record, "Notes.md"))],
         ]
+        return record, files
+
+    def print_set(self, folder, *, shot=None, release=None):
+        if not (folder / "manifest.json").is_file():
+            return {}
+        photos = manifest(folder / "manifest.json")
+        if (
+            photos.get("take") != "doublure"
+            or not photos.get("source_shoot_sha256")
+            or (shot and photos.get("source_shoot_sha256") != shot)
+            or (
+                release and (photos.get("component_sha256") != release or photos.get("finish") != "CloseUp")
+            )
+        ):
+            raise ValueError("Different take for the studio prints")
+        result = {}
+        for name in sorted(photos["files"]):
+            frame = int(Path(name).stem.split("-")[-1])
+            if not 1 <= frame <= 360 or name != f"La-Doublure-{frame:03d}.png":
+                raise ValueError(f"Unexpected studio print {name}")
+            result[frame] = self.plate(folder, photos, name, (3888, 2160))
+        return result
+
+    def plate(self, folder, record, name, size):
+        path = recorded(folder.resolve(), record, name)
+        data = path.read_bytes()
+        if hashlib.sha256(data).hexdigest() != record["files"][name] or image_size(path, data) != size:
+            raise ValueError(f"Unexpected studio print {name}")
+        return self.url(path)
+
+    def performances(self, ensemble, actor, index, files, release=None):
+        if (ensemble / "manifest.json").is_file():
+            pack = manifest(ensemble / "manifest.json")
+            actions = {
+                "Fedora.glb": ["Promenade", "Salute", "Conjuror", "Visitor"],
+                "Loose.glb": ["Promenade", "Reader", "Answer"],
+                "Bookmark.glb": ["Bookmark"],
+            }
+            if (
+                pack.get("study") != "ensemble"
+                or pack.get("avatar_sha256") != actor["receipt"]
+                or pack.get("repertoire_sha256") != file_digest(index)
+                or pack.get("clips") != actions
+                or (
+                    release and (pack.get("component_sha256") != release or pack.get("finish") != "CloseUp")
+                )
+            ):
+                raise ValueError("Animated models differ from this performance library")
+            for name, clips in actions.items():
+                path = self.asset(ensemble, pack, name)
+                mb = round(path.stat().st_size / 1e6)
+                files.append([" / ".join(clips[1:] or clips) + f" · GLB · {mb} MB", self.url(path)])
+            files.append(["Animation cues", self.url(self.asset(ensemble, pack, "Notes.md"))])
+
+    def detail(self, actor, roles):
+        """Keep the same camera, action and frame on each side of the comparison."""
+        component = self.root / "Close-Up"
+        if not (component / "manifest.json").is_file():
+            return
+        records = self.root / "Repertoire" / "manifest.json"
+        record, files = self.portable(component, actor, records)
+        receipt = file_digest(component / "manifest.json")
+        if record.get("finish") != "CloseUp":
+            raise ValueError("Expected the close-up character")
+        if record.get("scene"):
+            original = self.root / "Component" / "manifest.json"
+            shot = record["source_shoot_sha256"]
+            if original.is_file() and manifest(original).get("source_shoot_sha256") != shot:
+                raise ValueError("Use both finishes from the same studio take")
+            files.insert(
+                1, ["La doublure · USD set", self.url(self.asset(component, record, record["scene"]))]
+            )
+        ensemble = self.root / "Close-Up-Ensemble"
+        self.performances(ensemble, actor, records, files, receipt)
+        prints = self.root / "Close-Up-Stills"
+        film = take_folder(self.root / "Second-Sitting") / "shoot.json"
+        big = self.print_set(prints, shot=file_digest(film) if film.is_file() else None, release=receipt)
+        folder = self.root / "Studies/Close-Up"
+        sequence = dict(big)
+        if (folder / "manifest.json").is_file():
+            book = manifest(folder / "manifest.json")
+            if (
+                book.get("component_sha256") != receipt
+                or book.get("finish") != "CloseUp"
+                or book.get("source_shoot_sha256") != record.get("source_shoot_sha256")
+            ):
+                raise ValueError("Different character or set for the close-up proofs")
+            for n in book["frames"]:
+                if n not in big:
+                    sequence[n] = self.plate(folder, book, f"F{n:03d}.png", (2484, 1380))
+        if not sequence:
+            roles["files"].extend(files)
+            return
+        titles = {
+            72: "The sitting",
+            101: "The garnet",
+            181: "The stride",
+            240: "Under the brim",
+            306: "The touch",
+            360: "The reply",
+        }
+        frames = sorted(sequence)
+        entry = {
+            "files": files,
+            "exposures": frames,
+            "frames": [sequence[n] for n in frames],
+            "filmed": [roles.get("stills", {}).get(n) for n in frames],
+            "widths": [3888 if n in big else 2484 for n in frames],
+            "size": (3888, 2160),
+            "cues": [(i, titles.get(n, "Studio print")) for i, n in enumerate(frames, 1)],
+            "stills": big,
+        }
+        layout = self.root / "Close-Up-Layout"
+        if (layout / "manifest.json").is_file():
+            proof = manifest(layout / "manifest.json")
+            if (
+                proof.get("study") != "layout"
+                or proof.get("count") != 360
+                or proof.get("ensemble_sha256") != file_digest(ensemble / "manifest.json")
+                or (film.is_file() and proof.get("source_shoot_sha256") != file_digest(film))
+            ):
+                raise ValueError("Use the close-up rehearsal from this set")
+            page = self.asset(layout, proof, "Layout.html")
+            entry.update(rehearsal=self.url(page), playerMB=round(page.stat().st_size / 1e6))
+        return entry
+
+    def studio_files(self, actor: dict, library: Path, entry: dict) -> None:
+        """Link the portable actor and only proofs of the same studio take."""
+        component = self.root / "Component"
+        if not (component / "manifest.json").is_file():
+            return
+        record, files = self.portable(component, actor, library)
         if not record.get("scene"):
             entry["files"][:0] = files
             return
@@ -494,25 +628,10 @@ class Programme:
             checked(original, shot)
         scene = self.asset(component, record, record["scene"])
         files.insert(1, ["La doublure · USD set", self.url(scene)])
-        stills = self.root / "Stills"
-        if (stills / "manifest.json").is_file():
-            photos = manifest(stills / "manifest.json")
-            if photos.get("take") != "doublure" or photos.get("source_shoot_sha256") != shot:
-                raise ValueError("Different take for the studio prints")
-            entry["stills"] = {}
-            for name in sorted(photos["files"]):
-                frame = int(Path(name).stem.split("-")[-1])
-                path = recorded(stills.resolve(), photos, name)
-                data = path.read_bytes()
-                if (
-                    hashlib.sha256(data).hexdigest() != photos["files"][name]
-                    or not 1 <= frame <= 360
-                    or name != f"La-Doublure-{frame:03d}.png"
-                    or image_size(path, data) != (3888, 2160)
-                ):
-                    raise ValueError(f"Unexpected studio print {name}")
-                entry["stills"][frame] = self.url(path)
-                files.append([f"Studio {frame:03d} · 3888 × 2160", self.url(path)])
+        stills = self.print_set(self.root / "Stills", shot=shot)
+        if stills:
+            entry["stills"] = stills
+            files.extend([f"Studio {n:03d} · 3888 × 2160", path] for n, path in stills.items())
         rushes = self.root / "Rushes"
         if (rushes / "Rushes.json").is_file():
             screen = manifest(rushes / "Rushes.json")
@@ -570,25 +689,7 @@ class Programme:
                         raise ValueError(f"Unexpected studio print for {role}")
                     pictures[role] = self.url(frame)
         ensemble = self.root / "Ensemble"
-        if (ensemble / "manifest.json").is_file():
-            pack = manifest(ensemble / "manifest.json")
-            actions = {
-                "Fedora.glb": ["Promenade", "Salute", "Conjuror", "Visitor"],
-                "Loose.glb": ["Promenade", "Reader", "Answer"],
-                "Bookmark.glb": ["Bookmark"],
-            }
-            if (
-                pack.get("study") != "ensemble"
-                or pack.get("avatar_sha256") != actor["receipt"]
-                or pack.get("repertoire_sha256") != file_digest(index)
-                or pack.get("clips") != actions
-            ):
-                raise ValueError("Animated models differ from this performance library")
-            for name, clips in actions.items():
-                path = self.asset(ensemble, pack, name)
-                mb = round(path.stat().st_size / 1e6)
-                files.append([" / ".join(clips[1:] or clips) + f" · GLB · {mb} MB", self.url(path)])
-            files.append(["Animation cues", self.url(self.asset(ensemble, pack, "Notes.md"))])
+        self.performances(ensemble, actor, index, files)
         files.append(["Performance manifest", self.url(index)])
         result = {"files": files, "scene": scene}
         self.studio_files(actor, index, result)
@@ -1133,6 +1234,8 @@ def build(
                 entries["doublure"] = programme.screen_test(alternate)
                 if roles.get("stills"):
                     entries["doublure"]["stills"] = roles["stills"]
+            if details := programme.detail(alternate, roles):
+                entries["closeup"] = details
             if roles.get("spreads"):
                 entries["repertoire"] = roles
             else:

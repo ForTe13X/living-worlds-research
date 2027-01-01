@@ -788,6 +788,51 @@ class PremiereTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Promenade"):
                 join(actor)
 
+    def test_close_ups_pair_by_exposure_and_favour_the_larger_matching_print(self):
+        library = record(self.root / "Repertoire", {"Repertoire.usda": b"library"})
+        issue = record(
+            self.root / "Close-Up",
+            {"Rebel-Muse.usdz": b"actor", "Notes.md": b"guide"},
+            study="component",
+            asset="Rebel-Muse.usdz",
+            finish="CloseUp",
+            avatar_sha256="studio",
+            repertoire_sha256=library,
+            source_shoot_sha256="original",
+        )
+        record(
+            self.root / "Studies/Close-Up",
+            {"F072.png": b"a", "F240.png": b"b"},
+            component_sha256=issue,
+            source_shoot_sha256="original",
+            frames=[240, 72],
+            finish="CloseUp",
+        )
+        folder = self.root / "Close-Up-Stills"
+
+        def issue_print(receipt):
+            record(
+                folder,
+                {"La-Doublure-072.png": b"large"},
+                component_sha256=receipt,
+                source_shoot_sha256="new",
+                take="doublure",
+                finish="CloseUp",
+            )
+
+        actor, roles = {"receipt": "studio"}, {"stills": {72: "front.png"}}
+        issue_print(issue)
+        with patch.object(premiere, "image_size", side_effect=[(3888, 2160), (2484, 1380)]):
+            result = self.programme.detail(actor, roles)
+        self.assertEqual(
+            result["frames"], ["Close-Up-Stills/La-Doublure-072.png", "Studies/Close-Up/F240.png"]
+        )
+        self.assertEqual(result["exposures"], [72, 240])
+        self.assertEqual(result["filmed"], ["front.png", None])
+        issue_print("another")
+        with self.assertRaisesRegex(ValueError, "studio prints"):
+            self.programme.detail(actor, roles)
+
     def test_portable_set_and_rehearsal_belong_to_the_shown_actor(self):
         actor = {"receipt": "current"}
         source = self.root / "Repertoire" / "manifest.json"
