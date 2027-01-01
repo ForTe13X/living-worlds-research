@@ -91,7 +91,7 @@ def choice(actor, menu, key):
 def design(actor, role, level, pivot, scale):
     from pxr import UsdGeom
 
-    from . import muse_closeup, muse_hairline, role_crop, role_skin, role_spectacles
+    from . import muse_closeup, muse_hairline, role_crop, role_pageboy, role_skin, role_spectacles
 
     head = role_form.Field(pivot, scale * 0.001, role_form.portrait(role.face, role.age, role.build.frame))
     body = role_form.Field((0, 0, 0), 1.0, role_form.body(role.build))
@@ -126,7 +126,9 @@ def design(actor, role, level, pivot, scale):
     for look in ("Loose", "Fedora"):
         held = look == "Fedora"
         with choice(actor, "styling", look):
-            if role.hair in role_crop.SHORT:
+            if role.hair == "pageboy":
+                role_pageboy.cut(actor, role, level, pivot, scale, held)
+            elif role.hair in role_crop.SHORT:
                 role_crop.cut(actor, role, level, pivot, scale, held)
             else:
                 hair = role_form.Field(pivot, scale * 0.001, role_form.coiffure(role.hair, held))

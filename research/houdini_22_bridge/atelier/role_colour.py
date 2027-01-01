@@ -55,6 +55,21 @@ def cotton(c, swatch, base):
     return c * np.maximum(0.003, swatch) / base
 
 
+def fabric_thread(name):
+    """Choose yarn by piece. The collar point and waistcoat point use different cloth."""
+    if name.startswith(("Armscye", "PointStitch", "Fell", "CuffPurl")):
+        return "Linen"
+    if name.startswith(("Opening", "Wool", "RearHem", "Welt", "SideSeam", "TabEdge")) or name in (
+        "PointL",
+        "PointR",
+    ):
+        return "Tweed"
+    if name.startswith(("Fly", "Fork")):
+        return "Serge"
+    # Leather topstitching and the button shanks keep their own dyes.
+    return None
+
+
 def shade(c, prim, role):
     group = prim.GetParent().GetName()
     name = prim.GetName()
@@ -78,13 +93,11 @@ def shade(c, prim, role):
     if fabric in ("Skin", "Nail", "Vestibule", "Mucosa"):
         tone = np.exp((0.24 - role.melanin) * np.array([2.57, 2.16, 1.74]))
         return c * (tone if fabric == "Skin" else tone**0.72)
+    if fabric == "Thread":
+        fabric = fabric_thread(name)
     if fabric == "Tweed" and role.vest:
         return cotton(c, role.vest, [0.057, 0.033, 0.021])
-    if fabric == "Thread" and name.startswith(
-        ("Opening", "Wool", "Point", "RearHem", "Welt", "SideSeam", "Armscye")
-    ):
-        return cotton(c, role.vest, [0.057, 0.033, 0.021]) if role.vest else None
-    if fabric in ("Linen", "Thread") and role.shirt:
+    if fabric == "Linen" and role.shirt:
         return cotton(c, role.shirt, [0.818, 0.616, 0.404])
     if fabric == "Serge" and role.trousers:
         return cotton(c, role.trousers, [0.108, 0.053, 0.026])

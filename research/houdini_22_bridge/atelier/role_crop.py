@@ -10,7 +10,7 @@ from __future__ import annotations
 import numpy as np
 
 from . import muse_hairline, role_colour
-from .forms import TAU, fade, noise, quad_grid, unit, v3
+from .forms import TAU, fade, gradient_normals, noise, quad_grid, unit, v3
 
 SHORT = ("short_textured", "neat_part", "curly_crop")
 
@@ -73,29 +73,75 @@ def roots(scalp, a, t, style):
     return scalp.surface(a, y)
 
 
-def tucked(points):
-    """Pack short fibre tips into the same last used to block the felt.
+class Felt:
+    """Sample the inner contour of this hat along rays from inside the skull.
 
-    Lift depends on the root. A lock that starts below the hat can *end*
-    above the band, so constrain whole curves after curling. Work radially
-    about the skull instead of dropping a high tip down across the ear.
+    A stereographic chart of the upper head has no cut through the part.
+    Keeping the nearest radius protects against both the turned-up brim
+    and the pinched crown. Points below the brim stay free.
     """
-    from .muse_groom import BLOCK, RADII, SIZE, SKULL, TILT
 
-    y = (points - BLOCK) @ TILT[:, 1] / SIZE[1]
-    ray = points - SKULL
-    radius = np.linalg.norm(ray / RADII, axis=-1)
-    # The facing is about 3 mm inside the last. Give it a further 1 mm
-    # for the width of the fibres. Release the comb below the flange.
-    limit = 0.951 + 0.025 * fade(6.0, 25.0, y)
-    limit += 0.151 * fade(-10.0, -20.0, y) + 0.139 * fade(-20.0, -31.0, y)
-    # A rational roll-off is tangent to the untouched section and keeps
-    # a little depth between neighbouring strands under pressure.
-    cushion = 0.026
-    excess = np.maximum(radius - limit + cushion, 0.0)
-    squeeze = excess**2 / (excess + cushion)
-    squeeze *= fade(-44.0, -31.0, y)
-    return points - ray * (squeeze / np.maximum(radius, 1.0e-6))[..., None]
+    def __init__(self, patches):
+        # Densify the coarser grids before taking the nearest surface.
+        radius = np.full((321, 321), 1.75)
+        for points, faces in patches:
+            a, b, c, d = points[faces].transpose(1, 0, 2)
+            n = 4 if len(points) < 15000 else 2
+            for i in range(n):
+                v = i / n
+                left, right = a * (1 - v) + d * v, b * (1 - v) + c * v
+                for j in range(n):
+                    u = j / n
+                    x, z, r = self.project(left * (1 - u) + right * u)
+                    np.minimum.at(radius, (np.rint(x).astype(int), np.rint(z).astype(int)), r)
+        # Cover the spaces between samples, then soften over two more pixels.
+        # Supply a clearance allowance even at the sharp return of the brim.
+        for axis in (0, 1):
+            radius = np.minimum.reduce([np.roll(radius, i, axis) for i in range(-2, 3)])
+        for axis in (0, 1):
+            radius = np.minimum(radius, sum(np.roll(radius, i, axis) for i in range(-2, 3)) * 0.2)
+        self.radius = radius - 0.031
+
+    @staticmethod
+    def project(points):
+        from .muse_groom import RADII, SKULL
+
+        d = (points - SKULL) / RADII
+        r = np.linalg.norm(d, axis=-1)
+        scale = 96.0 / np.maximum(r + d[..., 1], 1.0e-6)
+        x = np.clip(160.0 + scale * d[..., 0], 0.0, 319.9999)
+        z = np.clip(160.0 + scale * d[..., 2], 0.0, 319.9999)
+        return x, z, r
+
+    def tuck(self, points):
+        from .muse_groom import SKULL
+
+        x, z, r = self.project(points)
+        i, j = x.astype(int), z.astype(int)
+        a, b = x - i, z - j
+        grid = self.radius
+        limit = (1 - b) * ((1 - a) * grid[i, j] + a * grid[i + 1, j]) + b * (
+            (1 - a) * grid[i, j + 1] + a * grid[i + 1, j + 1]
+        )
+        # A rational roll-off is tangent to the untouched section and keeps
+        # depth between neighbouring strands under pressure.
+        cushion = 0.033
+        excess = np.maximum(r - limit + cushion, 0.0)
+        squeeze = excess**2 / (excess + cushion)
+        return points - (points - SKULL) * (squeeze / np.maximum(r, 1.0e-6))[..., None]
+
+    @classmethod
+    def sample(cls, actor, pivot, mm):
+        hat = actor.GetChild("Fedora")
+
+        def surfaces():
+            for name in ("Underside", "Facing", "Crown", "Welt", "Brim"):
+                prim = hat.GetChild(name)
+                p = np.asarray(prim.GetAttribute("points").Get())
+                faces = np.asarray(prim.GetAttribute("faceVertexIndices").Get()).reshape(-1, 4)
+                yield (p - pivot) / mm, faces
+
+        return cls(surfaces())
 
 
 def lining(scalp, style, held, samples):
@@ -113,11 +159,6 @@ def lining(scalp, style, held, samples):
     )
     tint = (0.48 + 0.17 * grain + 0.064 * noise(50 * a, t * 9.0, 42)) * fade(-0.11, 0.17, t)
     q = base + d[..., None] * n
-    if held:
-        q = tucked(q)
-        s = np.roll(q, -1, axis=1) - np.roll(q, 1, axis=1)
-        t = np.gradient(q, axis=0)
-        n = unit(np.cross(s, t))
     return q, n, tint[..., None] * np.array([0.084, 0.031, 0.013])
 
 
@@ -204,8 +245,6 @@ def locks(scalp, style, held, tufts, strands, steps, seed=1273):
             9.25 * np.sin(2.51 * s) + 2.8 * s + radius * 0.29 * np.sin(phi + 0.44),
         )
         q += (p + lobe - q) * roll[..., None]
-    if held:
-        q = tucked(q)
     w = (
         (0.111 + 0.171 * random() ** 1.41)
         * (0.57 + 0.43 * short)
@@ -244,17 +283,89 @@ def fringe(scalp, style, held, count):
     q += n * (ridge * (0.68 if held else 1.0))[..., None]
     width = (0.041 + 0.085 * pick() ** 1.57) * fade(-0.09, 0.32, s) * fade(1.083, 0.72, s)
     level = (0.41 + 0.98 * pick()) * (0.71 + 0.24 * s + 0.23 * pick())
-    return tucked(q) if held else q, width, level[..., None] * np.array([0.096, 0.039, 0.016])
+    return q, width, level[..., None] * np.array([0.096, 0.039, 0.016])
+
+
+def nape(scalp, style, count):
+    """Cross the rear whorl with fine downward strokes and roll out round the neck."""
+    rng = np.random.default_rng(234)
+
+    def pick():
+        return rng.random((count, 1))
+
+    def family():
+        return np.repeat(rng.random(((count + 5) // 6, 1)), 6, axis=0)[:count]
+
+    a = 1.76 + family() * (TAU - 3.52) + 0.09 * (pick() - 0.5)
+    meridian = (a + np.pi) % TAU - np.pi
+    start = border(meridian, style)
+    d = family() ** 1.42
+    y0 = start + 9.3 + d * (87.0 - start) + 4.2 * pick()
+    length = 15.2 + 19.5 * family() + 5.1 * pick()
+    t = np.linspace(0, 1, 18)[None]
+    center = fade(1.95, 2.84, abs(meridian))
+    y = y0 - length * t
+    phase = TAU * family() + 0.21 * pick()
+    size = 1.38 if style == "curly_crop" else 0.41
+    flow = (
+        0.17 * t * np.sin(2.1 * a + 0.7)
+        + 0.098 * t * (family() - 0.48)
+        + 0.048 * np.sin(8.1 * t + phase) * size
+    )
+    q, n = scalp.surface(a + flow, y)
+    x = q[..., 0]
+    back = fade(-24.0, -59.0, y) * center
+    # The back of the skull turns under the hair. Continue down the
+    # neck in that region rather than following the turn into the jaw.
+    limit = -126.8 + 0.0088 * x * x
+    q[..., 2] -= back * np.maximum(q[..., 2] - limit, 0.0)
+    n = unit(n + v3(0.24 * np.sign(x) * back, 0.57 * back, -back))
+    lift = (4.2 + 6.2 * family() + 3.8 * pick()) * (0.44 + 0.56 * fade(-55.0, 12.0, y))
+    lift += size * 1.9 * np.cos(11.2 * t + phase)
+    lift = lift * fade(-0.03, 0.51, t) * (0.72 + 0.34 * np.sin(3.1 * t)) - 0.67
+    q += lift[..., None] * n
+    width = (0.086 + 0.148 * pick() ** 2.2) * fade(1.018, 0.76, t)
+    value = (0.37 + 0.86 * pick() ** 1.44 + 0.34 * family()) * fade(-0.24, 0.47, t)
+    return q, width, value[..., None] * np.array([0.071, 0.028, 0.012])
+
+
+def foundation(actor):
+    """A new cut replaces the entire original groom inside this variant."""
+    from pxr import UsdGeom
+
+    actor.GetChild("Hair").SetActive(False)
+    return UsdGeom.Xform.Define(actor.GetStage(), actor.GetPath().AppendChild("Coiffure")).GetPrim()
+
+
+def backing(actor, parent, role, name, grid, normals, colour, *, wrap=False):
+    """Close the gaps between the hairs without losing the colour at the roots."""
+    from pxr import UsdGeom, UsdShade
+
+    from . import muse_binding
+    from .stage import _integers, _vec, bind
+
+    obj = UsdGeom.Mesh.Define(actor.GetStage(), parent.GetPath().AppendChild(name))
+    obj.CreateSubdivisionSchemeAttr("none")
+    faces = quad_grid(grid.shape[:2], wrap)
+    obj.CreateFaceVertexCountsAttr(_integers(np.full(len(faces), 4)))
+    obj.CreateFaceVertexIndicesAttr(_integers(faces))
+    p = grid.reshape(-1, 3)
+    obj.CreatePointsAttr(_vec(p))
+    obj.CreateExtentAttr(_vec([p.min(0), p.max(0)]))
+    obj.CreateNormalsAttr(_vec(normals))
+    obj.SetNormalsInterpolation("vertex")
+    paint = role_colour.dye(colour.reshape(-1, 3), role, role.silver**1.48)
+    obj.CreateDisplayColorPrimvar("vertex").Set(_vec(np.minimum(paint, 1.0)))
+    bind(obj.GetPrim(), UsdShade.Material(actor.GetChild("Looks").GetChild("Chestnut")))
+    mask = actor.GetChild("Face").GetChild("Mask")
+    muse_binding.skin(obj.GetPrim(), mask.GetAttribute("primvars:skel:jointIndices").Get()[0])
+    return obj.GetPrim()
 
 
 def cut(actor, role, level, pivot, scale, held):
-    from pxr import UsdGeom, UsdShade
-
     from . import muse_binding, muse_swatches
-    from .stage import _integers, _vec, bind
 
-    actor.GetChild("Hair").SetActive(False)
-    parent = UsdGeom.Xform.Define(actor.GetStage(), actor.GetPath().AppendChild("Coiffure")).GetPrim()
+    parent = foundation(actor)
     mask = actor.GetChild("Face").GetChild("Mask")
     rows, cols, *_ = muse_swatches.layout(mask)
     q = np.asarray(mask.GetAttribute("points").Get()).reshape(rows, cols, 3)
@@ -263,26 +374,25 @@ def cut(actor, role, level, pivot, scale, held):
     skull = Scalp((q - pivot) / mm, n)
     hero = level == "Hero"
     shell, n, c = lining(skull, role.hair, held, (101, 333) if hero else (54, 168))
-    obj = UsdGeom.Mesh.Define(actor.GetStage(), parent.GetPath().AppendChild("Undercoat"))
-    obj.CreateSubdivisionSchemeAttr("none")
-    faces = quad_grid(shell.shape[:2], True)
-    obj.CreateFaceVertexCountsAttr(_integers(np.full(len(faces), 4)))
-    obj.CreateFaceVertexIndicesAttr(_integers(faces))
-    p = pivot + mm * shell.reshape(-1, 3)
-    obj.CreatePointsAttr(_vec(p))
-    obj.CreateExtentAttr(_vec([p.min(0), p.max(0)]))
-    obj.CreateNormalsAttr(_vec(n))
-    obj.SetNormalsInterpolation("vertex")
-    paint = role_colour.dye(c.reshape(-1, 3), role, role.silver**1.48)
-    obj.CreateDisplayColorPrimvar("vertex").Set(_vec(np.minimum(paint, 1.0)))
-    bind(obj.GetPrim(), UsdShade.Material(actor.GetChild("Looks").GetChild("Chestnut")))
-    muse_binding.skin(obj.GetPrim(), mask.GetAttribute("primvars:skel:jointIndices").Get()[0])
+    press = Felt.sample(actor, pivot, mm).tuck if held else None
+    if press:
+        shell = press(shell)
+        n = gradient_normals(shell, True)
+    backing(actor, parent, role, "Undercoat", pivot + mm * shell, n, c, wrap=True)
     q, w, c = fringe(skull, role.hair, held, 3896 if hero else 1467)
+    if press:
+        q = press(q)
     edge = muse_hairline.fibres(actor, parent, "AtTheTemple", pivot + mm * q, mm * w, c)
     role_colour.colour(edge, role)
     counts = (2802, 17, 26) if hero else (1461, 10, 14)
     q, w, c, wind = locks(skull, role.hair, held, *counts)
+    if press:
+        q = press(q)
     strand = muse_hairline.fibres(actor, parent, "Curls", pivot + mm * q, mm * w, c)
     role_colour.colour(strand, role)
     if not held:
         muse_binding.morph(strand, "Breeze", (mm * wind).reshape(-1, 3))
+
+    q, w, c = nape(skull, role.hair, 9417 if hero else 3132)
+    back = muse_hairline.fibres(actor, parent, "Nape", pivot + mm * (press(q) if press else q), mm * w, c)
+    role_colour.colour(back, role)

@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from .forms import TAU, noise, quad_grid, unit, v3
+from .forms import TAU, fade, noise, quad_grid, unit, v3
 
 
 def bezel(phase, wire):
@@ -94,6 +94,33 @@ def blank(rim, cx, cy):
     points = (1.0 - r) * frame(cx, cy) + r * rim[None]
     points[..., 2] += (1.0 - r[..., 0] ** 2) * 1.08
     return points, -gradient_normals(points, True)
+
+
+def temple(tip, ear, mask, side, wire):
+    """Run the temple over the actual ear, then hook the end round the skull."""
+    top = ear[np.argmax(ear[:, 1])]
+    t = np.linspace(0.0, 1.0, 88)
+    seat = top[1] + (1.075 if wire else 1.61)
+    z = tip[2] + (top[2] - 21.0 - tip[2]) * t
+    behind = np.maximum(0, top[2] - z)
+    before = np.maximum(0, z - top[2]) / (tip[2] - top[2])
+    y = seat + (tip[1] - seat) * before**1.28 - 0.042 * behind**2
+    # At this height the back of the head can be several mm narrower
+    # on the side where the ear is set farther back.
+    d2 = (mask[:, 1] - y[-1]) ** 2 + (mask[:, 2] - z[-1]) ** 2
+    tail = np.max(mask[:, 0] * side - 0.111 * d2) + (1.79 if wire else 2.59)
+    rise = 1.0 - before
+    x0 = abs(tip[0])
+    seat_x = side * top[0] - 0.71
+    x = (
+        x0
+        + (seat_x - x0) * (1.0 - before**2)
+        + 2.45 * np.sin(np.pi * rise)
+        + 0.47 * np.sin(2 * np.pi * rise)
+    )
+    x += (tail - seat_x) * fade(3.0, 23.0, behind)
+    x += (0.86 if wire else 1.14) * fade(5.0, 14.0, behind) * fade(22.0, 16.0, behind)
+    return t, v3(side * x, y, z)
 
 
 def fit(actor, style, pivot, scale):
@@ -189,14 +216,7 @@ def fit(actor, style, pivot, scale):
                 np.linspace(stud - [0, 0, 0.51], stud + [0, 0, 0.36], 8),
                 np.array([0.17, 0.49, 0.58, 0.56, 0.53, 0.48, 0.35, 0.01]),
             )
-        ear = survey(name + "Ear")
-        top = ear[ear[:, 1].argmax()]
-        t = np.linspace(0, 1, 88)
-        neck = v3(
-            side * (abs(tip[0]) + 7.8 * (1 - np.exp(-t * 5.0)) + 4.6 * np.sin(2.6 * t)),
-            tip[1] + (top[1] + 2.2 - tip[1]) * t - 23 * np.maximum(0, (t - 0.76) * 4.17) ** 2,
-            tip[2] + (top[2] - 21.0 - tip[2]) * t,
-        )
+        t, neck = temple(tip, survey(name + "Ear"), survey("Mask"), side, wire)
         piece(
             name + "Arm",
             neck,

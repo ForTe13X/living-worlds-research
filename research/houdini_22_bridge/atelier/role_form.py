@@ -191,7 +191,6 @@ def coiffure(style, held):
     roll, fall, side = {
         "swept_bob": (0.0, 0.0, 0.0),
         "long_layered": (-0.26, 1.0, 0.42),
-        "pageboy": (-0.74, -0.48, 0.04),
         "soft_waves": (0.63, 0.35, 0.59),
     }[style]
     for sign in (-1, 1):

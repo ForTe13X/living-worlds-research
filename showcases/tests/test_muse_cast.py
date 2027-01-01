@@ -127,6 +127,24 @@ class CastSheet(unittest.TestCase):
             np.testing.assert_allclose(np.linalg.norm(n, axis=-1), 1.0)
             self.assertLess(np.linalg.norm(q[0] - q[-1], axis=1).max(), 1.3)
 
+    def test_thread_colours_and_spectacle_arms_follow_their_supports(self):
+        self.assertEqual(role_colour.fabric_thread("PointStitchR"), "Linen")
+        self.assertEqual(role_colour.fabric_thread("ArmscyeL"), "Linen")
+        self.assertEqual(role_colour.fabric_thread("PointL"), "Tweed")
+        self.assertEqual(role_colour.fabric_thread("FlyTopStitch"), "Serge")
+        self.assertIsNone(role_colour.fabric_thread("WingEdgeR"))
+        tip = np.array([64.0, 5.0, 11.0])
+        ear = np.array([[72.0, -3.0, -74.0], [76.0, -11.0, -70.0]])
+        head = np.array([[63.0, -21.0, -95.0], [65.0, -23.0, -95.0]])
+        t, q = role_spectacles.temple(tip, ear, head, 1, True)
+        _, broad = role_spectacles.temple(tip, ear, head + [3.0, 0.0, 0.0], 1, True)
+        np.testing.assert_allclose(q[0], tip)
+        np.testing.assert_allclose(broad[t < 0.8], q[t < 0.8])
+        self.assertGreater((broad[-1] - q[-1])[0], 2.5)
+        self.assertLessEqual((broad[-1] - q[-1])[0], 3.0)
+        self.assertLess(q[-1, 1], ear[0, 1] - 15.0)
+        self.assertGreater(q[-1, 0], 65.0)
+
     def test_crown_guides_are_local_and_attached(self):
         # Ordered from the part toward the temples.
         locks = [
@@ -201,10 +219,37 @@ class CastSheet(unittest.TestCase):
         tips = np.array([[47.5, 84.4, -29.0], [26.7, 90.2, -7.7]])
         t = np.linspace(0, 1, 51)[None, :, None]
         locks = roots[:, None] * (1.0 - t) + tips[:, None] * t
-        fitted = role_crop.tucked(locks)
+        from atelier.forms import quad_grid
+
+        az, alt = np.meshgrid(
+            np.linspace(-np.pi, np.pi, 168, endpoint=False), np.linspace(0, np.pi / 2, 45)
+        )
+        directions = np.stack([np.sin(az) * np.cos(alt), np.sin(alt), np.cos(az) * np.cos(alt)], axis=-1)
+        faces = quad_grid(az.shape, True)
+        shell = SKULL + RADII * directions.reshape(-1, 3)
+        felt = role_crop.Felt([(shell, faces)])
+        fitted = felt.tuck(locks)
+        room = role_crop.Felt([(SKULL + 1.32 * (shell - SKULL), faces)])
+        np.testing.assert_allclose(room.tuck(locks), locks, atol=1.0e-7)
         np.testing.assert_array_equal(fitted[:, 0], roots)
         above = (fitted - BLOCK) @ TILT[:, 1] / SIZE[1] > 0
         self.assertTrue(above[:, -1].all())
         self.assertLess(np.linalg.norm((fitted[above] - SKULL) / RADII, axis=-1).max(), 0.98)
         # The last two stations must not collapse onto a flat clipped tip.
         self.assertGreater(np.linalg.norm(fitted[:, -1] - fitted[:, -2], axis=1).min(), 0.1)
+
+    def test_pageboy_has_a_fringe_and_turns_in_at_the_jaw(self):
+        from atelier import role_pageboy as cut
+
+        t = np.linspace(0, 1, 70)[None]
+        fringe = cut.comb(np.zeros((1, 1)), t, True, False)
+        side = cut.comb(np.array([[np.pi / 2], [-np.pi / 2]]), t, False, False)
+        self.assertLess(fringe[0, -1, 1], 35.0)
+        self.assertGreater(fringe[0, -1, 1], 15.0)
+        self.assertTrue((side[:, -1, 1] < -68.0).all())
+        self.assertTrue((abs(side[:, -1, 0]) < abs(side[:, 42, 0])).all())
+        q, w, c, breeze = cut.locks(True, False, False)
+        self.assertTrue(np.isfinite(q).all() and np.isfinite(c).all() and w.min() > 0)
+        self.assertEqual(q.shape, breeze.shape)
+        np.testing.assert_array_equal(breeze[:, 0], 0.0)
+        self.assertGreater(np.abs(breeze[:, -1]).max(), 0.1)
