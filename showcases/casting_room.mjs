@@ -12,7 +12,7 @@ const el=(kind,text='')=>Object.assign(document.createElement(kind),{textContent
 const code=i=>String(i+1).padStart(2,'0');
 const sheet=['portrait','figure','tailor'];
 const ruler= Math.max(1.94,...cast.map(r=>(r.height+(r.hat==='fedora'?11:5))/100));
-const state={current:0,pin:null,frame:61.5,mode:'portrait',yaw:0,pitch:0,zoom:1,rig:false,clay:false,eyewear:false,lighting:false};
+const state={current:0,pin:null,frame:61.5,mode:'portrait',yaw:0,pitch:0,zoom:1,rig:false,clay:false,eyewear:false,lighting:false,hero:false};
 const members=[],lights=new Map();
 let speed=1;
 let renderer,ready=false,pending=false,loading=false,playing=false,last=0;
@@ -24,12 +24,13 @@ function share(){
   const t=Math.min(144,Math.round(state.frame*4)/4);
   const pin=state.pin===null?'':cast[state.pin].key;
   const hash='#'+cast[state.current].key+'/'+state.mode+'/'+t+
-    (pin||state.lighting?'/'+pin:'')+(state.lighting?'/stage':'');
+    (pin||state.lighting||state.hero?'/'+pin:'')+(state.lighting?'/stage':'')+(state.hero?'/hero':'');
   if(hash!==location.hash)history.replaceState(null,'',hash);
 }
 function route(){
-  const [actor,mode,time,reference,cue]=location.hash.slice(1).split('/');
-  state.lighting=cue==='stage';
+  const [actor,mode,time,reference,...cues]=location.hash.slice(1).split('/');
+  state.lighting=cues.includes('stage');
+  state.hero=cues.includes('hero');
   const index=name=>cast.findIndex(r=>r.key===name);
   state.current=Math.max(0,index(actor));
   state.pin=index(reference);
@@ -39,14 +40,18 @@ function route(){
   reset();choose(state.current);
 }
 
-async function* pages(i){
-  for(let at=1;at<=cast[i].pages;at++){
+function model(i){return state.hero?cast[i].hero:cast[i];}
+function wanted(i,row){return selections().includes(i)&&row===model(i);}
+
+async function* pages(i,row){
+  for(let at=1;at<=row.pages;at++){
+    if(!wanted(i,row))throw new Error('Changed performer');
     const script=el('script');
-    script.src=(cast[i].index || 'Cards/'+(i+1)+'/')+at+'.js';
+    script.src=(row.index || 'Cards/'+(i+1)+'/')+at+'.js';
     try{
       await new Promise((resolve,reject)=>{
         script.onload=resolve;
-        script.onerror=()=>reject(Error(cast[i].index ? 'Keep the cast folders beside Casting.html' : 'Keep the Cards folder beside Casting.html'));
+        script.onerror=()=>reject(Error(row.index ? 'Keep the cast folders beside Casting.html' : 'Keep the Cards folder beside Casting.html'));
         document.head.appendChild(script);
       });
     }finally{script.remove();}
@@ -122,9 +127,9 @@ function footwork(){
   return marks;
 }
 
-async function load(i){
-  const row=cast[i],source=pages(i);
-  const report=text=>{if(selections().includes(i))message.textContent=row.name+' · '+text;};
+async function load(i,row){
+  const source=pages(i,row),detail=state.hero?' · Hero':'';
+  const report=text=>{if(wanted(i,row))message.textContent=row.name+detail+' · '+text;};
   report('Opening model…');
   const next=async()=>(await source.next()).value;
   const file=await unpackModel(row.size,next,p=>report(p===100?'Setting the light…':p+'%'));
@@ -143,7 +148,7 @@ async function load(i){
   }));
   const smile=stage.shapes.find(o=>'Smile' in o.morphTargetDictionary);
   const value=key=>smile?.morphTargetInfluences[smile.morphTargetDictionary[key]]||0;
-  return {stage,studio,wardrobe,clay,contact,dolly:travelling(stage),boots:supports(stage),flex(){
+  return {row,stage,studio,wardrobe,clay,contact,dolly:travelling(stage),boots:supports(stage),flex(){
     enamel(value('Smile')+value('BlinkSmile')+.5*(value('HalfSmile')+value('BlinkHalf')));
   },wide:new T.OrthographicCamera(),close:new T.PerspectiveCamera(23,1,.012,20)};
 }
@@ -172,21 +177,27 @@ async function prepare(){
   try{
     for(;;){
       const chosen=selections();
+      // Retire both mismatched resolutions before decoding the next atlas.
+      for(const [k,v] of lights){
+        if(v.row!==model(k)||(state.hero&&!chosen.includes(k)))retire(k);
+      }
       const i=chosen.find(k=>!lights.has(k));
       if(i===undefined)break;
       if(lights.size>=2)retire([...lights.keys()].find(k=>!chosen.includes(k)));
-      try{lights.set(i,await load(i));}
-      catch(error){if(selections().includes(i))throw error;}
+      const row=model(i);
+      try{lights.set(i,await load(i,row));}
+      catch(error){if(wanted(i,row))throw error;}
     }
     ready=true;
     $('play').disabled=false;
     message.hidden=true;
+    view.setAttribute('aria-busy','false');
     labels();
     paint();
   }catch(error){
     console.error(error);
-    const retry=el('button','Try again');
-    retry.onclick=()=>{message.replaceChildren();prepare();};
+    const retry=el('button',state.hero?'Use Stage':'Try again');
+    retry.onclick=()=>{state.hero=false;message.replaceChildren();choose(state.current);};
     message.replaceChildren(el('span',error.message),retry);
     message.hidden=false;
   }finally{loading=false;}
@@ -203,15 +214,23 @@ function labels(){
   const show=selections().some(i=>cast[i].glasses!=='none');
   $('eyewear').hidden=!show;
   if(!show)state.eyewear=false;
-  const active=cast[state.current];
+  const active=model(state.current);
   $('download').href=active.download || 'Players/Actor-'+active.key+'.glb';
-  $('download').title='Download '+active.name+' · '+Math.round(active.size/1e6)+' MB';
+  $('download').title='Download '+active.name+(state.hero?' · Hero':'')+' · '+Math.round(active.size/1e6)+' MB';
 }
 
 function choose(i){
   play(false);
   if(i===state.pin)state.pin=state.current;
   state.current=i;
+  const cards=selections().map(k=>cast[k].hero);
+  const detail=$('hero');
+  detail.hidden=!cards.every(Boolean);
+  detail.disabled=cards.some(row=>row&&row.skinSize>renderer.capabilities.maxTextureSize);
+  if(detail.hidden||detail.disabled)state.hero=false;
+  detail.title=detail.disabled?'The display cannot load this atlas':
+    'Hero detail (H) · '+Math.ceil(cards.reduce((n,row)=>n+(row?.size||0),0)/1e6)+' MB';
+  mark(detail,state.hero);
   members.forEach((button,k)=>{
     mark(button,i===k);
     button.classList.toggle('pinned',k===state.pin);
@@ -221,6 +240,9 @@ function choose(i){
   $('choose').value=i;
   mark($('pair'),state.pin!==null);
   message.hidden=false;
+  view.setAttribute('aria-busy','true');
+  $('download').removeAttribute('href');
+  $('download').removeAttribute('title');
   $('play').disabled=true;
   ready=false;
   share();prepare();
@@ -349,6 +371,7 @@ function paint(){
   clock();
   for(const id of ['clay','lighting','rig','eyewear'])mark($(id),state[id]);
   view.dataset.mode=state.mode;
+  view.dataset.detail=state.hero?'Hero':'Stage';
   view.dataset.active=chosen.map(i=>cast[i].key).join('/');
   for(const link of $('framing').children)mark(link,link.dataset.mode===state.mode);
 }
@@ -386,8 +409,9 @@ function reset(){
   state.yaw=state.pitch=0;state.zoom=1;invalidate();
 }
 function toggle(id){
-  if($(id).hidden)return;
+  if($(id).hidden||$(id).disabled)return;
   state[id]=!state[id];
+  if(id==='hero'){choose(state.current);return;}
   if(id==='lighting')share();
   invalidate();
 }
@@ -412,7 +436,7 @@ function start(){
   $('pair').onclick=compare;
   $('choose').onchange=e=>choose(Number(e.target.value));
   $('reset').onclick=reset;
-  for(const id of ['clay','lighting','rig','eyewear'])$(id).onclick=()=>toggle(id);
+  for(const id of ['clay','lighting','rig','eyewear','hero'])$(id).onclick=()=>toggle(id);
   $('previous').onclick=()=>skip(-1);
   $('next').onclick=()=>skip(1);
   $('play').onclick=()=>play(!playing);
@@ -446,6 +470,7 @@ function start(){
       case ' ':play(!playing);break;
       case 'g':toggle('clay');break;
       case 'l':toggle('lighting');break;
+      case 'h':toggle('hero');break;
       case 'j':toggle('rig');break;
       case 'e':toggle('eyewear');break;
       case 'r':reset();break;

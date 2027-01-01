@@ -73,28 +73,34 @@ def build(folder, players, modules):
     return write_page(folder, items, modules)
 
 
+def links(company, slot, player):
+    prefix = company["url"].removesuffix("Casting.html")
+    return {
+        **player,
+        "index": f"{prefix}Cards/{slot}/",
+        "download": f"{prefix}Players/Actor-{player['key']}.glb",
+    }
+
+
 def combine(companies):
     """Share sealed model pages across rosters. Keep the lead's shot links stable."""
     items = []
     keys = set()
     for company in companies:
-        prefix = company["url"].removesuffix("Casting.html")
+        high = company.get("hero")
+        heroes = {row["key"]: links(high, i, row) for i, row in enumerate(high["cards"], 1)} if high else {}
         for slot, player in enumerate(company["cards"], 1):
-            key = player["key"]
-            stem = key
+            stem = key = player["key"]
             n = 1
             while key in keys:
                 n += 1
                 key = f"{stem}-{n}"
             keys.add(key)
-            items.append(
-                {
-                    **player,
-                    "key": key,
-                    "index": f"{prefix}Cards/{slot}/",
-                    "download": f"{prefix}Players/Actor-{stem}.glb",
-                }
-            )
+            item = links(company, slot, player)
+            item["key"] = key
+            if stem in heroes:
+                item["hero"] = heroes[stem]
+            items.append(item)
     return items
 
 

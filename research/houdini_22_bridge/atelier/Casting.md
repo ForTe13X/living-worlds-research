@@ -20,6 +20,7 @@ The address records the player, framing, frame and optional reference. Open `Cas
 | Comma or period | Step by a frame |
 | G, J, E | Toggle clay, joints or eyewear |
 | L | Switch between the fitting room and the evening stage |
+| H | Switch between Stage and Hero meshes when both are present |
 | +, −, R | Zoom in, zoom out or reset the camera |
 
 For a single audition across the two companies, run `python -B showcases/houdini_premiere.py <edition> --character --cast-modules <node_modules>`. The new `Casting.html` at the top of the edition reads each company's original model pages on demand. Keep the two folders in place. Open `Casting.html#RES3-07218/portrait/58/Muse/stage` for an evening comparison with Zara. The moon button changes the light on both players. The address remembers the light when you pause.
@@ -77,6 +78,21 @@ python -B $run --out-dir "$work/Newcomers" cast --component $component --generat
 ```
 
 `--glb none` skips game exports and keeps both USD levels. Choose `--glb Hero --skin-size 8192` for large exchange models. Stage and 2048 are the defaults. A seed identifies a company. Increasing the count keeps the original players.
+
+### Export another level of the recorded performance
+
+Use `cast-models` when the measurements and animation are final. It reads the fitted USD layers in place and writes the GLBs, licence and a receipt. The optional `--modules` adds the offline audition. This works even if the fitting used `--glb none`.
+
+```powershell
+python -B $run --out-dir "$work/La-Compagnie-Stage" cast-models --company "$work/La-Compagnie" --stage --modules "$work/node_modules"
+python -B $run --out-dir "$work/La-Compagnie-Hero" cast-models --company "$work/La-Compagnie" --modules "$work/node_modules"
+```
+
+Stage uses a 4096-pixel skin atlas by default. Hero uses 8192. Override either with `--skin-size 2048`, `4096` or `8192`. The export records the original company receipt, each fitting and the exact player layer. It preserves the complexion of each player through the skin wash, pores, freckles and changing cheek colour.
+
+For a combined audition, keep the original cast with its browser page and place these exports alongside it. Use the same suffixes for `Spectrum` if present. Rebuild the programme with `--character --cast-modules`. Press **H** to load the Hero meshes for the current selection. The button appears when every selected player has a matching Hero export. Its tooltip gives the total model size before loading. Use **H** again to return to Stage. Both levels keep the current pose, lens and light. The GLB link follows the selected level.
+
+Open `Casting.html#Muse/portrait/58//stage/hero` for the Muse at the broad smile in evening light. The word `stage` in the address controls the light independently of the mesh.
 
 ### Refitting a company
 

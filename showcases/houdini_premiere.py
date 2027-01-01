@@ -885,6 +885,75 @@ class Programme:
             film["foleyOnly"] = True
         return film
 
+    @staticmethod
+    def model_cards(assets, data):
+        records = data["files"]
+        page = assets["Casting.html"]
+        text = page.read_text(encoding="utf8")
+        header = '<script type="application/json" id="players">'
+        cards = json.loads(text.partition(header)[2].partition("</script>")[0])
+        if (
+            not isinstance(cards, list)
+            or any(
+                not isinstance(c, dict) or any(k in c for k in ("index", "download", "hero")) for c in cards
+            )
+            or [c.get("key") for c in cards] != list(data["players"])
+        ):
+            raise ValueError("The player menu has changed")
+        for index, card in enumerate(cards, 1):
+            key = card["key"]
+            actor = data["players"][key]
+            model = actor["glb"]
+            stem = f"Actor-{key}"
+            glb = f"Players/{stem}.glb"
+            if (
+                not key.isascii()
+                or not key.replace("-", "").replace("_", "").isalnum()
+                or model["file"] != stem + ".glb"
+                or model["joints"] != 104
+                or glb not in records
+                or records[glb] != card.get("sha256")
+                or assets[glb].stat().st_size != card["size"]
+                or actor["name"] != card["name"]
+                or not 1 <= card["pages"] <= len(records)
+                or any(f"Cards/{index}/{i}.js" not in records for i in range(1, card["pages"] + 1))
+            ):
+                raise ValueError("Missing or mismatched fitting for " + key)
+        return cards
+
+    def cast_models(self, name, level, room):
+        """A fresh export may change topology and pigment, never the recorded fitting."""
+        folder = self.root / (name + "-" + level)
+        path = folder / "manifest.json"
+        if not path.is_file():
+            return
+        data = manifest(path)
+        native = room["data"]
+        if (
+            data.get("study") != "cast-models"
+            or data.get("company_sha256") != room["receipt"]
+            or data.get("viewer") != "Casting.html"
+            or list(data["players"]) != list(native["players"])
+        ):
+            raise ValueError(f"{level} models belong to a different company")
+        assets = {key: self.asset(folder, data, key) for key in data["files"]}
+        cards = self.model_cards(assets, data)
+        for original, row in zip(room["cards"], cards, strict=True):
+            key = row["key"]
+            actor = native["players"][key]
+            exported = data["players"][key]
+            model = exported["glb"]
+            if (
+                exported["layer_sha256"] != native["files"][actor["layer"]]
+                or exported["fit_sha256"] != actor["fit_sha256"]
+                or model["detail"] != level
+                or model["skin_size"] not in (2048, 4096, 8192)
+                or any(row.get(k) != v for k, v in original.items() if k not in ("pages", "sha256", "size"))
+            ):
+                raise ValueError(f"{level} fitting changed for {key}")
+            row["skinSize"] = model["skin_size"]
+        return {"url": self.url(assets["Casting.html"]), "cards": cards}
+
     def casting(self, name):
         """Follow the same local card, downloadable mesh and layered Houdini actor."""
         folder = self.root / name
@@ -908,38 +977,12 @@ class Programme:
             raise ValueError(f"Missing fitted casting room in {folder}")
         assets = {key: self.asset(folder, data, key) for key in records}
         page = assets["Casting.html"]
-        text = page.read_text(encoding="utf8")
-        header = '<script type="application/json" id="players">'
-        cards = json.loads(text.partition(header)[2].partition("</script>")[0])
+        cards = self.model_cards(assets, data)
         roster = json.loads(assets["Measurements.json"].read_bytes())
-        if (
-            not isinstance(cards, list)
-            or any(not isinstance(c, dict) or "index" in c or "download" in c for c in cards)
-            or [c.get("key") for c in cards] != list(data["players"])
-            or [r.get("role_id") for r in roster] != list(data["players"])
-            or data["structure"] not in records
-        ):
+        if [r.get("role_id") for r in roster] != list(data["players"]) or data["structure"] not in records:
             raise ValueError("The player menu has changed")
-        for index, card in enumerate(cards, 1):
-            key = card["key"]
-            actor = data["players"][key]
-            model = actor["glb"]
-            stem = f"Actor-{key}"
-            glb = f"Players/{stem}.glb"
-            if (
-                not key.isascii()
-                or not key.replace("-", "").replace("_", "").isalnum()
-                or actor["layer"] != f"Players/{stem}.usdc"
-                or actor["layer"] not in records
-                or model["file"] != stem + ".glb"
-                or model["joints"] != 104
-                or glb not in records
-                or records[glb] != card.get("sha256")
-                or assets[glb].stat().st_size != card["size"]
-                or actor["name"] != card["name"]
-                or not 1 <= card["pages"] <= len(records)
-                or any(f"Cards/{index}/{i}.js" not in records for i in range(1, card["pages"] + 1))
-            ):
+        for key, actor in data["players"].items():
+            if actor["layer"] != f"Players/Actor-{key}.usdc" or actor["layer"] not in records:
                 raise ValueError("Missing or mismatched fitting for " + key)
         title = "La compagnie" if name == "La-Compagnie" else name
         files = [
@@ -952,13 +995,22 @@ class Programme:
                 ("Fitting notes", "Notes.md"),
             )
         ]
-        return {
+        room = {
             "url": self.url(page),
             "cards": cards,
             "files": files,
             "data": data,
             "receipt": file_digest(folder / "manifest.json"),
         }
+        stage = self.cast_models(name, "Stage", room)
+        hero = self.cast_models(name, "Hero", room)
+        if stage:
+            room.update(stage)
+            files[0] = (title + " · 3D cast", stage["url"])
+        if hero:
+            room["hero"] = hero
+            files.insert(1, (title + " · Hero", hero["url"]))
+        return room
 
     def relay(self, company):
         """Bind the dolly and every entrance to the photographed company."""

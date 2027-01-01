@@ -70,6 +70,8 @@ main.evening{background:radial-gradient(ellipse at 44% 42%,#4c4b50 0%,#242938 56
 .evening #seam,.evening .marks i:not(.down),.evening #ticks span:after{background:#f2e8d24d}
 .evening #actions button:hover,.evening #actions button[aria-pressed=true]{background:#fff0d332;color:#ffdfaf}
 .evening #download{border-color:#f2e8d266}
+#actions #hero{font:600 12px/1 'Segoe UI',sans-serif;letter-spacing:.02em}
+#download:not([href]){opacity:.4;pointer-events:none}
 #status button{color:inherit;text-decoration:underline}
 #download{display:inline-flex;align-items:center;gap:7px;color:inherit;text-decoration:none;position:absolute;right:22px;top:21px;padding:3px 0;border-bottom:1px solid #5b382764;z-index:3}
 #download:hover{color:var(--red)}
@@ -100,6 +102,21 @@ footer{grid-row:3;grid-column:1/-1;display:flex;gap:22px;align-items:center;padd
 .marks i.down{background-color:var(--red)}
 #mobile{display:none}
 @media(max-height:660px){aside{gap:12px;padding-top:16px;padding-bottom:12px}h1{font-size:34px}#help{display:none}.member{min-height:42px;padding:9px 3px}header{padding-block:8px}footer{padding-block:7px}}
+@media(min-width:880px){
+  aside:has(.member:nth-child(7)){padding-block:clamp(12px,2.4vh,34px);gap:clamp(10px,1.8vh,24px)}
+  aside:has(.member:nth-child(7)) h1{font-size:clamp(32px,min(3.7vw,5.2vh),56px)}
+  #list:has(.member:nth-child(7)){display:grid;grid-auto-rows:minmax(39px,1fr);max-height:610px}
+  #list:has(.member:nth-child(7)) .member{min-height:0;padding-block:5px;gap:9px}
+  #list:has(.member:nth-child(7)) strong{font-size:clamp(17px,1.63vw,24px)}
+}
+@media(min-width:880px) and (max-height:749px){
+  aside:has(.member:nth-child(7)) #help{display:none}
+}
+@media(min-width:880px) and (max-height:605px){
+  aside:has(.member:nth-child(7)) h1{font-size:25px}
+  aside:has(.member:nth-child(7)) br{display:none}
+  aside:has(.member:nth-child(7)) em{margin-left:.15em}
+}
 @media(max-width:879px){
 .shell{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr) auto;min-height:415px}
 header{padding:11px 15px}.brand{gap:6px}.brand span{display:none}.brand strong{font-size:23px}.brand svg{width:24px;height:24px}
@@ -124,6 +141,8 @@ header{padding:7px 10px;gap:6px}.tools{gap:1px}
 .controls button{width:26px}#play{width:34px;height:34px}#frame{font-size:11px}#rate{min-width:30px;min-height:30px;font-size:13px}footer{gap:5px}
 #labels b,#stage[data-mode=portrait]~#labels b{font-size:19px}#labels small{font-size:9px;letter-spacing:.04em}#labels>div{padding-bottom:15px}
 #ticks{right:7px}
+#actions button{min-width:35px;padding-inline:7px}
+#download{right:12px;gap:4px}
 }
 @media(max-width:355px){.brand strong{font-size:17px}.brand svg{display:none}#framing button{font-size:12px;padding:0 5px}}
 </style>
@@ -141,7 +160,7 @@ header{padding:7px 10px;gap:6px}.tools{gap:1px}
 <div class="micro" id="volume"></div>
 <h1 lang="fr">La<br><em>compagnie</em></h1>
 <nav id="list" aria-label="Performers"></nav>
-<p id="help">Drag to turn. Scroll to zoom. L changes the light.<br>Arrows change players. S slows the walk.<br>In Figure, J shows joints and foot contact.</p>
+<p id="help">Drag to turn. Scroll to zoom.<br>L changes the light. S slows time.<br>J shows joints and foot contact.</p>
 </aside>
 <label id="mobile"><span class="micro">La compagnie</span><select id="choose" aria-label="Performer"></select></label>
 <main>
@@ -152,6 +171,7 @@ header{padding:7px 10px;gap:6px}.tools{gap:1px}
 <button id="clay" aria-label="Clay study" title="Clay study (G)" aria-pressed="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3c-6 3-6 15 0 18M12 3c6 3 6 15 0 18M3 12h18"/></svg></button>
 <button id="rig" aria-label="Joints" title="Show joints and boot contacts in Figure (J)" aria-pressed="false"><svg viewBox="0 0 24 24"><circle cx="5" cy="6" r="2.5"/><circle cx="19" cy="7" r="2.5"/><circle cx="11" cy="18" r="2.5"/><path d="M6 8 10 16M17.5 9l-5 7M8 6l8 .8"/></svg></button>
 <button id="eyewear" aria-label="Remove eyewear" title="Remove eyewear (E)" aria-pressed="false" hidden><svg viewBox="0 0 24 24"><circle cx="6" cy="13" r="4.4"/><circle cx="18" cy="13" r="4.4"/><path d="M10.4 13q1.6-2 3.2 0M1.6 13l1-6M22.4 13l-1-6"/></svg></button>
+<button id="hero" aria-label="Hero detail" title="Hero detail (H)" aria-pressed="false" hidden>Hero</button>
 <button id="reset" aria-label="Reset camera" title="Reset camera (R)"><svg viewBox="0 0 24 24"><path d="M4 4v6h6M4 10a8.2 8.2 0 1 1 1.7 8"/></svg></button>
 </div>
 <a id="download" class="mono" download><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg> GLB</a>

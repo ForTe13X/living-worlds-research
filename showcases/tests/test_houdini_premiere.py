@@ -889,6 +889,62 @@ class PremiereTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "source frame"):
             project()
 
+    def test_hero_download_and_animation_match_the_stage_fitting(self):
+        source = {
+            "url": "La-Compagnie/Casting.html",
+            "receipt": "native",
+            "cards": [{"key": "Muse", "name": "Rebel Muse", "height": 177.97}],
+            "data": {
+                "files": {"Muse.usdc": "walk"},
+                "players": {"Muse": {"layer": "Muse.usdc", "fit_sha256": "tailored"}},
+            },
+        }
+        self.assertNotIn("hero", casting_room.combine([source])[0])
+        actor = {
+            "name": "Rebel Muse",
+            "layer_sha256": "walk",
+            "fit_sha256": "tailored",
+            "glb": {"file": "Actor-Muse.glb", "detail": "Hero", "skin_size": 8192, "joints": 104},
+        }
+        header = {
+            "study": "cast-models",
+            "company_sha256": "native",
+            "viewer": "Casting.html",
+            "players": {"Muse": actor},
+        }
+        card = dict(source["cards"][0], size=4, pages=1, sha256=hashlib.sha256(b"hero").hexdigest())
+
+        def read():
+            page = '<script type="application/json" id="players">' + json.dumps([card]) + "</script>"
+            record(
+                self.root / "La-Compagnie-Hero",
+                {
+                    "Casting.html": page.encode(),
+                    "Cards/1/1.js": b"card",
+                    "Players/Actor-Muse.glb": b"hero",
+                },
+                **header,
+            )
+            return self.programme.cast_models("La-Compagnie", "Hero", source)
+
+        source["hero"] = read()
+        item = casting_room.combine([source])[0]
+        self.assertEqual(item["index"], "La-Compagnie/Cards/1/")
+        self.assertEqual(item["hero"]["index"], "La-Compagnie-Hero/Cards/1/")
+        self.assertEqual(item["hero"]["download"], "La-Compagnie-Hero/Players/Actor-Muse.glb")
+        self.assertEqual(item["hero"]["pages"], 1)
+        self.assertEqual(item["hero"]["skinSize"], 8192)
+        for mapping, k, v in [
+            (header, "company_sha256", "unrelated"),
+            (actor, "layer_sha256", "other walk"),
+            (actor, "fit_sha256", "other player"),
+            (card, "height", 155),
+            (actor["glb"], "detail", "Stage"),
+            (actor["glb"], "skin_size", 1234),
+        ]:
+            with self.subTest(k=k), patch.dict(mapping, {k: v}), self.assertRaisesRegex(ValueError, "Hero"):
+                read()
+
     def test_combined_roster_preserves_each_recording_and_local_card_number(self):
         first = {"url": "La-Compagnie/Casting.html", "cards": [{"key": "Muse"}, {"key": "Anais"}]}
         second = {"url": "Spectrum/Casting.html", "cards": [{"key": "Muse"}, {"key": "Lou"}]}
@@ -1051,7 +1107,7 @@ class PremiereTests(unittest.TestCase):
         record(archive, recorded, **data)
         with self.assertRaisesRegex(ValueError, "different fitting"):
             self.programme.relay(company)
-        for field in ("index", "download"):
+        for field in ("index", "download", "hero"):
             cards[0][field] = "../mismatch/"
             prepare()
             with self.assertRaisesRegex(ValueError, "player menu"):

@@ -14,6 +14,10 @@ Open the result in Chrome or Edge. Use **M** for *In the round*, **1–6** for t
 
 The [display-only previews](../README.md#license) include the original December 27 editions. The park, jazz and cinema screenings used private HumGen3D V4 character assets and 8K skin maps. Their source assets are excluded. The open studies below use separate CC0 rigs. Results from one edition do not certify another.
 
+## Houdini casting room
+
+The [casting room](../research/houdini_22_bridge/atelier/Casting.md) opens a performer at a time. Compare two walkers on a shared floor, inspect a smile in clay or switch to the higher-resolution sculpt. The [model export](../research/houdini_22_bridge/atelier/Casting.md#export-another-level-of-the-recorded-performance) uses an existing fitted performance for either mesh. For the offline viewer, keep the model folders beside `Casting.html`.
+
 ## Open studies
 
 | Study | What to watch | Open source | Master format |
