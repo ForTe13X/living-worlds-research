@@ -13,4 +13,6 @@ Open `Stage.hiplc`, look through `/Cameras/Dolly` and play frames 1 through 144 
 
 The `Entrances` layer adds a performance to the selected actor for this shot. It leaves the library’s original walk in place. The four printed wings and the folded keel are geometry under `/World/Papillon`. The two hinges turn independently of the parent’s position and orientation. The camera carries both ends of the 135-degree shutter. Each shoe landing in the sound mix follows the selected actor in the printed take.
 
+In the screening room choose **Index nail**, **Paper keel** or either wing. `Blocking.json` carries the world position in metres, image position in pixels and depth of each point. Compare the nail and the keel through the landing. The survey tracks their actual positions, including moments when a wing hides a point.
+
 Keep `source`, `Players`, `Company`, the native scene and the neighbouring layers together when moving the shot.

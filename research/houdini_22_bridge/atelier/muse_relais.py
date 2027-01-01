@@ -256,11 +256,19 @@ def exposures(folder, stage, size, shoot):
             raise ValueError("Missing the print model on " + key)
         entrances.append({"player": cast, "first": start, "last": end})
         player = cues.Walker(actor)
-        names = [*player.names, "sole.L", "sole.R", "heel.L", "heel.R", "gaze.L", "gaze.R"]
-        if len(set(names)) != 110 or (survey["names"] and survey["names"] != names):
+        extras = ()
+        props = None
+        if shoot.study == "papillon":
+            from showcases.muse_marks import PAPER
+
+            from .papillon_motion import paper_marks
+
+            extras, props = PAPER, paper_marks(player)
+        names = [*player.names, *extras, "sole.L", "sole.R", "heel.L", "heel.R", "gaze.L", "gaze.R"]
+        if len(set(names)) != 110 + len(extras) or (survey["names"] and survey["names"] != names):
             raise ValueError("Incompatible joint order in " + key)
         survey["names"] = names
-        for sample, centre in cues.tracks(player, camera, start, end, size):
+        for sample, centre in cues.tracks(player, camera, start, end, size, props):
             sample["player"] = cast
             survey["frames"].append(sample)
             centres.append(centre)

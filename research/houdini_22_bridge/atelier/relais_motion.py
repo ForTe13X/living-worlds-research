@@ -193,7 +193,7 @@ def lens_plan(time, hips, eye, params):
     return origin, target, lens
 
 
-def tracks(player, camera, first, last, size):
+def tracks(player, camera, first, last, size, props=None):
     """Measure the dressed skeleton, eyes and shoe support in the saved gate."""
     from .continuity import camera_record
 
@@ -202,7 +202,8 @@ def tracks(player, camera, first, last, size):
         # vertex can change as the shoe rolls. Its height is clearance,
         # not the trajectory of a fixed marker or a measure of pressure.
         feet = [p[p[:, 1].argmin()] for p in player.shoe_parts(tick)]
-        xyz = np.vstack((player.joints(tick), feet, player.gaze(tick)))
+        marks = props(tick) if props else np.empty((0, 3))
+        xyz = np.vstack((player.joints(tick), marks, feet, player.gaze(tick)))
         if not np.isfinite(xyz).all():
             raise ValueError(f"Invalid body measurement at frame {tick}")
         record = camera_record(camera.GetCamera(tick), np.column_stack((xyz, np.ones(len(xyz)))), size)

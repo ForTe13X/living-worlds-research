@@ -1185,29 +1185,52 @@ class PremiereTests(unittest.TestCase):
         self.assertEqual(entry["survey"]["samples"][39][2], [21.2, 8.2, 1.2])
         self.assertEqual(entry["survey"]["links"], [[0, 1]])
         self.assertEqual(entry["survey"]["labels"][2], "Left sole")
+
         # A solo uses the same cast contract and one continuous survey.
         # It has no isolated curtain passes to publish or validate.
-        day = self.root / "La-Verriere" / "Houdini"
-        film(day, "La-Verriere", "verriere", (40, 20), ends_only=True)
-        solo = json.loads((day / "manifest.json").read_bytes())
-        items = {k: (day / k).read_bytes() for k in solo.pop("files")}
-        for k in ("component_sha256", "cast_sha256", "camera", "detail", "centres", "blocking"):
-            solo[k] = data[k]
-        solo.update(players=[keys[0]], entrances=[{"first": 1, "last": 144, "player": keys[0]}])
-        one = dict(survey, frames=[dict(row, player=keys[0])] * 144)
-        payload = json.dumps(one).encode()
-        items.update(props)
-        items.update(
-            {
-                "Cast.json": recorded["Cast.json"],
-                "Backstage.usdc": b"glass",
-                "Blocking.json": payload,
-                "shoot.json": json.dumps(
-                    dict(solo, inputs={"Blocking.json": hashlib.sha256(payload).hexdigest()})
-                ).encode(),
-            }
-        )
-        record(day, items, **solo)
+        def solo_take(study):
+            stem = premiere.muse_cut.STILLS[study][0]
+            day = self.root / stem / "Houdini"
+            film(day, stem, study, (40, 20), ends_only=True)
+            solo = json.loads((day / "manifest.json").read_bytes())
+            items = {k: (day / k).read_bytes() for k in solo.pop("files")}
+            for k in ("component_sha256", "cast_sha256", "camera", "detail", "centres", "blocking"):
+                solo[k] = data[k]
+            solo.update(players=[keys[0]], entrances=[{"first": 1, "last": 144, "player": keys[0]}])
+            names = survey["names"][:]
+            if study == "papillon":
+                names[104:104] = premiere.muse_marks.PAPER
+            point = {k: v[:3] * len(names) for k, v in row.items()}
+            one = dict(survey, names=names, frames=[dict(point, player=keys[0]) for _ in range(144)])
+            payload = json.dumps(one).encode()
+            items.update(props)
+            items.update(
+                {
+                    "Cast.json": recorded["Cast.json"],
+                    "Backstage.usdc": b"glass",
+                    "Blocking.json": payload,
+                    "shoot.json": json.dumps(
+                        dict(solo, inputs={"Blocking.json": hashlib.sha256(payload).hexdigest()})
+                    ).encode(),
+                }
+            )
+            record(day, items, **solo)
+            return items, one, solo
+
+        _, butterfly, shoot = solo_take("papillon")
+        scene = self.programme.relay(company, study="papillon")
+        self.assertIn("Paper keel", scene["survey"]["labels"])
+        self.assertIn("Left wing", scene["survey"]["labels"])
+        with self.assertRaisesRegex(ValueError, "fingernail at frame 104"):
+            # Move the keel independently of the finger during the held pose.
+            offset = butterfly["names"].index("Paper keel") * 3
+            sample = butterfly["frames"][103]
+            world = sample["world"][:]
+            world[offset] += 0.0002
+            sample["world"] = world
+            premiere.muse_marks.relay(butterfly, shoot)
+
+        items, _, _ = solo_take("verriere")
         plate = self.root / "La-Verriere-Stills"
         frame = "frames/shot.0061.png"
         record(
@@ -1219,28 +1242,31 @@ class PremiereTests(unittest.TestCase):
             finish="CloseUp",
             take="verriere",
         )
-        solo_film = self.programme.relay(company, solo=True)
+        solo_film = self.programme.relay(company, study="verriere")
         self.assertEqual(solo_film["stillSize"], (3840, 1920))
         self.assertEqual(solo_film["stills"], {61: "La-Verriere-Stills/" + frame})
         self.assertIn("Glasshouse 061 · 3840 × 1920", dict(solo_film["files"]))
         with self.assertRaisesRegex(ValueError, "Different take"):
             self.programme.print_set(
-                plate, shot=hashlib.sha256(recorded["shoot.json"]).hexdigest(), release=release, take="verriere"
+                plate,
+                shot=hashlib.sha256(recorded["shoot.json"]).hexdigest(),
+                release=release,
+                take="verriere",
             )
         self.assertEqual(solo_film["entrances"][0]["last"], 144)
         self.assertEqual(solo_film["survey"]["samples"][143][2], [21.2, 8.2, 1.2])
         with self.assertRaisesRegex(ValueError, "cast does not belong"):
-            self.programme.relay(dict(company, receipt="later cast"), solo=True)
+            self.programme.relay(dict(company, receipt="later cast"), study="verriere")
         current = dict(company, receipt="later cast", url="Casting.html")
         with patch.object(self.programme, "casting", return_value=company) as fitting:
-            replay = self.programme.relay(current, solo=True)
+            replay = self.programme.relay(current, study="verriere")
             fitting.assert_called_once_with("La-Verriere-Cast/Studio", independent=True)
             self.assertEqual(replay["casting"], company["url"])
         with (
             patch.object(self.programme, "casting", return_value=current),
             self.assertRaisesRegex(ValueError, "cast does not belong"),
         ):
-            self.programme.relay(company, solo=True)
+            self.programme.relay(company, study="verriere")
         with (
             patch.dict(survey["frames"][24], player=keys[0]),
             self.assertRaisesRegex(ValueError, "frame 25"),

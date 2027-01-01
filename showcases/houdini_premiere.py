@@ -44,6 +44,23 @@ PAGE = "Houdini-Premiere.html"
 # Keep the shot list beside the poster selection. Every frame number is one-based,
 # just like the source sequence, including the first frame after a cut.
 NOTES = {
+    "papillon": {
+        "title": "Le papillon",
+        "synopsis": "A paper butterfly slips out of a natural history display. She offers it a finger.",
+        "tech": "Karma XPU  ·  2:1  ·  Original score",
+        "poster": 104,
+        "shots": True,
+        "cues": [
+            (1, "The passage"),
+            (25, "A flicker"),
+            (58, "The turn"),
+            (82, "An open hand"),
+            (96, "Landing"),
+            (104, "On the nail"),
+            (119, "Lift"),
+            (142, "The last look"),
+        ],
+    },
     "verriere": {
         "title": "La verrière",
         "synopsis": "A smile gives her away. As she walks on, the light catches the glasshouse above the rooftops.",
@@ -1112,14 +1129,14 @@ class Programme:
             entry.update(stills=stills, stillSize=(w, h))
             entry["files"].extend([f"{label} {f:03d} · {w} × {h}", url] for f, url in stills.items())
 
-    def relay(self, company, *, solo=False):
+    def relay(self, company, *, study="relais"):
         """Bind the dolly and every entrance to the photographed company."""
-        folder = Path("La-Verriere" if solo else "Le-Relais")
-        study = "verriere" if solo else "relais"
+        folder = Path(muse_cut.STILLS[study][0])
+        solo = study != "relais"
         if solo:
             # A later company can lead the interactive room. The film
             # still opens its own recorded fitting, including the bit parts.
-            company = self.casting("La-Verriere-Cast/Studio", independent=True) or company
+            company = self.casting(folder.name + "-Cast/Studio", independent=True) or company
         archive = take_folder(self.root / folder)
         info = manifest(archive / "manifest.json")
         if not company or (
@@ -1195,8 +1212,10 @@ class Programme:
             if shot.get("inputs", {}).get("Blocking.json") != info["files"]["Blocking.json"]:
                 raise ValueError("The blocking survey changed after exposure")
             work["survey"] = muse_marks.relay(json.loads(survey.read_bytes()), info)
-            work["files"].append(["Joint and shoe tracks · JSON", self.url(survey)])
-        self.add_stills(work, folder, study, info, "Glasshouse" if solo else "Stage")
+            tracks = "Joint, shoe and paper tracks" if study == "papillon" else "Joint and shoe tracks"
+            work["files"].append([tracks + " · JSON", self.url(survey)])
+        location = {"relais": "Stage", "verriere": "Glasshouse", "papillon": "Passage"}[study]
+        self.add_stills(work, folder, study, info, location)
         work["files"].extend(company["files"])
         if not info.get("sound", {}).get("source_sha256"):
             work["foleyOnly"] = True
@@ -1915,11 +1934,13 @@ def build(
                 screenings["sourire"] = programme.short(alternate, "smile")
             company = programme.casting("La-Compagnie")
             spectrum = programme.casting("Spectrum")
-            daylight = (take_folder(root / "La-Verriere") / "manifest.json").is_file()
+            solos = [
+                key
+                for key in ("verriere", "papillon")
+                if (take_folder(root / muse_cut.STILLS[key][0]) / "manifest.json").is_file()
+            ]
             refit = (
-                programme.casting("Promenade/Studio", independent=True)
-                if cast_modules or daylight
-                else None
+                programme.casting("Promenade/Studio", independent=True) if cast_modules or solos else None
             )
             if cast_modules and (company or refit):
                 if __package__:
@@ -1959,8 +1980,8 @@ def build(
             entries = {**screenings, **entries}
             if not without_poste and (take_folder(root / muse_cut.STEM) / "manifest.json").is_file():
                 entries = {"tour": programme.tour(alternate, entries), **entries}
-            if daylight:
-                entries = {"verriere": programme.relay(refit, solo=True), **entries}
+            for key in solos:
+                entries = {key: programme.relay(refit, study=key), **entries}
             if details:
                 entries["closeup"] = details
             if roles.get("spreads"):
@@ -1998,7 +2019,7 @@ def build(
                 poster=58,
                 cues=[(58 if f == 50 else f, text) for f, text in work["cues"]],
             )
-        if key in ("tour", "relais", "verriere") and work.get("foleyOnly"):
+        if key in ("tour", "relais", "verriere", "papillon") and work.get("foleyOnly"):
             work["tech"] = "Houdini  ·  Stereo foley"
         if key == "encore":
             work["tech"] = "Houdini  ·  Close-up model  ·  Stereo foley"

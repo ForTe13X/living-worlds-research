@@ -47,6 +47,43 @@ def dolly(ticks, path, t, p, *, hat=False):
     return origin, target, lens * p.lens
 
 
+def paper_marks(walker):
+    """Track actual wing and nail vertices alongside the folded keel."""
+    from pxr import UsdGeom
+
+    stage = walker.actor.GetStage()
+    body = UsdGeom.Xformable(stage.GetPrimAtPath(papillon_fold.ROOT))
+    wings = []
+    for tag in ("Left", "Right"):
+        mesh = UsdGeom.Mesh.Get(stage, f"{papillon_fold.ROOT}/{tag}/Forewing")
+        points = np.asarray(mesh.GetPointsAttr().Get())
+        tip = points[np.argmax(abs(points[:, 0]))]
+        wings.append((mesh, np.r_[tip, 1.0]))
+
+    # Read the actual, rigidly bound nail. Independently find the point
+    # that met the keel at the middle of the hold, then keep following it.
+    part = walker.actor.GetChild("Wardrobe").GetChild("RightNail2")
+    nail = np.asarray(part.GetAttribute("points").Get())
+    joint = walker.names.index("finger2-3.R")
+    ids, weights = walker.cache.GetSkinningQuery(part).ComputeVaryingJointInfluences(len(nail))
+    if not np.all(np.asarray(ids)[np.asarray(weights) > 0] == joint):
+        raise ValueError("Expected the nail on the last right index joint")
+
+    def skin(t):
+        return np.asarray(walker.query.ComputeSkinningTransforms(t)[joint]) @ walker.world
+
+    ref = np.asarray(body.ComputeLocalToWorldTransform(104))
+    vertex = np.r_[nail[np.argmax(nail @ skin(104)[:3, :3] @ ref[1, :3])], 1.0]
+
+    def marks(t):
+        p = (vertex @ skin(t))[:3]
+        q = np.asarray(body.ComputeLocalToWorldTransform(t))[3, :3]
+        tips = [(point @ np.asarray(wing.ComputeLocalToWorldTransform(t)))[:3] for wing, point in wings]
+        return np.stack([p, q, *tips])
+
+    return marks
+
+
 def follow(stage, p):
     from pxr import UsdGeom
 

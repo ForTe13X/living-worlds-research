@@ -32,6 +32,7 @@ _FACE = (
     "Chin",
     "Front curl",
 )
+PAPER = ("Index nail", "Paper keel", "Left wing", "Right wing")
 _REQUIRED = ("sole.L", "sole.R", "heel.L", "heel.R", "gaze.L", "gaze.R")
 
 
@@ -39,10 +40,11 @@ def relay(camera, info):
     """Bind the world survey to these exact entrances and the eye path in the camera log."""
     names = camera["names"]
     frames = camera["frames"]
+    end = (*PAPER, *_REQUIRED) if info.get("study") == "papillon" else _REQUIRED
     if (
         len(set(names)) != len(names)
-        or len(names) != 110
-        or tuple(names[-6:]) != _REQUIRED
+        or len(names) != 104 + len(end)
+        or tuple(names[104:]) != end
         or camera["size"] != [info["width"], info["height"]]
         or len(frames) != len(info["centres"])
     ):
@@ -64,6 +66,13 @@ def relay(camera, info):
                 )
             ):
                 raise ValueError(f"Blocking differs from the photographed player at frame {i + 1}")
+            if info.get("study") == "papillon" and 96 <= i + 1 <= 111:
+                # These points come from two independent geometry bindings.
+                # Contact has to hold in metres and in the photographed gate.
+                a = 104 * 3
+                gap = math.dist(xyz[a : a + 3], xyz[a + 3 : a + 6])
+                if gap > 5e-6 or math.dist(p[a : a + 2], p[a + 3 : a + 5]) > 0.05:
+                    raise ValueError(f"The paper left the fingernail at frame {i + 1}")
     return survey("relais", camera)
 
 
@@ -82,6 +91,8 @@ def label(study, mark):
         )
     if study == "miroir":
         return mark if mark != "Ring" else None
+    if study == "relais" and mark in PAPER:
+        return mark
     if mark in _FACE or mark in ("Index pad", "Left sole", "Right sole", "Garnet"):
         return mark
     joint, _, side = mark.partition(".")
@@ -128,6 +139,8 @@ def survey(study, camera):
         samples.append(batch)
 
     pairs = [("root", "neck01")]
+    if study == "relais" and "Paper keel" in names:
+        pairs.extend([("wrist.R", "Index nail"), ("Left wing", "Paper keel"), ("Paper keel", "Right wing")])
     for side in (".L", ".R"):
         for start, route in (
             ("root", ("upperleg01", "lowerleg01", "foot", "toe1-1")),
