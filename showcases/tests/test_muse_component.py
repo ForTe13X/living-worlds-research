@@ -45,6 +45,49 @@ class Component(unittest.TestCase):
         with self.assertRaises(ValueError):
             muse_blocking.rouge(before, developed[::-1])
 
+    def test_closed_lip_and_wet_edge_travel_as_one_until_the_smile_opens(self):
+        import numpy as np
+        from atelier import muse_closeup as close
+
+        half = np.zeros((4, 8, 3))
+        half[1, :, 1] = -1.0
+        half[2, :, 1] = 1.3
+        half[2, :, 2] = 0.28
+        border = np.vstack((half[2, 2:7], half[1, 5:2:-1]))
+        wall = np.vstack((border, border - [0, 0, 12]))
+        patch, lining = close.press_rims(half, wall, 2, 8)
+        np.testing.assert_allclose((half + patch)[1], (half + patch)[2])
+        np.testing.assert_allclose(lining[:5], patch[2, 2:7])
+        np.testing.assert_allclose(lining[5:8], patch[1, 5:2:-1])
+        np.testing.assert_allclose(lining[8:], 0.0)
+        with self.assertRaisesRegex(ValueError, "slipped"):
+            close.press_rims(half, wall + 0.002, 2, 8)
+        labels = ["BlinkSmile", "HalfSmile", "BlinkHalf", "Smile", "Blink"]
+        smile = close.smile_weight(labels, [0, 0.035, 0.14, 0, 0.11])
+        self.assertAlmostEqual(close.pressure(smile), 0.175)
+        self.assertEqual(close.pressure(0.5), 0.0)
+        self.assertEqual(close.pressure(1.0), 0.0)
+
+    def test_fine_groom_keeps_the_roots_and_clears_the_hat(self):
+        import numpy as np
+        from atelier import muse_wisps
+
+        widths = np.full((40, 12), 0.00032)
+        guides = np.zeros((*widths.shape, 3))
+        guides[..., 0] = np.linspace(0.01, 0.05, 40)[:, None]
+        guides[..., 1] = np.linspace(0.08, -0.03, 12)
+        guides[..., 2] = 0.05
+        ids, free, extra, core = muse_wisps.split_locks(guides, widths, False, 5, np.zeros(3))
+        capped, held, _, _ = muse_wisps.split_locks(guides, widths, True, 5, np.zeros(3))
+        np.testing.assert_array_equal(ids, capped)
+        np.testing.assert_allclose(free[:, 0], guides[ids, 0])
+        np.testing.assert_allclose(held[:, :2], guides[ids, :2])
+        np.testing.assert_allclose(held[:, -3:], free[:, -3:])
+        self.assertGreater(np.linalg.norm(free[:, 1] - held[:, 1]), 0.0)
+        self.assertTrue(np.all((core > 0) & (core <= widths)))
+        self.assertTrue(np.all((extra >= 0) & (extra < widths[ids])))
+        np.testing.assert_allclose(extra[:, -1], 0.0)
+
     def test_changed_inactive_layer_and_reordered_root_fail_closed(self):
         data = io.BytesIO()
         expected = {}

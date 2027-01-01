@@ -73,6 +73,9 @@ def arguments(argv=None):
     component.add_argument(
         "--doublure", type=Path, help="Recast the optional La doublure stage with this one character"
     )
+    component.add_argument(
+        "--close-up", action="store_true", help="Offer the close-up sculpt alongside the filmed finish"
+    )
     ensemble = studies.add_parser("ensemble", help="Add the filmed gestures to the walking Hero GLBs")
     ensemble.add_argument(
         "--avatar", required=True, type=Path, help="Original walking avatar with both GLBs"
@@ -1027,7 +1030,9 @@ def main():
         from atelier import muse_component
 
         folder = unique_folder(args.out_dir)
-        record(folder, muse_component.publish(folder, args.repertoire, args.doublure))
+        record(
+            folder, muse_component.publish(folder, args.repertoire, args.doublure, close_up=args.close_up)
+        )
     elif args.study == "ensemble":
         from atelier import muse_ensemble
 

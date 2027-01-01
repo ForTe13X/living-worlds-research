@@ -21,6 +21,14 @@ The native materials use MaterialX and OpenPBR. USD Preview Surface uses vertex 
 
 The root layer’s `customLayerData["rebelMuse"]` stores the cue sheet, source digests and license notices. The actor can travel as the single USDZ file. Keep the manifest for verification.
 
+## Close-up finish
+
+The optional **finish** menu opens on **CloseUp**. The chin narrows below the bite, the lips hold together through the first hint of a smile and the inside of the cheek follows the new contour. The freckles stay with the skin as she turns. Both **Hero** hairstyles have an extra layer of fine, skinned curves. **Stage** keeps the lighter groom.
+
+Choose **Filmed** to return to the original geometry and shading. Both finishes use the same skeleton, clock and recorded movement. For a new expression, drive **LipPressure** alongside the smile and its blink combinations. The recorded roles already include this channel. The hand insert has no facial action.
+
+In the studio scene a single **Set Variant** LOP on `/World/*/Player` can change all six performances. Compare the mouth at 72, the hand at 101 and the turning head at 360. The standard package without `--close-up` contains the original finish alone.
+
 ## On the soundstage
 
 When supplied, `La-Doublure.usdc` opens the entire film set. Keep it beside `Rebel-Muse.usdz`. In Solaris, use a **Sublayer** LOP for the set. Look through `/Cameras/Dolly`, set the playbar to 1–360 at 24 fps and scrub the five shots. Each `/World/<role>/Player` references the same character. Its **performance** selection and time offset return the actor to the filmed gesture.
@@ -35,4 +43,4 @@ Run from the project root with the Studio performance library.
 python -B research/houdini_22_bridge/render_atelier.py --out-dir "E:/Takes/Component" component --repertoire "E:/Takes/Repertoire" --doublure "E:/Takes/La-Doublure"
 ```
 
-Omit `--doublure` and its path to package just the actor.
+Add `--close-up` to build the two finishes. Omit `--doublure` and its path to package just the actor.

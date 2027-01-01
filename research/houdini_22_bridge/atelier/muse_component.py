@@ -205,7 +205,7 @@ def scene(folder, shot, receipt, cues):
     return {"scene": name, "source_shoot_sha256": hashlib.sha256(shot_info).hexdigest()}
 
 
-def publish(folder, source, studio=None):
+def publish(folder, source, studio=None, *, close_up=False):
     from pxr import Sdf
 
     receipt = take.digest(source / "manifest.json")
@@ -244,12 +244,18 @@ def publish(folder, source, studio=None):
             members[proxy] = source / proxy
             layers[proxy] = info["files"][proxy]
         root_layer(source / index, menu, notes, upgrade=upgrade)
+        if close_up:
+            from . import muse_closeup
+
+            for item in muse_closeup.package(menu, members):
+                members[item.name] = item
+                layers[item.name] = take.digest(item)
         # The writer uses each layer's file date in its ZIP header. Repeat builds
         # of the same library should give the same archive and receipt.
         stamp = (source / index).stat().st_mtime_ns
-        os.utime(menu, ns=(stamp, stamp))
-        if upgrade:
-            os.utime(members[proxy], ns=(stamp, stamp))
+        for path in (menu, *members.values()):
+            if path.parent == menu.parent:
+                os.utime(path, ns=(stamp, stamp))
         bundle = Path(work) / FILE
         with Sdf.ZipFileWriter.CreateNew(bundle.as_posix()) as writer:
             writer.AddFile(menu.as_posix(), ROOT)
@@ -269,6 +275,8 @@ def publish(folder, source, studio=None):
         "performances": cues,
         "layers": len(layers) + 1,
     }
+    if close_up:
+        result["finish"] = "CloseUp"
     if studio:
         result.update(scene(folder, studio, receipt, cues))
     return result
