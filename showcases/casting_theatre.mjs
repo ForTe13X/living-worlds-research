@@ -5,6 +5,7 @@
 import * as T from 'three';
 import {splitLens} from './muse_lens.mjs';
 import {flight} from './casting_flight.mjs';
+import {expose} from './casting_still.mjs';
 
 const {clamp,degToRad:rad,radToDeg:deg,lerp,smootherstep}=T.MathUtils;
 const surface={
@@ -224,7 +225,7 @@ export function theatreSet({scene,animations},mode){
     const lead=solo?point(7):.441-.242*smoothstep(tick+1,56,89)-.239*smoothstep(tick+1,72,143);
     const shift=lead*(1-smoothstep(lens.aspect,.58,2));
     lens.projectionMatrix.elements[8]-=shift*lens.projectionMatrix.elements[0]/orbit.radius;
-    lens.projectionMatrixInverse.copy(lens.projectionMatrix).invert();
+    expose(lens,print);
     if(track){
       track.reset().play();
       mixer.setTime(tick/24);

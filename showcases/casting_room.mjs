@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // One renderer, two registered cameras, no dependency on a local server.
 import * as T from 'three';
-import {sheetSize,saveStill} from './casting_still.mjs';
+import {sheetSize,saveStill,expose} from './casting_still.mjs';
 import {theatreSet} from './casting_theatre.mjs';
 import {lightFibres} from './muse_fibres.mjs';
 import {openStage,stageRenderer,unpackModel} from './muse_stage.mjs';
@@ -424,7 +424,7 @@ async function photograph(){
   const names=selections().map(i=>cast[i].key);
   const file=[...names,state.mode,state.hero?'Hero':'Stage',state.frame].join('-');
   try{
-    await saveStill(renderer,paint,state.lighting||!!venues[state.mode],file);
+    await saveStill(renderer,paint,state.lighting||!!venues[state.mode],file,state.hero);
   }catch{
     if(ready){
       message.textContent='Could not save this frame. Try a smaller window or Stage detail.';
@@ -437,7 +437,7 @@ async function photograph(){
     button.disabled=!ready;
   }
 }
-function paint(limit=0){
+function paint(limit=0,offset=null){
   if(!ready)return;
   const venue=venues[state.mode],stage=!!venue,scope=document.body.classList.contains('cinema');
   if(view.dataset.mode!==state.mode)view.dataset.mode=state.mode;
@@ -451,8 +451,13 @@ function paint(limit=0){
   const width=stage?Math.min(span,2*rise):span;
   const height=stage?Math.min(rise,width/(scope?2:.62)):rise;
   const print=limit?sheetSize(width,height,chosen.length,stacked,limit):null;
-  if(print)renderer.setDrawingBufferSize(print.w,print.h,1);
-  else if(view.dataset.dimensions!==w+'x'+h){
+  if(print){
+    print.offset=offset;
+    const canvas=renderer.domElement;
+    if(canvas.width!==print.w||canvas.height!==print.h||renderer.getPixelRatio()!==1){
+      renderer.setDrawingBufferSize(print.w,print.h,1);
+    }
+  }else if(view.dataset.dimensions!==w+'x'+h){
     // CSS follows the panel immediately while a slow GPU finishes the last pose.
     renderer.setSize(w,h,false);
     view.dataset.dimensions=w+'x'+h;
@@ -486,8 +491,11 @@ function paint(limit=0){
     if(stage){
       const route=venue.cameras[i];
       scenery.get(state.mode).rehearse(player,stamp?route[detail]:route,state,width,height,print,stamp,scope);
+    }else{
+      const lens=camera(player,cast[i],width,height);
+      if(offset)expose(lens,print);
+      renderer.render(player.stage.scene,lens);
     }
-    else renderer.render(player.stage.scene,camera(player,cast[i],width,height));
     if(!slot)measure(player,width,height);
   }
   clock();

@@ -11,6 +11,21 @@ export function sheetSize(width,height,count,stacked,limit){
   return {x,y,w:x*cols,h:y*rows};
 }
 
+// A rotated grid samples thin fibres between the renderer's MSAA sites.
+// Translate clip space, never the rig, the shadows or the optical axis.
+const offsets=[[-1,-3],[3,-1],[-3,1],[1,3]];
+export function expose(camera,print){
+  if(print?.offset){
+    const [a,b]=print.offset;
+    const m=camera.projectionMatrix.elements;
+    const ortho=camera.isOrthographicCamera;
+    const i=ortho?12:8,scale=ortho ? .25 : -.25;
+    m[i]+=scale*a/print.x;
+    m[i+1]+=scale*b/print.y;
+  }
+  camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+}
+
 function paper(canvas,evening){
   const w=canvas.width,h=canvas.height,ctx=canvas.getContext('2d',{alpha:false});
   const [x,y]=evening?[.44,.42]:[.43,.36];
@@ -44,23 +59,41 @@ function paper(canvas,evening){
   return ctx;
 }
 
-export async function saveStill(renderer,draw,evening,name){
+export async function saveStill(renderer,draw,evening,name,hero){
   const gl=renderer.getContext();
   const limit=Math.min(renderer.capabilities.maxTextureSize,gl.getParameter(gl.MAX_RENDERBUFFER_SIZE),
     ...gl.getParameter(gl.MAX_VIEWPORT_DIMS));
   const frame=document.createElement('canvas');
+  const layer=hero?document.createElement('canvas'):frame;
+  const samples=hero?offsets:[null];
   const restore=renderer.getSize(new Vector2());
   const ratio=renderer.getPixelRatio();
+  const screen=renderer.domElement;
+  let target;
   try{
-    draw(limit);
-    if(gl.isContextLost()||!gl.drawingBufferWidth||!gl.drawingBufferHeight)throw Error('Graphics unavailable');
-    const screen=renderer.domElement;
-    frame.width=screen.width;frame.height=screen.height;
-    if(gl.drawingBufferWidth!==frame.width||gl.drawingBufferHeight!==frame.height)throw Error('Print too large');
-    // Copy before returning control to the browser. There is no need for a
-    // preserved WebGL buffer or a second copy of the Hero rig and its maps.
-    paper(frame,evening).drawImage(screen,0,0);
+    // Resolve on demand, using one offscreen exposure at a time. Keep the
+    // drawing buffer and both lens targets at their original print sizes.
+    for(const [tap,offset] of samples.entries()){
+      draw(limit,offset);
+      if(gl.isContextLost()||!gl.drawingBufferWidth||!gl.drawingBufferHeight)throw Error('Graphics unavailable');
+      if(!tap){
+        frame.width=screen.width;frame.height=screen.height;
+        if(hero){
+          layer.width=frame.width;layer.height=frame.height;
+          target=frame.getContext('2d',{alpha:false});
+        }
+      }
+      if(gl.drawingBufferWidth!==frame.width||gl.drawingBufferHeight!==frame.height)throw Error('Print too large');
+      // Flatten against the paper before averaging so flyaway hairs retain
+      // their coverage. Every sample uses the same time, lens and orbit.
+      paper(layer,evening).drawImage(screen,0,0);
+      if(hero){
+        target.globalAlpha=1/(tap+1);
+        target.drawImage(layer,0,0);
+      }
+    }
   }finally{
+    if(hero)layer.width=layer.height=1;
     renderer.setDrawingBufferSize(restore.x,restore.y,ratio);
     draw();
   }

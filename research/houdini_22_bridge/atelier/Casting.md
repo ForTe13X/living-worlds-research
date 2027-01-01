@@ -28,7 +28,9 @@ The address records the player, framing, frame, camera angle, zoom, study settin
 | F, Esc | Show or leave the 2:1 film view on any set |
 | +, −, R | Zoom in, zoom out or reset the camera |
 
-Use the camera button or press **P** to inspect a pose without the controls or captions. The viewer renders both sides of a comparison together, keeping the current lighting and detail level. The longest edge is up to 3,840 pixels with a total budget of 8.3 megapixels. In the theatre or garden, press **F** first to save the full 2:1 film frame. The PNG comes from the live WebGL model. Use the Karma prints for the film lighting and depth of field.
+Use the camera button or press **P** to inspect a pose without the controls or captions. The viewer renders both sides of a comparison together, keeping the current lighting and detail level. The longest edge is up to 3,840 pixels with a total budget of 8.3 megapixels. On any set, press **F** first to save a full 2:1 film frame. The PNG comes from the live WebGL model. Use the Karma prints for the photographed light and depth of field.
+
+For a quick proof, stay on **Stage**. In **Hero**, the camera samples each pixel from four slightly different positions on the sensor. Time stays fixed, so the curl edges and the tips of the lashes resolve without blurring the movement. The extra passes run only when saving the PNG.
 
 For a single audition across the two companies, run `python -B showcases/houdini_premiere.py <edition> --character --cast-modules <node_modules>`. The new `Casting.html` at the top of the edition reads each company's original model pages on demand. Keep the two folders in place. Open `Casting.html#RES3-07218/portrait/58/Muse/stage` for an evening comparison with Zara. The moon button changes the light on both players. The address remembers the light when you pause.
 
