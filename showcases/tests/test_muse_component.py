@@ -287,6 +287,13 @@ class Component(unittest.TestCase):
                 neutral + delta, neutral * ((paint + 0.043) / (base + 0.043))[border]
             )
 
+        # The aperture fill is in the same linear colour as the fitted cheek.
+        gain = np.array([0.265, 0.327, 0.407])
+        paint = paint * gain
+        _, diff = muse_gltf.tints(face, border, base[border] * gain, True, skin_gain=gain)
+        for key, delta in changes.items():
+            np.testing.assert_allclose(diff[key], delta, atol=1.0e-7)
+
     def test_changed_inactive_layer_and_reordered_root_fail_closed(self):
         data = io.BytesIO()
         expected = {}

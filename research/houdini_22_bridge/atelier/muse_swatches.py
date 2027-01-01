@@ -244,7 +244,7 @@ def eye_layers(prim):
     )
 
 
-def chart(prim, high, *, skin_size=2048):
+def chart(prim, high, *, skin_size=2048, skin_gain=None):
     if not high:
         return
     name = prim.GetName()
@@ -299,6 +299,12 @@ def chart(prim, high, *, skin_size=2048):
             pigment = pigment / absorption(
                 coordinates(high).reshape(pigment.shape), original, preview=False
             )
+        # The undertone wash and lip masks are defined in the original
+        # painter's colour space. A fixed wash on already dyed skin would
+        # pull every player's face towards the same colour, leaving the
+        # neck behind. Restore the fitted gain after all pigment operations.
+        if skin_gain is not None:
+            pigment = pigment / skin_gain
         pigment = complexion(pigment, high)
         if prim.HasAttribute("primvars:SmilePaint"):
             pigment = pigment * TINT_ROOM
@@ -308,7 +314,11 @@ def chart(prim, high, *, skin_size=2048):
             pigment = muse_skin.fold(high, pigment)
             marks = prim.GetAttribute("muse:freckles")
             sites = np.asarray(marks.Get(), dtype=np.float32).tobytes() if marks else b""
-            return muse_skin.uv(cols, cuts), muse_skin.maps(high, pigment, seams, skin_size, sites)
+            return muse_skin.uv(cols, cuts), muse_skin.maps(
+                high, pigment, seams, skin_size, sites, skin_gain=skin_gain
+            )
+        if skin_gain is not None:
+            pigment = pigment * skin_gain
     elif eye:
         from . import muse_skin
 

@@ -153,9 +153,35 @@ def relief(points, height):
 
 
 def finish(sample, sites):
+    """Skip the grain outside the part of the chart reached by the finish."""
+    y, z = sample[..., 1], sample[..., 2]
+    use = (z > -54.0) & (y < 67.0) & (y > -108.0)
+    if sites:
+        use |= z > -44.0
+    cols = np.flatnonzero(use.any(axis=0))
+    width = sample.shape[1]
+    if len(cols):
+        # One texel can change its neighbour's normal. Keep the extra
+        # derivative tap beyond that neighbour too.
+        left, right = max(0, cols[0] - 2), min(width, cols[-1] + 3)
+        if right - left > width * 0.92:
+            return _finish(sample, sites)
+    albedo = sample[..., 3:6].copy()
+    rough = np.empty_like(albedo)
+    rough[...] = (1, 0.964, 0)
+    normal = np.empty_like(albedo)
+    normal[...] = (0.5, 0.5, 1)
+    if len(cols):
+        albedo[:, left:right], rough[:, left:right], normal[:, left:right] = _finish(
+            sample[:, left:right], sites
+        )
+    return albedo, rough, normal
+
+
+def _finish(sample, sites):
     """A common surface for pigment, hydration and the height of each pore."""
     p = sample[..., :3]
-    x, y, z = np.moveaxis(p, -1, 0)
+    x, y, z = np.ascontiguousarray(np.moveaxis(p, -1, 0))
     a = abs(x)
     mask = fade(-54.0, -17.0, z) * fade(67.0, 39.0, y) * fade(-108.0, -91.0, y)
     cheek = spot((a - 30.0) / 23.0, (y + 24.0) / 15.0)
@@ -223,8 +249,8 @@ def strips(field, cuts, size, *, rows=None, sites=b"", workers=None):
         low = field[bottom]
         high = field[np.minimum(bottom + 1, hi - 1)]
         band = low + dv * (high - low)
-        p = band[:, left]
-        block = p + fraction * (band[:, right] - p)
+        p = np.take(band, left, axis=1)
+        block = p + fraction * (np.take(band, right, axis=1) - p)
         return tuple(layer[1:-1] for layer in finish(block, sites))
 
     if workers is None:
@@ -247,12 +273,16 @@ def strips(field, cuts, size, *, rows=None, sites=b"", workers=None):
 
 
 @lru_cache(maxsize=1)
-def bake(raw, columns, cuts, size, sites):
+def bake(raw, columns, cuts, size, sites, skin_gain=None):
     """Cache an identical set of skin inputs across the two looks and the viewer."""
     from .muse_swatches import textures
 
     field = np.frombuffer(raw, dtype=np.float32).reshape(cuts[-1], columns, 8)
-    return Maps(*textures(strips(field, cuts, size, sites=sites), (True, False, False)))
+    layers = strips(field, cuts, size, sites=sites)
+    if skin_gain is not None:
+        gain = np.array(skin_gain, dtype=np.float32)
+        layers = ((rgb * gain, rough, normals) for rgb, rough, normals in layers)
+    return Maps(*textures(layers, (True, False, False)))
 
 
 def contact(prim):
@@ -384,7 +414,7 @@ def iris(paint, side, width):
     return pigment
 
 
-def maps(primitive, albedo, cuts, size=2048, sites=b""):
+def maps(primitive, albedo, cuts, size=2048, sites=b"", *, skin_gain=None):
     from .muse_swatches import coordinates
 
     rows, cols, _ = albedo.shape
@@ -393,4 +423,4 @@ def maps(primitive, albedo, cuts, size=2048, sites=b""):
         for key in ("moisture", "specularity")
     ]
     field = np.dstack((coordinates(primitive).reshape(albedo.shape), albedo, *gloss))
-    return bake(field.astype(np.float32, copy=False).tobytes(), cols, tuple(cuts), size, sites)
+    return bake(field.astype(np.float32, copy=False).tobytes(), cols, tuple(cuts), size, sites, skin_gain)

@@ -410,6 +410,31 @@ class Promenade(unittest.TestCase):
         image = np.concatenate([s[0] for s in skin.strips(field, seams, 128)])
         self.assertFalse((np.count_nonzero(image, axis=-1) > 1).any())
 
+    def test_finish_only_paints_unmasked_columns_and_dyes_before_encoding(self):
+        from atelier import muse_skin as skin
+        from atelier import muse_swatches as swatches
+
+        field = np.zeros((27, 32, 8), np.float32)
+        v, u = np.mgrid[:27, :32]
+        field[..., 0] = u - 16
+        field[..., 1] = v - 41
+        field[..., 2] = -78
+        field[..., 3:] = [0.56, 0.27, 0.182, 0.5, 0.67]
+        for window in (slice(0, 0), slice(7, 22), slice(0, 4), slice(23, 32)):
+            field[..., 2] = -78
+            field[:, window, 2] = 10
+            for a, b in zip(skin.finish(field, b""), skin._finish(field, b""), strict=True):
+                np.testing.assert_allclose(a, b, atol=2e-7)
+        seams = (0, 7, 13, 19, 27)
+        gain = (0.265, 0.327, 0.407)
+        layers = skin.strips(field, seams, 64)
+        painted = ((rgb * np.array(gain, np.float32), finish, normal) for rgb, finish, normal in layers)
+        original = skin.bake(field.tobytes(), 32, seams, 64, b"")
+        tinted = skin.bake(field.tobytes(), 32, seams, 64, b"", gain)
+        self.assertEqual(tinted, tuple(swatches.textures(painted, (True, False, False))))
+        self.assertNotEqual(original.pigment, tinted.pigment)
+        self.assertEqual(original[1:], tinted[1:])
+
     def test_ensemble_reuses_the_skin_without_leaking_another_plays_gaze_colour_or_sleeve(self):
         from atelier import muse_ensemble, muse_repertoire
 

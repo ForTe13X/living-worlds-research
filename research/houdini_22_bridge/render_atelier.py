@@ -115,6 +115,17 @@ def arguments(argv=None):
         default=2048,
         help="Square complexion atlas for each glTF",
     )
+    models = studies.add_parser(
+        "cast-models", help="Export a verified company's existing performance without refitting it"
+    )
+    models.add_argument("--company", type=Path, required=True, help="Published native casting room")
+    models.add_argument(
+        "--stage",
+        action="store_true",
+        help="Use Stage geometry and default to 4K skin. Otherwise use Hero and 8K.",
+    )
+    models.add_argument("--skin-size", type=int, choices=(2048, 4096, 8192))
+    models.add_argument("--modules", type=Path, help="Add offline viewing with Three.js and esbuild")
     retake = studies.add_parser("retake", help="Direct the packaged actor on the original 360-frame set")
     retake.add_argument(
         "--component", type=Path, required=True, help="Close-up component with La-Doublure.usdc"
@@ -419,7 +430,10 @@ def arguments(argv=None):
         "pair",
         "passage",
         "cast",
+        "cast-models",
     ):
+        if args.study == "cast-models" and args.skin_size is None:
+            args.skin_size = 4096 if args.stage else 8192
         if args.study == "cast":
             from atelier import role_book, role_sheet
 
@@ -449,6 +463,7 @@ def arguments(argv=None):
         inputs = {
             "retake": ("component",),
             "cast": ("component",),
+            "cast-models": ("company",),
             "pair": ("smile",),
             "passage": ("bleue",),
             "sculpture": ("avatar", "figure", "hair")
@@ -459,7 +474,7 @@ def arguments(argv=None):
         }[args.study]
         for key in inputs:
             path = getattr(args, key).resolve()
-            shot = key not in ("avatar", "repertoire", "component")
+            shot = key not in ("avatar", "repertoire", "component", "company")
             if shot and (path / "Houdini" / "shoot.json").is_file():
                 path /= "Houdini"
             receipt = "shoot.json" if shot else "manifest.json"
@@ -1193,6 +1208,7 @@ def main():
             "component",
             "retake",
             "cast",
+            "cast-models",
             "pair",
             "passage",
         ) or getattr(args, "modules", None):
@@ -1263,11 +1279,12 @@ def main():
 
         folder = unique_folder(args.out_dir)
         record(folder, muse_pair.publish(folder, args.smile, args.stage))
-    elif args.study == "cast":
+    elif args.study in ("cast", "cast-models"):
         from atelier import role_cast
 
         folder = unique_folder(args.out_dir)
-        record(folder, role_cast.publish(folder, args))
+        make = role_cast.export_models if args.study == "cast-models" else role_cast.publish
+        record(folder, make(folder, args))
     elif args.study == "retake":
         from atelier import muse_retake
 

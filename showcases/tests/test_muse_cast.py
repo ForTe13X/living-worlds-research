@@ -519,6 +519,48 @@ class CastSheet(unittest.TestCase):
         skin = np.vstack((tips, tips[0] * [1, 1, -1]))
         np.testing.assert_array_equal(muse_hairline.follicles(skin, tips[:2, :2]), [0, 1])
 
+    def test_export_uses_the_sealed_native_performance_without_copying_a_rig(self):
+        from atelier import role_cast, role_reuse, take
+
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp).resolve()
+            source, dest = folder / "company", folder / "export"
+            source.mkdir()
+            role = next(iter(role_book.players(1, 1974)))
+            (source / "Measurements.json").write_text(json.dumps([role_book.record(role)]), encoding="utf8")
+            (role,) = role_sheet.read(source / "Measurements.json")
+            layer = f"Players/Actor-{role.key}.usdc"
+            for name in (
+                "Company/Anatomy.usdc",
+                "Company/Rebel-Muse.usdz",
+                "Company/manifest.json",
+                "LICENSE",
+                layer,
+            ):
+                path = source / name
+                path.parent.mkdir(exist_ok=True)
+                path.write_bytes(name.encode())
+            actor = {"layer": layer, "name": role.name, "fit_sha256": role_reuse.fitting(role)}
+            receipt = source / "manifest.json"
+            data = {
+                "study": "cast",
+                "structure": "Company/Anatomy.usdc",
+                "players": {role.key: actor},
+                "files": take.sealed(source),
+            }
+            take.write(receipt, data)
+            native, roles, signed = role_cast.fitted(source, dest)
+            self.assertEqual((native, list(roles), signed), (data, [role], take.digest(receipt)))
+            self.assertFalse(dest.exists())
+            (source / layer).write_bytes(b"different walk")
+            with self.assertRaisesRegex(ValueError, "Changed native fitting"):
+                role_cast.fitted(source, dest)
+            (source / layer).write_bytes(layer.encode())
+            actor["fit_sha256"] = "other"
+            take.write(receipt, data)
+            with self.assertRaisesRegex(ValueError, "Changed measurements"):
+                role_cast.fitted(source, dest)
+
     def test_one_cast_sheet_can_be_fitted_twice(self):
         actors = list(role_book.players(7, 1974))
         self.assertEqual(actors[:3], list(role_book.players(3, 1974)))

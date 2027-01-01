@@ -26,6 +26,7 @@ _TYPES = {1: "SCALAR", 2: "VEC2", 3: "VEC3", 4: "VEC4", 16: "MAT4"}
 class Scene:
     def __init__(self, *, pose_at_open=False, skin_size=2048):
         self.skin_size = skin_size
+        self.skin_gain = None
         self.pose_at_open = pose_at_open
         self.blob = bytearray()
         self.doc = {
@@ -391,7 +392,7 @@ def chart(prim, positions):
     return positions[indices], normals[indices], faces, indices
 
 
-def tints(prim, index, base, textured):
+def tints(prim, index, base, textured, *, skin_gain=None):
     """Keep moving cheek and cornea paint on ordinary glTF colour targets."""
     from .muse_performance import GAZE, TINTS
 
@@ -412,7 +413,8 @@ def tints(prim, index, base, textured):
         paint = [np.asarray(prim.GetAttribute("primvars:" + k + "Paint").Get())[index] for k in keys]
         if textured:
             # A little reflected light bounds the ratio at the mouth corners.
-            paint = [neutral * (value + 0.043) / (base + 0.043) for value in paint]
+            bounce = 0.043 if skin_gain is None else 0.043 * np.asarray(skin_gain)
+            paint = [neutral * (value + bounce) / (base + bounce) for value in paint]
         flecks = prim.GetAttribute("primvars:complexion")
         if flecks:
             # The MaterialX multiplier belongs on both moving colours.
@@ -427,7 +429,11 @@ def tints(prim, index, base, textured):
 
 def tint_morphs(scene, prim, index, base, textured, inside=None):
     interior = inside(prim, index, base) if inside else None
-    source = interior if interior is not None else tints(prim, index, base, textured)
+    source = (
+        interior
+        if interior is not None
+        else tints(prim, index, base, textured, skin_gain=getattr(scene, "skin_gain", None))
+    )
     if source is None:
         return None
     neutral, changes = source
@@ -477,7 +483,12 @@ def surface(scene, prim, prefix="", *, namespace="", mirror_z=False, retained=No
         p = original[index]
         n = np.asarray(prim.GetAttribute("normals").Get())[index]
     elif not line and scene.hero is not None:
-        tex = muse_swatches.chart(prim, scene.hero.GetPrimAtPath(prim.GetPath()), skin_size=scene.skin_size)
+        tex = muse_swatches.chart(
+            prim,
+            scene.hero.GetPrimAtPath(prim.GetPath()),
+            skin_size=scene.skin_size,
+            skin_gain=scene.skin_gain,
+        )
         if tex is not None:
             grid, texture = tex
             if retained is not None:
@@ -657,7 +668,7 @@ def tie_choices(scene, stage):
             scene.doc["nodes"][-1]["extras"]["tieFit"] = "Raised"
 
 
-def walker(source, style, level, *, viewer=False, skin_size=2048, inside=None):
+def walker(source, style, level, *, viewer=False, skin_size=2048, inside=None, skin_gain=None):
     """Build the skinned walk once. An ensemble may append its other actions before writing."""
     from pxr import Usd, UsdGeom
 
@@ -672,6 +683,12 @@ def walker(source, style, level, *, viewer=False, skin_size=2048, inside=None):
         ):
             raise ValueError(f"Missing variant {key}={value}")
     scene = Scene(skin_size=skin_size)
+    if skin_gain is not None:
+        gain = np.asarray(skin_gain, dtype=float)
+        if gain.shape != (3,) or not np.isfinite(gain).all() or (gain <= 0).any():
+            raise ValueError("Expected three positive skin gains")
+        if (gain != 1).any():
+            scene.skin_gain = tuple(gain)
     if level == "Hero":
         scene.hero = stage
     elif "Hero" in switches.GetVariantSet("detail").GetVariantNames():

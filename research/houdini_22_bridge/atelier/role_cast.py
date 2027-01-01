@@ -249,7 +249,14 @@ def glb(source, path, role, level, skin_size):
     model = actor.GetDefaultPrim()
     factor = UsdGeom.Xformable(model).GetLocalTransformation()[0][0]
     style = model.GetVariantSet("styling").GetVariantSelection()
-    scene = muse_gltf.walker(source, style, level, skin_size=skin_size, inside=role_mouth.tints)
+    scene = muse_gltf.walker(
+        source,
+        style,
+        level,
+        skin_size=skin_size,
+        inside=role_mouth.tints,
+        skin_gain=role_colour.skin_gain(role),
+    )
     tree = scene.doc["scenes"][0]
     tree["name"] = role.name
     pivot = scene.doc["skins"][0]["skeleton"]
@@ -350,6 +357,86 @@ def menu(folder, roles):
     choices.SetVariantSelection(roles[0].key)
     stage.GetRootLayer().Save()
     return path
+
+
+def fitted(company, folder):
+    """Pin the actual native fitting. No casting recipe is rerun for an export."""
+    import json
+
+    from . import role_reuse, role_sheet, take
+
+    if not take.local_entry(company, folder, "manifest.json"):
+        raise ValueError("Expected a local company receipt")
+    receipt = company / "manifest.json"
+    signed = take.digest(receipt)
+    data = json.loads(receipt.read_bytes())
+    layers = [
+        "Company/Anatomy.usdc",
+        "Company/Rebel-Muse.usdz",
+        "Company/manifest.json",
+        "Measurements.json",
+        "LICENSE",
+    ]
+    if data.get("study") != "cast" or data.get("structure") != layers[0] or not data.get("players"):
+        raise ValueError("Supply a finished native company")
+
+    def verify(paths):
+        for path in paths:
+            if (
+                not take.local_entry(company, folder, path)
+                or path not in data["files"]
+                or not take.match(company, {path: data["files"][path]})
+            ):
+                raise ValueError("Changed native fitting: " + path)
+
+    verify(layers)
+    roles = role_sheet.read(company / "Measurements.json")
+    if [r.key for r in roles] != list(data["players"]):
+        raise ValueError("The recorded player order changed")
+    for role in roles:
+        info = data["players"][role.key]
+        if (
+            info["layer"] != f"Players/Actor-{role.key}.usdc"
+            or info["fit_sha256"] != role_reuse.fitting(role)
+            or info["name"] != role.name
+        ):
+            raise ValueError("Changed measurements for " + role.key)
+        verify([info["layer"]])
+    if take.digest(receipt) != signed:
+        raise ValueError("Company changed during inspection")
+    return data, roles, signed
+
+
+def export_models(folder, args):
+    """Issue one GLB per recorded actor without copying any native stages."""
+    from . import take
+
+    data, roles, signed = fitted(args.company, folder)
+    take.copy_verified(args.company, folder, {"LICENSE": data["files"]["LICENSE"]})
+    output = folder / "Players"
+    output.mkdir()
+    players = {}
+    level = "Stage" if args.stage else "Hero"
+    for role in roles:
+        actor = data["players"][role.key]
+        layer = actor["layer"]
+        print(f"Exporting {role.name}  {level}  {args.skin_size}", flush=True)
+        source = args.company / layer
+        model = glb(source, output / source.with_suffix(".glb").name, role, level, args.skin_size)
+        players[role.key] = {
+            "name": role.name,
+            "fit_sha256": actor["fit_sha256"],
+            "layer_sha256": data["files"][layer],
+            "glb": model,
+        }
+    page = None
+    if args.modules:
+        from showcases import casting_room
+
+        page = casting_room.build(folder, roles, args.modules)
+    if take.digest(args.company / "manifest.json") != signed:
+        raise ValueError("Company changed during export")
+    return {"study": "cast-models", "company_sha256": signed, "viewer": page, "players": players}
 
 
 def publish(folder, args):

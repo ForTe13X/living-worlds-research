@@ -100,6 +100,11 @@ def fabric_thread(name):
     return None
 
 
+def skin_gain(role):
+    """Linear pigment response shared by the neck, mask and moving paints."""
+    return np.exp((0.24 - role.melanin) * np.array([2.57, 2.16, 1.74]))
+
+
 def shade(c, prim, role):
     group = prim.GetParent().GetName()
     name = prim.GetName()
@@ -116,7 +121,7 @@ def shade(c, prim, role):
     targets = prim.GetRelationship("material:binding").GetTargets()
     fabric = targets[0].name if targets else ""
     if fabric in ("Skin", "Nail", "Vestibule", "Mucosa"):
-        tone = np.exp((0.24 - role.melanin) * np.array([2.57, 2.16, 1.74]))
+        tone = skin_gain(role)
         return c * (tone if fabric == "Skin" else tone**0.72)
     if fabric == "Thread":
         fabric = fabric_thread(name)
