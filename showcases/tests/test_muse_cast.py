@@ -523,7 +523,8 @@ class CastSheet(unittest.TestCase):
         base = np.array([0, 1.67, 0.097])
         f = role_form.Field(base, 0.001, role_form.portrait(face, 58))
         rng = np.random.default_rng(127)
-        p = base + rng.uniform([-0.053, -0.089, -0.02], [0.053, 0.022, 0.028], (267, 3))
+        # Cross a control-field tile boundary and include a short final tile.
+        p = base + rng.uniform([-0.053, -0.089, -0.02], [0.053, 0.022, 0.028], (2437, 3))
         u, v = rng.normal(size=(2, *p.shape))
         n = role_form.unit(np.cross(u, v))
         q, normal = f.apply(p, n)

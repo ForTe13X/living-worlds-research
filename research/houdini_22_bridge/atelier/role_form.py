@@ -27,18 +27,28 @@ class Field:
 
     def _block(self, points, normals):
         q = (points - self.origin) / self.scale
-        dx, dy, dz = [q[:, i, None] - self.c[None, :, i] for i in range(3)]
         a, b, c = self.precision.T
-        w = np.exp(-(dx * dx * a + dy * dy * b + dz * dz * c))
-        fitted = points + (w @ self.d) * self.scale
+        # Keep the Gaussian scratch planes small even for a dense portrait.
+        # Retain the original matrix dimensions for the dot products so
+        # changing the tile size never changes the summation order.
+        weights = np.empty((len(q), len(a)))
+        rows = max(1, 24576 // len(a))
+        for i in range(0, len(q), rows):
+            block = q[i : i + rows]
+            dx, dy, dz = [block[:, k, None] - self.c[None, :, k] for k in range(3)]
+            np.exp(-(dx * dx * a + dy * dy * b + dz * dz * c), out=weights[i : i + rows])
+        fitted = points + (weights @ self.d) * self.scale
         if normals is None:
             return fitted, None
-        # Rows of the derivative. Transport the original smooth normal,
-        # preserving split seams even on very coarse exchange meshes.
-        u, v, t = [
-            e - 2 * ((w * delta) @ (self.d * inv[:, None]))
-            for e, delta, inv in zip(np.eye(3), (dx, dy, dz), (a, b, c), strict=True)
-        ]
+        # Reuse one derivative plane for the three rows of the Jacobian.
+        gradient = np.empty_like(weights)
+
+        def row(k, axis):
+            np.subtract(q[:, k, None], self.c[None, :, k], out=gradient)
+            np.multiply(weights, gradient, out=gradient)
+            return axis - 2 * (gradient @ (self.d * self.precision[:, k, None]))
+
+        u, v, t = (row(k, axis) for k, axis in enumerate(np.eye(3)))
         area = np.cross(v, t)
         if np.any(np.einsum("ij,ij->i", u, area) <= 0.12):
             raise ValueError("The requested controls fold a surface")
