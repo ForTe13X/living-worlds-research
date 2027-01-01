@@ -21,6 +21,14 @@ The address records the player, framing, frame and optional reference. Open `Cas
 | G, J, E | Toggle clay, joints or eyewear |
 | +, −, R | Zoom in, zoom out or reset the camera |
 
+## Inspect a fit before directing a close-up
+
+`Company/Anatomy.usdc` references the packaged actor. It holds the shared head at both resolutions. Each `Players/Actor-*.usdc` then fits one individual to that foundation. Keep both layers with the original USDZ. The original package is unchanged.
+
+In the sample cast, start at frame 1 with the Muse. Compare frame 53 as her lips part with frame 61½ at the broad smile. Turn the light across the chin and cheek in clay view. The ear should stay seated against the temple. The chin should open with the lower teeth. Only the soft tissue should pull unevenly at the corners of the mouth.
+
+The fitter recovers the jaw arc from the lower crowns in three authored poses. It applies that motion through the lower face, with a separate cheek lift. The mouth lining and skin sample the same volume. Individual controls change the resting bite before the entire lower arch moves with the jaw. The animation still interpolates between sculpted shapes, including the closed-eye versions of each smile.
+
 ## Reuse a player
 
 Keep `Company`, `Players`, `source`, `Cast.usda` and the HIP together. One copy of the character library supplies the mesh topology, materials, skeleton and performances. Each player layer supplies its own changes to that library. You can reference `Cast.usda` twice and select different players and performances on the two references.

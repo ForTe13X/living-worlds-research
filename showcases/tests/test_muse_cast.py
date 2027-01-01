@@ -25,6 +25,67 @@ from atelier import (
 )
 
 
+class HeadStructure(unittest.TestCase):
+    def test_rigid_lower_cast_carries_the_chin_but_leaves_the_temple_in_place(self):
+        from atelier import role_structure as head
+        from atelier.muse_motion import axis_angle
+
+        # Six seats, unequal heights. Fit without relying on a centre tooth.
+        cast = np.array(
+            [(-17, -61, -22), (-13, -64, -8), (-3, -67, 6), (3, -67, 7), (13, -63, -9), (17, -61, -19)],
+            float,
+        )
+        rotation = axis_angle([1, 0, 0], 4.2).T
+        motion = np.array([-0.39, -4.51, 2.51])
+        lowered = cast @ rotation + motion
+        arc = head.fit_arc(cast, lowered)
+        np.testing.assert_allclose(arc[0], rotation, atol=1.0e-12)
+        np.testing.assert_allclose(arc[1], motion, atol=1.0e-12)
+        bad = lowered.copy()
+        bad[0, 2] += 0.1
+        with self.assertRaises(ValueError):
+            head.fit_arc(cast, bad)
+        # A common fault in the photographic fit was a wide chin translating
+        # sideways when one lip corner was raised. Check in skull space.
+        grid = np.array(
+            [
+                [0, -101, -22],
+                [-23, -101, -9],
+                [0, -98, 6],
+                [23, -101, -9],
+                [0, 9, -90],
+                [-64, 9, -44],
+                [0, 9, 9],
+                [64, 9, -44],
+            ],
+            float,
+        )
+        rest = head.bone(grid, grid, 0, 4, (np.eye(3), np.zeros(3)))
+        smile = grid.copy()
+        smile[:4, 0] += 10
+        out = head.bone(grid, smile, 1, 4, arc)
+        np.testing.assert_allclose(out[:4], rest[:4] @ rotation + motion, atol=0.2)
+        np.testing.assert_allclose(out[4:], rest[4:], atol=1.0e-9)
+
+    def test_voxel_transfer_preserves_area_and_fractional_coordinates(self):
+        from atelier import muse_relief, role_structure
+
+        p = np.array([[0.0, 0, 1], [1.0, 0, 1], [1.0, 2.0, 1], [0.0, 2.0, 1]])
+        # The second quad lies outside the volume. Its moment cannot leak in.
+        sample = muse_relief.cloud(
+            np.vstack([p, p + 8]),
+            np.arange(8).reshape(2, 4),
+            np.zeros(3),
+            1.0,
+            np.array([3, 4, 3]),
+            np.array([[0.5, 1.0, 1.0], [22.0, 0.0, 9.0]]),
+        )
+        np.testing.assert_allclose(sample.sum(axis=(0, 1, 2)), [2.0, 1.0, 2.0, 2.0, 0.0, 0.0, 2.0])
+        coords = np.moveaxis(np.indices((3, 4, 3)), 0, -1)
+        u = np.array([[0.2, 1.23, 1.67], [2, 3, 0], [0, 0, 0]])
+        np.testing.assert_allclose(role_structure.sample(coords, u), u)
+
+
 class CastSheet(unittest.TestCase):
     def test_paths_are_measurements_and_side_pairs_are_one_measure(self):
         row = {

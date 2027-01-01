@@ -12,7 +12,7 @@ import numpy as np
 from . import role_colour, role_form
 
 
-def reshape(prim, field):
+def reshape(prim, field, *, mandible=None):
     """Pull each sculpt through the field, including sparse normal corrections."""
     from pxr import UsdGeom, UsdSkel
 
@@ -48,6 +48,14 @@ def reshape(prim, field):
             base = field.apply(at)[0]
         offsets = shape.GetOffsetsAttr()
         tilt = shape.GetNormalOffsetsAttr()
+        if mandible and key in mandible:
+            # Fit the crowns at rest. The entire lower arch, including
+            # the sockets, follows a single rigid motion in each pose.
+            rot, shift = mandible[key]
+            offsets.Set(_vec(base @ (rot - np.eye(3)) + shift))
+            if tilt.HasValue():
+                tilt.Set(_vec(normal[select] @ (rot - np.eye(3))))
+            continue
         n = normals[select] + np.asarray(tilt.Get()) if tilt.HasValue() else None
         posed, tilted = field.apply(at + np.asarray(offsets.Get()), n)
         offsets.Set(_vec(posed - base))
@@ -100,9 +108,18 @@ def design(actor, role, level, pivot, scale):
     def geometry(tag):
         return [p for p in actor.GetChild(tag).GetChildren() if p.IsA(UsdGeom.PointBased)]
 
+    from . import role_structure
+
+    mandible = {}
+    if len(head.c):
+        for open_key, blink_key in (("Smile", "BlinkSmile"), ("HalfSmile", "BlinkHalf")):
+            rot, shift = role_structure.jaw_arc(face, open_key, pivot, scale)
+            world = shift * scale * 0.001 + pivot @ (np.eye(3) - rot)
+            mandible[open_key] = mandible[blink_key] = (rot, world)
     for obj in geometry("Face"):
         role_colour.colour(obj, role)
-        reshape(obj, head)
+        lower = "LowerTooth" in obj.GetName() or obj.GetName() == "LowerGingiva"
+        reshape(obj, head, mandible=mandible if lower else None)
     if level == "Stage":
         muse_closeup.check_cheeks(face)
     role_skin.style(actor, role, level)
@@ -258,7 +275,8 @@ def build(path, component, role, levels=("Stage", "Hero")):
         details.SetVariantSelection(level)
         print(f"Fitting {role.name}  {level}", flush=True)
         with Usd.EditContext(stage, stage.GetSessionLayer()):
-            pivot, scale = muse_blocking.face_frame(actor)
+            fit = actor.GetChild("Face").GetChild("Mask").GetCustomDataByKey("casting:frame")
+            pivot, scale = (np.array(fit[:3]), fit[3]) if fit else muse_blocking.face_frame(actor)
         with details.GetVariantEditContext():
             design(actor, role, level, pivot, scale)
     details.SetVariantSelection(levels[0])
@@ -313,7 +331,7 @@ def publish(folder, args):
 
     import hou
 
-    from . import muse_component, role_book, role_live, role_reuse, take
+    from . import muse_component, role_book, role_foundation, role_live, role_reuse, take
 
     roster = args.players
     model, notices, digest = muse_component.read(args.component, folder, copy=True)
@@ -328,6 +346,13 @@ def publish(folder, args):
     take.write(folder / "Measurements.json", [role_book.record(r) for r in roster])
     stamp = role_reuse.recipe()
     old = role_reuse.previous(args.reuse, folder, digest, stamp, hou.applicationVersionString())
+    layer = "Company/" + role_foundation.FILE
+    if old:
+        if not take.local_entry(args.reuse, folder, layer) or layer not in old["files"]:
+            raise ValueError("Unsealed facial structure")
+        take.copy_verified(args.reuse, folder, {layer: old["files"][layer]})
+    else:
+        role_foundation.build(company)
     players = {}
     for role in roster:
         path = output / f"Actor-{role.key}.usdc"
@@ -339,7 +364,7 @@ def publish(folder, args):
         }
         role_reuse.restore(old, args.reuse, folder, role, args.glb, args.skin_size, info)
         if "reused" not in info:
-            build(path, company, role)
+            build(path, folder / layer, role)
         if args.glb != "none" and "glb" not in info:
             info["glb"] = glb(path, path.with_suffix(".glb"), role, args.glb, args.skin_size)
         players[role.key] = info
@@ -358,6 +383,7 @@ def publish(folder, args):
         "players": players,
         "component_sha256": digest,
         "recipe_sha256": stamp,
+        "structure": layer,
         "measurements": "Measurements.json",
         "source_sha256": args.sheet_sha,
         "seed": args.seed,

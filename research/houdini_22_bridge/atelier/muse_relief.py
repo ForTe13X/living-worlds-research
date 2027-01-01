@@ -73,7 +73,7 @@ class Cage:
 
 
 def cloud(points, faces, origin, pitch, dims, move):
-    """Accumulate area, first moment and oriented area in the uncorrected skin."""
+    """Integrate skin area and moments from a spatial function or per-quad samples."""
     rows = points[faces]
     # Midpoints and area vectors of the authored quads. Each unit
     # of skin contributes the same mass on either resolution of the head.
@@ -87,7 +87,8 @@ def cloud(points, faces, origin, pitch, dims, move):
     rest = mid[good]
     t = u[good] - ix
     w = np.linalg.norm(area, axis=1)[:, None]
-    density = np.column_stack([w, w * move(rest), area])
+    moment = move(rest) if callable(move) else move[good]
+    density = np.column_stack([w, w * moment, area])
     grid = np.zeros((*dims, 7))
     for offset in np.ndindex(2, 2, 2):
         factor = np.prod(np.where(offset, t, 1.0 - t), axis=1)
