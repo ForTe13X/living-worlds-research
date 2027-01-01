@@ -41,6 +41,8 @@ On a film, the magnifier pauses playback. Step through the frames with the trans
 The `stills` command reads the fixed `Theatre.usdc` in a Hero camera take. Use the folder with `shoot.json`, including a delivered film’s `Houdini` subfolder. You can also use a shot while its movie is rendering. No second actor package or stage export is needed.
 
 ```powershell
+python -B $atelier --out-dir "E:/Takes/La-Verriere-Stills" stills --take "E:/Takes/La-Verriere/Houdini" --frames 1,61,143 --optix-only
+python -B $atelier --out-dir "E:/Takes/Le-Relais-Stills" stills --take "E:/Takes/Le-Relais/Houdini" --frames 13,36 --optix-only
 python -B $atelier --out-dir "E:/Takes/Heure-Bleue-Stills" stills --take "E:/Takes/Heure-Bleue/Houdini" --frames 61,92,143 --optix-only
 python -B $atelier --out-dir "E:/Takes/Le-Sourire-Stills" stills --take "E:/Takes/Le-Sourire/Houdini" --frames 1,20,50 --optix-only
 ```

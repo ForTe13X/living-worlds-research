@@ -1099,6 +1099,19 @@ class Programme:
             "download": self.url(assets[model]),
         }
 
+    def add_stills(self, entry, folder, study, info, label):
+        """Bind the prints to the camera record already verified for this film."""
+        stills = self.print_set(
+            self.root / (folder.name + "-Stills"),
+            shot=info["files"]["shoot.json"],
+            release=info["component_sha256"],
+            take=study,
+        )
+        if stills:
+            w, h = muse_cut.STILLS[study][2]
+            entry.update(stills=stills, stillSize=(w, h))
+            entry["files"].extend([f"{label} {f:03d} · {w} × {h}", url] for f, url in stills.items())
+
     def relay(self, company, *, solo=False):
         """Bind the dolly and every entrance to the photographed company."""
         folder = Path("La-Verriere" if solo else "Le-Relais")
@@ -1183,6 +1196,7 @@ class Programme:
                 raise ValueError("The blocking survey changed after exposure")
             work["survey"] = muse_marks.relay(json.loads(survey.read_bytes()), info)
             work["files"].append(["Joint and shoe tracks · JSON", self.url(survey)])
+        self.add_stills(work, folder, study, info, "Glasshouse" if solo else "Stage")
         work["files"].extend(company["files"])
         if not info.get("sound", {}).get("source_sha256"):
             work["foleyOnly"] = True
@@ -1220,15 +1234,10 @@ class Programme:
         for name in info["files"]:
             if name.startswith(("Company/", "source/")):
                 self.asset(source, info, name)
-        shot = file_digest(self.asset(source, info, "shoot.json"))
+        self.asset(source, info, "shoot.json")
+        shot = info["files"]["shoot.json"]
         entry = self.film(folder, study, stem, aspect, frame_count=count)
-        stills = self.print_set(
-            self.root / (folder.name + "-Stills"), shot=shot, release=component, take=study
-        )
-        if stills:
-            w, h = muse_cut.STILLS[study][2]
-            entry.update(stills=stills, stillSize=(w, h))
-            entry["files"].extend([f"{label} {f:03d} · {w} × {h}", url] for f, url in stills.items())
+        self.add_stills(entry, folder, study, info, label)
         if evening:
             for title, name in (("Arcade · USD", "Arcade.usdc"), ("Footsteps", "Sound.json")):
                 entry["files"].append([title, self.url(self.asset(source, info, name))])

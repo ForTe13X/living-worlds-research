@@ -1208,7 +1208,25 @@ class PremiereTests(unittest.TestCase):
             }
         )
         record(day, items, **solo)
+        plate = self.root / "La-Verriere-Stills"
+        frame = "frames/shot.0061.png"
+        record(
+            plate,
+            {frame: png((3840, 1920))},
+            frames=[61],
+            source_shoot_sha256=hashlib.sha256(items["shoot.json"]).hexdigest(),
+            component_sha256=release,
+            finish="CloseUp",
+            take="verriere",
+        )
         solo_film = self.programme.relay(company, solo=True)
+        self.assertEqual(solo_film["stillSize"], (3840, 1920))
+        self.assertEqual(solo_film["stills"], {61: "La-Verriere-Stills/" + frame})
+        self.assertIn("Glasshouse 061 · 3840 × 1920", dict(solo_film["files"]))
+        with self.assertRaisesRegex(ValueError, "Different take"):
+            self.programme.print_set(
+                plate, shot=hashlib.sha256(recorded["shoot.json"]).hexdigest(), release=release, take="verriere"
+            )
         self.assertEqual(solo_film["entrances"][0]["last"], 144)
         self.assertEqual(solo_film["survey"]["samples"][143][2], [21.2, 8.2, 1.2])
         with self.assertRaisesRegex(ValueError, "cast does not belong"):
