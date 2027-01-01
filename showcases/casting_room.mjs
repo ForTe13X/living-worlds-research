@@ -316,7 +316,8 @@ function pose(player){
   flex();contacts();
 }
 
-function camera(player,row,aspect,height){
+function camera(player,row,width,height){
+  const aspect=width/height;
   const {wide,close,stage:{position,nodes},studio:{heading,head,illuminate}}=player;
   const full=state.mode==='figure',tailor=state.mode==='tailor';
   const focus=full?new T.Vector3(0,ruler/2,0):position(tailor?'spine01':'head');
