@@ -221,13 +221,13 @@ def glb(source, path, role, level, skin_size):
     """The skinned mesh nodes stay at scene root. Scale only the armature."""
     from pxr import Usd, UsdGeom
 
-    from . import muse_gltf
+    from . import muse_gltf, role_mouth
 
     actor = Usd.Stage.Open(source.as_posix())
     model = actor.GetDefaultPrim()
     factor = UsdGeom.Xformable(model).GetLocalTransformation()[0][0]
     style = model.GetVariantSet("styling").GetVariantSelection()
-    scene = muse_gltf.walker(source, style, level, skin_size=skin_size)
+    scene = muse_gltf.walker(source, style, level, skin_size=skin_size, inside=role_mouth.tints)
     tree = scene.doc["scenes"][0]
     tree["name"] = role.name
     pivot = scene.doc["skins"][0]["skeleton"]

@@ -170,9 +170,9 @@ ACTING = {
 }
 
 
-def held(folder):
+def held(folder, structure=None):
     """Isolate the photograph in a stronger layer. Leave all topology in the USDZ."""
-    from pxr import Usd, UsdGeom
+    from pxr import Sdf, Usd, UsdGeom
 
     layer = Usd.Stage.CreateNew((folder / "Company/Hold.usdc").as_posix())
     layer.GetRootLayer().subLayerPaths = ["./La-Doublure.usdc"]
@@ -180,6 +180,16 @@ def held(folder):
     for item in layer.GetPrimAtPath("/World").GetChildren():
         if item.GetName() not in ACTING:
             item.SetActive(False)
+        elif structure:
+            # Carry the original performance's layer offset through the
+            # stronger reference before sampling the held body and gaze.
+            rig = item.GetChild("Player")
+            (original,) = rig.GetMetadata("references").GetAppliedItems()
+            rig.GetReferences().SetReferences(
+                [Sdf.Reference("./" + structure, layerOffset=original.layerOffset)]
+            )
+            if not rig.GetChild("Face").GetChild("Mask").GetCustomDataByKey("casting:frame"):
+                raise ValueError(f"Head did not compose on {item.GetName()}")
     readings = [
         (a, a.Get(HOLD)) for p in layer.Traverse() for a in p.GetAttributes() if a.GetNumTimeSamples()
     ]
@@ -258,7 +268,12 @@ def prepare(folder, args):
         n: {**roles[n], "hold": HOLD - roles[n]["offset"], "last": COUNT, "frame": f}
         for n, f in (("Reader", 50), ("Conjuror", 12))
     }
-    held(folder)
+    structure = None
+    if args.sculpt:
+        from . import role_foundation
+
+        structure = role_foundation.build(folder / muse_retake.COMPANY).name
+    held(folder, structure)
     net = muse_retake.graph(folder, roles, loop=COUNT, tailored=model.get("tieFit") == "Fitted")
     stage_controls(net)
     expose(net, folder, args)
@@ -281,5 +296,6 @@ def prepare(folder, args):
             "component_sha256": digest,
             "avatar_sha256": model["avatar_sha256"],
             "finish": "CloseUp",
+            **({"structure": "Company/" + structure} if structure else {}),
         },
     )

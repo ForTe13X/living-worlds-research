@@ -6,6 +6,8 @@ Open **Stage.hiplc** and look through **/Cameras/Dolly**. **Reader** and **Conju
 
 Use **/stage/Director** to isolate either performance and look through **/Cameras/Fitting**. Cue the role to see her smile. Return to the film set to see the exchange. Both characters reference **Company/Rebel-Muse.usdz**. Keep the neighbouring USD layers together.
 
+With `smile --sculpt`, **Company/Anatomy.usdc** fits the same head used in the casting room. Both sitters share that layer. The model keeps its original clocks and poses, including the offset on the woman in the hat. Compare frames 12, 50 and 58 for the two smiles and the exchange of glances.
+
 **Theatre.usdc** holds the exported performance including both edges of each 135-degree shutter. Frame 97 closes the motion and stays outside the 96-frame print.
 
 ## Rebuild

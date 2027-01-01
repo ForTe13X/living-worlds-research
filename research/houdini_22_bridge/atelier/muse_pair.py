@@ -48,6 +48,8 @@ def export(layer, path, light):
     scene.hero = Usd.Stage.Open(layer.as_posix()) if light else stage
     scene.doc["scenes"][0]["name"] = "Rebel Muse"
     scene.doc["animations"][0].update(name="Le sourire", extras={"fps": 24, "firstFrame": 1, "loop": True})
+    from . import role_mouth
+
     shared = {}
     times = None
     for i, role in enumerate(ROLES):
@@ -55,6 +57,7 @@ def export(layer, path, light):
         prefix = role + "_"
         player = stage.GetPrimAtPath(actor)
         variants = player.GetVariantSets()
+        fitted = player.GetChild("Face").GetChild("Mask").GetCustomDataByKey("casting:frame")
         if light:
             variants.SetSelection("detail", "Stage")
         if (
@@ -79,7 +82,12 @@ def export(layer, path, light):
                 index = shared[relative]
                 muse_gltf.instance(scene, scene.doc["meshes"][index], key, shared=index, namespace=prefix)
             else:
-                muse_gltf.surface(scene, p, namespace="" if common else prefix)
+                muse_gltf.surface(
+                    scene,
+                    p,
+                    namespace="" if common else prefix,
+                    inside=role_mouth.tints if fitted else None,
+                )
                 if common:
                     shared[relative] = len(scene.doc["meshes"]) - 1
                     scene.doc["nodes"][-1]["name"] = prefix + p.GetName()

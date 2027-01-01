@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from . import muse_closeup, muse_swatches, role_structure
+from . import muse_closeup, muse_swatches, role_expression, role_structure
 
 FILE = "Anatomy.usdc"
 
@@ -61,32 +61,40 @@ def dress(prim, pivot, scale, fields):
         def normal(q):
             return band_normals(q.reshape(rows, cols, 3), cuts[1:-1] - 1).reshape(-1, 3)
 
+        def fair(q):
+            return role_expression.lower_lid(
+                role_structure.round_alar(q, (rows, cols), cuts), (rows, cols), cuts
+            )
+
     base = (np.asarray(prim.GetAttribute("points").Get(), dtype=float) - pivot) / scale
-    rest = fields[None](base)
-    if mask:
-        rest = role_structure.round_alar(rest, (rows, cols), cuts)
+    neutral = role_expression.contour(fields[None](base), 0.0)
+    rest = fair(neutral) if mask else neutral
     rest_n = normal(rest) if mask else None
     shapes = targets(prim)
     if muse_closeup.PRESS in shapes:
         half = (muse_closeup.pose(prim, "HalfSmile") * 0.001 - pivot) / scale
     for name, target in shapes.items():
-        if name not in ("Smile", "HalfSmile", "BlinkSmile", "BlinkHalf", muse_closeup.PRESS):
+        if name not in ("Smile", "HalfSmile", "BlinkSmile", "BlinkHalf", "Blink", muse_closeup.PRESS):
             continue
         pose = "Smile" if name in ("Smile", "BlinkSmile") else "HalfSmile"
-        field = fields[pose]
+        field = fields[None if name == "Blink" else pose]
+
+        def moved(points, field=field):
+            return role_expression.contour(field(points), field.amount)
+
         off = target.GetOffsetsAttr()
         ids = target.GetPointIndicesAttr().Get()
         idx = slice(None) if ids is None else np.asarray(ids)
         offsets = np.asarray(off.Get(), dtype=float) / scale
         if name == muse_closeup.PRESS:
             # An additive corrective is measured from the half-open pose.
-            delta = field(half[idx] + offsets) - field(half[idx])
+            delta = moved(half[idx] + offsets) - moved(half[idx])
         else:
             source = base.copy()
             source[idx] += offsets
-            q = field(source)
+            q = role_expression.nasal_support(neutral, moved(source), field.amount)
             if mask:
-                q = role_structure.round_alar(q, (rows, cols), cuts)
+                q = fair(q)
             delta = q[idx] - rest[idx]
             if mask:
                 target.GetNormalOffsetsAttr().Set(_vec(normal(q)[idx] - rest_n[idx]))

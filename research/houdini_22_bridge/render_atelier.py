@@ -316,6 +316,9 @@ def arguments(argv=None):
     players = smile.add_mutually_exclusive_group(required=True)
     players.add_argument("--component", type=Path, help="Close-up actor with the studio set")
     players.add_argument("--resume", action="store_true", help="Finish this movement study")
+    smile.add_argument(
+        "--sculpt", action="store_true", help="Fit the casting room head before directing the two sitters"
+    )
     double = studies.add_parser("doublure", help="Stage the six performances of La doublure")
     cast = double.add_mutually_exclusive_group(required=True)
     cast.add_argument("--repertoire", type=Path, help="Published Studio performances")
@@ -661,6 +664,8 @@ def arguments(argv=None):
             except ValueError as e:
                 root.error(str(e))
         if args.resume:
+            if getattr(args, "sculpt", False):
+                root.error("Choose --sculpt when starting the take")
             if getattr(args, "stage", None) is not None or any(
                 getattr(args, k, None) is not None for k in ("garden", "foley", "actors", "view", "avatar")
             ):

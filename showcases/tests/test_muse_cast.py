@@ -26,6 +26,29 @@ from atelier import (
 
 
 class HeadStructure(unittest.TestCase):
+    def test_dental_light_depends_on_the_opening_and_orientation_of_the_crown(self):
+        from atelier.role_mouth import projected
+
+        # A circular aperture of radius 1 at a distance of 1 subtends a
+        # 45-degree cone. Its cosine projection is half the hemisphere.
+        a = np.linspace(0.0, -np.pi * 2.0, 192, endpoint=False)
+        ring = np.column_stack([np.cos(a), np.sin(a), np.ones_like(a)])
+        points = np.array([[0.0, 0.0, 0.0], [0.0, 0.0, -1.0], [0.0, 0.0, 0.0]])
+        normals = np.array([[0.0, 0.0, 1.0], [0.0, 0.0, 1.0], [0.0, 0.0, -1.0]])
+        np.testing.assert_allclose(projected(ring, points, normals), [0.5, 0.2, 0.0], atol=0.00007)
+        ring[:, 1] = 0
+        np.testing.assert_allclose(projected(ring, points, normals), 0, atol=1.0e-12)
+
+    def test_nose_follows_the_cheek_at_the_wing_and_stays_attached_at_the_bridge(self):
+        from atelier.role_expression import nasal_support
+
+        q = np.array([[0.0, -32.0, 22.0], [10.0, -38.0, 19.0], [49.0, -38.0, 0.0], [-10.0, -38.0, 19.0]])
+        motion = q + [0.0, 3.0, 4.0]
+        delta = nasal_support(q, motion, 1) - q
+        self.assertLess(delta[0, 1], delta[1, 1])
+        np.testing.assert_allclose(delta[1] * [-1, 1, 1], delta[3])
+        np.testing.assert_allclose(delta[2], [0.0, 3.0, 4.0])
+
     def test_rigid_lower_cast_carries_the_chin_but_leaves_the_temple_in_place(self):
         from atelier import role_structure as head
         from atelier.muse_motion import axis_angle

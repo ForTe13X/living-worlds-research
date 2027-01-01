@@ -425,8 +425,9 @@ def tints(prim, index, base, textured):
     }
 
 
-def tint_morphs(scene, prim, index, base, textured):
-    source = tints(prim, index, base, textured)
+def tint_morphs(scene, prim, index, base, textured, inside=None):
+    interior = inside(prim, index, base) if inside else None
+    source = interior if interior is not None else tints(prim, index, base, textured)
     if source is None:
         return None
     neutral, changes = source
@@ -434,19 +435,33 @@ def tint_morphs(scene, prim, index, base, textured):
     def color(a):
         return scene.accessor(a, target=34962)
 
-    zero = color(np.zeros_like(neutral))
+    zero = None
     deltas = {}
     for key, pigment in changes.items():
         change = color(pigment)
         # The mirror has a separate channel for each eye. Both closed
         # smiles inherit the colour of the corresponding open smile.
         name = prim.GetName()
-        alias = name + key if name != "Mask" else "Blink" + ("Half" if key == "HalfSmile" else "Smile")
+        alias = (
+            "Blink" + ("Half" if key == "HalfSmile" else "Smile")
+            if key in ("Smile", "HalfSmile")
+            else name + key
+        )
         deltas[key] = deltas[alias] = change
+    if interior is None:
+        zero = color(np.zeros_like(neutral))
+    else:
+        from pxr import UsdSkel
+
+        names = UsdSkel.BindingAPI(prim).GetBlendShapesAttr().Get()
+        if not names:
+            zero = scene.accessor(np.zeros_like(neutral), limit=True, target=34962)
+        elif any(k not in deltas for k in names):
+            zero = color(np.zeros_like(neutral))
     return color(neutral), zero, deltas
 
 
-def surface(scene, prim, prefix="", *, namespace="", mirror_z=False, retained=None):
+def surface(scene, prim, prefix="", *, namespace="", mirror_z=False, retained=None, inside=None):
     from pxr import UsdGeom, UsdSkel
 
     original = np.asarray(prim.GetAttribute("points").Get(), dtype=float)
@@ -533,7 +548,7 @@ def surface(scene, prim, prefix="", *, namespace="", mirror_z=False, retained=No
         tangents = along(p, n)
         sign = np.full(len(p), -1.0 if mirror_z else 1.0)
         attrs["TANGENT"] = scene.accessor(np.column_stack([tangents, sign]), target=34962)
-    pigments = tint_morphs(scene, prim, index, color, texture is not None)
+    pigments = tint_morphs(scene, prim, index, color, texture is not None, inside)
     if pigments:
         attrs["COLOR_0"] = pigments[0]
     elif texture is None or cloth:
@@ -581,6 +596,14 @@ def surface(scene, prim, prefix="", *, namespace="", mirror_z=False, retained=No
                 _, zero, changes = pigments
                 target["COLOR_0"] = changes.get(names[len(targets)], zero)
             targets.append(target)
+        mesh["extras"] = {"targetNames": list(names)}
+        mesh["weights"] = [0.0] * len(names)
+    elif pigments:
+        # The maxillary teeth have fixed positions. Explicit zero position
+        # samples also support viewers that gate colour on geometric morphs.
+        _, zero, changes = pigments
+        names = tuple(changes)
+        item["targets"] = [{"POSITION": zero, "COLOR_0": changes[key]} for key in names]
         mesh["extras"] = {"targetNames": list(names)}
         mesh["weights"] = [0.0] * len(names)
     instance(scene, mesh, str(prim.GetPath()), alternative=bool(prefix))
@@ -634,7 +657,7 @@ def tie_choices(scene, stage):
             scene.doc["nodes"][-1]["extras"]["tieFit"] = "Raised"
 
 
-def walker(source, style, level, *, viewer=False, skin_size=2048):
+def walker(source, style, level, *, viewer=False, skin_size=2048, inside=None):
     """Build the skinned walk once. An ensemble may append its other actions before writing."""
     from pxr import Usd, UsdGeom
 
@@ -661,7 +684,7 @@ def walker(source, style, level, *, viewer=False, skin_size=2048):
     rig(scene, stage)
     for prim in stage.Traverse():
         if prim.IsA(UsdGeom.Mesh) or prim.IsA(UsdGeom.BasisCurves):
-            surface(scene, prim)
+            surface(scene, prim, inside=inside)
     if viewer:
         # For the single-file viewer only. Both looks share a skeleton
         # and one action. Standalone GLBs keep one visible look each.

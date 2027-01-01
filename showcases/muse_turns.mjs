@@ -38,6 +38,14 @@ export function studioMaterials(parts){
       mesh.castShadow=false;
     }
     if(mesh.material.name!=='Enamel')continue;
+    if(mesh.geometry.morphAttributes.color){
+      // This fit already measures the light reaching each crown through
+      // the lip ring. Keep its moving pigments through both closed smiles.
+      mesh.material.color.setRGB(1.06,1.034,1.012);
+      mesh.material.roughness=.48;
+      mesh.material.specularIntensity=.17;
+      continue;
+    }
     const tooth=mesh.name.match(/(Lower)?Tooth(\d+)$/);
     if(!tooth)continue;
     const key=tooth[0];

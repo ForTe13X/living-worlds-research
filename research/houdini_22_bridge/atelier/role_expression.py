@@ -1,0 +1,89 @@
+# SPDX-License-Identifier: MIT
+"""Shape the transition from rigid landmarks into moving lip and eye margins."""
+
+from __future__ import annotations
+
+import numpy as np
+
+from .forms import fade, mix, spot
+
+
+def contour(q, amount):
+    """Carry the chin line into the angle of the jaw and turn the lip around the canines."""
+    x, y, z = q.T
+    a = np.abs(x)
+    side = np.tanh(x / 11)
+    f = fade(-88.0, -46.0, z)
+    # Taper below the masseter.
+    angle = spot((y + 70.0 + 4.4 * amount) / 22.5) * fade(22.0, 53.0, a) * f
+    below = spot((y + 95.0 + 5.1 * amount) / 16.0) * fade(7.0, 38.0, a) * f
+    dx = -side * (3.53 * angle + 1.05 * below)
+    dy = 0.93 * angle + 1.11 * below
+    dz = -0.83 * spot((a - 31.0) / 19.0, (y + 82.0 + 5 * amount) / 18.0) * fade(-49.0, -9.0, z)
+    # The moving corner follows the mound over the last visible crown.
+    dl = fade(-15.0, 0.0, z)
+    muscle = spot((a - 35.0 - side * 0.94) / 5.4, (y + 62.7 - 6.0 * amount) / 10.6) * dl
+    lateral = spot((a - 21.3 - side * 1.18) / 8.0, (y + 61.0 - 4.0 * amount) / 7.9) * dl
+    dx -= side * amount * (0.78 * muscle + 0.64 * lateral)
+    dy += amount * ((2.91 + side * 0.24) * muscle - 1.43 * lateral)
+    dz += amount * (1.13 * muscle + 0.12 * lateral)
+    dz += 0.61 * spot((a - 28.0) / 8.0, (y + 47.0) / 12.0) * dl
+    flange = spot((a - 38.0) / 9.0, (y + 59.0 - amount * 1.5) / 13.7) * fade(-15.0, -6.0, z)
+    dz += (0.46 + 1.11 * amount) * flange
+    dz -= amount * spot(x / 19.5, (y + 55.0) / 5.6) * fade(12.0, 17.0, z) * 1.11
+    # Support the lip at the rear of the smile. A cylindrical falloff keeps
+    # the depth of the inner lining around the premolars.
+    wing = spot((a - 32.6 - side * 0.91) / 9.7, (y + 59.4) / 9.8) * fade(-11.0, 2.0, z)
+    dx -= side * amount * 1.72 * wing
+    dy -= 0.46 * amount * wing
+    dz += amount * 0.87 * wing
+    # The lower lip should roll up under the teeth at the sides.
+    bank = spot((a - 17.8) / 10.3, (y + 68.3) / 5.8) * fade(0.5, 10.0, z)
+    dy += 0.91 * amount * bank
+    dz += 0.51 * amount * bank
+    # Give the nose a round shoulder between tip and wing.
+    alar = spot((a - 10.0) / 5.6, (y + 34.3) / 5.5) * fade(12.0, 22.0, z)
+    dz += 0.83 * alar
+    tip = spot(x / 13.5, (y + 30.0) / 13.2) * fade(13.0, 27.0, z)
+    dz -= 1.17 * tip
+    dy -= 0.66 * tip
+    return q + np.column_stack([dx, dy, dz])
+
+
+def nasal_support(neutral, posed, amount):
+    """Limit the movement of the bridge. The nasal wings still flare on a smile."""
+    x, y, z = neutral.T
+    a = abs(x)
+    k = fade(21.0, 10.0, a) * fade(-51.0, -40.0, y) * fade(-10.0, -25.0, y) * fade(3.0, 15.0, z)
+    flare = fade(3.0, 13.0, a)
+    travel = np.column_stack([np.tanh(x / 4.0) * 0.94 * flare, 0.75 + 1.72 * flare, 0.26 - 0.48 * flare])
+    return mix(posed, neutral + amount * travel, 0.697 * k)
+
+
+def lower_lid(q, shape, cuts):
+    """Soften the hollow below the tarsus, with both lid margins fixed."""
+    rows, cols = shape
+    z = q.reshape(rows, cols, 3)
+    scale = cols / 328
+    band = z[cuts[3] - 1 : cuts[3] - 2 - round(23 * scale) : -1]
+    u = np.arange(len(band)) / scale
+    hi = round(2.45 * scale)
+    lo = round(21 * scale)
+    y = band[..., 1]
+    a, z0 = np.abs(band[hi, :, 0]), band[hi, :, 2]
+    depth = band[..., 2]
+    edge = fade(9.0, 19.0, a) * fade(54.0, 41.0, a) * fade(-28.0, -12.0, z0)
+    u0 = (y[hi] - y) / np.maximum(y[hi] - y[lo], 0.25)
+    chord = z0 + (depth[lo] - z0) * np.clip(u0, 0, 1)
+    pad = fade(1.37, 5.96, u) * fade(21.0, 10.0, u)
+    diff = (chord - depth) * edge * pad[:, None]
+    # Fair the relief across meridians at the inner angle.
+    for _ in range(round(3.05 * scale**2)):
+        diff = 0.5 * diff + 0.25 * (np.roll(diff, -1, axis=1) + np.roll(diff, 1, axis=1))
+    depth += 0.71 * diff
+    # Share a small part of the curvature with the pad directly below the lid.
+    work = depth.copy()
+    for _ in range(round(5.6 * scale**2)):
+        work[1:-1] = 0.25 * (work[:-2] + work[2:]) + 0.5 * work[1:-1]
+    depth += (work - depth) * edge * (0.83 * fade(0.96, 2.75, u) * fade(18.0, 10.0, u))[:, None]
+    return q
