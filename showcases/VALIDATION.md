@@ -30,19 +30,27 @@ cargo test --manifest-path research/whiteout_hyperion/Cargo.toml
 cargo clippy --manifest-path research/whiteout_hyperion/Cargo.toml --all-targets -- -D warnings
 ```
 
-### Observed results on the current code
+### Recorded repository checks
 
 | Route | Scope | Observed result |
 | --- | --- | --- |
-| `python -B -m showcases.tests --full` | All six showcase areas: `portrait` (93), `avatar` (39), `films` (65), `motion` (31), `delivery` (36), `workers` (12) — 223 quick + 53 `--review` | **276/276 PASS** (0 fail, 0 error) |
-| `ast.parse` (`-B`, zero bytecode) | All `.py` files across `showcases/` and `research/` (including `kinetic_action_lab/`, `locomotion_v6_lab/`, and all `38` modules in `portrait_survey_houdini/` including Portrait R12c &amp; Full-Figure R3 `recipes/`, `pixel_metrical.py`, `probe_pixel.py`, and `full_figure_metrical.py`) | **314/314 PASS** (0 syntax errors, `0 __pycache__`) |
+| `python -B -m showcases.tests --full` | At `820eb54`, the six areas cover `portrait` (95), `avatar` (134), `films` (77), `motion` (31), `delivery` (54) and `workers` (15). | **406/406 passed** across 352 quick checks and 54 review checks. |
+| `ast.parse` with UTF-8 BOM handling | At `f9e96d0`, all tracked Python sources under `showcases/` (81) and `research/` (300) | **381/381 parsed** |
 | `cargo test --release` + `clippy -D warnings` | [`kinetic_action_core`](../research/kinetic_action_lab/crates/kinetic_action_core) (battle walk, burst dash/skid, directional evade, 3-hit whip combo, lunge, 360° diagonal ukemi roll, 28-clip / 104-edge Action MM, structured VFX events) | **41/41 PASS**, 0 warnings |
 | `cargo test --release` + `clippy -D warnings` | [`locomotion_v6_core`](../research/locomotion_v6_lab/crates/locomotion_v6_core) (3D multi-terrain, Froude walk/jog flight, stairs/ramps, Capture-Point push recovery, 32-clip motion matching) | **32/32 PASS**, 0 warnings |
 | `cargo test --release --locked` + `clippy -D warnings` | [`locomotion_v5_core`](../research/locomotion_v5_lab/crates/locomotion_v5_core) (steady gait, braking, steering, 20-sequence landmark checks) | **12/12 PASS**, 0 warnings |
 | `cargo test --release --locked` + `clippy -D warnings` | [`blakey_acoustics`](blakey/blakey_acoustics) (48 kHz OBVHS trajectory & mix checks) | **2/2 PASS**, 0 warnings |
 | `cargo test` + `clippy -D warnings` | [`afterlight_hyperion`](../research/afterlight_hyperion) and [`whiteout_hyperion`](../research/whiteout_hyperion) | Build + clippy **PASS** (0 warnings; 0 unit tests; build artifacts isolated in `$OUT_DIR`) |
 
-While editing, `python -B -m showcases.tests <area>` runs the fast subset for one area (`portrait`, `avatar`, `films`, `motion`, `delivery`, or `workers`), and `--review` runs the deferred geometry sweeps and file round trips. Both groups together equal `--full` and standard `unittest discover -s showcases/tests`.
+For a focused edit, combine areas and filter by any matching test name. This example runs the lash and premiere checks together, including deferred cases.
+
+```powershell
+python -B -m showcases.tests avatar delivery --full -k lash -k test_houdini_premiere
+```
+
+Without `--full`, the runner selects quick tests. Use `--review` to run only the deferred geometry sweeps and file round trips. A filter with no matches fails. The two groups together cover the same tests as `unittest discover -s showcases/tests`.
+
+The Rust rows above retain the results from the earlier validation pass. Rerun their listed commands after changes to those crates.
 
 ## Coverage and limits: pose, frames and encoded media
 
