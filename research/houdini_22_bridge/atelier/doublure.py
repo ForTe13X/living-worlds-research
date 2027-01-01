@@ -234,20 +234,20 @@ def photograph(stage, p):
     cam.CreateShutterCloseAttr(p.shutter / 720.0)
 
 
-def gait(stage):
+def gait(stage, mark=TRACK, count=FRAMES):
     """Recover support from the dressed soles. No animation source or sidecar is needed."""
     from pxr import UsdGeom
 
     from . import fittings, mannequin
 
-    actor = stage.GetPrimAtPath("/World/" + TRACK.name + "/Player")
-    cache, query, names = rig(stage, TRACK.name)
+    actor = stage.GetPrimAtPath("/World/" + mark.name + "/Player")
+    cache, query, names = rig(stage, mark.name)
     soles = fittings.shoe_points(actor, cache)
     feet = ["foot.L", "foot.R"]
     indices = [names.index(key) for key in feet]
     steps = []
     support = []
-    for f in range(TRACK.start, TRACK.end + 1):
+    for f in range(mark.start, mark.end + 1):
         frame = np.asarray(UsdGeom.Xformable(actor).ComputeLocalToWorldTransform(f))
         skin = np.asarray(query.ComputeSkinningTransforms(f)) @ frame
         steps.append((np.asarray(query.ComputeJointSkelTransforms(f))[indices] @ frame)[:, 3, :3])
@@ -256,7 +256,7 @@ def gait(stage):
             shoe = mannequin.deform(*soles[side], skin[:, :3, :3].transpose(0, 2, 1), skin[:, 3, :3])
             grounded.append(float(shoe[:, 1].min()) < 1e-4)
         support.append(grounded)
-    pad = ((TRACK.start - 1, FRAMES - TRACK.end), (0, 0))
+    pad = ((mark.start - 1, count - mark.end), (0, 0))
     return {
         "fps": 24,
         "names": feet,

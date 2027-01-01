@@ -200,21 +200,10 @@ def held(folder):
 
 
 def keyframes(parm, sequence):
-    import hou
-
-    # Flat tangents on shared endpoints keep both position and velocity
-    # continuous. Adjacent keys also cover the first and last shutter.
+    # Include the keys either side of the loop for the first and last shutter.
     prev = [(f - COUNT, v) for f, v in sequence[-2:-1]]
     post = [(f + COUNT, v) for f, v in sequence[1:2]]
-    keys = []
-    for frame, value in prev + sequence + post:
-        key = hou.Keyframe()
-        key.setFrame(frame)
-        key.setValue(value)
-        key.setExpression("cubic()", hou.exprLanguage.Hscript)
-        key.setSlope(0.0)
-        keys.append(key)
-    parm.setKeyframes(keys)
+    muse_retake.keyframes(parm, prev + sequence + post)
 
 
 def stage_controls(net):
@@ -236,7 +225,7 @@ def stage_controls(net):
 
 def expose(net, folder, args):
     """Read the actual Rig Pose and face layer at the centre and edges of every shutter."""
-    from pxr import Usd, UsdGeom
+    from pxr import Usd
 
     from . import solaris
 
@@ -252,32 +241,7 @@ def expose(net, folder, args):
     )
     solaris.save_stage(karma, out, end_frame=COUNT, keep_assets=True)
     stage = Usd.Stage.Open(out.as_posix())
-    lens = UsdGeom.Camera.Get(stage, "/Cameras/Dolly")
-    stamps = (lens.GetShutterOpenAttr().Get(), 0.0, lens.GetShutterCloseAttr().Get())
-    if stamps != (-0.1875, 0.0, 0.1875):
-        raise ValueError("Unexpected studio shutter")
-    paths = []
-    for name in ACTING:
-        root = f"/World/{name}/Player/"
-        paths.extend(
-            root + "Garden." + k for k in ("rotations", "translations", "scales", "blendShapeWeights")
-        )
-        for prim, weights in (
-            ("Mask", ("HalfSmile", "Smile")),
-            ("LeftEye", ("LookLeft", "LookRight")),
-            ("RightEye", ("LookLeft", "LookRight")),
-        ):
-            paths.extend(root + "Face/" + prim + ".primvars:" + w + "Tint" for w in weights)
-    targets = [stage.GetAttributeAtPath(p) for p in paths]
-    for f in range(1, COUNT + 2):
-        for dt in stamps:
-            t = f + dt
-            live = net.node("OUT_FILM").stage(frame=t)
-            values = [live.GetAttributeAtPath(path).Get(t) for path in paths]
-            for attr, value in zip(targets, values, strict=True):
-                if f == COUNT + 1 and attr.Get(1.0 + dt) != value:
-                    raise ValueError(f"Non-periodic {attr.GetPath()} at {t}")
-                attr.Set(value, t)
+    muse_retake.record_motion(stage, net.node("OUT_FILM"), ACTING, COUNT, loop=True)
     for name in ACTING:
         weights = stage.GetAttributeAtPath(f"/World/{name}/Player/Garden.blendShapeWeights")
         if abs(weights.Get(1.0)[0] - weights.Get(50.0)[0]) < 0.5:

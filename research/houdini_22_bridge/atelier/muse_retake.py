@@ -66,6 +66,9 @@ def direction(node, roles, solo):
     detail = "Hero" if panel.evalParm("hero") else "Stage"
     finish = "Filmed" if panel.evalParm("filmed") else "CloseUp"
     raised = panel.parm("raised") and panel.evalParm("raised")
+    style = None
+    if panel.parm("fedora"):
+        style = "Fedora" if panel.evalParm("fedora") else "Loose"
     path = (Path(hou.hipFile.path()).parent / COMPANY).as_posix()
     # Read SOPs and animated dials before acquiring the editable LOP stage.
     changes = {}
@@ -102,6 +105,8 @@ def direction(node, roles, solo):
         for key, value in (("detail", detail), ("finish", finish)):
             if vs.GetVariantSelection(key) != value:
                 vs.SetSelection(key, value)
+        if style:
+            vs.SetSelection("styling", style)
         if raised and finish == "CloseUp":
             vs.SetSelection("tieFit", "Raised")
         if name not in changes:
@@ -118,6 +123,55 @@ def direction(node, roles, solo):
             values = expression(channels, weights.Get(frame), *face)
             weights.Set(Vt.FloatArray.FromNumpy(values), frame)
             muse_performance.tint_driver(stage, str(actor.GetPath()), channels)(values, frame)
+
+
+def keyframes(parm, sequence):
+    """Set a gesture with zero velocity at each turn."""
+    import hou
+
+    keys = []
+    for frame, value in sequence:
+        key = hou.Keyframe()
+        key.setFrame(frame)
+        key.setValue(value)
+        key.setExpression("cubic()", hou.exprLanguage.Hscript)
+        key.setSlope(0.0)
+        keys.append(key)
+    parm.setKeyframes(keys)
+
+
+def record_motion(stage, output, roles, count, *, loop=False):
+    """Read the live poses and face tints at the centre and edges of every shutter."""
+    from pxr import UsdGeom, UsdSkel
+
+    lens = UsdGeom.Camera.Get(stage, "/Cameras/Dolly")
+    stamps = (lens.GetShutterOpenAttr().Get(), 0.0, lens.GetShutterCloseAttr().Get())
+    if stamps != (-0.1875, 0.0, 0.1875):
+        raise ValueError("Unexpected studio shutter")
+    paths = []
+    for name in roles:
+        root = f"/World/{name}/Player/"
+        rig = stage.GetPrimAtPath(root + "Rig")
+        (action,) = UsdSkel.BindingAPI(rig).GetAnimationSourceRel().GetTargets()
+        paths.extend(
+            str(action) + "." + k for k in ("rotations", "translations", "scales", "blendShapeWeights")
+        )
+        for prim, weights in (
+            ("Mask", ("HalfSmile", "Smile")),
+            ("LeftEye", ("LookLeft", "LookRight")),
+            ("RightEye", ("LookLeft", "LookRight")),
+        ):
+            paths.extend(root + "Face/" + prim + ".primvars:" + w + "Tint" for w in weights)
+    targets = [stage.GetAttributeAtPath(p) for p in paths]
+    for f in range(1, count + 1 + int(loop)):
+        for dt in stamps:
+            t = f + dt
+            live = output.stage(frame=t)
+            values = [live.GetAttributeAtPath(path).Get(t) for path in paths]
+            for attr, value in zip(targets, values, strict=True):
+                if loop and f == count + 1 and attr.Get(1.0 + dt) != value:
+                    raise ValueError(f"Non-periodic {attr.GetPath()} at {t}")
+                attr.Set(value, t)
 
 
 def framing(node, roles):

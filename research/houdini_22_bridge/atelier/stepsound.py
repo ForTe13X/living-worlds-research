@@ -45,7 +45,7 @@ def write(folder, camera, performance, *, ambience=None, cues=None):
     stats = synthesize_stereo_footstep_wav(path, events, duration_s=duration)
     stats.update(wav=path.name, landings=events)
     if ambience is not None:
-        mix(path, stats, ambience / "Parc.wav")
+        mix(path, stats, ambience if ambience.is_file() else ambience / "Parc.wav")
     take.write(folder / "Sound.json", stats)
     return stats
 
@@ -99,20 +99,20 @@ def lead_in(folder, frames, ambience=None, *, interior=False):
 
 
 def mix(path, stats, source):
-    """A low bed from the same garden, receding under the final push-in."""
+    """A low bed of location sound receding under the final push-in."""
     import wave
 
     from .park_sound import RATE, bandpass, recording
 
     steps = recording(path)
-    garden = recording(source)
+    background = recording(source)
     n = len(steps)
-    if len(garden) < n:
+    if len(background) < n:
         raise ValueError("Supply ambience as long as the performance")
-    start = min(round(ENTRANCE * RATE), len(garden) - n)
-    air = bandpass(garden[start : start + n], 105.0, 7150.0)
+    start = min(round(ENTRANCE * RATE), len(background) - n)
+    air = bandpass(background[start : start + n], 105.0, 7150.0)
     if air.std() < 1.0e-5:
-        raise ValueError("Empty garden recording")
+        raise ValueError("Empty ambience recording")
     t = np.arange(n) / RATE
     up = np.sin(np.clip(np.minimum(t / 0.206, (n / RATE - t) / 0.49), 0.0, 1.0) * np.pi * 0.5) ** 2
     gain_air = np.interp(
