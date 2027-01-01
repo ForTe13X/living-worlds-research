@@ -8,7 +8,7 @@ import numpy as np
 from .forms import fade, spot, unit, v3
 
 
-def attach(grid, line, points, group):
+def attach(grid, line, points, group, *, follow_rim=True):
     """Choose a triangle on the visible side of the neutral head.
 
     Trace up each sculpted meridian at the root's horizontal position. The
@@ -17,7 +17,8 @@ def attach(grid, line, points, group):
     """
     rows, columns = grid.shape[:2]
     if group == "LowerLashes":
-        start, end = max(0, line - 16), line
+        depth = 16 if follow_rim else max(16, columns // 10)
+        start, end = max(0, line - depth), line
     else:
         start = line
         high = grid[line:, columns // 2, 1]
@@ -32,7 +33,7 @@ def attach(grid, line, points, group):
     height = a[..., 1] + (b[..., 1] - a[..., 1]) * u
     if group == "UpperLashes":
         y = height[0]
-    if group == "LowerLashes":
+    if group == "LowerLashes" and follow_rim:
         y = height[-1] - np.clip(0.49 * (height[-1] - y), 0.38, 0.73)
     k = np.clip((height <= y).sum(axis=0) - 1, 0, len(face) - 2)
     i = np.arange(len(k))
@@ -79,6 +80,40 @@ def carry(grid, key, data, q):
         size = 0.861 - 0.296 * fade(1.89, 4.37, length)
     growth = (q - q[:, :1]) * size[:, None, None]
     return base[:, None] + growth
+
+
+def lower_fan(grids, line, guide, widths):
+    """Fit one relaxed arc over the moving lower lid. All positions in mm."""
+    def above(grid, q):
+        return attach(grid, line, q, "LowerLashes", follow_rim=False)
+
+    link = above(grids[0], guide[:, 0])
+    roots = np.stack([sample(grid, link) for grid in grids])
+    t = np.linspace(0.0, 1.0, guide.shape[1])[None, :]
+    delta = guide - guide[:, :1]
+    span = np.linalg.norm(delta[:, -1:, :2], axis=2)
+    # Extend along the painter's stroke with a slight outward sweep at the tip.
+    delta[..., 0] += 0.21 * np.tanh(guide[:, :1, 0] / 17.0) * t**1.67
+    delta[..., 1] *= 0.94
+    # A lower fan exits the rim forward before it turns down. Take the
+    # envelope of the cheek in the root frame including a blink in the grin.
+    cover = []
+    for grid, base in zip(grids, roots, strict=True):
+        q = base[:, None] + delta
+        patch = above(grid, q.reshape(-1, 3))
+        cover.append(sample(grid, patch)[:, 2].reshape(delta.shape[:2]) - base[:, 2:3])
+    support = np.maximum.reduce(cover)
+    tip = support[:, -1:] + 0.37 + 0.225 * span
+    # Hold the final curvature through intermediate expressions.
+    bow = 4.0 * t * (1.0 - t)
+    demand = support + 0.12 + 0.17 * t - tip * t
+    lift = np.max(demand[:, 1:-1] / bow[:, 1:-1], axis=1, keepdims=True)
+    delta[..., 2] = tip * t + np.maximum(0.22 + 0.049 * span, lift) * bow
+    # Temper the thickest painted accents now that the whole shaft reads.
+    ink = widths[:, :1]
+    taper = 0.175 * np.tanh(ink / 0.226) / np.maximum(ink, 0.0001)
+    width = widths * taper * (1.0 - 0.27 * t)
+    return roots, delta, width
 
 
 def elevation(points, smile=0.0, lift=0.0):

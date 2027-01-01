@@ -73,6 +73,28 @@ class Promenade(unittest.TestCase):
         self.assertFalse(muse_orbit.elevation(grid[:10].reshape(-1, 3), 1, 1).any())
         self.assertGreater(muse_orbit.elevation(grid.reshape(-1, 3), 0, 1)[:, 1].max(), 5.0)
 
+    def test_lower_lashes_hold_their_arc_above_a_rising_cheek(self):
+        from atelier import muse_orbit
+
+        r, c = np.mgrid[:24, :96]
+        x = 2.0 * (c - 48)
+        y = r - 14.0
+        # At rest, every pointed end falls through the lid. The rising
+        # cheek also presents a steeper plane to the same group of roots.
+        flat = np.stack((x, y, 0.08 * x), axis=-1)
+        raised = np.stack((x, y + 1.75, 0.08 * x - 0.43 * y), axis=-1)
+        t = np.linspace(0, 1, 9)
+        guide = np.stack([np.stack((s + t, -1.45 - 2 * t, s * 0.08 - t), axis=1) for s in [-22, 24]])
+        widths = np.broadcast_to(0.34 * (1.0 - 0.95 * t), guide.shape[:2])
+        roots, arc, tip = muse_orbit.lower_fan([flat, raised], 14, guide, widths)
+        self.assertTrue(np.all((tip > 0) & (tip < widths)))
+        for blend in (0.0, 0.35, 1.0):
+            root = roots[0] + blend * (roots[1] - roots[0])
+            x, y, z = np.moveaxis(root[:, None] + arc, 2, 0)
+            gap = z - 0.08 * x + 0.43 * blend * (y - 1.75 * blend)
+            np.testing.assert_allclose(gap[:, 0], 0, atol=1e-8)
+            self.assertTrue(np.all(gap[:, 1:] > tip[:, 1:] * 0.5))
+
     def test_lip_and_lid_normals_do_not_bridge_the_opening(self):
         from atelier import face
         from atelier.forms import unit

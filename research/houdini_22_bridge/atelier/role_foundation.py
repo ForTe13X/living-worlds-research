@@ -30,6 +30,37 @@ def surface(prim, points, normals=None):
     prim.GetAttribute("extent").Set(_vec([points.min(0) - r, points.max(0) + r]))
 
 
+def fringe(face, pivot, scale):
+    """Root the lower lashes on the finished lids and keep their free lengths through a blink."""
+    from pxr import Vt
+
+    from . import muse_orbit
+    from .stage import _vec
+
+    mask = face.GetChild("Mask")
+    rows, cols, _, cuts = muse_swatches.layout(mask)
+    lashes = face.GetChild("LowerLashes")
+    count = len(lashes.GetAttribute("curveVertexCounts").Get())
+    guide = np.asarray(lashes.GetAttribute("points").Get(), dtype=float).reshape(count, -1, 3)
+    width = lashes.GetAttribute("widths")
+    ink = np.asarray(width.Get(), dtype=float).reshape(guide.shape[:2])
+    shapes = targets(lashes)
+    if any(shape.GetPointIndicesAttr().HasValue() for shape in shapes.values()):
+        raise ValueError("Expected full lash guides in every facial pose")
+    unit = scale * 0.001
+    rest = np.asarray(mask.GetAttribute("points").Get(), dtype=float)
+    grids = [(rest - pivot).reshape(rows, cols, 3) / unit]
+    for name in shapes:
+        q = muse_closeup.pose(mask, name)
+        grids.append(((q - pivot * 1000.0) / scale).reshape(rows, cols, 3))
+    roots, arc, thickness = muse_orbit.lower_fan(grids, cuts[-2], (guide - pivot) / unit, ink / unit)
+    width.Set(Vt.FloatArray.FromNumpy((thickness * unit).astype("f4").ravel()))
+    surface(lashes, pivot + (roots[0, :, None] + arc).reshape(-1, 3) * unit)
+    for root, shape in zip(roots[1:], shapes.values(), strict=True):
+        offset = np.repeat(root - roots[0], guide.shape[1], axis=0)
+        shape.GetOffsetsAttr().Set(_vec(offset * unit))
+
+
 def ears(face, pivot, scale):
     """Use the intact helix as a template, with a small difference in insertion heights."""
     from .stage import _vec
@@ -174,6 +205,7 @@ def build(component, levels=("Stage", "Hero")):
                 item = face.GetChild(part)
                 if item:
                     role_cast.reshape(item, orbit)
+            fringe(face, pivot, scale)
             role_dental.seat(face, pivot, scale)
             role_expression.smile_paint(mask, pivot, scale)
             # Wear the same outer fibres under all individual style fits.
