@@ -14,7 +14,9 @@ Open `Stage.hiplc` in Houdini Indie 22.0.508. Play frames 1–360 at 24 fps. Poi
 
 On **/stage/Direction**, adjust the window, soft key and edge lights independently. The camera controls scale focal length and aperture across the five shots. Keep the shutter at or below 135° to stay within the recorded motion. Set a new render path before printing an alternate take.
 
-The six references in `Actors.usda` lead to separate animations in `Company/Acting`. Those layers share the fitted 104-joint character in `Company/Cast`. At studio frame 306 both hands reach source frame 54. Their positions come from the skinned index fingertips. The dolly follows the root and head on the walk. Shoe contacts set the footstep times.
+The six references in `Actors.usda` share one 104-joint character. A repertoire shoot reads the performances from `Company/Acting` and the fitted actor from `Company/Cast`. A component shoot reads all six from `Company/Rebel-Muse.usdz`. The native **/stage/Character** node on a component shoot switches all six between the light and full meshes. If both finishes are present, its second variant switches between **CloseUp** and **Filmed**.
+
+At studio frame 306 both hands reach source frame 54. Their positions come from the skinned index fingertips. The dolly follows the root and head on the walk. Shoe contacts set the footstep times.
 
 Keep the directory together when moving it. `Studio.usdc` contains the set. `Theatre.usdc` carries the lights, lens, timing and Karma settings for independent rendering. Both depend on the relative character references. The source films can stay offline.
 
@@ -28,6 +30,8 @@ $work = "E:/Takes"
 python -B $atelier --out-dir "$work/Take" doublure --repertoire "$work/Repertoire" --frames 72,101,181,240,306,344
 python -B $atelier --out-dir "$work/Take" doublure --resume
 ```
+
+For the single-file version, replace `--repertoire "$work/Repertoire"` with `--component "$work/Close-Up"` on the first command. Pass the component directory containing the USDZ and its manifest. Build it with `component --close-up --repertoire "$work/Repertoire"`. The new take creates its own set, lights and camera. The portable actor can travel without the set.
 
 The first command fixes the cast, sound, resolution and exposure for this take. The second checks those inputs, reuses completed frames and finishes the film. For a smaller proof in another folder use `--width 1080 --samples 44`. For a dedicated NVIDIA render device add `--optix-only` to either command.
 

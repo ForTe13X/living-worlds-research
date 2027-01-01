@@ -95,7 +95,7 @@ def gate(group, first, last):
     attr.Set("invisible", last + 0.5)
 
 
-def players(path):
+def players(path, component=None):
     """A small layer of references and offsets, editable without cooking a mesh."""
     from pxr import Gf, Sdf, Usd, UsdGeom
 
@@ -110,9 +110,17 @@ def players(path):
     for mark in CAST:
         group = UsdGeom.Xform.Define(stage, "/World/" + mark.name)
         actor = stage.DefinePrim(str(group.GetPath()) + "/Player")
-        actor.GetReferences().AddReference(
-            "./Company/Acting/" + mark.name + ".usdc", layerOffset=Sdf.LayerOffset(mark.frame(0))
-        )
+        if component:
+            from . import muse_component
+
+            actor.GetReferences().AddReference(
+                muse_component.actor_ref(mark, component["performances"], "./Company")
+            )
+            actor.GetVariantSet("performance").SetVariantSelection(mark.name)
+        else:
+            actor.GetReferences().AddReference(
+                "./Company/Acting/" + mark.name + ".usdc", layerOffset=Sdf.LayerOffset(mark.frame(0))
+            )
         gate(group, mark.start, mark.end)
         if mark in MEETING:
             marks[mark.name] = tip(stage, mark).tolist()
@@ -314,8 +322,21 @@ def prepare(folder, args):
 
     from . import doublure_set, live, solaris
 
-    library, actor = company(folder, args.repertoire)
-    marks = players(folder / "Actors.usda")
+    component = None
+    casting = {}
+    if args.component:
+        from . import muse_component
+
+        component = muse_component.cast(args.component, folder)
+        library, actor = component["repertoire_sha256"], component["avatar_sha256"]
+        casting = {
+            "component_sha256": take.digest(folder / "Company/manifest.json"),
+            "finish": component.get("finish", "Filmed"),
+        }
+    else:
+        library, actor = company(folder, args.repertoire)
+        shutil.copyfile(folder / "Company/Cast/LICENSE", folder / "LICENSE")
+    marks = players(folder / "Actors.usda", component)
     room = Usd.Stage.CreateNew((folder / "Studio.usdc").as_posix())
     room.GetRootLayer().subLayerPaths.append("./Actors.usda")
     doublure_set.room(room)
@@ -325,6 +346,8 @@ def prepare(folder, args):
     net = live.begin(folder / "Stage.hiplc", FRAMES)
     source = net.createNode("sublayer", "Company")
     source.parm("filepath1").set("$HIP/Studio.usdc")
+    if component:
+        source = muse_component.pick(net, source, component.get("finish"))
     direction = live.controls(
         net,
         "Direction",
@@ -365,7 +388,6 @@ def prepare(folder, args):
     ):
         raise ValueError("The performance references did not survive the export")
     stats = sound(folder, stage, args.foley)
-    shutil.copyfile(folder / "Company/Cast/LICENSE", folder / "LICENSE")
     shutil.copyfile(Path(__file__).with_name("Doublure.md"), folder / "Notes.md")
     return take.fixed(
         folder,
@@ -385,5 +407,6 @@ def prepare(folder, args):
             "avatar_sha256": actor,
             "marks": marks,
             "cast": [m._asdict() for m in CAST],
+            **casting,
         },
     )

@@ -30,13 +30,19 @@ def combined(company, ensemble, path):
     """Share one copy of the skin, clothes, 8K maps and skeleton in the player."""
     from pxr import Usd, UsdGeom
 
+    from . import muse_component
+
+    package = company / muse_component.FILE
     scene = muse_ensemble.issued(ensemble / "Fedora.glb", ACTIONS)
     meshes = muse_ensemble.surfaces(scene)
     # Conjuror and Reader share the two garden pigments. The two right
     # sleeves share the same corrective geometry on both sides of the glass.
     # Switch just the hair, necktie and animation for the second player.
     for role in (muse_repertoire.ROLES["poste"][0], muse_repertoire.ROLES["miroir"][1]):
-        stage = Usd.Stage.Open(str(company / "Acting" / (role.name + ".usdc")))
+        if package.is_file():
+            stage = muse_component.recorded(package, role)
+        else:
+            stage = Usd.Stage.Open(str(company / "Acting" / (role.name + ".usdc")))
         if stage.GetCompositionErrors():
             raise ValueError(f"Missing references for {role.name}")
         base = UsdGeom.Xformable(stage.GetDefaultPrim()).GetLocalTransformation()
@@ -186,6 +192,8 @@ def publish(folder, source, ensemble, modules):
         info["study"] != "doublure"
         or info["count"] != doublure.FRAMES
         or library["study"] != "ensemble"
+        or info.get("finish", "Filmed") != library.get("finish", "Filmed")
+        or (library.get("component_sha256") and library["component_sha256"] != info.get("component_sha256"))
         or any(library[k] != info[k] for k in ("avatar_sha256", "repertoire_sha256"))
         or not take.match(ensemble, {k: library["files"][k] for k in ("Fedora.glb", "Bookmark.glb")})
         or not take.match(source, info["inputs"])

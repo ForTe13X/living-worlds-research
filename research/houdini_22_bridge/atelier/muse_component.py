@@ -160,6 +160,98 @@ def reference_offset(mark, cue):
     return mark.frame(cue["sourceFirst"]) - 1
 
 
+def cast(source, folder):
+    """Bring a single-file asset onto a new set, preserving its local action clock."""
+    from pxr import Usd
+
+    dest = folder / "Company"
+    receipt = "manifest.json"
+    if not all(take.local_entry(source, dest, item) for item in (receipt, FILE)):
+        raise ValueError("Expected a local component with its manifest")
+    sha = take.digest(source / receipt)
+    data = json.loads((source / receipt).read_bytes())
+    if (
+        data.get("study") != "component"
+        or data.get("asset") != FILE
+        or data.get("finish") not in (None, "CloseUp")
+    ):
+        raise ValueError("Expected a Rebel Muse USDZ release")
+    take.copy_verified(source, dest, {FILE: data["files"][FILE], receipt: sha})
+    stage = Usd.Stage.Open((dest / FILE).as_posix())
+    notes = stage.GetRootLayer().customLayerData["rebelMuse"]
+    if (
+        stage.GetCompositionErrors()
+        or stage.GetDefaultPrim().GetPath() != "/Muse"
+        or stage.GetTimeCodesPerSecond() != 24
+        or notes["avatar"] != data["avatar_sha256"]
+        or notes["repertoire"] != data["repertoire_sha256"]
+        or notes["performances"] != data["performances"]
+        or stage.GetDefaultPrim().GetVariantSet("finish").GetVariantSelection() != data.get("finish", "")
+    ):
+        raise ValueError("The actor does not match the selected release")
+    (folder / "LICENSE").write_text(notes["notices"]["LICENSE"], encoding="utf8")
+    return data
+
+
+def recorded(path, role):
+    """Open a packaged performance on the original clock, including shutter samples."""
+    from pxr import Sdf, Usd
+
+    stage = Usd.Stage.CreateInMemory()
+    stage.SetStartTimeCode(role.first)
+    stage.SetEndTimeCode(role.last)
+    stage.SetTimeCodesPerSecond(24)
+    stage.SetFramesPerSecond(24)
+    actor = stage.DefinePrim("/Muse")
+    stage.SetDefaultPrim(actor)
+    actor.GetReferences().AddReference(
+        path.resolve().as_posix(), layerOffset=Sdf.LayerOffset(role.first - 1)
+    )
+    actor.GetVariantSet("performance").SetVariantSelection(role.name)
+    if stage.GetCompositionErrors() or not actor.GetChild(role.action):
+        raise ValueError(f"Missing {role.name} in the packaged actor")
+    return stage
+
+
+def actor_ref(mark, cues, directory="."):
+    """Place the actor from either the portable set or a fresh shot."""
+    from pxr import Sdf
+
+    cue = cues[mark.name]
+    if (
+        not cue["sourceFirst"]
+        <= mark.source
+        <= mark.source + mark.end - mark.start
+        < cue["sourceFirst"] + cue["end"]
+    ):
+        raise ValueError(f"The edit is outside {mark.name}'s recorded performance")
+    return Sdf.Reference(directory + "/" + FILE, layerOffset=Sdf.LayerOffset(reference_offset(mark, cue)))
+
+
+def pick(net, source, finish):
+    """A native variant switch for the six placements in the shot."""
+    import hou
+
+    switch = net.createNode("setvariant", "Character")
+    switch.setInput(0, source)
+    options = [("detail", "Hero")]
+    if finish:
+        options.append(("finish", finish))
+    switch.parm("num_variants").set(len(options))
+    for i, (name, value) in enumerate(options, 1):
+        switch.setParms(
+            {f"primpattern{i}": "/World/*/Player", f"variantset{i}": name, f"variantname{i}": value}
+        )
+    switch.setColor(hou.Color((0.83, 0.49, 0.21)))
+    switch.setComment(
+        "Choose the character detail and finish for all six roles."
+        if finish
+        else "Choose the character detail for all six roles."
+    )
+    switch.setGenericFlag(hou.nodeFlag.DisplayComment, True)
+    return switch
+
+
 def scene(folder, shot, receipt, cues):
     """Put six references to one packaged actor back on their original camera marks."""
     from pxr import Sdf, Usd, UsdSkel
@@ -185,10 +277,7 @@ def scene(folder, shot, receipt, cues):
         )
         if not player or player.referenceList.GetAppliedItems() != (original,):
             raise ValueError(f"Different reference or cue for {mark.name}")
-        offset = reference_offset(mark, cues[mark.name])
-        player.referenceList.prependedItems = [
-            Sdf.Reference("./" + FILE, layerOffset=Sdf.LayerOffset(offset))
-        ]
+        player.referenceList.prependedItems = [actor_ref(mark, cues)]
         player.variantSelections["performance"] = mark.name
     name = "La-Doublure.usdc"
     if layer.GetExternalReferences() != ("./" + FILE,) or not layer.Export((folder / name).as_posix()):

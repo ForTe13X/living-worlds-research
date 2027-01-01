@@ -273,6 +273,10 @@ class Passage(unittest.TestCase):
             cmd = ["--out-dir", str(stage), "doublure"]
             new = ["--repertoire", str(repo)]
             args = render_atelier.arguments(cmd + new)
+            portable = ["--component", str(repo)]
+            recast = render_atelier.arguments(cmd + portable)
+            self.assertEqual(recast.component, repo.resolve())
+            self.assertIsNone(recast.repertoire)
             self.assertEqual(args.frames, list(range(1, 361)))
             self.assertEqual((args.width, args.shutter, args.samples), (2160, 135, 176))
             self.assertEqual(doublure.company(stage, repo), (take.digest(receipt), "fitted"))
@@ -281,6 +285,8 @@ class Passage(unittest.TestCase):
             self.assertTrue(render_atelier.arguments(cmd + ["--resume"]).resume)
             for flags in (
                 new + ["--resume"],
+                new + portable,
+                portable + ["--resume"],
                 new + ["--width", "1088"],
                 new + ["--shutter", "140"],
                 ["--resume", "--foley", str(repo)],

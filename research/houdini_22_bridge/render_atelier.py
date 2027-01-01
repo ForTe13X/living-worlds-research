@@ -242,6 +242,9 @@ def arguments(argv=None):
     double = studies.add_parser("doublure", help="Stage the six performances of La doublure")
     cast = double.add_mutually_exclusive_group(required=True)
     cast.add_argument("--repertoire", type=Path, help="Published Studio performances")
+    cast.add_argument(
+        "--component", type=Path, help="Reference the single-file actor from a component release"
+    )
     cast.add_argument("--resume", action="store_true", help="Finish this screen test")
     double.add_argument("--foley", type=Path, help="Optional room tone, shutter and paper effects")
     walk = studies.add_parser(
@@ -512,11 +515,13 @@ def arguments(argv=None):
             if not (args.out_dir / "shoot.json").is_file():
                 root.error("Supply an unfinished take with shoot.json as --out-dir")
         elif args.study == "doublure":
-            args.repertoire = args.repertoire.resolve()
-            if not (args.repertoire / "manifest.json").is_file() or args.out_dir.is_relative_to(
-                args.repertoire
-            ):
-                root.error("Use a published repertoire and a separate output")
+            source = (args.component or args.repertoire).resolve()
+            if not (source / "manifest.json").is_file() or args.out_dir.is_relative_to(source):
+                root.error("Use a published repertoire or component and a separate output")
+            if args.component:
+                args.component = source
+            else:
+                args.repertoire = source
             if args.foley is not None:
                 args.foley = args.foley.resolve()
                 if args.out_dir.is_relative_to(args.foley):

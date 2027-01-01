@@ -44,3 +44,10 @@ python -B research/houdini_22_bridge/render_atelier.py --out-dir "E:/Takes/Compo
 ```
 
 Add `--close-up` to build the two finishes. Omit `--doublure` and its path to package just the actor.
+
+To stage a new performance with this actor, use the whole component directory as the source. This builds a new `Stage.hiplc` with a **Character** node for the variants and **Direction** controls for the camera and lights.
+
+```powershell
+python -B research/houdini_22_bridge/render_atelier.py --out-dir "E:/Takes/New-Sitting" doublure --component "E:/Takes/Component" --frames 72,101,181,240,306,360
+python -B research/houdini_22_bridge/render_atelier.py --out-dir "E:/Takes/New-Sitting" doublure --resume
+```
