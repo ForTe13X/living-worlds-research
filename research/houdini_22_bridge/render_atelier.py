@@ -197,7 +197,7 @@ def arguments(argv=None):
     for command in (continuity, deliver):
         cast = command.add_mutually_exclusive_group()
         cast.add_argument(
-            "--ensemble", type=Path, help="Use La doublure's animated Hero GLBs for its 3D rehearsal"
+            "--ensemble", type=Path, help="Use the Ensemble or Le sourire pair from this studio shoot"
         )
         cast.add_argument(
             "--avatar",

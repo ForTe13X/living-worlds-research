@@ -72,14 +72,40 @@ function player(model,clips,look){
   }};
 }
 
-export async function openStudio(stage,names,roles){
-  const status=document.getElementById('status');
-  const world=await openStage(stage,{studio:true,progress:p=>{
-    if(status)status.textContent='Loading the cast · '+p+'%';
-  }});
-  const {scene,renderer,model}=world;
-  lights(scene);
-  const background=scene.background,sweep=portraitBackdrop();
+function sitters(world,roles){
+  // Both performances run on one clock. Group each armature with only
+  // its own skinned nodes so a reverse orbit can isolate either face.
+  const {model,clips}=world;
+  const groups={};
+  for(const [name,role] of Object.entries(roles)){
+    const group=new T.Group(),joints=new Map(),parts=new Map();
+    model.add(group);
+    const prefix=name+'_';
+    for(const object of [...model.children]){
+      if(object.name===name||object.userData.sourcePath?.startsWith('/World/'+name+'/Player/'))group.add(object);
+    }
+    group.traverse(object=>{
+      if(object.isBone)joints.set(object.userData.sourceJoint.slice(prefix.length),object);
+      if(object.isMesh)parts.set(object.userData.sourcePath.split('/').at(-1),object);
+    });
+    if(joints.size!==104||!parts.has('Mask'))throw Error('Missing face or armature for '+name);
+    groups[role.part]={model:group,joints,parts,cue(_,role,n){
+      group.visible=true;
+      if(n!==previous){
+        mixer.setTime((n-1)/24);
+        model.updateMatrixWorld(true);
+        previous=n;
+      }
+    }};
+  }
+  const mixer=new T.AnimationMixer(model);
+  mixer.clipAction(clips[0]).play();
+  let previous=0;
+  return groups;
+}
+
+async function studioCast(world){
+  const {scene,model}=world;
   const [hand,room]=await Promise.all([readModel('hand'),readModel('room')]);
   const other=clone(model);
   scene.add(other,hand.scene,room.scene);
@@ -95,6 +121,19 @@ export async function openStudio(stage,names,roles){
     Loose:player(other,world.clips,'Loose'),
     Insert:player(hand.scene,hand.animations,'Insert')
   };
+  return {company,room:room.scene,desk};
+}
+
+export async function openStudio(stage,names,roles,sitting=false){
+  const status=document.getElementById('status');
+  const world=await openStage(stage,{studio:true,progress:p=>{
+    if(status)status.textContent='Loading the cast · '+p+'%';
+  }});
+  const {scene,renderer}=world;
+  lights(scene);
+  const background=scene.background,sweep=portraitBackdrop();
+  const {company,room,desk}=sitting?{company:sitters(world,roles)}:await studioCast(world);
+  if(sitting)scene.background=sweep;
   const marks=names.map(()=>new T.Object3D());
   const pads={};
   for(const [name,role] of Object.entries(roles)){
@@ -102,7 +141,7 @@ export async function openStudio(stage,names,roles){
     role.probes.forEach((probe,i)=>{
       const point=marks[role.first+i].userData;
       point.role=name;
-      point.head=probe==='head'||['LeftEye','RightEye','LTooth0','Curl00'].includes(probe.mesh);
+      point.head=sitting||probe==='head'||['LeftEye','RightEye','LTooth0','Curl00'].includes(probe.mesh);
       point.mesh=probe.mesh;
       if(probe.mesh==='RightHand')pads[name]=marks[role.first+i].position;
     });
@@ -141,7 +180,8 @@ export async function openStudio(stage,names,roles){
     root.divideScalar(row.active.length);
     pair=row.active.length===2;
     meeting=row.active.includes('Answer');
-    desk.visible=insert=row.active.includes('Bookmark');
+    insert=row.active.includes('Bookmark');
+    if(desk)desk.visible=insert;
     return roles[row.active[0]].first+(insert?1:0);
   }
   function viewFrom(shot,mode,point){
@@ -155,8 +195,8 @@ export async function openStudio(stage,names,roles){
       if(player.visible!==show)renderer.shadowMap.needsUpdate=true;
       player.visible=show;
     }
-    if(room.scene.visible===Boolean(solo)){
-      room.scene.visible=!solo;
+    if(room&&room.visible===Boolean(solo)){
+      room.visible=!solo;
       scene.background=solo?sweep:background;
       renderer.shadowMap.needsUpdate=true;
     }
@@ -168,6 +208,10 @@ export async function openStudio(stage,names,roles){
     if(insert){
       target.set(0,.825,-.04);
       return {target,distance:wide?1.94:.91};
+    }
+    if(sitting&&!wide){
+      target.y=1.624;
+      return {target,distance:1.28};
     }
     if(meeting)target.multiplyScalar(.47);
     target.y=wide?.91:pair?1.445:1.03;

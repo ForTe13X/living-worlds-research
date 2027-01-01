@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-"""Play La doublure on one shared Hero skin and the original USD camera."""
+"""Play the filmed studio cast under the original USD camera."""
 
 from __future__ import annotations
 
@@ -65,12 +65,35 @@ def furniture(stage, path):
     scene.write(path)
 
 
+def face_marks(stage, actor, samples):
+    """Find the same physical features in either resolution of this fitted head."""
+    mask = stage.GetPrimAtPath(actor + "/Face/Mask")
+    rest = np.asarray(mask.GetAttribute("points").Get()) * 1000.0
+    # Millimetres on the rest sculpt. GLB only appends the closed mask's UV
+    # seam. These original indices survive both seam duplication and posing.
+    for name, point in (
+        ("Nose", (0, 1626, 132)),
+        ("Left cheek", (-41, 1628, 102)),
+        ("Right cheek", (41, 1628, 102)),
+        ("Left lip", (-27, 1595, 97)),
+        ("Right lip", (27, 1595, 97)),
+        ("Chin", (0, 1550, 103)),
+    ):
+        i = int(np.argmin(np.linalg.norm(rest - point, axis=1)))
+        if np.linalg.norm(rest[i] - point) > 6:
+            raise ValueError("No vertex near " + name)
+        yield name, "Mask", i, samples.surface(mask, i)
+
+
 def surface_marks(stage, mark, samples, pad):
     """Choose physical vertices once. Retain their identities through skinning and expressions."""
     from . import duet
 
     actor = "/World/" + mark.name + "/Player"
-    for label, mesh in (("Index pad", "RightHand"), ("Garnet", "RightSignetGarnet")):
+    if pad is None:
+        yield from face_marks(stage, actor, samples)
+    props = (("Index pad", "RightHand"), ("Garnet", "RightSignetGarnet"))
+    for label, mesh in props if pad is not None else ():
         prim = stage.GetPrimAtPath(actor + "/Wardrobe/" + mesh)
         index = (
             pad
@@ -106,24 +129,30 @@ def measurements(stage, info):
     camera = UsdGeom.Camera.Get(stage, info["camera"])
     size = (info["width"], info["height"])
     names, actors, paths, pads = [], {}, {}, {}
-    # Opposite sides of the two index fingers touch. Do not substitute
-    # one actor's vertex for the other just because they share a mesh.
-    contact = {m.name: doublure.index_pad(stage, m)[0] for m in doublure.MEETING}
-    for data in info["cast"]:
-        mark = doublure.Mark(**data)
+    smile = info["study"] == "smile"
+    if smile:
+        from . import muse_pair
+
+        marks = [doublure.Mark(k, 1, info["count"], 1, 0) for k in muse_pair.ROLES]
+        contact = {}
+    else:
+        # Opposite sides of the two index fingers touch.
+        contact = {m.name: doublure.index_pad(stage, m)[0] for m in doublure.MEETING}
+        marks = [doublure.Mark(**data) for data in info["cast"]]
+    for mark in marks:
         name = mark.name
         role = muse_repertoire.BY_NAME[name]
         group = stage.GetPrimAtPath("/World/" + name)
         actor = "/World/" + name + "/Player"
         style = stage.GetPrimAtPath(actor).GetVariantSets().GetVariantSelection("styling")
         part = "Insert" if mark.name == "Bookmark" else style
-        joints = GRIP if part == "Insert" else JOINTS
+        joints = ("head", "eye.L", "eye.R") if smile else GRIP if part == "Insert" else JOINTS
         offset = len(names)
         names.extend(name + " · " + joint for joint in joints)
         samples = duet.RigSamples(stage, actor, range(mark.start, mark.end + 1))
         values = [samples.joint(joint) for joint in joints]
         surfaces = []
-        pad = contact.get(name, contact["Answer"])
+        pad = contact.get(name, contact.get("Answer"))
         for label, mesh, index, path in surface_marks(stage, mark, samples, pad):
             names.append(name + " · " + label)
             surfaces.append({"mesh": mesh, "index": index})
@@ -137,7 +166,7 @@ def measurements(stage, info):
             "start": mark.start,
             "end": mark.end,
             "source": mark.source,
-            "cue": mark.frame(role.cue),
+            "cue": info["roles"][name]["frame"] if smile else mark.frame(role.cue),
             "orbit": mark.yaw + role.orbit,
             "matrix": np.asarray(matrix).ravel().tolist(),
             "joints": joints,
@@ -166,13 +195,27 @@ def measurements(stage, info):
             if f == doublure.MEETING[0].frame(54) and row["separation"] > 0.1:
                 raise ValueError("The two fingertip surfaces no longer meet")
         frames.append(row)
+    cues = (
+        [
+            (1, "Sitting"),
+            (12, "Glance"),
+            (24, "First blink"),
+            (32, "Second blink"),
+            (50, "Smile"),
+            (69, "Reply"),
+            (86, "Return"),
+        ]
+        if smile
+        else CUES
+    )
     return {
+        **({"pair": True, "loop": True, "silent": True} if smile else {}),
         "names": names,
         "frames": frames,
         "studio": actors,
         "size": size,
         "styling": "Loose / Fedora",
-        "landings": [{"frame": f, "label": name} for f, name in CUES],
+        "landings": [{"frame": f, "label": name} for f, name in cues],
     }
 
 
@@ -187,21 +230,44 @@ def publish(folder, source, ensemble, modules):
     receipt = source / ("shoot.json" if layout else "manifest.json")
     digest = take.digest(receipt)
     info = json.loads(receipt.read_bytes())
-    library = json.loads((ensemble / "manifest.json").read_bytes())
+    smile = info["study"] == "smile"
+    library_path = ensemble / "manifest.json"
+    library_sha = take.digest(library_path)
+    library = json.loads(library_path.read_bytes())
+    if smile:
+        from . import muse_pair
+
+        keys = ("avatar_sha256", "component_sha256", "count")
+        files = (muse_pair.FILE,)
+        if (
+            library.get("study") != "pair"
+            or library.get("asset") != muse_pair.FILE
+            or library.get("shoot_sha256") != take.digest(source / "shoot.json")
+            or library.get("detail") not in ("Hero", "Stage")
+        ):
+            raise ValueError("Use the paired GLB from this sitting")
+    else:
+        keys = ("avatar_sha256", "repertoire_sha256")
+        files = ("Fedora.glb", "Bookmark.glb")
+        if info["study"] != "doublure" or library.get("study") != "ensemble":
+            raise ValueError("Use the same sealed cast and studio performance library as the shot")
     if (
-        info["study"] != "doublure"
-        or info["count"] != doublure.FRAMES
-        or library["study"] != "ensemble"
+        info["count"] != take.STUDIO[info["study"]][1]
         or info.get("finish", "Filmed") != library.get("finish", "Filmed")
         or (library.get("component_sha256") and library["component_sha256"] != info.get("component_sha256"))
-        or any(library[k] != info[k] for k in ("avatar_sha256", "repertoire_sha256"))
-        or not take.match(ensemble, {k: library["files"][k] for k in ("Fedora.glb", "Bookmark.glb")})
+        or any(library[k] != info[k] for k in keys)
+        or not take.match(ensemble, {k: library["files"][k] for k in files})
         or not take.match(source, info["inputs"])
     ):
         raise ValueError("Use the same sealed cast and studio performance library as the shot")
     stage = Usd.Stage.Open(str(source / "Theatre.usdc"))
     if stage.GetCompositionErrors():
         raise ValueError("The studio is missing part of the cast")
+    if smile:
+        stage.SetEditTarget(stage.GetSessionLayer())
+        for name in muse_pair.ROLES:
+            player = stage.GetPrimAtPath("/World/" + name + "/Player")
+            player.GetVariantSet("detail").SetVariantSelection(library["detail"])
     shot = measurements(stage, info)
     if layout:
         shot.update(layout=True, foley_sha256=info["inputs"]["Foley.wav"])
@@ -209,26 +275,36 @@ def publish(folder, source, ensemble, modules):
         shot.update(take="../" + quote(source.name, safe="") + "/", movie=info["movie"]["mp4_path"])
     take.write(folder / "Camera.json", shot)
     with TemporaryDirectory(dir=folder) as tmp:
-        model = Path(tmp) / "Players.glb"
-        combined(source / "Company", ensemble, model)
-        room = Path(tmp) / "Atelier.glb"
-        furniture(stage, room)
+        if smile:
+            models = {"model": ensemble / muse_pair.FILE}
+            embedded = "model"
+        else:
+            model = Path(tmp) / "Players.glb"
+            combined(source / "Company", ensemble, model)
+            room = Path(tmp) / "Atelier.glb"
+            furniture(stage, room)
+            models = {"model": model, "hand": ensemble / "Bookmark.glb", "room": room}
+            embedded = "hand"
         digests = continuity.write_page(
             folder,
-            "doublure",
+            info["study"],
             shot,
-            {"model": model, "hand": ensemble / "Bookmark.glb", "room": room},
+            models,
             modules,
             audio=source / "Foley.wav" if layout else None,
         )
-    if digest != take.digest(receipt) or digests["hand"] != library["files"]["Bookmark.glb"]:
+    if (
+        digest != take.digest(receipt)
+        or library_sha != take.digest(library_path)
+        or digests[embedded] != library["files"][models[embedded].name]
+    ):
         raise ValueError("Studio source changed during the export")
     return {
         "study": "layout" if layout else "continuity",
         "take": source.name,
         "page": continuity.LAYOUT if layout else continuity.PAGE,
         "source_shoot_sha256" if layout else "source_manifest_sha256": digest,
-        "ensemble_sha256": take.digest(ensemble / "manifest.json"),
+        "ensemble_sha256": library_sha,
         "count": len(shot["frames"]),
         "points": len(shot["names"]),
         "surface_points": sum(len(part["surfaces"]) for part in shot["studio"].values()),

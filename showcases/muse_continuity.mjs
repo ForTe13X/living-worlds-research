@@ -6,7 +6,7 @@ import { openMirror } from './muse_mirror.mjs';
 import { openStudio } from './muse_doublure.mjs';
 
 const $=id=>document.getElementById(id);
-const {names,frames,size:[W,H],take,movie,landings,roles,studio,mirror,table,card,centreOffset=0}=JSON.parse($('shot').textContent);
+const {names,frames,size:[W,H],take,movie,landings,roles,studio,mirror,table,card,centreOffset=0,silent=false,loop=false,pair=false}=JSON.parse($('shot').textContent);
 const video=$('film'),still=$('still'),box=$('frameBox'),stage=$('stage');
 const clamp=T.MathUtils.clamp,vec=()=>new T.Vector3();
 const clip=(n,a,b)=>Number.isInteger(n)&&n>=a&&n<=b;
@@ -21,6 +21,8 @@ if(still){
   video.src=take+movie;
   still.src=source(initial);
 }
+video.loop=loop;
+$('sound').hidden=$('sound').disabled=silent;
 const buttons=Array.from(document.querySelectorAll('nav button'));
 const status=$('status');
 const problem=message=>{status.textContent=message; status.hidden=false};
@@ -28,7 +30,7 @@ const missing='The print is missing. Keep this study beside its Houdini take.';
 if(still)still.onerror=()=>problem(missing);
 
 async function start(){
-  const world=studio?await openStudio(stage,names,studio):mirror?await openMirror(stage,mirror,centreOffset)
+  const world=studio?await openStudio(stage,names,studio,pair):mirror?await openMirror(stage,mirror,centreOffset)
     :roles?await openGarden(stage,names,frames,roles):await openStage(stage,{insert});
   const {renderer,model,scene,rig,nodes,mixer,action,contacts}=world;
   // All four rigs and their lights share the same shadow map while
@@ -163,7 +165,7 @@ async function start(){
 
   function hint(){
     const note={
-      camera:'USD camera · F follows a point · M toggles sound',
+      camera:'USD camera · F follows a point'+(silent?'':' · M toggles sound'),
       film:'Original film · Left and right arrows step a frame',
       outside:studio?'Studio floor · Drag to look around the set':mirror?'Visitor and answer · The dotted line marks the glass':'The dotted line follows the card past the camera · Drag to turn',
       split:ensemble?'Drag between the finished frame and its 3D set':insert?'Drag to compare the fingertip contact':'Film on the left · Drag to reveal the 3D figure',
@@ -191,7 +193,7 @@ async function start(){
     if(studio&&world.atBench())return .64;
     if(studio&&selected().userData.head){
       const part=selected().userData.mesh;
-      return part==='Curl00' ? .79 : part ? .54 : 1.18;
+      return part==='Curl00' ? .79 : part ? .54 : pair?1.07:1.18;
     }
     const name=names[Number(joint.value)];
     if(insert||/Index pad|Ring|Garnet|finger|metacarpal/.test(name))return .43;

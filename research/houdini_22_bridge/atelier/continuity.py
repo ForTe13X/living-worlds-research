@@ -22,6 +22,7 @@ VIEWS = {
     "signet": ("Le signet", "Gesture", 38, "the hand and the card"),
     "passante": ("La passante", "Footfalls", 61, "all 104 joints"),
     "miroir": ("Le miroir", "Gesture", 76, "in-frame marks on both performers"),
+    "smile": ("Le sourire", "Expression", 50, "in-frame joints and facial features"),
     "doublure": ("La doublure", "Scenes", 72, "in-frame joints and surface points"),
 }
 
@@ -302,7 +303,7 @@ def write_page(folder, study, shot, models, modules, *, audio=None):
     title, group, poster, tracked = VIEWS[study]
     garden = study == "poste"
     mirror = study == "miroir"
-    group_view = garden or mirror or study == "doublure"
+    group_view = garden or mirror or study in ("doublure", "smile")
     template = muse_viewer.HERE / "muse_continuity.html.in"
     script = muse_viewer.bundle_script(modules, "muse_continuity.mjs")
     page = template.read_text(encoding="utf8")
@@ -339,7 +340,7 @@ def write_page(folder, study, shot, models, modules, *, audio=None):
         page = page.replace(f"@@{key}@@", value)
     if garden:
         page = page.replace("37/20", "5/3").replace("--ratio:1.85", "--ratio:1.666667")
-    elif study == "doublure":
+    elif study in ("doublure", "smile"):
         page = page.replace("37/20", "9/5").replace("--ratio:1.85", "--ratio:1.8")
     page = page.replace("@@SCRIPT@@", script)
     encoded = json.dumps(shot, separators=(",", ":"), allow_nan=False).replace("<", r"\u003c")
