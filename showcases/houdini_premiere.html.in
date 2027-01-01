@@ -1244,10 +1244,12 @@ function count(n) {
     // Cast and camera share the same absolute frame through every entrance.
     const actor = entry.entrances.find(c => frame >= c.first && frame <= c.last);
     const full = entry.entrances.length === 1 ? frame >= 90 : frame <= entry.entrances[2].last;
-    const view = full ? "figure" : "portrait";
+    const view = entry.fitting?.view || (full ? "figure" : "portrait");
+    const options = [view === "theatre" && "stage", entry.fitting?.hero && "hero", "scope"];
+    const cue = entry.fitting ? "//" + options.filter(Boolean).join("/") : "";
     byId("inspect").textContent = actor.name + " · ";
     byId("pose").textContent = pad(frame);
-    byId("onSet").href = entry.casting + "#" + actor.player + "/" + view + "/" + frame;
+    byId("onSet").href = entry.casting + "#" + actor.player + "/" + view + "/" + frame + cue;
   } else if (!entry.exposures && !byId("onSet").hidden) {
     const segment = entry.stages?.find(s => frame >= s.first && frame <= s.last);
     const key = segment?.key || entry.stages?.[0]?.key || id;

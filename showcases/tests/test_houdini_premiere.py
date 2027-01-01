@@ -1273,6 +1273,21 @@ class PremiereTests(unittest.TestCase):
             replay = self.programme.relay(current, study="verriere")
             fitting.assert_called_once_with("La-Verriere-Cast/Studio", independent=True)
             self.assertEqual(replay["casting"], company["url"])
+        archived = dict(company, files=[], hero={"url": "original"})
+        garden = {"cameras": [True] * len(archived["cards"]), "download": "Gallery.glb"}
+        with (
+            patch.dict(self.programme.rooms, {"Casting.html": ([current], {})}),
+            patch.object(self.programme, "casting", return_value=archived),
+            patch.object(self.programme, "theatre", return_value=garden) as stage,
+        ):
+            replay = self.programme.relay(current, study="verriere")
+            stage.assert_called_once_with([archived], prefix="La-Verriere-Cast", venue="garden")
+            self.assertEqual(replay["fitting"], {"view": "garden", "hero": True})
+            self.assertEqual(replay["casting"], "La-Verriere-Casting.html")
+            casts, stages = self.programme.rooms[replay["casting"]]
+            self.assertEqual(casts[0]["url"], company["url"])
+            self.assertEqual(stages, {"garden": garden})
+            self.assertEqual(current["url"], "Casting.html")
         with (
             patch.object(self.programme, "casting", return_value=current),
             self.assertRaisesRegex(ValueError, "cast does not belong"),

@@ -324,6 +324,7 @@ class Programme:
         self.root = root.resolve(strict=True)
         self.ffprobe = ffprobe
         self.links = {} if batch_links else None
+        self.rooms = {}
 
     def url(self, path: Path) -> str:
         path = path.resolve(strict=True)
@@ -1147,6 +1148,47 @@ class Programme:
             entry.update(stills=stills, stillSize=(w, h))
             entry["files"].extend([f"{label} {f:03d} · {w} × {h}", url] for f, url in stills.items())
 
+    def casting_page(self, companies, *, prefix="", film=None):
+        """Keep inspection links on the precise company that played the scene."""
+        lead = companies[0]
+        stages = {}
+        for key, (study, name) in SETS.items():
+            if film and film != study:
+                continue
+            if venue := self.theatre(companies, prefix=prefix, venue=key):
+                stages[key] = venue
+                lead["files"].append((name + " · 3D set", venue["download"]))
+        if film and not stages:
+            return
+        page = muse_cut.STILLS[film][0] + "-Casting.html" if film else "Casting.html"
+        # Build paths relative to the original card folders before changing
+        # the lead's link to the combined page at the edition root.
+        self.rooms[page] = ([dict(c) for c in companies], stages)
+        lead["url"] = page
+        lead["views"] = {
+            SETS[key][0]: key
+            for key, venue in stages.items()
+            if all(venue["cameras"][: len(lead["cards"])])
+        }
+        lead["files"].insert(0, ["Rehearse in 3D" if film else "Combined cast · 3D", page])
+
+    def write_rooms(self, temp, modules):
+        if not self.rooms:
+            return
+        if __package__:
+            from . import casting_room
+        else:
+            import casting_room
+
+        # Build every page before replacing any published one. A stale
+        # archived fitting must never silently open on the newest model.
+        for name, (companies, venues) in self.rooms.items():
+            folder = temp / Path(name).stem
+            folder.mkdir()
+            casting_room.write_page(folder, casting_room.combine(companies), modules, **venues)
+        for name in self.rooms:
+            (temp / Path(name).stem / "Casting.html").replace(self.root / name)
+
     def relay(self, company, *, study="relais"):
         """Bind the dolly and every entrance to the photographed company."""
         folder = Path(muse_cut.STILLS[study][0])
@@ -1212,6 +1254,10 @@ class Programme:
         ):
             raise ValueError("The published entrances differ from those recorded by the camera")
         work = self.film(folder, study, folder.name, (2, 1))
+        if self.rooms and "views" not in company:
+            self.casting_page([company], prefix=folder.name + "-Cast" if solo else "", film=study)
+        if mode := company.get("views", {}).get(study):
+            work["fitting"] = {"view": mode, "hero": bool(company.get("hero"))}
         work.update(
             casting=company["url"],
             entrances=[{**e, "name": roster[e["player"]]["name"]} for e in schedule],
@@ -1822,11 +1868,6 @@ class Programme:
 
 def audition(root: Path, names, modules: Path) -> Path:
     """Rebuild an independent room from finished casts without opening a film."""
-    if __package__:
-        from . import casting_room
-    else:
-        import casting_room
-
     if not modules or not names:
         raise ValueError("Supply one or more cast folders and --cast-modules")
     programme = Programme(root, "", batch_links=True)
@@ -1843,12 +1884,11 @@ def audition(root: Path, names, modules: Path) -> Path:
         if not room:
             raise ValueError(f"No recorded cast in {folder}")
         companies.append(room)
-    stages = {key: programme.theatre(companies, venue=key) for key in SETS}
-    roster = casting_room.combine(companies)
+    programme.casting_page(companies)
     programme.verify_links()
     with tempfile.TemporaryDirectory(dir=programme.root) as scratch:
-        viewer = casting_room.write_page(Path(scratch), roster, modules, **stages)
-        return (Path(scratch) / viewer).replace(programme.root / viewer)
+        programme.write_rooms(Path(scratch), modules)
+    return programme.root / "Casting.html"
 
 
 def build(
@@ -1874,8 +1914,6 @@ def build(
     programme = Programme(root, ffprobe, batch_links=True)
     if cast_modules and not character:
         raise ValueError("Use --character with --cast-modules")
-    roster = []
-    stages = {}
     entries = {}
     first = poste or Path("Poste-Restante")
     cast = avatar or Path("Rebel-Muse-Avatar")
@@ -1960,23 +1998,8 @@ def build(
                 programme.casting("Promenade/Studio", independent=True) if cast_modules or solos else None
             )
             if cast_modules and (company or refit):
-                if __package__:
-                    from . import casting_room
-                else:
-                    import casting_room
-                # Keep the relay bound to the measured players it photographed.
-                # A later studio fitting can lead the interactive edition.
                 companies = [refit] if refit else [item for item in (company, spectrum) if item]
-                roster = casting_room.combine(companies)
-                prefix = "Promenade" if refit else ""
-                lead = companies[0]
-                for key, (_, name) in SETS.items():
-                    venue = programme.theatre(companies, prefix=prefix, venue=key)
-                    if venue:
-                        stages[key] = venue
-                        lead["files"].append((name + " · 3D set", venue["download"]))
-                lead["url"] = "Casting.html"
-                lead["files"].insert(0, ["Combined cast · 3D", lead["url"]])
+                programme.casting_page(companies, prefix="Promenade" if refit else "")
             if refit:
                 muse["files"].extend(refit["files"])
             if company or refit:
@@ -2069,9 +2092,7 @@ def build(
     with tempfile.TemporaryDirectory(dir=root) as scratch:
         tmp = Path(scratch) / PAGE
         tmp.write_text(page, encoding="utf8", newline="\n")
-        if roster:
-            viewer = casting_room.write_page(Path(scratch), roster, cast_modules, **stages)
-            (Path(scratch) / viewer).replace(root / viewer)
+        programme.write_rooms(Path(scratch), cast_modules)
         tmp.replace(destination)
     return destination
 
