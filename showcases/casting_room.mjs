@@ -255,7 +255,7 @@ function camera(player,row,aspect,height){
   const focus=full?new T.Vector3(0,ruler/2,0):position(tailor?'spine01':'head');
   const axis=tailor?nodes.get('spine01'):head;
   const yaw=rad(state.yaw)+(full?rad(-61):heading(axis)+rad(tailor?-28:-14));
-  const pitch=rad(state.pitch+(tailor?4:0));
+  const pitch=rad(state.pitch+(full?0:tailor?4:1.75));
   const camera=full?wide:close;
   // In level orthographic elevation the floor plane is edge-on. Lay the
   // contact patches along the measured baseline under each loaded boot.

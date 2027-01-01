@@ -105,7 +105,7 @@ def dress(prim, pivot, scale, fields):
 def build(component, levels=("Stage", "Hero")):
     from pxr import Gf, Usd, UsdGeom
 
-    from . import muse_blocking, role_cast, role_colour, role_fibres
+    from . import muse_blocking, role_cast, role_colour, role_fibres, role_form
 
     output = component.parent / FILE
     stage = Usd.Stage.CreateNew(output.as_posix())
@@ -145,6 +145,25 @@ def build(component, levels=("Stage", "Hero")):
                 item = face.GetChild(name)
                 if item:
                     dress(item, pivot, scale * 0.001, fields)
+            # Change the opening around the existing globe. Carry the tear
+            # meniscus and both lash fans with the lid through every blink.
+            orbit = role_form.Field(pivot, scale * 0.001, role_form.orbital_frame())
+            for part in (
+                "Mask",
+                "LeftLid",
+                "RightLid",
+                "LeftWaterline",
+                "RightWaterline",
+                "UpperLashes",
+                "LowerLashes",
+                "Brows",
+                "Glazes",
+                "LeftNaris",
+                "RightNaris",
+            ):
+                item = face.GetChild(part)
+                if item:
+                    role_cast.reshape(item, orbit)
             role_expression.smile_paint(mask, pivot, scale)
             # Wear the same outer fibres under all individual style fits.
             # A later change of volume moves those layers along with the locks.

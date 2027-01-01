@@ -51,6 +51,18 @@ class HeadStructure(unittest.TestCase):
         np.testing.assert_allclose(ink[:2, 0] / ink[:2, 2], tone[0] / tone[2])
         np.testing.assert_array_equal(ink[2:], smile[2:])
 
+    def test_lid_opening_retains_the_glabella_and_outer_corner(self):
+        q = np.array(
+            [[30.5, 5, 2.63], [30.5, -4.1, 2.61], [12.6, -2.8, -1.2], [49.2, -0.8, -11.5], [0, 14, 15]]
+        )
+        field = role_form.Field(np.zeros(3), 1, role_form.orbital_frame())
+        posed, _ = field.apply(q)
+        self.assertTrue(9.8 < posed[0, 1] - posed[1, 1] < 10.4)
+        self.assertTrue(1.1 < posed[2, 0] - q[2, 0] < 1.5)
+        self.assertLess(np.linalg.norm(posed[3:] - q[3:], axis=1).max(), 0.12)
+        mirror = np.array([-1, 1, 1])
+        np.testing.assert_allclose(field.apply(q * mirror)[0], posed * mirror, atol=1e-9)
+
     def test_dental_light_depends_on_the_opening_and_orientation_of_the_crown(self):
         from atelier.role_mouth import projected
 
@@ -60,7 +72,9 @@ class HeadStructure(unittest.TestCase):
         ring = np.column_stack([np.cos(a), np.sin(a), np.ones_like(a)])
         points = np.array([[0.0, 0.0, 0.0], [0.0, 0.0, -1.0], [0.0, 0.0, 0.0]])
         normals = np.array([[0.0, 0.0, 1.0], [0.0, 0.0, 1.0], [0.0, 0.0, -1.0]])
-        np.testing.assert_allclose(projected(ring, points, normals), [0.5, 0.2, 0.0], atol=0.00007)
+        direct, scatter = projected(ring, points, normals)
+        np.testing.assert_allclose(direct, [0.5, 0.2, 0.0], atol=0.00007)
+        np.testing.assert_allclose(scatter, [0.5, 0.2, 0.5], atol=0.00007)
         ring[:, 1] = 0
         np.testing.assert_allclose(projected(ring, points, normals), 0, atol=1.0e-12)
 

@@ -41,6 +41,13 @@ def contour(q, amount):
     bank = spot((a - 17.8) / 10.3, (y + 68.3) / 5.8) * fade(0.5, 10.0, z)
     dy += 0.91 * amount * bank
     dz += 0.51 * amount * bank
+    # Roll the lower lip over the narrow glimpse of the mandibular
+    # incisors and let the left corner wrap around the premolars.
+    roll = spot((x + 1.85) / 17.8, (y + 69.0) / 4.62) * fade(4.1, 10.8, z)
+    corner = spot((x + 29.3) / 6.21, (y + 58.8) / 7.13) * fade(-8.2, 0.6, z)
+    dy += amount * (0.63 * roll - 0.28 * corner)
+    dz += amount * (0.67 * roll + 0.28 * corner)
+    dx += amount * 1.36 * corner
     # Give the nose a round shoulder between tip and wing.
     alar = spot((a - 10.0) / 5.6, (y + 34.3) / 5.5) * fade(12.0, 22.0, z)
     dz += 0.83 * alar

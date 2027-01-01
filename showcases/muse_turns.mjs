@@ -78,7 +78,17 @@ export function studioLighting({renderer,scene,nodes,position,parts},turns=true,
       // half light. Reserve the warm edge for the hair contour and felt.
       bounce.color.setRGB(.93,.951,1.06);
       bounce.groundColor.setRGB(.899,.651,.476);
+      // Preserve a warm return inside the lips and nose even when the
+      // directional key is fully blocked by the upper row or the tip.
       for(const {material:m} of parts){
+        if(m.name==='Mucosa'){
+          m.color.setRGB(.524,.408,.355);
+          m.emissive.setRGB(.024,.0046,.0021);
+          m.roughness=.75;
+        }
+        if(m.name==='Enamel')m.emissive.setRGB(.019,.009,.005);
+        if(m.name==='Gum')m.emissive.setRGB(.025,.0058,.003);
+        if(m.name==='Vestibule')m.emissive.setRGB(.012,.0032,.0018);
         if(m.name==='Skin_Mask'){
           m.emissive.setRGB(.141,.114,.097);
           m.color.setRGB(.836,.881,.90);
@@ -122,14 +132,14 @@ export function studioLighting({renderer,scene,nodes,position,parts},turns=true,
     }
     if(key){
       const soft=renderer.shadowMap.type===T.VSMShadowMap;
-      key.shadow.intensity=face ? .74 : .65;
+      key.shadow.intensity=face ? .665 : .65;
       key.shadow.radius=soft ? (face ? 16 : 11) : 3.5;
       key.shadow.blurSamples=11;
       const span=face ? .34 : 1.64;
       Object.assign(key.shadow.camera,{left:-span,right:span,top:span,bottom:-span});
       key.shadow.camera.updateProjectionMatrix();
-      key.shadow.bias=face?-.000053:-.00023;
-      key.shadow.normalBias=face ? .0003 : .00142;
+      key.shadow.bias=face?-.000073:-.00023;
+      key.shadow.normalBias=face ? .00054 : .00142;
     }
   }
   // Frame the face relative to the performing head. Its bind orientation

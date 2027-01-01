@@ -61,6 +61,20 @@ class Field:
         return p, n
 
 
+def orbital_frame():
+    """Frame the iris with the rising outer lid and separate the inner corners."""
+    for sign in (-1, 1):
+        yield ((13.4 * sign, -2.4, 2), (9.44, 9.28, 13.8), (1.41 * sign, 0.42, 0.03))
+        yield ((31.0 * sign, 5.1, 0.0), (15.5, 6.35, 21.0), (0, 0.59, 0.231))
+        yield ((31.0 * sign, -4.65, 1.4), (14.4, 6.35, 19.0), (0, -0.68, 0.194))
+        yield ((39.0 * sign, 17.7, 0.0), (16.5, 8.43, 18.0), (0, 0.46, 0.18))
+        # Let the sides roll out from the bridge before the flare of each wing.
+        yield ((10.4 * sign, -35.0, 22.6), (6.8, 6.72, 9.48), (0.27 * sign, 0.19, 0.74))
+        yield ((14.6 * sign, -39.1, 18.9), (5.6, 8.4, 8.12), (0.0, 0.43, 0.49))
+    yield ((0.0, -34.5, 29.1), (9.7, 7.3, 7.4), (0.0, -0.41, -1.14))
+    yield ((0.0, -27.6, 24.0), (9.0, 7.5, 7.77), (0.0, 0.11, 0.37))
+
+
 def portrait(face, age, frame=0):
     """Millimetres about the optical centre of the head."""
     mature = max(0.0, (age - 32) / 54.0)

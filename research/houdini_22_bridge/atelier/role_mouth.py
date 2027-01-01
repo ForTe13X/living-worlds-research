@@ -13,13 +13,13 @@ from . import muse_closeup, muse_swatches, role_foundation
 from .forms import unit
 
 
-def projected(ring, points, normals):
-    """Cosine-weighted solid angle of the mouth as a fraction of the hemisphere.
+def aperture(ring, points):
+    """Vector area of the opening, normalised by the projected hemisphere.
 
     Integrate the vector area of the spherical polygon. Each oriented edge
     sweeps a great-circle arc. The lip ring winds clockwise in the face plane.
     """
-    out = np.empty(len(points))
+    out = np.empty((len(points), 3))
     for i in range(0, len(points), 2048):
         subset = slice(i, i + 2048)
         ray = unit(ring[None] - points[subset, None])
@@ -28,8 +28,16 @@ def projected(ring, points, normals):
         length = np.linalg.norm(edges, axis=2)
         angle = np.arctan2(length, (ray * other).sum(2))
         area = (edges * (angle / np.maximum(length, 1.0e-12))[:, :, None]).sum(1) / (2.0 * np.pi)
-        out[subset] = np.einsum("ij,ij->i", normals[subset], area)
-    return np.clip(out, 0.0, 1.0)
+        out[subset] = area
+    return out
+
+
+def projected(ring, points, normals):
+    """Directional and diffuse probes, from one traversal of the edges."""
+    area = aperture(ring, points)
+    direct = np.einsum("ij,ij->i", normals, area)
+    window = np.linalg.norm(area, axis=1)
+    return np.clip(direct, 0.0, 1.0), np.minimum(window, 1.0)
 
 
 def portal(face, pose):
@@ -61,14 +69,24 @@ def tints(prim, index, pigment):
     face = prim.GetParent()
     lower = name.startswith("Lower") or "LowerTooth" in name or name == "Tongue"
     enamel = "Tooth" in name
-    # Warm reflected fill survives in the recesses. The upper arch
-    # shades the mandibular crowns and the tissue behind the incisors.
-    bounce = np.array([0.089, 0.064, 0.059])
+    # Light scattered through enamel lifts the contact surfaces. Their
+    # local normal turns away from the window much faster than the light
+    # field inside the tooth. Use the length of the same vector integral
+    # for that soft lobe, falling off with depth and with lip closure.
+    bounce = np.array([0.103, 0.077, 0.065])
     neutral = pigment * bounce
     poses = {}
     for key in ("HalfSmile", "Smile"):
-        w = shading(prim, index, key, portal(face, key))
-        amount = (0.46 if lower else 1.04) * (0.72 if not enamel else 1.0)
-        exposure = bounce + amount * w[:, None] * [0.96, 0.97, 1.0]
+        direct, window = shading(prim, index, key, portal(face, key))
+        if enamel:
+            diffuse = (0.52 * direct + 0.48 * window) * (0.51 if lower else 0.99)
+            spill = (window - direct)[:, None] * [0.119, 0.058, 0.022]
+        else:
+            # The tongue under the arch is mostly lit by wet reflected
+            # light. Its material also carries the absorption of the lining.
+            tongue = name == "Tongue"
+            diffuse = (0.38 * direct + 0.62 * window) * (0.88 if tongue else 0.63)
+            spill = window[:, None] * [0.19, 0.061, 0.038]
+        exposure = bounce + diffuse[:, None] * [1.0, 1.0, 1.012] + spill
         poses[key] = np.clip(pigment * exposure, 0.0, 1.0) - neutral
     return neutral, poses
