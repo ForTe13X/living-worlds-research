@@ -304,9 +304,10 @@ def scene(folder, shot, receipt, cues):
     return {"scene": name, "source_shoot_sha256": hashlib.sha256(shot_info).hexdigest()}
 
 
-def publish(folder, source, studio=None, *, close_up=False):
+def publish(folder, source, studio=None, *, close_up=False, tailored=False):
     from pxr import Sdf
 
+    close_up = close_up or tailored
     receipt = take.digest(source / "manifest.json")
     info, files = muse_repertoire.company(source, folder)
     layers = {name: sha for name, sha in files.items() if name.endswith((".usda", ".usdc"))}
@@ -346,7 +347,7 @@ def publish(folder, source, studio=None, *, close_up=False):
         if close_up:
             from . import muse_closeup
 
-            for item in muse_closeup.package(menu, members):
+            for item in muse_closeup.package(menu, members, tailored=tailored):
                 members[item.name] = item
                 layers[item.name] = take.digest(item)
         # The writer uses each layer's file date in its ZIP header. Repeat builds
@@ -376,6 +377,8 @@ def publish(folder, source, studio=None, *, close_up=False):
     }
     if close_up:
         result["finish"] = "CloseUp"
+    if tailored:
+        result["tieFit"] = "Fitted"
     if studio:
         result.update(scene(folder, studio, receipt, cues))
     return result

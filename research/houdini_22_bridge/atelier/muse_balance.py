@@ -127,7 +127,8 @@ def bind_stockings(actor, group):
         api.GetJointWeightsPrimvar().Set(Vt.FloatArray.FromNumpy(values.ravel()))
 
 
-def reshape(prim, name, p):
+def dress_surface(prim, mapped, *, head_scale=None, within=None):
+    """Carry a rest-space change of cut into posed normals and all its corrective shapes."""
     from pxr import UsdSkel, Vt
 
     def vec(data):
@@ -138,34 +139,27 @@ def reshape(prim, name, p):
     if raw is None:
         return
     source = np.asarray(raw)
+    if within is not None and not within(source):
+        return
     extent = prim.GetAttribute("extent")
     api = UsdSkel.BindingAPI(prim)
     shapes = [
         UsdSkel.BlendShape.Get(prim.GetStage(), path) for path in api.GetBlendShapeTargetsRel().GetTargets()
     ]
-    if name in HEAD:
+    if head_scale is not None:
         # Head shapes are expressed as deviations in the same bind frame.
         # Normals are directions. Uniform scaling leaves these unchanged.
-        points.Set(vec(head(source, p)))
+        points.Set(vec(mapped(source)))
         if extent and extent.HasAuthoredValue():
-            extent.Set(vec(head(np.asarray(extent.Get()), p)))
-        if p.headsize != 100.0:
-            scale = 0.01 * p.headsize
+            extent.Set(vec(mapped(np.asarray(extent.Get()))))
+        if head_scale != 1.0:
             widths = prim.GetAttribute("widths")
             if widths and widths.HasAuthoredValue():
-                widths.Set(Vt.FloatArray.FromNumpy(np.asarray(widths.Get()) * scale))
+                widths.Set(Vt.FloatArray.FromNumpy(np.asarray(widths.Get()) * head_scale))
             for shape in shapes:
                 attr = shape.GetOffsetsAttr()
-                attr.Set(vec(np.asarray(attr.Get()) * scale))
+                attr.Set(vec(np.asarray(attr.Get()) * head_scale))
         return
-    trouser = p.longhem and prim.GetName() in ("HemFacingL", "HemFacingR", "TailoredSerge")
-    if not trouser and (source[:, 1].max() < 0.653 or np.min(abs(source[:, 0])) >= 0.231):
-        return
-
-    def mapped(pts):
-        changed = pattern(pts, p)
-        return full_break(changed) if trouser else changed
-
     fitted = mapped(source)
     if np.array_equal(source, fitted):
         return
@@ -188,6 +182,24 @@ def reshape(prim, name, p):
         if has_normals and dirs.HasAuthoredValue():
             changed = muse_fit.map_normals(target, n[ix] + np.asarray(dirs.Get()), mapped)
             dirs.Set(vec(changed - fitted_n[ix]))
+
+
+def reshape(prim, name, p):
+    if name in HEAD:
+        dress_surface(prim, lambda points: head(points, p), head_scale=0.01 * p.headsize)
+        return
+    trouser = p.longhem and prim.GetName() in ("HemFacingL", "HemFacingR", "TailoredSerge")
+
+    def affected(pts):
+        # Decide once from the complete garment. A sparse shape may
+        # only carry vertices from one corner of this pattern.
+        return trouser or (pts[:, 1].max() >= 0.653 and np.min(abs(pts[:, 0])) < 0.231)
+
+    def mapped(pts):
+        changed = pattern(pts, p)
+        return full_break(changed) if trouser else changed
+
+    dress_surface(prim, mapped, within=affected)
 
 
 def apply(actor, p):

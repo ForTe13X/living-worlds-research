@@ -76,6 +76,11 @@ def arguments(argv=None):
     component.add_argument(
         "--close-up", action="store_true", help="Offer the close-up sculpt alongside the filmed finish"
     )
+    component.add_argument(
+        "--tailored",
+        action="store_true",
+        help="Include a close-up finish with the tie fitted to the blouse",
+    )
     pair = studies.add_parser("pair", help="Export Le sourire with both animated characters in one GLB")
     pair.add_argument("--smile", type=Path, required=True, help="Sealed Le sourire shot or delivery")
     pair.add_argument("--stage", action="store_true", help="Use the lighter Stage bodies and 2K skin maps")
@@ -1063,7 +1068,10 @@ def main():
 
         folder = unique_folder(args.out_dir)
         record(
-            folder, muse_component.publish(folder, args.repertoire, args.doublure, close_up=args.close_up)
+            folder,
+            muse_component.publish(
+                folder, args.repertoire, args.doublure, close_up=args.close_up, tailored=args.tailored
+            ),
         )
     elif args.study == "pair":
         from atelier import muse_pair

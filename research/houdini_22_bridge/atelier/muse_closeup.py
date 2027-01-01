@@ -335,7 +335,7 @@ def hands(actor):
         rgb.Set(_vec(tone))
 
 
-def refine(stage):
+def refine(stage, *, tailored=False):
     """Write the finish over the Studio fit. The Original cut remains available."""
     from pxr import Usd, UsdSkel, Vt
 
@@ -379,6 +379,10 @@ def refine(stage):
                         with styles.GetVariantEditContext():
                             muse_wisps.hair(actor, style == "Fedora", pivot)
         light_response(actor)
+        if tailored:
+            from . import muse_dress
+
+            muse_dress.tailor(actor, select)
 
     total = 0
     roles = actor.GetVariantSet("performance")
@@ -404,7 +408,7 @@ def refine(stage):
     return total
 
 
-def package(menu, members):
+def package(menu, members, *, tailored=False):
     """Wrap an unchanged performance menu in a choice of two finishes.
 
     Resolve the menu against the sealed, unpacked layers only while computing
@@ -424,7 +428,7 @@ def package(menu, members):
     layer = Sdf.Layer.CreateAnonymous(overlay.name)
     layer.subLayerPaths = [original.identifier]
     stage = Usd.Stage.Open(layer)
-    samples = refine(stage)
+    samples = refine(stage, tailored=tailored)
     if not samples or stage.GetCompositionErrors():
         raise ValueError("Incomplete close-up performance")
     del stage

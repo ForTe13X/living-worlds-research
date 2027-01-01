@@ -124,6 +124,36 @@ class Component(unittest.TestCase):
         self.assertTrue(np.all((extra >= 0) & (extra < widths[ids])))
         np.testing.assert_allclose(extra[:, -1], 0.0)
 
+    def test_tie_follows_the_shirt_without_stretching_its_centreline(self):
+        import numpy as np
+        from atelier import muse_dress as tie
+        from atelier.forms import unit
+
+        x, y = np.meshgrid(np.linspace(0, 0.055, 24), np.linspace(1.08, 1.497, 60))
+        shirt = np.stack((x, y, 0.092 + 0.32 * (1.49 - y)), axis=-1)
+        panel = np.concatenate([shirt, shirt[::-1] - (0.0, 0.0, 0.23)])
+        halves = (panel, panel * (-1, 1, 1))
+        knot = np.array([[-0.004, 1.422, 0.135], [0.008, 1.427, 0.141]])
+        gap = tie.inset(knot, halves)
+        params = gap, (1.416, 1.441)
+        adjusted = tie.press(knot, *params)
+        np.testing.assert_allclose(adjusted, knot - (0.0, 0.0, gap))
+        self.assertAlmostEqual(adjusted[0, 2] - (0.092 + 0.32 * (1.49 - 1.422)), 0.00235)
+        self.assertEqual(tie.inset(knot - (0.0, 0.0, 0.036), halves), 0.0)
+        for lift in (0.0, 0.5, 1.0):
+            t = np.linspace(0.0, 1.0, 184)
+            curve = np.stack(
+                (0.01 * np.sin(4 * t) * lift, 1.425 - 0.29 * t, 0.139 + lift * 0.14 * t**2), axis=1
+            )
+            after, turn = tie.bend_spine(curve, params)
+            before_steps = np.linalg.norm(np.diff(curve, axis=0), axis=1)
+            np.testing.assert_allclose(np.linalg.norm(np.diff(after, axis=0), axis=1), before_steps)
+            np.testing.assert_allclose(after[0], curve[0] - (0.0, 0.0, gap))
+            old = unit(np.gradient(curve, axis=0))
+            np.testing.assert_allclose(
+                turn(old, np.arange(len(t))), unit(np.gradient(after, axis=0)), atol=1e-9
+            )
+
     def test_smile_returns_every_rig_and_face_control_to_the_first_pose(self):
         from atelier import muse_retake, muse_smile
 
