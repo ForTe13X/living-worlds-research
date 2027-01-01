@@ -91,10 +91,65 @@ def footlights(shop):
         shop.patch("Gilt", shell, tint("a4603b"))
 
 
+def mansard(shop, origin, axes, w, h, wall, roof, box, number):
+    """Painted roof slates and the cut edges of a little zinc attic."""
+    half = (w - 0.022) * 0.5
+
+    def edge(height, depth, scale=1):
+        return np.array([[-half * scale, h + height, depth], [half * scale, h + height, depth]])
+
+    a, b = edge(0, 0.049), edge(0.261, -0.071, 0.86)
+    c, d = edge(0, -0.184), edge(0.261, -0.181, 0.86)
+    shop.faces(
+        "Flat",
+        np.array(
+            [
+                [a[0], a[1], b[1], b[0]],
+                [c[1], c[0], d[0], d[1]],
+                [b[0], b[1], d[1], d[0]],
+                [c[0], a[0], b[0], d[0]],
+                [a[1], c[1], d[1], b[1]],
+            ]
+        )
+        @ axes
+        + origin,
+        roof,
+    )
+    # Thin seams catching the last light along the sloping roof.
+    x = np.linspace(0.02, 0.98, 15)
+    lo, hi = [p[0] + x[:, None] * (p[1] - p[0]) + [0, 0, 0.002] for p in (a, b)]
+    shop.rod("Flat", lo @ axes + origin, hi @ axes + origin, 0.0031, "625567", n=4, caps=False)
+    box("Flat", 0, h, 0.035, w + 0.034, 0.025, 0.079, "895d5e")
+    box("Flat", 0, h + 0.26, -0.115, w * 0.879, 0.018, 0.139, "6d5364")
+    for bay in (-1, 0, 1):
+        x = 0.304 * w * bay
+        if (abs(number) + bay) % 7 == 0:
+            continue
+        box("Flat", x, h + 0.091, 0.018, 0.125, 0.168, 0.098, wall)
+        box("Flat", x, h + 0.092, 0.069, 0.091, 0.126, 0.009, "161529")
+        box("Flat", x, h + 0.186, 0.018, 0.148, 0.023, 0.136, "4c414f")
+        if (13 * number + 4 * bay) % 7 <= 1:
+            for offset in (-0.02, 0.02):
+                box("Window", x + offset, h + 0.092, 0.078, 0.033, 0.117, 0.01, "d69051")
+        lid = np.array(
+            [[-0.074, 0.194, 0.071], [0.074, 0.194, 0.071], [0.006, 0.25, 0.071], [-0.006, 0.25, 0.071]]
+        )
+        shop.faces("Flat", (lid + [x, h, 0]) @ axes + origin, "865954")
+
+
+def balcony(box, width, height):
+    """Railings at the edge of a cut paper flat, ahead of the painted wall."""
+    length = 0.847 * width
+    box("Flat", 0, height, 0.086, length + 0.019, 0.026, 0.162, "645062")
+    box("Flat", 0, height + 0.099, 0.166, length, 0.011, 0.012, "120e24")
+    for x in np.linspace(-0.5 * length, 0.5 * length, 23):
+        box("Flat", x, height + 0.048, 0.164, 0.006, 0.096, 0.006, "141428")
+
+
 def backdrop(shop, rng):
     a, h = np.meshgrid(np.linspace(-np.pi, np.pi, 408, endpoint=False), np.linspace(-1.0, 12, 135))
-    sky = mix(tint("db8165"), tint("275268"), fade(0.78, 4.52, h))
-    sky = mix(sky, tint("101e43"), fade(2.89, 8.13, h))
+    sky = mix(tint("eb8655"), tint("16456b"), fade(0.60, 3.79, h))
+    sky = mix(sky, tint("0a1337"), fade(2.32, 6.74, h))
     ink = 0.165 * noise(20 * a, 2.74 * h, 35) + 0.091 * noise(170 * a, 32 * h, 27)
     shop.patch("Gouache", v3(10.8 * np.cos(a), h, 10.8 * np.sin(a)), sky * (1 + ink[..., None]), wrap=True)
     # Distinct layers of cut-out zinc roofs. They separate in parallax
@@ -115,37 +170,45 @@ def backdrop(shop, rng):
             wall = rng.choice(["54434b", "653b42", "32334c", "544954", "474559"])
             roof = rng.choice(["141828", "2a1f34", "0e283a", "202239"])
             box("Flat", 0, h / 2, -0.08, w, h, 0.191, wall)
-            box("Flat", 0, h + 0.142, -0.073, w - 0.054, 0.283, 0.146, roof)
-            box("Flat", 0, h, 0.024, w + 0.034, 0.034, 0.079, "7c5460")
-            box("Flat", 0, h + 0.291, 0, w, 0.027, 0.046, "765053")
+            mansard(shop, start, axes, w, h, wall, roof, box, i)
+            if i % 4 != 1:
+                balcony(box, w, h - 0.43)
+            if h > 1.10 and (i + int(distant)) % 3 == 1:
+                balcony(box, w, h - 0.796)
             x = rng.uniform(-0.38, 0.38)
             box("Flat", x, h + 0.39, -0.056, 0.146, 0.27, 0.099, wall)
             for dx in (-0.041, 0.033):
                 box("Flat", x + dx, h + 0.563, -0.056, 0.031, 0.095, 0.027, "422231")
             for x in (-0.328 * w, 0, 0.328 * w):
                 for row in range(4):
-                    y = h + 0.126 - row * 0.37
+                    y = h - 0.188 - row * 0.37
                     if y < 0.1:
                         break
-                    box("Flat", x, y, 0.023, 0.129, 0.19, 0.038, "20182a")
+                    box("Flat", x, y, 0.023, 0.129, 0.19, 0.038, "181727")
+                    box("Flat", x, y - 0.103, 0.048, 0.152, 0.016, 0.061, "78616a")
                     if rng.random() < (0.37 if distant else 0.23):
-                        colour = rng.choice(["f8ae56", "e99153", "eab082"])
+                        colour = rng.choice(["fbae53", "da854a", "ffd78d", "cd8244", "aebac5"])
                         for dx in (-0.027, 0.027):
                             box("Window", x + dx, y, 0.045, 0.043, 0.144, 0.008, colour)
                         box("Flat", x, y + 0.034, 0.053, 0.112, 0.008, 0.011, "49353d")
 
 
+MOON = 0.057
+
+
 def mobiles(shop, rng):
     # Punched stars and a brass moon hang in front of the painted sky.
     for j in range(50):
-        a = rng.uniform(-1.86, 1.06) if j else 0.191
+        a = rng.uniform(-1.86, 1.06) if j else MOON
         axis = yaw_matrix(-np.pi / 2 - a)
         dist = rng.uniform(4.9, 5.85) if j else 5.04
         x = dist * np.cos(a)
         z = dist * np.sin(a)
-        y = rng.uniform(2.09, 4.39) if j else 2.653
-        if j and abs(a - 0.191) < 0.108 and abs(y - 2.653) < 0.62:
+        y = rng.uniform(2.09, 4.39) if j else 2.60
+        if j and abs(a - MOON) < 0.121 and abs(y - 2.60) < 0.62:
             continue
+        if j and -0.46 < a < -0.141 and y < 2.92:
+            y += 0.953
         origin = np.array([x, y, z])
         shop.rod("Black", origin, [x, 6.9, z], 0.00173, "3e2734", n=5, caps=False)
         if j:
@@ -167,7 +230,7 @@ def mobiles(shop, rng):
             outer = v3(-0.414 * np.sin(angle), 0.414 * np.cos(angle), 0)
             a, b = outer[0], outer[-1]
             across = np.array([a[1] - b[1], b[0] - a[0], 0])
-            inner = a + t[:, None] * (b - a) - 0.317 * np.sin(t * np.pi)[:, None] * across
+            inner = a + t[:, None] * (b - a) - 0.435 * np.sin(t * np.pi)[:, None] * across
             roll = np.linspace(0, 1, 9)[:, None]
             p = outer[None] + (inner - outer)[None] * roll[..., None]
             p[..., 2] = 0.041 * np.sin(roll * np.pi) * np.sin(np.pi * t)
@@ -176,8 +239,28 @@ def mobiles(shop, rng):
             )
 
 
+def hang(model, theta, width, distance, rail):
+    """The downstage velour recedes as the camera comes round the lead."""
+    from pxr import Gf
+
+    movement = model.AddTransformOp()
+
+    def at(a):
+        world = np.eye(4)
+        world[:3, :3] = np.diag([width, 4.31, 3.72]) @ yaw_matrix(-np.pi / 2 - a)
+        world[3, :3] = (distance * np.cos(a), 1.86, distance * np.sin(a))
+        return Gf.Matrix4d(world.tolist())
+
+    if rail:
+        start, end, turn = rail
+        for f in range(start, end + 1):
+            movement.Set(at(theta + turn * fade(start, end, f)), f)
+    else:
+        movement.Set(at(theta))
+
+
 def location(stage):
-    from pxr import Gf, UsdGeom
+    from pxr import UsdGeom
 
     rng = np.random.default_rng(431)
     for name, rough, spec, metal, glow in (
@@ -187,11 +270,11 @@ def location(stage):
         ("Stitch", 0.467, 0.33, 0.25, 0.135),
         ("Gilt", 0.304, 0.58, 0.831, 0.042),
         ("Gouache", 0.953, 0.016, 0, 0.891),
-        ("Flat", 0.83, 0.085, 0, 0.44),
-        ("Window", 0.81, 0.13, 0, 1.96),
-        ("Pearl", 0.39, 0.21, 0, 7.61),
-        ("Star", 0.42, 0.57, 0.45, 0.91),
-        ("Moon", 0.316, 0.41, 0.32, 1.36),
+        ("Flat", 0.83, 0.085, 0, 0.342),
+        ("Window", 0.81, 0.13, 0, 1.49),
+        ("Pearl", 0.39, 0.21, 0, 4.74),
+        ("Star", 0.42, 0.57, 0.45, 0.63),
+        ("Moon", 0.316, 0.41, 0.32, 0.989),
     ):
         surface(stage, name, roughness=rough, specular=spec, metal=metal, glow=glow)
     shop = SetPieces(Drawing(stage, "/Theatre/Scenery"))
@@ -200,17 +283,15 @@ def location(stage):
     backdrop(shop, rng)
     mobiles(shop, rng)
     shop.flush()
+    # Open the pair on the right together before the moon reaches the
+    # inside hem. The nearer leg on the left clears the closing portrait.
+    rails = (None, (77, 143, -0.56), (38, 113, 0.173), (38, 113, 0.173))
     for i, (theta, width, dist) in enumerate(
         [(-1.91, 2.8, 3.9), (-0.888, 1.62, 3.84), (0.537, 1.76, 3.86), (0.818, 1.17, 3.77)]
     ):
-        origin = np.array([dist * np.cos(theta), 1.86, dist * np.sin(theta)])
-        mat = yaw_matrix(-np.pi / 2 - theta).T @ np.diag([width, 4.31, 3.72])
         path = f"/Theatre/Velvet{i + 1}"
         model = UsdGeom.Xform.Define(stage, path)
-        world = np.eye(4)
-        world[:3, :3] = mat.T
-        world[3, :3] = origin
-        model.AddTransformOp().Set(Gf.Matrix4d(world.tolist()))
+        hang(model, theta, width, dist, rails[i])
         curtain = SetPieces(Drawing(stage, path))
         velvet(curtain, "791222", i * 0.87)
         curtain.flush()
@@ -223,14 +304,14 @@ def location(stage):
 
 
 def lamps(stage, p):
-    skylight(stage, (0.524, 0.652, 1.0), 0.178 * p.blue)
-    light(stage, "Prompt", [-3.34, 3.83, 2.02], [0, 1.31, 1.01], 1.37, 3.84 * p.key, (1, 0.697, 0.495))
-    light(stage, "Arc", [-0.74, 2.71, 5.24], [-0.38, 1.53, 3.27], 0.977, 5.37 * p.key, (1, 0.735, 0.514))
-    light(stage, "House", [-3.21, 2.06, 5.76], [-0.44, 1.51, 3.1], 1.244, 2.26 * p.blue, (0.59, 0.774, 1))
-    light(stage, "Foot", [0.46, 0.42, 3.37], [0, 1.48, 1.97], 0.426, 2.97 * p.key, (1, 0.412, 0.193))
-    light(stage, "Wings", [1.89, 3.34, 0.013], [0, 1.31, 0.46], 0.873, 17.95 * p.rim, (1, 0.503, 0.245))
-    light(stage, "Follow", [1.18, 2.49, 2.31], [-0.37, 1.34, 3.11], 0.431, 27.47 * p.rim, (1, 0.545, 0.252))
-    light(stage, "Moon", [-0.49, 2.91, -1.83], [0, 1.58, 0.31], 0.933, 11.47 * p.blue, (0.288, 0.59, 1))
+    skylight(stage, (0.524, 0.652, 1.0), 0.155 * p.blue)
+    light(stage, "Prompt", [-2.41, 3.11, 2.62], [0, 1.46, 0.71], 1.18, 5.24 * p.key, (1, 0.766, 0.571))
+    light(stage, "Arc", [-1.81, 2.97, 5.74], [-0.38, 1.53, 3.14], 1.07, 8.45 * p.key, (1, 0.792, 0.597))
+    light(stage, "House", [-0.11, 2.21, 5.94], [-0.44, 1.49, 3.05], 1.134, 2.97 * p.blue, (0.52, 0.767, 1))
+    light(stage, "Foot", [0.46, 0.42, 3.37], [0, 1.48, 1.97], 0.426, 2.12 * p.key, (1, 0.412, 0.193))
+    light(stage, "Wings", [1.81, 3.07, -0.079], [0.03, 1.33, 0.62], 0.905, 24.53 * p.rim, (1, 0.556, 0.264))
+    light(stage, "Follow", [1.53, 2.49, 2.47], [-0.37, 1.34, 3.11], 0.49, 29.47 * p.rim, (1, 0.545, 0.252))
+    light(stage, "Moon", [-0.622, 2.64, -1.79], [0, 1.58, 0.31], 0.785, 22.16 * p.blue, (0.213, 0.544, 1))
     light(
-        stage, "Rail", [-1.976, 2.44, 1.19], [-0.519, 1.61, 2.93], 0.441, 9.91 * p.blue, (0.359, 0.607, 1)
+        stage, "Rail", [-1.976, 2.44, 1.19], [-0.519, 1.61, 2.93], 0.476, 13.92 * p.blue, (0.359, 0.607, 1)
     )

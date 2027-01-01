@@ -156,19 +156,20 @@ def graph(folder, roster, args):
 
 def exposures(folder, stage):
     """A light layer per entrance spares husk five invisible hero rigs."""
-    from pxr import Usd
+    from pxr import Usd, UsdGeom
 
-    camera = stage.GetPrimAtPath(cues.CAMERA)
+    camera = UsdGeom.Camera.Get(stage, cues.CAMERA)
     if not camera or stage.GetCompositionErrors():
         raise ValueError("The travelling camera could not be composed")
     settings = stage.GetMetadata("renderSettingsPrimPath")
-    selected = []
+    entrances, centres = [], []
     for key, start, end in cues.marks():
         actor = stage.GetPrimAtPath("/World/" + key + "/Player")
         cast = actor.GetVariantSet("player").GetVariantSelection()
         if not cast or actor.GetVariantSet("detail").GetVariantSelection() != "Hero":
             raise ValueError("Missing the print model on " + key)
-        selected.append(cast)
+        entrances.append({"player": cast, "first": start, "last": end})
+        centres.extend(cues.eye_path(stage, camera, key, start, end))
         path = folder / f"{key}.usda"
         one = Usd.Stage.CreateNew(path.as_posix())
         one.GetRootLayer().subLayerPaths = ["./Theatre.usdc"]
@@ -182,7 +183,7 @@ def exposures(folder, stage):
             if other != key:
                 one.OverridePrim("/World/" + other).SetActive(False)
         one.GetRootLayer().Save()
-    return selected
+    return entrances, centres
 
 
 def effects(folder, stage, score):
@@ -238,7 +239,7 @@ def prepare(folder, args):
     layer = folder / "Theatre.usdc"
     solaris.save_stage(karma, layer, end_frame=COUNT, keep_assets=True)
     stage = Usd.Stage.Open(layer.as_posix())
-    players = exposures(folder, stage)
+    entrances, centres = exposures(folder, stage)
     sound = effects(folder, stage, args.score)
     shutil.copyfile(Path(__file__).with_name("Relais.md"), folder / "Notes.md")
     return take.fixed(
@@ -256,7 +257,9 @@ def prepare(folder, args):
             "samples": args.samples,
             "sound": sound,
             "cast_sha256": cast,
-            "players": players,
+            "players": [entry["player"] for entry in entrances],
+            "entrances": entrances,
+            "centres": centres,
             "component_sha256": component,
             "finish": "CloseUp",
         },

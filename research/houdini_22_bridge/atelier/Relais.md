@@ -8,6 +8,7 @@ Open `Stage.hiplc` with the folders beside it. Play frames 1 through 144 at 24 f
 
 - `Entrances` changes the player variant, measures the deformed soles at each exchange and gives the next walker one fixed floor mark. Each keeps their own height, timing, gait and clothes.
 - `Track` rides the hips and eyes. It aims the focus nearer the leading eye and times the five velvet legs against the projected body through a 135° shutter. The legs are folded geometry with sewn edges.
+- The projectionist can follow the original cast using `entrances` in `shoot.json`. Each interval includes both numbered ends. Entry zero of `centres` holds the projected midpoint of the first player's eyes on frame 1, in fractions of the image measured from the upper left. Each eye line follows the dressed rig before the curtains obscure it.
 - `Footlights` separates key, rim and moonlight. Switch off Hero detail for a lighter rehearsal.
 - `Theatre.usdc` holds the complete shot. The six `Pass*.usda` layers each suppress the five offstage bodies during the corresponding interval. They all reference the same theatre.
 - `Sound.json` records the boot landings and any supplied score. The WAV is the finished stereo mix. Sound follows the photographed cast. Rebuild the shot to change the mix.

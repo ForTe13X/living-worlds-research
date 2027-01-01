@@ -36,6 +36,22 @@ class Entrances(unittest.TestCase):
             np.bincount(slots).tolist(), [n * len(cues.SHUTTER) for n in (31, 17, 20, 20, 20, 36)]
         )
 
+    def test_zoom_tracks_a_recast_actor_through_the_camera_gate(self):
+        # A 2:1 camera with a small horizontal lens shift.
+        matrix = np.diag([1.0, 2.0, -1.0, 0])
+        matrix[2, 3] = -1.0
+        matrix[2, 0] = 0.12
+        lens = SimpleNamespace(ComputeViewMatrix=lambda: np.eye(4), ComputeProjectionMatrix=lambda: matrix)
+        camera = SimpleNamespace(GetCamera=lambda _: SimpleNamespace(frustum=lens))
+        stage = SimpleNamespace(GetPrimAtPath=lambda name: name)
+        with patch.object(cues, "Walker") as walker:
+            walker.return_value.gaze.side_effect = lambda t: np.array(
+                [[t - 3.03, 0.4, -2], [t - 2.97, 0.4, -2]]
+            )
+            track = cues.eye_path(stage, camera, "Pass2", 3, 4)
+            walker.assert_called_once_with("/World/Pass2/Player")
+            np.testing.assert_allclose(track, [[0.44, 0.3], [0.69, 0.3]])
+
     def test_floor_registration_uses_the_common_support_only(self):
         before = np.array([[1.0, 0.001, 2.0], [1.0, 0.001, 4.0], [2.0, 0.021, 1.0], [-3.0, 0.000, 1.0]])
         after = np.array([[3.0, 0.000, 3.0], [2.0, 0.000, 6.0], [-4.0, 0.000, 1.0], [2.0, 0.037, 1.0]])

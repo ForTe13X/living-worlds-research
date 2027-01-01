@@ -170,10 +170,10 @@ def direction(node):
 
 def lens_plan(time, hips, eye, params):
     """Follow the floor before rising into her last glance."""
-    wide = fade(10, 81, time)
+    wide = fade(56, 89, time)
     close = fade(72, 143, time)
     rise = 0.43 * wide + 0.57 * close
-    height = 2.275 - 0.924 * wide - 0.841 * close
+    height = 2.303 - 0.956 * wide - 0.869 * close
     lens = (39.1 + 8.3 * wide + 12.6 * close) * params.lens
     yaw = np.deg2rad(-77.0 + 19.0 * fade(17, 81, time) + 36.0 * fade(77, 148, time))
     right = np.array([np.cos(yaw), 0, -np.sin(yaw)])
@@ -181,11 +181,31 @@ def lens_plan(time, hips, eye, params):
     base = hips * [1, 0, 1] + [0, 0.95, 0]
     # A little extra headroom through the change to the tallest player.
     target = base + (eye - base) * rise
-    target[1] += 0.108 * wide - 0.136 * close + params.rise
-    target += right * (0.483 - 0.273 * wide - 0.254 * close)
+    # Keep both boots through the third entrance. As the lens comes in,
+    # let the eye line settle from the upper fifth to just above centre.
+    below = height * (0.314 - 0.049 * wide - 0.174 * close)
+    target[1] = 0.95 + (eye[1] - below - 0.95) * fade(0, 0.51, wide) + params.rise
+    target += right * (0.441 - 0.242 * wide - 0.239 * close)
     origin = target + back * (height * (lens / params.lens) / 18.0)
     origin[1] -= 0.121 - 0.107 * close
     return origin, target, lens
+
+
+def eye_path(stage, camera, name, start, end):
+    """Measure the projected eye line in the saved camera, including each player's floor offset."""
+    from .sitting import Pinhole
+
+    player = Walker(stage.GetPrimAtPath(f"/World/{name}/Player"))
+    result = []
+    for frame in range(start, end + 1):
+        lens = camera.GetCamera(frame).frustum
+        # Coordinates normalised to the gate, independent of print resolution.
+        gate = Pinhole.from_usd(lens.ComputeViewMatrix(), lens.ComputeProjectionMatrix(), (1, 1))
+        xy, depth = gate.project(player.gaze(frame) * 1000.0)
+        if (depth <= 0).any() or not np.isfinite(xy).all():
+            raise ValueError(f"Invalid eye line at frame {frame}")
+        result.append(np.round(xy.mean(0), 7).tolist())
+    return result
 
 
 def frame_gate(camera):
