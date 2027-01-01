@@ -10,11 +10,16 @@ from __future__ import annotations
 
 import argparse
 import base64
+import gzip
 import hashlib
 import json
+import os
+import struct
 import subprocess
 import tempfile
 import zlib
+from collections import deque
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -39,27 +44,44 @@ def bundle_script(modules, name):
     return ("/*! Three.js\n" + notice + "*/\n" + bundle).replace("</script", "<\\/script")
 
 
-def write_model(output, key, source):
-    """Embed one gzip stream as independently decodable blocks.
+def _deflate(block, history):
+    # Align the next block to a byte boundary without ending the stream.
+    encoder = zlib.compressobj(4, wbits=-15, zdict=history)
+    return encoder.compress(block) + encoder.flush(zlib.Z_SYNC_FLUSH)
 
-    Accumulate the receipt while reading the GLB. A second disk pass and
-    complete copies of the GLB, gzip and Base64 text can all be avoided.
-    """
+
+def _gzip(raw, signature):
+    """One gzip member, bounded look-ahead, original order even on uneven meshes."""
+    # Browsers expect a single member. Keep its header, final empty deflate
+    # block and CRC outside the workers. Each worker gets the same 32 KiB
+    # sliding window a sequential deflater would see at its starting offset.
+    yield gzip.compress(b"", mtime=0)[:10]
+    history, crc = b"", 0
+    pending = deque()
+    workers = min(os.cpu_count() or 1, 6)
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        while block := raw.read(1 << 19):
+            pending.append(pool.submit(_deflate, block, history))
+            signature.update(block)
+            crc = zlib.crc32(block, crc)
+            history = block[-32768:]
+            if len(pending) >= workers + 1:
+                yield pending.popleft().result()
+        for job in pending:
+            yield job.result()
+    yield zlib.compressobj(wbits=-15).flush() + struct.pack("<II", crc, raw.tell() & 0xFFFFFFFF)
+
+
+def write_model(output, key, source):
+    """Encode a GLB incrementally and seal the bytes used to build the page."""
     signature = hashlib.sha256()
-    stream = zlib.compressobj(4, wbits=31)
     with source.open("rb") as raw:
         length = source.stat().st_size
         output.write(f'<template id="{key}" data-size="{length}">')
-        while True:
-            block = raw.read(1 << 19)
-            signature.update(block)
-            compressed = stream.compress(block) if block else stream.flush()
-            if compressed:
-                output.write('<script type="application/octet-stream">')
-                output.write(base64.b64encode(compressed).decode("ascii"))
-                output.write("</script>")
-            if not block:
-                break
+        for compressed in _gzip(raw, signature):
+            output.write('<script type="application/octet-stream">')
+            output.write(base64.b64encode(compressed).decode("ascii"))
+            output.write("</script>")
         if raw.tell() != length:
             raise ValueError(f"Model size changed during export: {source}")
         output.write("</template>")
