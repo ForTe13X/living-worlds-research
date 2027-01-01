@@ -38,6 +38,22 @@ PAGE = "Houdini-Premiere.html"
 # Keep the shot list beside the poster selection. Every frame number is one-based,
 # just like the source sequence, including the first frame after a cut.
 NOTES = {
+    "sourire": {
+        "title": "Le sourire",
+        "synopsis": "She glances at the woman in the hat. Two blinks later, the smile has changed hands.",
+        "tech": "Karma XPU  ·  9:5  ·  Silent loop",
+        "poster": 1,
+        "silent": True,
+        "shots": True,
+        "cues": [
+            (1, "The sitting"),
+            (20, "A glance"),
+            (32, "The blink"),
+            (50, "The borrowed smile"),
+            (69, "The reply"),
+            (92, "The return"),
+        ],
+    },
     "closeup": {
         "title": "Close-ups",
         "synopsis": "A smile gathers. Fingers slip a card between the pages. A hand rises to the brim.",
@@ -296,7 +312,7 @@ class Programme:
             ("Foley mix", "Foley.wav"),
             ("Render stage · USD", "Theatre.usdc"),
         ):
-            if item in data["files"]:
+            if item in data["files"] and not (item == "Foley.wav" and study in ("smile", "turntable")):
                 files.append([label, self.url(self.asset(archive, data, item))])
         entry = {"size": size, "movie": self.url(movie), "frames": frames, "fps": FPS, "files": files}
         return entry
@@ -728,6 +744,60 @@ class Programme:
             )
         return result
 
+    def smile(self, actor: dict) -> dict:
+        """Keep both versions of the pair on this take's clock and component."""
+        folder = Path("Le-Sourire")
+        source = take_folder(self.root / folder)
+        info = manifest(source / "manifest.json")
+        receipt = self.root / "Close-Up" / "manifest.json"
+        model = manifest(receipt)
+        component = file_digest(receipt)
+        if (
+            info.get("avatar_sha256") != actor["receipt"]
+            or info.get("component_sha256") != component
+            or info.get("finish") != "CloseUp"
+            or model.get("finish") != "CloseUp"
+            or info["files"].get("Company/manifest.json") != component
+            or any(
+                info["files"].get("Company/" + k) != model["files"][k]
+                for k in ("Rebel-Muse.usdz", "La-Doublure.usdc")
+            )
+        ):
+            raise ValueError("Le sourire needs its own close-up character and set")
+        for name in info["files"]:
+            if name.startswith(("Company/", "source/")):
+                self.asset(source, info, name)
+        shot = file_digest(self.asset(source, info, "shoot.json"))
+        entry = self.film(folder, "smile", "Le-Sourire", (9, 5), frame_count=96)
+        guides = set()
+        for level, size in (("Stage", 2048), ("Hero", 8192)):
+            pack = self.root / ("Le-Sourire-" + level)
+            if not (pack / "manifest.json").is_file():
+                continue
+            release = manifest(pack / "manifest.json")
+            if (
+                release.get("study") != "pair"
+                or release.get("shoot_sha256") != shot
+                or release.get("component_sha256") != component
+                or release.get("count") != 96
+                or release.get("fps") != FPS
+                or release.get("roles") != ["Reader", "Conjuror"]
+                or release.get("detail") != level
+                or release.get("skin_size") != size
+                or release.get("asset") != "Le-Sourire.glb"
+            ):
+                raise ValueError("The two performances must come from this sitting")
+            glb = self.asset(pack, release, release["asset"])
+            entry["files"].append(
+                [f"Pair · {level} GLB · {round(glb.stat().st_size / 1e6)} MB", self.url(glb)]
+            )
+            notes = self.asset(pack, release, "Notes.md")
+            if release["files"]["Notes.md"] not in guides:
+                entry["files"].append(["Pair · import notes", self.url(notes)])
+                guides.add(release["files"]["Notes.md"])
+        self.rehearsal(self.root / folder, entry, info)
+        return entry
+
     def screen_test(self, actor: dict, *, close_up=False) -> dict:
         folder = Path("Second-Sitting" if close_up else "La-Doublure")
         source = take_folder(self.root / folder)
@@ -1018,7 +1088,8 @@ class Programme:
         path = archive / "manifest.json"
         files = entry["files"]
         garden = data.get("study") == "poste"
-        studio = data.get("study") == "doublure"
+        smile = data.get("study") == "smile"
+        studio = smile or data.get("study") == "doublure"
         insert = data.get("clip") == "Bookmark"
         mirror = data.get("clip") == "Touch"
         style = (
@@ -1027,7 +1098,7 @@ class Programme:
         direction = data.get("direction") or {}
         walk = not (garden or insert or mirror or studio)
         directed = walk and (direction.get("gather") or (style == "Fedora" and direction.get("salute")))
-        points = 44 if studio else 11 if garden else 20 if insert or mirror else 104
+        points = 6 if smile else 44 if studio else 11 if garden else 20 if insert or mirror else 104
         receipt = rehearsal / "manifest.json"
         record = manifest(receipt)
         if studio:
@@ -1095,6 +1166,24 @@ class Programme:
                     roles.add("Reader" if tick < 133 else "Conjuror")
                 if set(row.get("active", [])) != roles or len(row["marks"]) != 3 * points:
                     raise ValueError(f"Wrong garden performance at frame {tick}")
+        elif smile:
+            models = {}
+            for level in ("Stage", "Hero"):
+                library = self.root / ("Le-Sourire-" + level) / "manifest.json"
+                if library.is_file():
+                    models[file_digest(library)] = manifest(library)["files"]["Le-Sourire.glb"]
+            if (
+                record.get("ensemble_sha256") not in models
+                or record.get("glb_sha256") != {"model": models[record["ensemble_sha256"]]}
+                or not (shot.get("pair") and shot.get("loop") and shot.get("silent"))
+                or set(shot.get("studio", {})) != {"Reader", "Conjuror"}
+                or record.get("surface_points") != 20
+                or any(
+                    row.get("active") != ["Reader", "Conjuror"] or len(row["marks"]) != 3 * points
+                    for row in shot["frames"]
+                )
+            ):
+                raise ValueError("The smile rehearsal needs the same two players on every frame")
         elif studio:
             cast = {role["name"]: role for role in data["cast"]}
             roles = shot.get("studio", {})
@@ -1152,7 +1241,7 @@ class Programme:
         files.extend(
             [
                 [
-                    "Camera and landmarks" if garden or mirror else "Camera and joint marks",
+                    "Camera and landmarks" if garden or mirror or smile else "Camera and joint marks",
                     self.url(camera),
                 ],
                 ["Rehearsal manifest", self.url(receipt)],
@@ -1294,6 +1383,8 @@ def build(
                     if study and study.get("stills"):
                         work["stills"] = study["stills"]
                     screenings[key] = work
+            if (take_folder(root / "Le-Sourire") / "manifest.json").is_file():
+                screenings["sourire"] = programme.smile(alternate)
             entries = {**screenings, **entries}
             if details:
                 entries["closeup"] = details

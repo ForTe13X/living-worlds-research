@@ -257,7 +257,9 @@ main {
 .notes { min-width: 0; }
 #kind, #format { color: var(--gold); }
 .takeLine { display: flex; gap: 6px 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
-#edition, #pairing {
+#sittingLink { display:inline-flex; align-items:center; gap:8px; text-decoration:none; }
+#sittingLink::after { content:"→"; color:var(--gold); }
+#edition, #pairing, #sittingLink {
   font: 14px/1.4 "Segoe UI", system-ui, sans-serif;
   border: 0;
   border-bottom: 1px solid var(--rule);
@@ -267,8 +269,8 @@ main {
   max-width: 100%;
   cursor: pointer;
 }
-#edition:hover, #pairing:hover { color: var(--gold); border-color: var(--gold); }
-@media (pointer: coarse) { #edition, #pairing { min-height: 44px; font-size: 16px; } }
+#edition:hover, #pairing:hover, #sittingLink:hover { color: var(--gold); border-color: var(--gold); }
+@media (pointer: coarse) { #edition, #pairing, #sittingLink { min-height: 44px; font-size: 16px; } }
 h1 {
   font: normal clamp(47px, 4.3vw, 76px)/1.07 var(--serif);
   letter-spacing: -.045em;
@@ -711,6 +713,7 @@ dialog p { color: var(--stone); font-size: 15px; margin: 18px 0 24px; }
   <section class="notes" aria-labelledby="title">
     <div class="takeLine">
       <div id="kind" class="label"></div>
+      <a id="sittingLink" hidden></a>
       <select id="edition" aria-label="Full film or individual shot" hidden></select>
     </div>
     <h1 id="title" aria-live="polite"></h1>
@@ -775,7 +778,11 @@ const reels = programme.dame ? ["dame", ...programme.dame.reels]
   : programme.signet ? ["poste", "signet", "passante"].filter(key => key in programme) : [];
 const paired = programme.encore && programme.doublure;
 const sittingFilm = key => !!paired && (key === "doublure" || key === "encore");
-const order = Object.keys(programme).filter(key => !reels.slice(1).includes(key) && !(paired && key === "doublure"));
+const portraits = programme.sourire && programme.closeup;
+const order = Object.keys(programme).filter(key =>
+  !reels.slice(1).includes(key) && !(paired && key === "doublure") && !(portraits && key === "closeup")
+);
+const loops = new Map();
 const offsets = {};
 let lengthFrames = 0;
 for (const key of reels) {
@@ -1030,6 +1037,7 @@ byId("back").onclick = () => hold(positions[id] - 1);
 seek.oninput = () => hold(seek.valueAsNumber);
 byId("loop").onclick = () => {
   movie.loop = !movie.loop;
+  loops.set(id, movie.loop);
   byId("loop").setAttribute("aria-pressed", movie.loop);
 };
 function sound(enabled) {
@@ -1042,7 +1050,7 @@ function sound(enabled) {
 byId("sound").onclick = () => sound(movie.muted);
 
 function cues(points) {
-  byId("cueTitle").textContent = entry.spreads || entry.exposures ? "Studio prints" : entry.shots ? "Shot list" : "Key frames";
+  byId("cueTitle").textContent = entry.spreads || entry.exposures ? "Studio prints" : entry.silent ? "Expressions" : entry.shots ? "Shot list" : "Key frames";
   byId("cues").replaceChildren();
   for (const [n, title] of points) {
     const button = document.createElement("button");
@@ -1259,7 +1267,12 @@ function select() {
   const grouped = reels.includes(id);
   edition.hidden = !grouped || reels.length < 2;
   if (grouped) edition.value = id;
-  const section = grouped ? reels[0] : sittingFilm(id) ? "encore" : id;
+  const link = byId("sittingLink");
+  const showPrints = portraits && id === "closeup";
+  link.hidden = !portraits || !(showPrints || id === "sourire");
+  link.href = showPrints ? "#sourire" : "#closeup";
+  link.textContent = showPrints ? "Watch Le sourire" : "Compare the prints";
+  const section = grouped ? reels[0] : sittingFilm(id) ? "encore" : showPrints ? "sourire" : id;
   for (const link of nav.children) current(link, link.hash === "#" + section);
   for (const label of ["title", "synopsis", "tech"]) byId(label).textContent = entry[label];
   const number = nav.querySelector("[aria-current] span").textContent;
@@ -1299,10 +1312,13 @@ function select() {
   document.querySelectorAll(".filmKeys").forEach(item => item.hidden = !film);
   document.documentElement.style.setProperty("--aspect", (plates ? 1 : 2) * width / height);
   byId("screen").classList.toggle("double", !!entry.mate);
-  byId("sound").hidden = byId("soundKey").hidden = !film || !!entry.mate;
+  const silent = !!(entry.mate || entry.silent);
+  byId("sound").hidden = byId("soundKey").hidden = !film || silent;
   mate.hidden = !entry.mate;
   mate.removeAttribute("src");
   if (film) {
+    movie.loop = loops.get(id) ?? silent;
+    byId("loop").setAttribute("aria-pressed", movie.loop);
     sound(false);
     still.removeAttribute("src");
     if (entry.mate) movie.removeAttribute("poster");
@@ -1422,7 +1438,7 @@ document.addEventListener("keydown", event => {
     }
     return;
   }
-  if (key === "m" && entry.movie && !entry.mate && !event.repeat) return sound(movie.muted);
+  if (key === "m" && !byId("sound").hidden && !event.repeat) return sound(movie.muted);
   // After a keyboard jump, Space belongs to the transport even if closing
   // the archive returned focus to Sources. Keep a focused scrubber native.
   const jump = frame => {

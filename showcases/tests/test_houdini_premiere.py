@@ -788,6 +788,50 @@ class PremiereTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Promenade"):
                 join(actor)
 
+    def test_smile_requires_the_paired_glb_from_the_current_shutter_clock(self):
+        actor = {"receipt": "studio"}
+        company = {"Rebel-Muse.usdz": b"actor", "La-Doublure.usdc": b"stage"}
+        folder = self.root / "Close-Up"
+        receipt = record(folder, company, finish="CloseUp")
+        archive = self.root / "Le-Sourire" / "Houdini"
+        film(archive, "Le-Sourire", "smile", (36, 20), count=96)
+        data = json.loads((archive / "manifest.json").read_bytes())
+        files = data["files"]
+        for path, value in {
+            **{"Company/" + key: payload for key, payload in company.items()},
+            "Company/manifest.json": (folder / "manifest.json").read_bytes(),
+            "shoot.json": b"sealed clock",
+        }.items():
+            output = archive / path
+            output.parent.mkdir(parents=True, exist_ok=True)
+            output.write_bytes(value)
+            files[path] = hashlib.sha256(value).hexdigest()
+        data.update(avatar_sha256="studio", component_sha256=receipt, finish="CloseUp")
+        (archive / "manifest.json").write_text(json.dumps(data), encoding="utf8")
+
+        def pair(shot):
+            record(
+                self.root / "Le-Sourire-Stage",
+                {"Le-Sourire.glb": b"couple", "Notes.md": b"notes"},
+                study="pair",
+                asset="Le-Sourire.glb",
+                shoot_sha256=shot,
+                component_sha256=receipt,
+                count=96,
+                fps=24,
+                roles=["Reader", "Conjuror"],
+                detail="Stage",
+                skin_size=2048,
+            )
+
+        pair(files["shoot.json"])
+        entry = self.programme.smile(actor)
+        self.assertEqual(len(entry["frames"]), 96)
+        self.assertIn("Le-Sourire-Stage/Le-Sourire.glb", dict(entry["files"]).values())
+        pair("a different performance")
+        with self.assertRaisesRegex(ValueError, "sitting"):
+            self.programme.smile(actor)
+
     def test_close_ups_pair_by_exposure_and_favour_the_larger_matching_print(self):
         library = record(self.root / "Repertoire", {"Repertoire.usda": b"library"})
         issue = record(
