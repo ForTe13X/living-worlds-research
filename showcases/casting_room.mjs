@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // One renderer, two registered cameras, no dependency on a local server.
 import * as T from 'three';
+import {sheetSize,saveStill} from './casting_still.mjs';
 import {theatreSet} from './casting_theatre.mjs';
 import {lightFibres} from './muse_fibres.mjs';
 import {openStage,stageRenderer,unpackModel} from './muse_stage.mjs';
@@ -27,21 +28,37 @@ function selections(){
 function share(){
   const t=Math.min(144,Math.round(state.frame*4)/4);
   const pin=state.pin===null?'':cast[state.pin].key;
-  const hash='#'+cast[state.current].key+'/'+state.mode+'/'+t+
-    (pin||state.lighting||state.hero?'/'+pin:'')+(state.lighting?'/stage':'')+(state.hero?'/hero':'');
+  const cues=state.lighting?['stage']:[];
+  for(const flag of ['hero','clay','rig','eyewear'])if(state[flag])cues.push(flag);
+  if(document.body.classList.contains('cinema'))cues.push('scope');
+  const orbit=[state.yaw,state.pitch,state.zoom].join(',');
+  if(orbit!=='0,0,1')cues.push('orbit='+orbit);
+  const path=[cast[state.current].key,state.mode,t];
+  if(pin||cues.length)path.push(pin,...cues);
+  const hash='#'+path.join('/');
   if(hash!==location.hash)history.replaceState(null,'',hash);
 }
 function route(){
   const [actor,mode,time,reference,...cues]=location.hash.slice(1).split('/');
   state.lighting=cues.includes('stage');
-  state.hero=cues.includes('hero');
+  for(const flag of ['hero','clay','rig','eyewear'])state[flag]=cues.includes(flag);
   const index=name=>cast.findIndex(r=>r.key===name);
   state.current=Math.max(0,index(actor));
   state.pin=index(reference);
   if(state.pin<0||state.pin===state.current)state.pin=null;
+  if(mode!==state.mode)scenery.get(state.mode)?.park();
   state.mode=sheet.includes(mode)?mode:'portrait';
   state.frame=clamp(Math.round((Number(time)||61.5)*4)/4,1,144);
-  reset();choose(state.current);
+  reset();
+  const orbit=cues.find(v=>v.startsWith('orbit='))?.slice(6).split(',').map(Number);
+  const onSet=!!venues[state.mode];
+  if(orbit?.length===3&&orbit.every(Number.isFinite)){
+    state.yaw=onSet?clamp(orbit[0],-27,27):orbit[0]%360;
+    state.pitch=onSet?clamp(orbit[1],-7,12):clamp(orbit[1],-47,60);
+    state.zoom=clamp(orbit[2],.6,2.9);
+  }
+  cinema(onSet&&cues.includes('scope'));
+  choose(state.current);
 }
 
 function model(i){return state.hero?cast[i].hero:cast[i];}
@@ -166,8 +183,8 @@ async function load(i,row){
   }));
   const smile=stage.shapes.find(o=>'Smile' in o.morphTargetDictionary);
   const value=key=>smile?.morphTargetInfluences[smile.morphTargetDictionary[key]]||0;
-  return {row,stage,studio,wardrobe,clay,contact,dolly:travelling(stage),boots:supports(stage),flex(){
-    groom?.();
+  return {row,stage,studio,wardrobe,clay,contact,dolly:travelling(stage),boots:supports(stage),flex(gateHeight){
+    groom?.(gateHeight);
     enamel(value('Smile')+value('BlinkSmile')+.5*(value('HalfSmile')+value('BlinkHalf')));
   },wide:new T.OrthographicCamera(),close:new T.PerspectiveCamera(23,1,.012,20)};
 }
@@ -225,6 +242,7 @@ async function prepare(){
       catch(error){if(wanted(i,row))throw error;}
     }
     ready=true;
+    $('still').disabled=$('still').hasAttribute('aria-busy');
     $('play').disabled=false;
     message.hidden=true;
     view.setAttribute('aria-busy','false');
@@ -252,9 +270,6 @@ function labels(){
   });
   $('labels').replaceChildren(...names);
   $('seam').hidden=names.length===1;
-  const show=selections().some(i=>cast[i].glasses!=='none');
-  $('eyewear').hidden=!show;
-  if(!show)state.eyewear=false;
   const active=model(state.current);
   $('download').href=active.download || 'Players/Actor-'+active.key+'.glb';
   $('download').title='Download '+active.name+(state.hero?' · Hero':'')+' · '+Math.round(active.size/1e6)+' MB';
@@ -264,6 +279,9 @@ function choose(i){
   play(false);
   if(i===state.pin)state.pin=state.current;
   state.current=i;
+  const show=selections().some(i=>cast[i].glasses!=='none');
+  $('eyewear').hidden=!show;
+  if(!show)state.eyewear=false;
   for(const [mode,venue] of Object.entries(venues)){
     const available=venue&&selections().every(k=>venue.cameras[k]);
     $(mode+'View').hidden=!available;
@@ -290,6 +308,7 @@ function choose(i){
   view.setAttribute('aria-busy','true');
   $('download').removeAttribute('href');
   $('download').removeAttribute('title');
+  $('still').disabled=true;
   $('play').disabled=true;
   ready=false;
   share();prepare();
@@ -303,7 +322,7 @@ function compare(){
   else{state.pin=null;choose(state.current);}
 }
 
-function pose(player){
+function pose(player,gateHeight){
   const {stage,wardrobe,clay,flex}=player;
   const {model,action,mixer,position,contacts,rig}=stage;
   model.position.set(0,0,0);
@@ -318,7 +337,7 @@ function pose(player){
     mesh.visible=!(frame&&state.eyewear);
     mesh.material=state.clay&&!frame?clay:fabric;
   }
-  flex();contacts();
+  flex(gateHeight);contacts();
 }
 
 function camera(player,row,width,height){
@@ -388,7 +407,29 @@ function clock(){
   $('scrub').value=value;
   $('scrub').style.setProperty('--progress',(state.frame-1)/143*100+'%');
 }
-function paint(){
+async function photograph(){
+  const button=$('still');
+  if(!ready||button.disabled||!view.clientWidth||!view.clientHeight)return;
+  button.disabled=true;
+  button.setAttribute('aria-busy','true');
+  seek(Math.min(144,Math.round(state.frame*4)/4));
+  const names=selections().map(i=>cast[i].key);
+  const file=[...names,state.mode,state.hero?'Hero':'Stage',state.frame].join('-');
+  try{
+    await saveStill(renderer,paint,state.lighting||!!venues[state.mode],file);
+  }catch{
+    if(ready){
+      message.textContent='Could not save this frame. Try a smaller window or Stage detail.';
+      message.hidden=false;
+      const warning=message.textContent;
+      setTimeout(()=>{if(ready&&message.textContent===warning)message.hidden=true;},4200);
+    }
+  }finally{
+    button.removeAttribute('aria-busy');
+    button.disabled=!ready;
+  }
+}
+function paint(limit=0){
   if(!ready)return;
   const venue=venues[state.mode],stage=!!venue,scope=document.body.classList.contains('cinema');
   if(view.dataset.mode!==state.mode)view.dataset.mode=state.mode;
@@ -400,7 +441,9 @@ function paint(){
   const rise=stacked?h/2:h;
   const width=stage?Math.min(span,2*rise):span;
   const height=stage?Math.min(rise,width/(scope?2:.62)):rise;
-  if(view.dataset.dimensions!==w+'x'+h){
+  const print=limit?sheetSize(width,height,chosen.length,stacked,limit):null;
+  if(print)renderer.setDrawingBufferSize(print.w,print.h,1);
+  else if(view.dataset.dimensions!==w+'x'+h){
     // CSS follows the panel immediately while a slow GPU finishes the last pose.
     renderer.setSize(w,h,false);
     view.dataset.dimensions=w+'x'+h;
@@ -413,20 +456,23 @@ function paint(){
   view.parentElement.classList.toggle('evening',state.lighting||stage);
   if(stage){
     renderer.setScissorTest(false);
+    // Clear to transparent even on the first draw after loading a film URL.
+    renderer.setClearColor(0,0);
     renderer.clear();
   }
   renderer.setScissorTest(true);
   for(const [slot,i] of chosen.entries()){
     const player=lights.get(i);
-    pose(player);
+    pose(player,print?print.y:height*renderer.getPixelRatio());
     const marks=$('labels').children[slot].firstElementChild;
     marks.hidden=state.mode!=='figure'||!state.rig;
     if(!marks.hidden)player.boots(marks);
     const left=(stacked?0:slot*span)+(span-width)/2;
     const bottom=stacked?h/2-slot*height:(h-height)/2;
-    renderer.setViewport(left,bottom,width,height);
-    renderer.setScissor(left,bottom,width,height);
-    if(stage)scenery.get(state.mode).rehearse(player,venue.cameras[i],state,width,height);
+    const gate=print?[stacked?0:slot*print.x,stacked?(1-slot)*print.y:0,print.x,print.y]:[left,bottom,width,height];
+    renderer.setViewport(...gate);
+    renderer.setScissor(...gate);
+    if(stage)scenery.get(state.mode).rehearse(player,venue.cameras[i],state,width,height,print);
     else renderer.render(player.stage.scene,camera(player,cast[i],width,height));
     if(!slot)measure(player,width,height);
   }
@@ -475,10 +521,17 @@ function toggle(id){
   if($(id).hidden||$(id).disabled)return;
   state[id]=!state[id];
   if(id==='hero'){choose(state.current);return;}
-  if(id==='lighting')share();
+  share();
   invalidate();
 }
-function zoom(by){state.zoom=clamp(state.zoom*by,.6,2.9);invalidate();}
+function resetView(){reset();share();}
+let wheelTimer;
+function zoom(by){
+  state.zoom=+clamp(state.zoom*by,.6,2.9).toFixed(6);
+  clearTimeout(wheelTimer);
+  wheelTimer=setTimeout(share,140);
+  invalidate();
+}
 
 function cinema(on){
   document.body.classList.toggle('cinema',on);
@@ -516,7 +569,8 @@ function start(){
   $('pair').hidden=cast.length<2;
   $('pair').onclick=compare;
   $('choose').onchange=e=>choose(Number(e.target.value));
-  $('reset').onclick=reset;
+  $('still').onclick=photograph;
+  $('reset').onclick=resetView;
   for(const id of ['clay','lighting','rig','eyewear','hero'])$(id).onclick=()=>toggle(id);
   $('previous').onclick=()=>skip(-1);
   $('next').onclick=()=>skip(1);
@@ -524,7 +578,7 @@ function start(){
   $('rate').onclick=slow;
   $('scrub').oninput=e=>seek(Number(e.target.value));
   for(const b of $('framing').children)b.onclick=()=>framing(b.dataset.mode);
-  $('cinema').onclick=()=>cinema(!document.body.classList.contains('cinema'));
+  $('cinema').onclick=()=>{cinema(!document.body.classList.contains('cinema'));share();};
   let drag;
   view.onpointerdown=e=>{
     view.setPointerCapture(e.pointerId);
@@ -532,17 +586,19 @@ function start(){
   };
   view.onpointermove=e=>{
     if(!drag||!view.hasPointerCapture(e.pointerId))return;
-    state.yaw=drag[2]-(e.clientX-drag[0])*.45;
-    state.pitch=clamp(drag[3]+(e.clientY-drag[1])*.31,-47,60);
+    // Snap the input before projection. A saved URL must use exactly the
+    // lens and angles exposed in the viewport, even on subpixel fibres.
+    state.yaw=+(drag[2]-(e.clientX-drag[0])*.45).toFixed(4);
+    state.pitch=+clamp(drag[3]+(e.clientY-drag[1])*.31,-47,60).toFixed(4);
     if(venues[state.mode]){
       state.yaw=clamp(state.yaw,-27,27);
       state.pitch=clamp(state.pitch,-7,12);
-    }
+    }else state.yaw=+(state.yaw%360).toFixed(4);
     invalidate();
   };
-  view.onlostpointercapture=()=>{drag=null;};
+  view.onlostpointercapture=()=>{drag=null;share();};
   view.onwheel=e=>{e.preventDefault();zoom(Math.exp(-.001*e.deltaY));};
-  view.ondblclick=reset;
+  view.ondblclick=resetView;
   document.addEventListener('visibilitychange',()=>{if(document.hidden)play(false);});
   document.addEventListener('keydown',e=>{
     if(e.ctrlKey||e.altKey||e.metaKey||e.target.matches('select')&&e.key!=='Escape')return;
@@ -554,8 +610,9 @@ function start(){
       case 't':framing(state.mode==='theatre'?'portrait':'theatre');break;
       case 'v':framing(state.mode==='garden'?'portrait':'garden');break;
       case 'f':if(venues[state.mode])$('cinema').click();break;
-      case 'escape':cinema(false);break;
+      case 'escape':cinema(false);share();break;
       case 'c':compare();break;
+      case 'p':if(!e.repeat)photograph();break;
       case 's':slow();break;
       case ' ':play(!playing);break;
       case 'g':toggle('clay');break;
@@ -563,7 +620,7 @@ function start(){
       case 'h':toggle('hero');break;
       case 'j':toggle('rig');break;
       case 'e':toggle('eyewear');break;
-      case 'r':reset();break;
+      case 'r':resetView();break;
       case '+':case '=':zoom(1.1);break;
       case '-':zoom(1/1.1);break;
       case ',':skip(-1);break;

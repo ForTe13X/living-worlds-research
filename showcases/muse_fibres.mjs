@@ -140,5 +140,6 @@ export function lightFibres(parts,renderer){
     }
     mesh.material=materials.get(fabric);
   }
-  return ()=>{viewport.value=renderer.domElement.height;};
+  // Each comparison camera may occupy just half the drawing buffer.
+  return gateHeight=>{viewport.value=gateHeight;};
 }

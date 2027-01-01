@@ -172,7 +172,7 @@ export function theatreSet({scene,animations},garden=false){
   const backdrop=print(target,blur);
   const lens=new T.PerspectiveCamera(30,1,.045,35);
   const aim=new T.Vector3(),orbit=new T.Spherical();
-  function rehearse(player,path,state,w,h){
+  function rehearse(player,path,state,w,h,print=null){
     const {stage,studio,contact}=player,{renderer,model}=stage;
     const tick=Math.min(143,state.frame-1);
     const i=Math.floor(tick),a=path[i],b=path[Math.min(i+1,143)];
@@ -201,7 +201,10 @@ export function theatreSet({scene,animations},garden=false){
       mixer.setTime(tick/24);
     }
     const scale=Math.min(1.33,1800/w,1112/h);
-    target.setSize(Math.max(1,Math.round(w*scale)),Math.max(1,Math.round(h*scale)));
+    // The live resolution cap is for motion. A still needs the set and
+    // its depth-dependent blur at the same pixel scale as the performer.
+    if(print)target.setSize(print.x,print.y);
+    else target.setSize(Math.max(1,Math.round(w*scale)),Math.max(1,Math.round(h*scale)));
     player.boots(null,support.value);
     focus.value=orbit.radius;
     const aperture=garden?2.24:2.13;

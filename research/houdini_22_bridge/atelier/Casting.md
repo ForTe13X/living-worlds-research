@@ -10,13 +10,14 @@ For a browser copy, add `--modules "$work/node_modules"` to a cast that exports 
 
 **Compare** pins the current player on the left. Choose another player for the right side. **Figure** uses the same orthographic camera and ground plane for every player. The ruler measures the posed figure. The caption gives the unadorned height at rest. **Portrait** follows the head and adjusts the camera distance for height. Drag to turn, use the wheel to zoom and double-click to reframe. The GLB link always follows the selected player.
 
-The address records the player, framing, frame and optional reference. Open `Casting.html#Anais/figure/61.5/Muse` in the sample company to compare Anaïs with the Muse at the turn. Copy the address while paused to return to the same instant.
+The address records the player, framing, frame, camera angle, zoom, study settings and optional reference. Open `Casting.html#Anais/figure/61.5/Muse` in the sample company to compare Anaïs with the Muse at the turn. Copy the address while paused to return to the same instant.
 
 | Key | Action |
 | --- | --- |
 | Left or right arrow | Previous or next player |
 | C | Start or end a comparison |
 | Space | Play or pause |
+| P | Pause and save a PNG of the current view |
 | Comma or period | Step by a frame |
 | G, J, E | Toggle clay, joints or eyewear |
 | L | Switch between the fitting room and the evening stage |
@@ -25,6 +26,8 @@ The address records the player, framing, frame and optional reference. Open `Cas
 | V | Rehearse in the glasshouse or return to the portrait |
 | F, Esc | Show or leave the 2:1 film view in Theatre or Garden |
 | +, −, R | Zoom in, zoom out or reset the camera |
+
+Use the camera button or press **P** to inspect a pose without the controls or captions. The viewer renders both sides of a comparison together, keeping the current lighting and detail level. The longest edge is up to 3,840 pixels with a total budget of 8.3 megapixels. In the theatre or garden, press **F** first to save the full 2:1 film frame. The PNG comes from the live WebGL model. Use the Karma prints for the film lighting and depth of field.
 
 For a single audition across the two companies, run `python -B showcases/houdini_premiere.py <edition> --character --cast-modules <node_modules>`. The new `Casting.html` at the top of the edition reads each company's original model pages on demand. Keep the two folders in place. Open `Casting.html#RES3-07218/portrait/58/Muse/stage` for an evening comparison with Zara. The moon button changes the light on both players. The address remembers the light when you pause.
 
