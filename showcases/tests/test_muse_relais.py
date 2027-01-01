@@ -42,15 +42,22 @@ class Entrances(unittest.TestCase):
         matrix[2, 3] = -1.0
         matrix[2, 0] = 0.12
         lens = SimpleNamespace(ComputeViewMatrix=lambda: np.eye(4), ComputeProjectionMatrix=lambda: matrix)
-        camera = SimpleNamespace(GetCamera=lambda _: SimpleNamespace(frustum=lens))
-        stage = SimpleNamespace(GetPrimAtPath=lambda name: name)
-        with patch.object(cues, "Walker") as walker:
-            walker.return_value.gaze.side_effect = lambda t: np.array(
-                [[t - 3.03, 0.4, -2], [t - 2.97, 0.4, -2]]
-            )
-            track = cues.eye_path(stage, camera, "Pass2", 3, 4)
-            walker.assert_called_once_with("/World/Pass2/Player")
-            np.testing.assert_allclose(track, [[0.44, 0.3], [0.69, 0.3]])
+        camera = SimpleNamespace(
+            GetCamera=lambda _: SimpleNamespace(frustum=lens, focalLength=0.58, focusDistance=2, fStop=2.8)
+        )
+        player = SimpleNamespace(
+            gaze=lambda t: np.array([[t - 3.03, 0.4, -2], [t - 2.97, 0.4, -2]]),
+            joints=lambda t: np.array([[0.1, 0, -3]]),
+            shoe_parts=lambda t: [np.array([[0, 0.2, -3], [0, 0.001, -2]]) for _ in range(4)],
+        )
+        samples, path = zip(*cues.tracks(player, camera, 3, 4, (2160, 1080)), strict=True)
+        np.testing.assert_allclose(path, [[0.44, 0.3], [0.69, 0.3]])
+        self.assertEqual(samples[0]["world"][3:6], [0, 0.001, -2])
+        np.testing.assert_allclose(samples[0]["marks"][3:6], [950.4, 539.46, 2])
+        self.assertEqual(samples[0]["mm"], 58)
+        player.joints = lambda t: np.array([[0.2, 0.3, 1.0]])
+        with self.assertRaisesRegex(ValueError, "behind"):
+            next(cues.tracks(player, camera, 3, 4, (2160, 1080)))
 
     def test_floor_registration_uses_the_common_support_only(self):
         before = np.array([[1.0, 0.001, 2.0], [1.0, 0.001, 4.0], [2.0, 0.021, 1.0], [-3.0, 0.000, 1.0]])

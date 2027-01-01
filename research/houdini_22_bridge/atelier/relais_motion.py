@@ -97,7 +97,7 @@ class Walker:
             self.eyes @ np.asarray(self.query.ComputeSkinningTransforms(float(t))[self.head]) @ self.world
         )[:, :3]
 
-    def soles(self, t):
+    def shoe_parts(self, t):
         from pxr import Usd
 
         skin = self.query.ComputeSkinningTransforms(float(t))
@@ -114,8 +114,10 @@ class Walker:
                 if not self.cache.GetSkinningQuery(prim).ComputeSkinnedPoints(skin, q, t):
                     raise ValueError("Cannot locate the supporting shoe")
                 both.append(np.array(q))
-        p = np.concatenate(both)
-        return p @ self.world[:3, :3] + self.world[3, :3]
+        return [p @ self.world[:3, :3] + self.world[3, :3] for p in both]
+
+    def soles(self, t):
+        return np.concatenate(self.shoe_parts(t))
 
 
 def match_step(behind, ahead):
@@ -191,21 +193,23 @@ def lens_plan(time, hips, eye, params):
     return origin, target, lens
 
 
-def eye_path(stage, camera, name, start, end):
-    """Measure the projected eye line in the saved camera, including each player's floor offset."""
-    from .sitting import Pinhole
+def tracks(player, camera, first, last, size):
+    """Measure the dressed skeleton, eyes and shoe support in the saved gate."""
+    from .continuity import camera_record
 
-    player = Walker(stage.GetPrimAtPath(f"/World/{name}/Player"))
-    result = []
-    for frame in range(start, end + 1):
-        lens = camera.GetCamera(frame).frustum
-        # Coordinates normalised to the gate, independent of print resolution.
-        gate = Pinhole.from_usd(lens.ComputeViewMatrix(), lens.ComputeProjectionMatrix(), (1, 1))
-        xy, depth = gate.project(player.gaze(frame) * 1000.0)
-        if (depth <= 0).any() or not np.isfinite(xy).all():
-            raise ValueError(f"Invalid eye line at frame {frame}")
-        result.append(np.round(xy.mean(0), 7).tolist())
-    return result
+    for tick in range(first, last + 1):
+        # Use a real point of the deformed outsole or heel. The lowest
+        # vertex can change as the shoe rolls. Its height is clearance,
+        # not the trajectory of a fixed marker or a measure of pressure.
+        feet = [p[p[:, 1].argmin()] for p in player.shoe_parts(tick)]
+        xyz = np.vstack((player.joints(tick), feet, player.gaze(tick)))
+        if not np.isfinite(xyz).all():
+            raise ValueError(f"Invalid body measurement at frame {tick}")
+        record = camera_record(camera.GetCamera(tick), np.column_stack((xyz, np.ones(len(xyz)))), size)
+        record["world"] = xyz.round(8).ravel().tolist()
+        marks = np.reshape(record["marks"], (-1, 3))
+        centre = marks[-2:, :2].mean(0) / size
+        yield record, centre.round(7).tolist()
 
 
 def frame_gate(camera):

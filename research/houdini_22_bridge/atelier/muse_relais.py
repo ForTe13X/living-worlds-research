@@ -154,7 +154,7 @@ def graph(folder, roster, args):
     return karma
 
 
-def exposures(folder, stage):
+def exposures(folder, stage, size):
     """A light layer per entrance spares husk five invisible hero rigs."""
     from pxr import Usd, UsdGeom
 
@@ -162,17 +162,32 @@ def exposures(folder, stage):
     if not camera or stage.GetCompositionErrors():
         raise ValueError("The travelling camera could not be composed")
     settings = stage.GetMetadata("renderSettingsPrimPath")
+    if UsdGeom.GetStageMetersPerUnit(stage) != 1 or UsdGeom.GetStageUpAxis(stage) != UsdGeom.Tokens.y:
+        raise ValueError("Expected the theatre in metres with Y up")
     entrances, centres = [], []
+    survey = {"size": size, "names": [], "frames": []}
     for key, start, end in cues.marks():
         actor = stage.GetPrimAtPath("/World/" + key + "/Player")
         cast = actor.GetVariantSet("player").GetVariantSelection()
         if not cast or actor.GetVariantSet("detail").GetVariantSelection() != "Hero":
             raise ValueError("Missing the print model on " + key)
         entrances.append({"player": cast, "first": start, "last": end})
-        centres.extend(cues.eye_path(stage, camera, key, start, end))
+        player = cues.Walker(actor)
+        names = [*player.names, "sole.L", "sole.R", "heel.L", "heel.R", "gaze.L", "gaze.R"]
+        if len(set(names)) != 110 or (survey["names"] and survey["names"] != names):
+            raise ValueError("Incompatible joint order in " + key)
+        survey["names"] = names
+        for sample, centre in cues.tracks(player, camera, start, end, size):
+            sample["player"] = cast
+            survey["frames"].append(sample)
+            centres.append(centre)
         path = folder / f"{key}.usda"
         one = Usd.Stage.CreateNew(path.as_posix())
         one.GetRootLayer().subLayerPaths = ["./Theatre.usdc"]
+        # The physical scale and up axis are stage metadata. USD will
+        # read neither one from the theatre sublayer when opening a pass.
+        UsdGeom.SetStageMetersPerUnit(one, UsdGeom.GetStageMetersPerUnit(stage))
+        UsdGeom.SetStageUpAxis(one, UsdGeom.GetStageUpAxis(stage))
         if settings:
             one.SetMetadata("renderSettingsPrimPath", settings)
         one.SetStartTimeCode(start)
@@ -183,6 +198,7 @@ def exposures(folder, stage):
             if other != key:
                 one.OverridePrim("/World/" + other).SetActive(False)
         one.GetRootLayer().Save()
+    take.write(folder / "Blocking.json", survey)
     return entrances, centres
 
 
@@ -239,7 +255,7 @@ def prepare(folder, args):
     layer = folder / "Theatre.usdc"
     solaris.save_stage(karma, layer, end_frame=COUNT, keep_assets=True)
     stage = Usd.Stage.Open(layer.as_posix())
-    entrances, centres = exposures(folder, stage)
+    entrances, centres = exposures(folder, stage, (args.width, args.width // 2))
     sound = effects(folder, stage, args.score)
     shutil.copyfile(Path(__file__).with_name("Relais.md"), folder / "Notes.md")
     return take.fixed(
@@ -260,6 +276,7 @@ def prepare(folder, args):
             "players": [entry["player"] for entry in entrances],
             "entrances": entrances,
             "centres": centres,
+            "blocking": "Blocking.json",
             "component_sha256": component,
             "finish": "CloseUp",
         },
