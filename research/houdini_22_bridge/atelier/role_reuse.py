@@ -72,18 +72,35 @@ def previous(data, component, stamp, houdini):
     return data
 
 
-def fitting(role):
-    controls = json.dumps(role_book.record(role), sort_keys=True, allow_nan=False, separators=(",", ":"))
+def fitting(role, *, design=False):
+    data = role_book.record(role)
+    if design:
+        # Only the performance variants read these controls. Keep the
+        # entire head, body, wardrobe and identity in the detail key.
+        del data["animation_profile"]
+    controls = json.dumps(data, sort_keys=True, allow_nan=False, separators=(",", ":"))
     return hashlib.sha256(controls.encode("utf8")).hexdigest()
 
 
 def restore(previous, source, folder, role, level, size, info, *, exchange):
-    """Only copy known output paths. The director, index and browser cards are always rebuilt."""
+    """Copy complete matches. Return a verified detail source for a motion-only edit."""
     old = previous.get("players", {}).get(role.key)
-    if not old or info["fit_sha256"] != old.get("fit_sha256"):
+    if not old:
         return
     name = f"Actor-{role.key}"
-    assets = {"layer": "Players/" + name + ".usdc"}
+    layer = "Players/" + name + ".usdc"
+    if info["fit_sha256"] != old.get("fit_sha256"):
+        if not old.get("design_sha256") or old["design_sha256"] != info.get("design_sha256"):
+            return
+        if (
+            not take.local_entry(source, folder, layer)
+            or layer not in previous["files"]
+            or not take.match(source, {layer: previous["files"][layer]})
+        ):
+            raise ValueError(f"Fitting changed for {role.key}")
+        info["reused"] = ["detail"]
+        return source / layer
+    assets = {"layer": layer}
     model = old.get("glb", {}) if previous.get("exchange_sha256") == exchange else {}
     if level != "none" and model.get("detail") == level and model.get("skin_size") == size:
         if model["file"] != name + ".glb" or model["joints"] != 104:

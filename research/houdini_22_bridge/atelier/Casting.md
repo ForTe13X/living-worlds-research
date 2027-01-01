@@ -164,6 +164,8 @@ python -B $run --out-dir "$work/Second" cast --component $component --roles "$wo
 
 A matching component, Houdini build, fitting code, survey tables and resolved measurements allow the corresponding USD layer to be copied with its checksum verified. A change to the GLB exporter, enamel illumination, requested resolution or detail rebuilds the GLB from the fitted USD. Adjusting the camera or curtains in *Le relais* leaves both reusable. The browser cards, player menu and director are always fresh. See `players` in `manifest.json` for the files reused. The original and new deliveries have independent files.
 
+If only `animation_profile` changes, the entry reports `"reused": ["detail"]`. The builder reads the verified Stage and Hero geometry from the previous USD, then solves the performance again. This includes the walk, facial timing, colour changes and knee folds. Both detail levels live in the new actor file. Changes to the body, face, costume or hair require a new fit. The first run with an older company that has no `design_sha256` also fits the actor again when the performance changes.
+
 When a new walk or costume needs a fresh model, both exporters can still use the three skin maps in an earlier GLB. Match the player ID and atlas resolution. For an 8K close-up, give `cast-models` the previous Hero export.
 
 ```powershell

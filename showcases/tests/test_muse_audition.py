@@ -116,6 +116,48 @@ class Audition(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Unsealed"):
                 warm(*request)
 
+    def test_motion_reuses_only_the_verified_detail_variants(self):
+        from dataclasses import replace
+
+        from atelier import role_reuse, take
+
+        actor = role_sheet.role({"role_id": "King"})
+        change = replace(actor, walk=replace(actor.walk, arm_swing_deg=30.0), smile=0.16, brow=-0.2)
+
+        def keys(role):
+            return {
+                "fit_sha256": role_reuse.fitting(role),
+                "design_sha256": role_reuse.fitting(role, design=True),
+            }
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            old, new = root / "First", root / "Replay"
+            layer = old / "Players" / "Actor-King.usdc"
+            layer.parent.mkdir(parents=True)
+            layer.write_bytes(b"Original")
+            previous = {"players": {actor.key: keys(actor)}, "files": take.sealed(old)}
+
+            def source(role):
+                info = keys(role)
+                path = role_reuse.restore(previous, old, new, role, "Stage", 4096, info, exchange="paint")
+                return path, info.get("reused")
+
+            self.assertEqual(source(change), (layer, ["detail"]))
+            self.assertFalse(new.exists())
+            for role in (
+                replace(change, age=change.age + 1),
+                replace(change, face=replace(change.face, eye_spacing=0.85)),
+                replace(change, build=replace(change.build, waist=0.5)),
+                replace(change, vest=(0.1, 0.2, 0.3)),
+            ):
+                self.assertEqual(source(role), (None, None))
+            layer.write_bytes(b"Changed")
+            with self.assertRaisesRegex(ValueError, "changed"):
+                source(change)
+            del previous["players"][actor.key]["design_sha256"]
+            self.assertEqual(source(change), (None, None))
+
     def test_refit_reuses_only_matching_models_and_checks_the_copy(self):
         from unittest.mock import patch
 

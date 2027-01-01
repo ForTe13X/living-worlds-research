@@ -275,8 +275,8 @@ def glb(source, path, role, level, skin_size, *, reuse=None, archive=None):
     }
 
 
-def build(path, component, role, levels=("Stage", "Hero")):
-    from pxr import Usd, UsdGeom
+def build(path, component, role, levels=("Stage", "Hero"), *, design_from=None):
+    from pxr import Sdf, Usd, UsdGeom
 
     from . import muse_blocking, role_drape
 
@@ -306,9 +306,18 @@ def build(path, component, role, levels=("Stage", "Hero")):
         if val not in v.GetVariantSet(k).GetVariantNames() or not v.SetSelection(k, val):
             raise ValueError(f"Missing {k}={val} on the selected actor")
     details = v.AddVariantSet("detail", Usd.ListPositionFrontOfPrependList)
+    previous = Sdf.Layer.OpenAsAnonymous(str(design_from)) if design_from else None
     for level in levels:
         details.AddVariant(level)
         details.SetVariantSelection(level)
+        if previous is not None:
+            # Copy only the root detail variants. Walk-specific cloth
+            # lives below performance=Promenade and is always re-solved.
+            key = actor.GetPath().AppendVariantSelection("detail", level)
+            if not previous.GetPrimAtPath(key) or not Sdf.CopySpec(previous, key, stage.GetRootLayer(), key):
+                raise ValueError(f"Missing {level} fitting for {role.key}")
+            print(f"Reusing {role.name}  {level}  geometry", flush=True)
+            continue
         print(f"Fitting {role.name}  {level}", flush=True)
         with Usd.EditContext(stage, stage.GetSessionLayer()):
             fit = actor.GetChild("Face").GetChild("Mask").GetCustomDataByKey("casting:frame")
@@ -480,13 +489,16 @@ def publish(folder, args):
         path = output / f"Actor-{role.key}.usdc"
         info = {
             "fit_sha256": role_reuse.fitting(role),
+            "design_sha256": role_reuse.fitting(role, design=True),
             "name": role.name,
             "layer": path.relative_to(folder).as_posix(),
             "unmade": list(role.unmade),
         }
-        role_reuse.restore(old, args.reuse, folder, role, args.glb, args.skin_size, info, exchange=exchange)
-        if "reused" not in info:
-            build(path, folder / layer, role)
+        design_from = role_reuse.restore(
+            old, args.reuse, folder, role, args.glb, args.skin_size, info, exchange=exchange
+        )
+        if "layer" not in info.get("reused", ()):
+            build(path, folder / layer, role, design_from=design_from)
         if args.glb != "none" and "glb" not in info:
             info["glb"] = glb(
                 path, path.with_suffix(".glb"), role, args.glb, args.skin_size,
