@@ -131,7 +131,7 @@ class Scene:
                         "sheenRoughnessFactor": src.GetInput("fuzz_roughness").Get(),
                     },
                 )
-            if path.name == "Chestnut":
+            if path.name in ("Chestnut", "ChestnutComb"):
                 extension("KHR_materials_specular", {"specularFactor": 0.26})
                 mat["pbrMetallicRoughness"]["roughnessFactor"] = 0.705
             if texture is not None:

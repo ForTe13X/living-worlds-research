@@ -131,6 +131,16 @@ class Component(unittest.TestCase):
         self.assertTrue(np.all((extra >= 0) & (extra < widths[ids])))
         np.testing.assert_allclose(extra[:, -1], 0.0)
 
+        # A closed ring has no special last edge. Travel follows the
+        # actual length, even when the guide samples are uneven.
+        t = np.arange(48) * (2 * np.pi / 48)
+        ring = np.column_stack([np.sin(t), np.zeros_like(t), np.cos(t)]) * 0.005
+        centre = np.array([[0, 0, 0], [0, 0.047, 0], [0, 0.141, 0]])
+        field = muse_wisps.comb_chart(centre[:, None] + ring[None], 83)
+        np.testing.assert_allclose(np.diff(field[:, 0, 2]), [1, 2])
+        edges = np.linalg.norm(field - np.roll(field, 1, axis=1), axis=2)
+        self.assertLess(float(edges.max() / edges.min()), 1.7)
+
     def test_tie_follows_the_shirt_without_stretching_its_centreline(self):
         import numpy as np
         from atelier import muse_dress as tie

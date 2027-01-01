@@ -12,7 +12,7 @@ class Network:
 
     def __init__(self, stage, finish):
         self.stage = stage
-        self.path = "/Looks/" + finish + "/"
+        self.path = (finish if finish.startswith("/") else "/Looks/" + finish) + "/"
         self.surface = UsdShade.Shader.Get(stage, self.path + "surface")
         self.pigment = UsdShade.Shader.Get(stage, self.path + "pigment").GetOutput("out")
 

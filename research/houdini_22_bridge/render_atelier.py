@@ -79,7 +79,7 @@ def arguments(argv=None):
     component.add_argument(
         "--tailored",
         action="store_true",
-        help="Include a close-up finish with the tie fitted to the blouse",
+        help="Include the close-up sculpt, combed Hero hair and the fitted tie",
     )
     pair = studies.add_parser("pair", help="Export Le sourire with both animated characters in one GLB")
     pair.add_argument("--smile", type=Path, required=True, help="Sealed Le sourire shot or delivery")

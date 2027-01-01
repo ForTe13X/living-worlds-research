@@ -378,6 +378,8 @@ def refine(stage, *, tailored=False):
                         select("styling", style)
                         with styles.GetVariantEditContext():
                             muse_wisps.hair(actor, style == "Fedora", pivot)
+                            if tailored:
+                                muse_wisps.comb(actor)
         light_response(actor)
         if tailored:
             from . import muse_dress

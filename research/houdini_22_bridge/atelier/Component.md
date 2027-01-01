@@ -53,7 +53,7 @@ python -B research/houdini_22_bridge/render_atelier.py --out-dir "E:/Takes/Compo
 
 Add `--close-up` to build the two finishes. Omit `--doublure` and its path to package just the actor.
 
-Use `--tailored` to include the close-up finish with the knot fitted to the blouse. On **cut → Studio** and **finish → CloseUp**, switch **tieFit** between **Fitted** and **Raised** to compare against the earlier costume in exactly the same pose. The short blade stays under the waistcoat when the hair is loose. The fedora look keeps both free blades and their wind shapes.
+Use `--tailored` to include the close-up finish with the knot fitted to the blouse. Both **Hero** looks also carry a fine directional grain along each lock, in the resting hair coordinates so the highlight follows the head and the breeze. On **cut → Studio** and **finish → CloseUp**, switch **tieFit** between **Fitted** and **Raised** to compare against the earlier costume in exactly the same pose. The short blade stays under the waistcoat when the hair is loose. The fedora look keeps both free blades and their wind shapes.
 
 ## Inspect the moving figure
 
