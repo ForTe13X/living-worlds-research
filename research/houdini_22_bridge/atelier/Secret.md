@@ -35,3 +35,15 @@ python -B research/houdini_22_bridge/render_atelier.py --out-dir E:/Takes/Secret
 ```
 
 The first command records footsteps from that performance. To add music, include `--score` with a six-second stereo PCM16 WAV at 48 kHz in the first command.
+
+## Compare registered surfaces
+
+In the local première choose a surface above the title, then drag the divider. The left side shows the selected print and the right side the film. A selection between prints goes to the nearest available frame. Use **J** to see a point through the skin or **Z** to follow it at full detail. Play returns to the film. A link ending in `#secret/83/clay` opens that comparison directly.
+
+These commands make a set for a published edition. The print reads the frozen USD motion, renders a small material override in the film’s own gate and checks the shader against the source in the take. A normal still without `--surface` uses the larger 3840 × 1920 gate. Rebuild the local première after all three folders and the film have been delivered.
+
+```powershell
+foreach ($surface in 'Clay', 'Bare', 'Groom') {
+    python -B research/houdini_22_bridge/render_atelier.py --out-dir "E:/Edition/Le-Secret-$surface" stills --take E:/Takes/Secret --frames 10,60,83,134 --surface $surface.ToLowerInvariant()
+}
+```

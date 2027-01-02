@@ -44,6 +44,8 @@ class StudioStills(unittest.TestCase):
             args = render_atelier.arguments(
                 ["--out-dir", str(out), "stills", "--take", str(source), "--frames", "61,143"]
             )
+            with self.assertRaisesRegex(ValueError, "Le secret"):
+                stills.plan(source, "61", surface="clay")
             before = take.sealed(source)
             printed = []
 

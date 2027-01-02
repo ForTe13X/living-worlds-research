@@ -651,13 +651,14 @@ class Programme:
         ]
         return record, files
 
-    def print_set(self, folder, *, shot=None, release=None, take="doublure"):
+    def print_set(self, folder, *, shot=None, release=None, take="doublure", surface=None, negative=None):
         stem, count, size = muse_cut.STILLS[take]
         if not (folder / "manifest.json").is_file():
             return {}
         photos = manifest(folder / "manifest.json")
         if (
             photos.get("take") != take
+            or photos.get("surface") != surface
             or not photos.get("source_shoot_sha256")
             or (shot and photos.get("source_shoot_sha256") != shot)
             or (
@@ -665,6 +666,14 @@ class Programme:
             )
         ):
             raise ValueError("Different take for the studio prints")
+        if surface:
+            size = negative["width"], negative["height"]
+            if (
+                photos.get("finish_source_sha256") != negative["files"]["source/atelier/secret_set.py"]
+                or any(photos.get(key) != negative[key] for key in ("width", "height", "samples", "houdini"))
+                or "frames" not in photos
+            ):
+                raise ValueError("The surface print differs from the film gate or shader")
         if "frames" in photos:
             selection = photos["frames"]
             if (
@@ -1196,6 +1205,27 @@ class Programme:
             w, h = muse_cut.STILLS[study][2]
             entry.update(stills=stills, stillSize=(w, h))
             entry["files"].extend([f"{label} {f:03d} · {w} × {h}", url] for f, url in stills.items())
+
+        if study == "secret":
+            surfaces = {}
+            for key in muse_cut.SURFACES:
+                prints = self.print_set(
+                    self.root / (folder.name + "-" + key.capitalize()),
+                    shot=info["files"]["shoot.json"],
+                    release=info["component_sha256"],
+                    take=study,
+                    surface=key,
+                    negative=info,
+                )
+                if prints:
+                    surfaces[key] = prints
+            if surfaces:
+                if set(surfaces) != set(muse_cut.SURFACES) or len({tuple(p) for p in surfaces.values()}) != 1:
+                    raise ValueError("Supply the same frames for all three print surfaces")
+                entry["surfaces"] = surfaces
+                for key, prints in surfaces.items():
+                    label = "Bare head" if key == "bare" else key.capitalize()
+                    entry["files"].extend([f"{label} {f:03d} · PNG", url] for f, url in prints.items())
 
     def casting_page(self, companies, *, prefix="", film=None):
         """Keep inspection links on the precise company that played the scene."""

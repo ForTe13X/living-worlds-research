@@ -21,6 +21,8 @@ from env_and_lock import (
 
 
 def arguments(argv=None):
+    from showcases.muse_cut import SURFACES
+
     root = argparse.ArgumentParser(description=__doc__)
     root.add_argument("--hfs", type=Path)
     root.add_argument("--out-dir", type=Path, required=True)
@@ -278,6 +280,7 @@ def arguments(argv=None):
     stills = studies.add_parser("stills", help="Print large stills from the photographed studio stage")
     stills.add_argument("--take", required=True, type=Path, help="Camera take with shoot.json")
     stills.add_argument("--frames", required=True, help="Original frame numbers, e.g. 61,92,143")
+    stills.add_argument("--surface", choices=SURFACES, help="Print a Le secret surface in the original film gate")
     stills.add_argument("--resume", action="store_true", help="Continue the same print selection")
     stills.add_argument("--threads", type=int, help="CPU thread limit for husk")
     stills.add_argument("--optix-only", action="store_true", help="Use only OptiX devices in Karma XPU")
@@ -631,7 +634,7 @@ def arguments(argv=None):
         if args.resume and not (args.out_dir / "Print.json").is_file():
             root.error("Resume an unfinished print directory")
         try:
-            stills.plan(args.take, args.frames)
+            stills.plan(args.take, args.frames, surface=args.surface)
         except (KeyError, OSError, TypeError, ValueError) as exc:
             root.error("Invalid camera take or frame selection: " + str(exc))
         return args
@@ -1420,6 +1423,7 @@ def main():
             threads=args.threads,
             optix_only=args.optix_only,
             resume=args.resume,
+            surface=args.surface,
         )
         print(f"Stills ready at {folder}", flush=True)
     elif args.study == "reprint":

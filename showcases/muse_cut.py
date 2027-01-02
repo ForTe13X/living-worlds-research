@@ -22,6 +22,9 @@ REELS = {
 }
 
 
+# Order follows the physical surface selector after the filmed material.
+SURFACES = ("clay", "bare", "groom")
+
 # The stills retain the original camera and gate for each film.
 STILLS = {
     "relais": ("Le-Relais", 144, (3840, 1920)),

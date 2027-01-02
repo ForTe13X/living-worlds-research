@@ -262,7 +262,7 @@ main {
 #match:not([data-return])::after { content:"→"; color:var(--gold); }
 .takeLine:has(#match[data-return]) { min-height:34px; }
 #sittingLink::after { content:"→"; color:var(--gold); }
-#edition, #pairing, #sittingLink, #match {
+#surface, #edition, #pairing, #sittingLink, #match {
   font: 14px/1.4 "Segoe UI", system-ui, sans-serif;
   border: 0;
   border-bottom: 1px solid var(--rule);
@@ -272,8 +272,8 @@ main {
   max-width: 100%;
   cursor: pointer;
 }
-#edition:hover, #pairing:hover, #sittingLink:hover, #match:hover { color: var(--gold); border-color: var(--gold); }
-@media (pointer: coarse) { #edition, #pairing, #sittingLink, #match { min-height: 44px; font-size: 16px; } }
+#surface:hover, #edition:hover, #pairing:hover, #sittingLink:hover, #match:hover { color: var(--gold); border-color: var(--gold); }
+@media (pointer: coarse) { #surface, #edition, #pairing, #sittingLink, #match { min-height: 44px; font-size: 16px; } }
 h1 {
   font: normal clamp(47px, 4.3vw, 76px)/1.07 var(--serif);
   letter-spacing: -.045em;
@@ -821,6 +821,12 @@ dialog p { color: var(--stone); font-size: 15px; margin: 18px 0 24px; }
       <div id="kind" class="label"></div>
       <a id="match" hidden></a>
       <a id="sittingLink" hidden></a>
+      <select id="surface" aria-label="Compare a print surface with the film" hidden>
+        <option value="">Film</option>
+        <option value="clay">Clay</option>
+        <option value="bare">Bare head</option>
+        <option value="groom">Groom</option>
+      </select>
       <select id="edition" aria-label="Full film or individual shot" hidden></select>
     </div>
     <h1 id="title" aria-live="polite"></h1>
@@ -953,6 +959,19 @@ function current(button, selected) {
 const finishes = byId("finishes"), wipe = byId("finishWipe");
 const exposure = n => entry.exposures?.[n - 1] ?? n;
 let finish = "latest", splitFilm = false;
+const surface = byId("surface");
+function surfaceFrame(i) {
+  return entry.surfaces?.[surface.value]?.[i + 1];
+}
+surface.onchange = () => {
+  // Take both images from one shutter. Snap to the nearest photographed
+  // pose only when the requested surface has no print on the current frame.
+  const n = positions[id];
+  const candidates = Object.keys(entry.surfaces[surface.value] || {}).map(Number);
+  const frame = candidates.sort((a,b) => Math.abs(a-n) - Math.abs(b-n))[0] || n;
+  if (surface.value && (wipe.valueAsNumber === 0 || wipe.valueAsNumber === 100)) wipe.value = 50;
+  hold(frame);
+};
 // The overview tracks the same part of the negative on both sides of
 // the wipe. Keep the point in image space through a jog or a resize.
 const glass = byId("loupe"), field = byId("framing"), panel = byId("screen");
@@ -969,7 +988,7 @@ function choosePoint(samePair) {
   point.replaceChildren();
   if (data) {
     for (const [i,label] of data.labels.entries()) point.add(new Option(label, i));
-    const preferred = data.labels.indexOf(keep);
+    const preferred = data.labels.indexOf(keep || (data.labels.includes("Right upper lid") ? "Right iris" : ""));
     point.selectedIndex = preferred !== -1 ? preferred
       : Math.max(0, data.labels.findIndex(label => /Chin$|Right wrist$|^Index$/.test(label)));
   }
@@ -1084,7 +1103,7 @@ function focusPoint() {
   return source.centres?.[i] || [.5,.42];
 }
 function sourceAt(work, i) {
-  return (zoomed && work.movie && work.stills?.[i + 1]) || work.frames[i];
+  return (zoomed && work.movie && !surfaceFrame(i) && work.stills?.[i + 1]) || work.frames[i];
 }
 function alignCrop() {
   if (!zoomed) return drawMarks();
@@ -1093,7 +1112,7 @@ function alignCrop() {
   const n = positions[id];
   const mode = panel.dataset.finish;
   const native = entry.exposures ? (mode === "filmed" ? 3888 : entry.widths[n - 1])
-    : entry.stills?.[n] ? entry.stillSize?.[0] ?? 3888 : entry.size[0];
+    : entry.stills?.[n] && !surfaceFrame(n - 1) ? entry.stillSize?.[0] ?? 3888 : entry.size[0];
   const w = Math.max(native, box.width), h = w * entry.size[1] / entry.size[0];
   const [cx, cy] = focusPoint();
   const x = Math.max(0, Math.min(w - box.width, Math.round(w * cx - box.width / 2)));
@@ -1160,32 +1179,34 @@ field.onkeydown = e => {
 new ResizeObserver(alignCrop).observe(panel);
 
 function partnerAt(i) {
-  return sittingFilm(id) ? sourceAt(programme[sittingFilm(id).first], i) : entry.filmed?.[i];
+  return sittingFilm(id) ? sourceAt(programme[sittingFilm(id).first], i) : surfaceFrame(i) || entry.filmed?.[i];
 }
 
 function comparePrints() {
   const screen = byId("screen");
   const i = positions[id] - 1;
   const partner = partnerAt(i);
-  const mode = sittingFilm(id) ? (splitFilm ? "split" : id === sittingFilm(id).first ? "filmed" : "latest")
+  const pass = surfaceFrame(i);
+  if (!pass) surface.value = "";
+  const mode = pass ? "split" : sittingFilm(id) ? (splitFilm ? "split" : id === sittingFilm(id).first ? "filmed" : "latest")
     : partner ? finish : "latest";
   const cut = mode === "split" ? wipe.valueAsNumber : mode === "filmed" ? 100 : 0;
   screen.dataset.finish = mode;
   screen.style.setProperty("--cut", cut + "%");
   wipe.hidden = mode !== "split";
   const revised = sittingFilm(id)?.last === "visage";
-  const left = revised ? "Original" : "Filmed";
-  const right = revised ? "Revised" : "Close-up";
+  const left = pass ? surface.selectedOptions[0].text : revised ? "Original" : "Filmed";
+  const right = pass ? "Film" : revised ? "Revised" : "Close-up";
   wipe.setAttribute("aria-label", "Compare " + left.toLowerCase() + " and " + right.toLowerCase() + " finishes");
   wipe.setAttribute("aria-valuetext", cut + "% " + left.toLowerCase() + " on the left, " +
     (100 - cut) + "% " + right.toLowerCase() + " on the right");
-  finishes.hidden = !partner;
+  finishes.hidden = !partner || !!pass;
   for (const button of finishes.children) {
     button.setAttribute("aria-pressed", button.dataset.finish === mode);
     if (button.dataset.finish === "filmed") button.textContent = left;
     if (button.dataset.finish === "latest") button.textContent = right;
   }
-  mate.hidden = !partner || mode === "latest" || (entry.movie && !splitFilm);
+  mate.hidden = !partner || mode === "latest" || (entry.movie && !splitFilm && !pass);
   if (entry.movie) return;
   const model = mode === "filmed" ? entry.original : entry.rehearsal;
   byId("onSet").hidden = !model;
@@ -1337,7 +1358,7 @@ function hold(frame = positions[id], keepPoster = false) {
   stop();
   report("");
   count(frame);
-  if (sittingFilm(id)) comparePrints();
+  if (sittingFilm(id) || entry.surfaces) comparePrints();
   const source = sourceAt(entry, positions[id] - 1);
   alignCrop();
   if (still.getAttribute("src") !== source) still.src = source;
@@ -1364,7 +1385,8 @@ function play() {
   if (!entry.movie) return;
   if (running) return hold();
   inspectPrint(false);
-  if (splitFilm) {
+  if (splitFilm || surface.value) {
+    surface.value = "";
     splitFilm = false;
     comparePrints();
   }
@@ -1619,7 +1641,7 @@ function sitting(name) {
   prints();
 }
 function select() {
-  const fragment = /^#([^/]+)(?:\/(\d+))?$/.exec(location.hash);
+  const fragment = /^#([^/]+)(?:\/(\d+)(?:\/(clay|bare|groom))?)?$/.exec(location.hash);
   const key = fragment?.[1];
   const target = Number(fragment?.[2]);
   const work = programme[key];
@@ -1628,8 +1650,10 @@ function select() {
   const showFigure = key === "muse-figure" && !!programme.muse.figure;
   const next = showFigure ? "muse" : Object.hasOwn(programme, key) ? key : order[0];
   const pose = showFigure || programme.muse.figureOnly ? "figure" : pair.dataset.view === "figure" ? "both" : pair.dataset.view;
+  const finishKey = pinned && work.surfaces?.[fragment[3]]?.[at] ? fragment[3] : "";
   if (id === next) {
     if (pinned) {
+      surface.value = finishKey;
       if (archive.open) archive.close();
       hold(at);
     }
@@ -1650,6 +1674,8 @@ function select() {
   }
   id = next;
   entry = programme[id];
+  surface.hidden = !entry.surfaces;
+  surface.value = finishKey;
   glass.hidden = !entry.frames || !!entry.mate;
   choosePoint(samePair);
   if (pinned) {
@@ -1846,7 +1872,7 @@ archive.onclick = event => {
 document.addEventListener("keydown", event => {
   if (event.target === point && !/^[jz]$/i.test(event.key)) return;
   if (event.target === wipe && /^(Arrow|Home|End|Page)/.test(event.key)) return;
-  if (event.target === pairing || event.target === edition || archive.open || event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey) return;
+  if (event.target === surface || event.target === pairing || event.target === edition || archive.open || event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey) return;
   const key = event.key.toLowerCase();
   if (key === "j" && !chart.hidden) {
     event.preventDefault();

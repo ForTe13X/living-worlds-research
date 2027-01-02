@@ -4,14 +4,18 @@
 from __future__ import annotations
 
 import json
+from contextlib import contextmanager
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 
-from showcases.muse_cut import STILLS
+from showcases.muse_cut import STILLS, SURFACES
 from showcases.showcase_media import parse_frames
 
 from . import take
 
 
-def plan(source, selection):
+def plan(source, selection, *, surface=None):
     path = source / "shoot.json"
     stamp = take.digest(path)
     info = json.loads(path.read_bytes())
@@ -38,13 +42,71 @@ def plan(source, selection):
     recipe.update(
         study="stills", take=study, source_shoot_sha256=stamp, width=w, height=h, samples=352, frames=frames
     )
+    if surface is not None:
+        if study != "secret" or surface not in SURFACES:
+            raise ValueError("Choose a Le secret take for a print surface")
+        # The normal folio uses a larger gate. For a direct comparison
+        # use the pixel grid and path sample count of the film itself.
+        recipe.update(surface=surface, width=info["width"], height=info["height"], samples=info["samples"])
+        code = "source/atelier/secret_set.py"
+        recipe["finish_source_sha256"] = take.digest(Path(__file__).with_name("secret_set.py"))
+        if recipe["finish_source_sha256"] != info["inputs"].get(code):
+            raise ValueError("The surface shader differs from the photographed take")
     return recipe, info
 
 
+@contextmanager
+def plate_stage(source, folder, recipe):
+    """Author a tiny material override above the exact photographed performance."""
+    path = source / "Theatre.usdc"
+    if "surface" not in recipe:
+        yield path
+        return
+
+    from pxr import Usd
+
+    from . import secret_set
+
+    with TemporaryDirectory(dir=folder, prefix="Surface-") as work:
+        proof = Path(work) / "Surface.usdc"
+        stage = Usd.Stage.CreateNew(proof.as_posix())
+        layer = stage.GetRootLayer()
+        layer.subLayerPaths = [path.resolve().as_posix()]
+        # Stage metrics and timing belong on the new root, even though
+        # geometry, camera, shutter and animation remain on the negative.
+        negative = stage.GetLayerStack(includeSessionLayers=False)[1]
+        for key in (
+            "upAxis",
+            "metersPerUnit",
+            "renderSettingsPrimPath",
+            "startTimeCode",
+            "endTimeCode",
+            "framesPerSecond",
+            "timeCodesPerSecond",
+        ):
+            if negative.pseudoRoot.HasInfo(key):
+                stage.SetMetadata(key, negative.pseudoRoot.GetInfo(key))
+        secret_set.develop(stage, SimpleNamespace(proof=SURFACES.index(recipe["surface"]) + 1))
+        if stage.GetCompositionErrors() or not layer.Save():
+            raise ValueError("Could not compose the print surface")
+        del layer, stage
+        yield proof
+
+
 def publish(
-    folder, source, selection, husk, lock, version, *, threads=None, optix_only=False, resume=False
+    folder,
+    source,
+    selection,
+    husk,
+    lock,
+    version,
+    *,
+    threads=None,
+    optix_only=False,
+    resume=False,
+    surface=None,
 ):
-    recipe, shot = plan(source, selection)
+    recipe, shot = plan(source, selection, surface=surface)
     if recipe["houdini"] != version or folder.resolve().is_relative_to(source):
         raise ValueError("Use the original Houdini version and a separate print directory")
     pending = folder / "Print.json"
@@ -72,17 +134,18 @@ def publish(
     if not resume:
         take.write(pending, recipe)
     camera = dict(shot, width=recipe["width"], height=recipe["height"], samples=recipe["samples"])
-    take.plates(
-        folder,
-        camera,
-        husk,
-        recipe["frames"],
-        lock,
-        threads,
-        1,
-        optix_only=optix_only,
-        stage=source / "Theatre.usdc",
-    )
+    with plate_stage(source, folder, recipe) as stage:
+        take.plates(
+            folder,
+            camera,
+            husk,
+            recipe["frames"],
+            lock,
+            threads,
+            4 if surface else 1,
+            optix_only=optix_only,
+            stage=stage,
+        )
     index = json.loads((folder / "plates.json").read_bytes())
     if set(index) != {f"frames/shot.{f:04d}.png" for f in recipe["frames"]} or not take.match(
         folder, index

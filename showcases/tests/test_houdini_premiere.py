@@ -1266,6 +1266,10 @@ class PremiereTests(unittest.TestCase):
             names = survey["names"][:]
             if study == "papillon":
                 names[104:104] = premiere.muse_marks.PAPER
+            elif study == "secret":
+                names[104:104] = premiere.muse_marks.REACTION
+                items["source/atelier/secret_set.py"] = b"surface"
+                solo.update(samples=64, houdini="22")
             point = {k: v[:3] * len(names) for k, v in row.items()}
             one = dict(survey, names=names, frames=[dict(point, player=keys[0]) for _ in range(144)])
             payload = json.dumps(one).encode()
@@ -1295,6 +1299,31 @@ class PremiereTests(unittest.TestCase):
             world[offset] += 0.0002
             sample["world"] = world
             premiere.muse_marks.relay(butterfly, shoot)
+
+        secret, gesture, shot = solo_take("secret")
+        photo = "frames/shot.0083.png"
+        for key in premiere.muse_cut.SURFACES:
+            record(
+                self.root / ("Le-Secret-" + key.capitalize()),
+                {photo: png((40, 20))},
+                frames=[83],
+                source_shoot_sha256=hashlib.sha256(secret["shoot.json"]).hexdigest(),
+                finish_source_sha256=hashlib.sha256(b"surface").hexdigest(),
+                component_sha256=release,
+                finish="CloseUp",
+                take="secret",
+                surface=key,
+                width=40, height=20, samples=64, houdini="22",
+            )
+        view = self.programme.relay(company, study="secret")
+        self.assertEqual(view["surfaces"]["bare"][83], "Le-Secret-Bare/" + photo)
+        self.assertIn("Left upper lid", view["survey"]["labels"])
+        with self.assertRaisesRegex(ValueError, "held smile at frame 83"):
+            lower = gesture["names"].index("Lower lip") * 3
+            frame = gesture["frames"][82]
+            frame["world"] = frame["world"][:]
+            frame["world"][lower + 1] -= .0001
+            premiere.muse_marks.relay(gesture, shot)
 
         items, _, _ = solo_take("verriere")
         plate = self.root / "La-Verriere-Stills"
