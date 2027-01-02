@@ -186,9 +186,12 @@ def trajectory(prim, skin, animation, index, matrices, curves):
     for key, target in zip(channels, targets, strict=True):
         shape = UsdSkel.BlendShape.Get(prim.GetStage(), target)
         subset = shape.GetPointIndicesAttr().Get()
-        if subset is not None and index not in subset:
-            continue
-        k = index if subset is None else list(subset).index(index)
+        k = index
+        if subset is not None:
+            found = np.flatnonzero(np.asarray(subset) == index)
+            if not len(found):
+                continue
+            k = int(found[0])
         delta = np.array(shape.GetOffsetsAttr().Get()[k])
         path += curves[:, animation.index(key), None] * delta
     j, w = skin.ComputeVaryingJointInfluences(len(points))

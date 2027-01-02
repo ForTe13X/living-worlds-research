@@ -33,6 +33,23 @@ _FACE = (
     "Front curl",
 )
 PAPER = ("Index nail", "Paper keel", "Left wing", "Right wing")
+REACTION = (
+    "Left iris",
+    "Left upper lid",
+    "Left lower lid",
+    "Right iris",
+    "Right upper lid",
+    "Right lower lid",
+    "Left cheek",
+    "Right cheek",
+    "Nose",
+    "Left lip",
+    "Upper lip",
+    "Right lip",
+    "Lower lip",
+    "Incisor",
+    "Chin",
+)
 _REQUIRED = ("sole.L", "sole.R", "heel.L", "heel.R", "gaze.L", "gaze.R")
 
 
@@ -51,9 +68,7 @@ def entrances(info, roster, *, solo):
         first != 145
         or [c["player"] for c in schedule] != info["players"]
         or len(centres) != 144
-        or any(
-            not isinstance(p, list) or len(p) != 2 or not all(0 <= v <= 1 for v in p) for p in centres
-        )
+        or any(not isinstance(p, list) or len(p) != 2 or not all(0 <= v <= 1 for v in p) for p in centres)
     ):
         raise ValueError("The camera and cast must share the full shot")
     return schedule
@@ -63,7 +78,8 @@ def relay(camera, info):
     """Bind the world survey to these exact entrances and the eye path in the camera log."""
     names = camera["names"]
     frames = camera["frames"]
-    end = (*PAPER, *_REQUIRED) if info.get("study") == "papillon" else _REQUIRED
+    extra = {"papillon": PAPER, "secret": REACTION}.get(info.get("study"), ())
+    end = (*extra, *_REQUIRED)
     if (
         len(set(names)) != len(names)
         or len(names) != 104 + len(end)
@@ -89,6 +105,11 @@ def relay(camera, info):
                 )
             ):
                 raise ValueError(f"Blocking differs from the photographed player at frame {i + 1}")
+            if extra == REACTION and i + 1 <= 121:
+                upper = names.index("Upper lip") * 3
+                lower = names.index("Lower lip") * 3
+                if math.dist(xyz[upper : upper + 3], xyz[lower : lower + 3]) > 1e-6:
+                    raise ValueError(f"Open lips in the held smile at frame {i + 1}")
             if info.get("study") == "papillon" and 96 <= i + 1 <= 111:
                 # These points come from two independent geometry bindings.
                 # Contact has to hold in metres and in the photographed gate.
@@ -114,7 +135,7 @@ def label(study, mark):
         )
     if study == "miroir":
         return mark if mark != "Ring" else None
-    if study == "relais" and mark in PAPER:
+    if study == "relais" and (mark in PAPER or mark in REACTION):
         return mark
     if mark in _FACE or mark in ("Index pad", "Left sole", "Right sole", "Garnet"):
         return mark
@@ -130,6 +151,8 @@ def survey(study, camera):
     names = {}
     for i, key in enumerate(camera["names"]):
         role, _, mark = str(key).rpartition(" · ")
+        if mark in ("eye.L", "eye.R") and "Left upper lid" in camera["names"]:
+            continue
         caption = label(study, mark)
         if caption:
             names[key] = (i * 3, role, mark, (role + " · " if role else "") + caption)

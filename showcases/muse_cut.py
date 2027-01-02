@@ -27,6 +27,7 @@ STILLS = {
     "relais": ("Le-Relais", 144, (3840, 1920)),
     "verriere": ("La-Verriere", 144, (3840, 1920)),
     "papillon": ("Le-Papillon", 144, (3840, 1920)),
+    "secret": ("Le-Secret", 144, (3840, 1920)),
     "doublure": ("La-Doublure", 360, (3888, 2160)),
     "smile": ("Le-Sourire", 96, (3888, 2160)),
     "bleue": ("Heure-Bleue", 144, (3840, 1920)),

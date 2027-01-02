@@ -191,25 +191,12 @@ def flight(time, eye, contact, perch):
     return pos, air, wing * sky + rest * foot
 
 
-def gaze(bind, p, r, eyes):
-    k = bind["names"].index("head")
-    head = r[:, k] @ bind["bind_R"][k].T
-    centres = p[:, k, None] + (eyes - bind["bind_P"][k]) @ head.swapaxes(-1, -2)
-    return centres, head
-
-
-def polar(ray):
-    yaw = np.arctan2(ray[..., 0], ray[..., 2])
-    pitch = np.arctan2(ray[..., 1], np.hypot(ray[..., 0], ray[..., 2]))
-    return np.rad2deg(np.stack([yaw, pitch], axis=-1))
-
-
 def watch(bind, time, p, r, eyes, paper):
     """Saccade first. Follow with the neck and leave the walk's roll intact."""
-    centres, basis = gaze(bind, p, r, eyes)
+    centres, basis = motion.gaze(bind, p, r, eyes)
     interest = ease(16, 26, time) * ease(149, 135, time)
-    line = polar(paper - centres.mean(1))
-    original = polar(basis[:, :, 2])
+    line = motion.polar(paper - centres.mean(1))
+    original = motion.polar(basis[:, :, 2])
     # Low-pass the wanted aim, including a two-frame head lag. Preserve
     # a little of the original glance so the eyes can precede the head.
     radius = np.arange(-30, 31)
@@ -225,8 +212,8 @@ def watch(bind, time, p, r, eyes, paper):
     for joint, part in (("neck01", 0.1), ("neck02", 0.145), ("neck03", 0.235), ("head", 0.52)):
         motion._turn(bind, p, r, frame, joint, [0, 1, 0], part * yaw)
         motion._turn(bind, p, r, origin, joint, [-1, 0, 0], part * pitch)
-    centres, basis = gaze(bind, p, r, eyes)
-    residual = polar((paper[:, None] - centres) @ basis)
+    centres, basis = motion.gaze(bind, p, r, eyes)
+    residual = motion.polar((paper[:, None] - centres) @ basis)
     return residual, ease(14, 22, time) * ease(145, 134, time)
 
 
@@ -239,29 +226,13 @@ def act(actor):
     from .relais_motion import Walker
 
     player = Walker(actor)
-    rig = actor.GetChild("Rig")
-    (path,) = UsdSkel.BindingAPI(rig).GetAnimationSourceRel().GetTargets()
+    clip, time, bind, p, r, source, paint = muse_binding.gesture(player)
     stage = actor.GetStage()
-    clip = UsdSkel.Animation.Get(stage, path)
     rotations = clip.GetRotationsAttr()
     weights = clip.GetBlendShapeWeightsAttr()
     channels = list(clip.GetBlendShapesAttr().Get())
-    time = np.asarray(rotations.GetTimeSamples())
-    if not np.array_equal(time, weights.GetTimeSamples()):
-        raise ValueError("The gesture needs the same clock as the walk")
-    source = np.stack([np.asarray(rotations.Get(t)) for t in time])
-    paint = np.stack([np.asarray(weights.Get(t)) for t in time])
-    rest = np.asarray(UsdSkel.Skeleton(rig).GetBindTransformsAttr().Get())
-    bind = {
-        "names": player.names,
-        "parents": np.asarray(player.query.GetTopology().GetParentIndices()),
-        "bind_P": rest[:, 3, :3],
-        "bind_R": rest[:, :3, :3].swapaxes(-1, -2),
-    }
-    poses = np.stack([np.asarray(player.query.ComputeJointSkelTransforms(t)) for t in time])
-    p, r = poses[:, :, 3, :3], poses[:, :, :3, :3].swapaxes(-1, -2)
     eyes = player.eyes[:, :3]
-    eye = gaze(bind, p, r, eyes)[0].mean(1)
+    eye = motion.gaze(bind, p, r, eyes)[0].mean(1)
     p, r = offer(bind, time, p, r, eye)
     nail = actor.GetChild("Wardrobe").GetChild("RightNail2")
     tip = np.asarray(nail.GetAttribute("points").Get(), float)

@@ -49,6 +49,32 @@ def matrices(translation, rotation):
     return Vt.Matrix4dArray.FromNumpy(q)
 
 
+def gesture(player):
+    """Read a fitted take before authoring any stronger animation samples."""
+    actor = player.actor
+    rig = actor.GetChild("Rig")
+    (path,) = UsdSkel.BindingAPI(rig).GetAnimationSourceRel().GetTargets()
+    stage = actor.GetStage()
+    clip = UsdSkel.Animation.Get(stage, path)
+    rotations = clip.GetRotationsAttr()
+    weights = clip.GetBlendShapeWeightsAttr()
+    time = np.asarray(rotations.GetTimeSamples())
+    if not np.array_equal(time, weights.GetTimeSamples()):
+        raise ValueError("The gesture needs the same clock as the walk")
+    source = np.stack([np.asarray(rotations.Get(t)) for t in time])
+    paint = np.stack([np.asarray(weights.Get(t)) for t in time])
+    rest = np.asarray(UsdSkel.Skeleton(rig).GetBindTransformsAttr().Get())
+    bind = {
+        "names": player.names,
+        "parents": np.asarray(player.query.GetTopology().GetParentIndices()),
+        "bind_P": rest[:, 3, :3],
+        "bind_R": rest[:, :3, :3].swapaxes(-1, -2),
+    }
+    poses = np.stack([np.asarray(player.query.ComputeJointSkelTransforms(t)) for t in time])
+    p, r = poses[:, :, 3, :3], poses[:, :, :3, :3].swapaxes(-1, -2)
+    return clip, time, bind, p, r, source, paint
+
+
 def armature(stage, bind):
     rig = UsdSkel.Skeleton.Define(stage, RIG)
     paths = mannequin.joint_paths(bind)

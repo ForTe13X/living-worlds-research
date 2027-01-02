@@ -67,6 +67,23 @@ NOTES = {
             (357, "The last look"),
         ],
     },
+    "secret": {
+        "title": "Le secret",
+        "synopsis": "She catches your eye, looks away and tries to keep a straight face.",
+        "tech": "Karma XPU  ·  2:1  ·  Original score",
+        "poster": 60,
+        "shots": True,
+        "cues": [
+            (1, "The corridor"),
+            (17, "A blink"),
+            (39, "She notices"),
+            (60, "Eye contact"),
+            (83, "Holding it in"),
+            (107, "A pause"),
+            (124, "She looks back"),
+            (142, "Caught"),
+        ],
+    },
     "papillon": {
         "title": "Le papillon",
         "synopsis": "A paper butterfly slips out of a natural history display. She offers it a finger.",
@@ -1292,9 +1309,14 @@ class Programme:
             if shot.get("inputs", {}).get("Blocking.json") != info["files"]["Blocking.json"]:
                 raise ValueError("The blocking survey changed after exposure")
             work["survey"] = muse_marks.relay(json.loads(survey.read_bytes()), info)
-            tracks = "Joint, shoe and paper tracks" if study == "papillon" else "Joint and shoe tracks"
+            tracks = {
+                "secret": "Joint, shoe and face tracks",
+                "papillon": "Joint, shoe and paper tracks",
+                "verriere": "Joint and shoe tracks",
+                "relais": "Joint and shoe tracks",
+            }[study]
             work["files"].append([tracks + " · JSON", self.url(survey)])
-        location = {"relais": "Stage", "verriere": "Glasshouse", "papillon": "Passage"}[study]
+        location = {"relais": "Stage", "verriere": "Glasshouse", "papillon": "Passage", "secret": "Corridor"}[study]
         self.add_stills(work, folder, study, info, location)
         work["files"].extend(company["files"])
         if not info.get("sound", {}).get("source_sha256"):
@@ -2008,7 +2030,7 @@ def build(
             spectrum = programme.casting("Spectrum")
             solos = [
                 key
-                for key in ("verriere", "papillon")
+                for key in ("verriere", "papillon", "secret")
                 if (take_folder(root / muse_cut.STILLS[key][0]) / "manifest.json").is_file()
             ]
             refit = (
@@ -2078,7 +2100,7 @@ def build(
                 poster=58,
                 cues=[(58 if f == 50 else f, text) for f, text in work["cues"]],
             )
-        if key in ("fil", "tour", "relais", "verriere", "papillon") and work.get("foleyOnly"):
+        if key in ("fil", "tour", "relais", "verriere", "papillon", "secret") and work.get("foleyOnly"):
             work["tech"] = "Houdini  ·  Stereo foley"
         if key == "encore":
             work["tech"] = "Houdini  ·  Close-up model  ·  Stereo foley"

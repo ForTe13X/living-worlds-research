@@ -19,34 +19,55 @@ from atelier import solaris, take
 
 
 class Entrances(unittest.TestCase):
-    def test_butterfly_take_accepts_a_cast_and_a_sparse_exposure(self):
+    def test_solo_takes_accept_a_cast_and_a_sparse_exposure(self):
         from atelier import muse_relais
 
         with tempfile.TemporaryDirectory() as place:
             root = Path(place).resolve()
             (root / "cast").mkdir()
             (root / "cast" / "manifest.json").write_text("{}")
-            args = render_atelier.arguments(
-                [
-                    "--out-dir",
-                    str(root / "paper"),
-                    "papillon",
-                    "--company",
-                    str(root / "cast"),
-                    "--lead",
-                    "C",
-                    "--width",
-                    "1344",
-                    "--samples",
-                    "80",
-                    "--frames",
-                    "1,104,143",
-                ]
-            )
-            self.assertEqual((args.width, args.samples), (1344, 80))
-            cue = muse_relais.schedule(args.study, ["A", "B", "C"], args.lead)
-            self.assertEqual(cue.marks, (("Promenade", 1, take.STUDIO["papillon"][1]),))
-            self.assertEqual(cue.roles, ("C",))
+            for study in ("papillon", "secret"):
+                args = render_atelier.arguments(
+                    [
+                        "--out-dir",
+                        str(root / study),
+                        study,
+                        "--company",
+                        str(root / "cast"),
+                        "--lead",
+                        "C",
+                        "--width",
+                        "1344",
+                        "--samples",
+                        "80",
+                        "--frames",
+                        "1,104,143",
+                    ]
+                )
+                self.assertEqual((args.width, args.samples), (1344, 80))
+                cue = muse_relais.schedule(args.study, ["A", "B", "C"], args.lead)
+                self.assertEqual(cue.marks, (("Promenade", 1, take.STUDIO[study][1]),))
+                self.assertEqual(cue.roles, ("C",))
+
+    def test_looking_down_preserves_the_blink_and_releases_the_lip_seal_in_order(self):
+        from atelier import muse_reaction, role_form, secret_motion
+        from atelier.muse_closeup import pressure
+
+        field = role_form.Field(np.zeros(3), 1, muse_reaction.lid_field([(-31, 6, -4, 3)]))
+        rims = np.asarray([[-31.0, 6.0, 3.0], [-31.0, -4.0, 3.0]])
+        movement = field.apply(rims, None)[0] - rims
+        self.assertLess(movement[0, 1], movement[1, 1])
+        self.assertLess(movement[1, 1], 0)
+        np.testing.assert_allclose(muse_reaction.drivers(-10, [0, 0.5, 1], 0)[0], [1, 0.5, 0])
+        t = np.arange(1, 144.01, 0.25)
+        smile, _, hold = np.asarray([secret_motion.acting(x) for x in t]).T
+        self.assertGreater(hold.max(), 0.9)
+        self.assertGreater(smile.max(), 0.8)
+        closed = (hold > 0) | (t <= 121)
+        np.testing.assert_allclose(pressure(smile[closed]), 2 * smile[closed], atol=1e-7)
+        self.assertEqual(secret_motion.attention(60), 1)
+        self.assertEqual(secret_motion.attention(83), 0)
+        self.assertLess(secret_motion.glance(83)[1], -9)
 
     def test_paper_lands_on_a_moving_surface_and_holds_through_the_focus_pull(self):
         from atelier import muse_motion

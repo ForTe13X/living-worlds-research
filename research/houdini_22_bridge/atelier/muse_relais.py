@@ -44,12 +44,25 @@ class Shoot:
 def schedule(study, keys, lead=None):
     if not keys:
         raise ValueError("Supply at least one player")
-    if study in ("verriere", "papillon"):
+    if study in ("verriere", "papillon", "secret"):
         from . import verriere_motion
 
         player = keys[0] if lead is None else lead
         if player not in keys:
             raise ValueError("Unknown player for the walk: " + player)
+        if study == "secret":
+            from . import secret_motion
+
+            return Shoot(
+                study,
+                "Secret.md",
+                "Corridor",
+                "Muslin",
+                "Window fill",
+                secret_motion.IRIS,
+                (verriere_motion.MARK,),
+                (player,),
+            )
         if study == "papillon":
             from . import papillon_motion
 
@@ -157,20 +170,22 @@ def graph(folder, roster, args, shoot):
     from . import live, solaris
 
     modules = ["relais_motion", "setpieces", shoot.motion, shoot.scenery]
-    if shoot.study == "papillon":
+    if shoot.study in ("papillon", "secret"):
         modules.extend(
             [
                 "verriere_motion",
-                "papillon_act",
-                "papillon_fold",
                 "muse_binding",
                 "muse_performance",
                 "muse_motion",
                 "muse_fit",
-                "muse_hands",
                 "mannequin",
             ]
         )
+    if shoot.study == "papillon":
+        modules.extend(["papillon_act", "papillon_fold", "muse_hands"])
+    secret = shoot.study == "secret"
+    if secret:
+        modules.extend(["muse_reaction", "role_form", "muse_closeup"])
     live.package_sources(folder, modules)
     net = live.begin(folder / "Stage.hiplc", COUNT)
     panel = live.controls(
@@ -207,6 +222,30 @@ def graph(folder, roster, args, shoot):
                 name, f"Frames {start} to {end}", keys, names, default_value=keys.index(key)
             ),
         )
+    axes = "lens iris rise"
+    if secret:
+        group.append(
+            hou.MenuParmTemplate(
+                "proof",
+                "Print surface",
+                ("beauty", "clay", "sculpt", "hair"),
+                ("Film", "Clay", "Bare head", "Groom"),
+            )
+        )
+        for channel, caption in (("nod", "Head dip"), ("lids", "Lid follow"), ("check", "Held smile")):
+            group.append(
+                hou.FloatParmTemplate(
+                    channel,
+                    caption,
+                    1,
+                    default_value=(1.0,),
+                    min=0,
+                    max=1,
+                    min_is_strict=True,
+                    max_is_strict=True,
+                )
+            )
+            axes += " " + channel
     panel.setParmTemplateGroup(group)
     backdrop = net.createNode("sublayer", shoot.stage)
     backdrop.parm("filepath1").set("$HIP/Backstage.usdc")
@@ -215,8 +254,10 @@ def graph(folder, roster, args, shoot):
     cast.parm("python").set(
         live.local_imports() + f"import_module(package+'.{shoot.motion}').direction(node)"
     )
-    dolly = live.layer(cast, "Track", "follow", "lens iris rise", "Director", shoot.motion)
+    dolly = live.layer(cast, "Track", "follow", axes, "Director", shoot.motion)
     lamps = live.layer(dolly, shoot.lighting, "lamps", "key blue rim", "Director", shoot.scenery)
+    if secret:
+        lamps = live.layer(lamps, "Print_Surface", "develop", "proof", "Director", shoot.scenery)
     out = net.createNode("null", "OUT_FILM")
     out.setInput(0, lamps)
     karma = solaris.settings(
@@ -266,6 +307,12 @@ def exposures(folder, stage, size, shoot):
             from .papillon_motion import paper_marks
 
             extras, props = PAPER, paper_marks(player)
+        elif shoot.study == "secret":
+            from showcases.muse_marks import REACTION
+
+            from . import muse_reaction
+
+            extras, props = REACTION, muse_reaction.survey(player, range(start, end + 1))
         names = [*player.names, *extras, "sole.L", "sole.R", "heel.L", "heel.R", "gaze.L", "gaze.R"]
         if len(set(names)) != 110 + len(extras) or (survey["names"] and survey["names"] != names):
             raise ValueError("Incompatible joint order in " + key)

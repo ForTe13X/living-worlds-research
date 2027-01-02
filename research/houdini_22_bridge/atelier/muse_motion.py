@@ -220,6 +220,19 @@ def contact_solve(bind, wardrobe, positions, rotations, stance, carry=None, step
     return root, change
 
 
+def gaze(bind, p, r, eyes):
+    k = bind["names"].index("head")
+    head = r[:, k] @ bind["bind_R"][k].T
+    centres = p[:, k, None] + (eyes - bind["bind_P"][k]) @ head.swapaxes(-1, -2)
+    return centres, head
+
+
+def polar(ray):
+    yaw = np.arctan2(ray[..., 0], ray[..., 2])
+    pitch = np.arctan2(ray[..., 1], np.hypot(ray[..., 0], ray[..., 2]))
+    return np.rad2deg(np.stack([yaw, pitch], axis=-1))
+
+
 def axis_angle(axis, degrees):
     """Right-handed rotations, applied to columns."""
     axis = unit(np.asarray(axis, dtype=float))
