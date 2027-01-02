@@ -63,6 +63,24 @@ class Tour(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "production sound"):
                 muse_tour.mix(folder, audio, None)
 
+    def test_printer_changes_only_at_cut_points_and_keeps_the_paper_across_the_walk(self):
+        from atelier import emulsion
+
+        from showcases import muse_cut
+
+        for film in (muse_cut.TOUR, muse_cut.FIL):
+            shots = list(muse_cut.plan(film))
+            trims, stocks = emulsion.timing(shots)
+            for track in (trims, stocks):
+                self.assertEqual([f for f, _ in track], [shot["first"] for shot in shots])
+            self.assertTrue(all(-0.5 <= t <= 0.5 for _, t in trims))
+            self.assertTrue(all(0 <= s <= 1 for _, s in stocks))
+            if film is muse_cut.FIL:
+                self.assertEqual(len({s for _, s in stocks}), 1)
+                self.assertGreater(stocks[0][1], 0)
+                self.assertLess(trims[0][1], 0)
+                self.assertGreater(trims[1][1], 0)
+                self.assertGreater(trims[2][1], 0)
 
     def test_three_sets_share_one_right_heel_and_keep_their_own_stereo_positions(self):
         from atelier import fil_sound
